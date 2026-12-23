@@ -394,19 +394,27 @@ internal static class WpfVisualTreeWalkerTests
                 window.Content = grid;
                 window.UpdateLayout();
                 popup.IsOpen = true;
-                window.UpdateLayout();
-                window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                try
+                {
+                    window.UpdateLayout();
+                    window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
-                var capture = screenshotProvider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "DarkPopupHost" } });
-                using var stream = new MemoryStream(capture.PngBytes);
-                var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                var frame = decoder.Frames[0];
-                var cornerPixel = new byte[4];
-                frame.CopyPixels(new Int32Rect(frame.PixelWidth - 1, 0, 1, 1), cornerPixel, 4, 0);
+                    var capture = screenshotProvider.Capture(
+                        new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "DarkPopupHost" } }
+                    );
+                    using var stream = new MemoryStream(capture.PngBytes);
+                    var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                    var frame = decoder.Frames[0];
+                    var cornerPixel = new byte[4];
+                    frame.CopyPixels(new Int32Rect(frame.PixelWidth - 1, 0, 1, 1), cornerPixel, 4, 0);
 
-                // Uncovered corner in composite should stay transparent (not painted solid white).
-                Assert.Equal(0, cornerPixel[3]);
-                popup.IsOpen = false;
+                    // Uncovered corner in composite should stay transparent (not painted solid white).
+                    Assert.Equal(0, cornerPixel[3]);
+                }
+                finally
+                {
+                    popup.IsOpen = false;
+                }
             }
         );
         WithTempWindow(

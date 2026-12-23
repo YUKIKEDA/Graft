@@ -34,12 +34,18 @@ public sealed class WpfWindowGeometryTests
                 Height = 200,
                 WindowState = WindowState.Maximized,
             };
+            try
+            {
+                WpfWindowHost.ApplyResize(window, 640, 480);
 
-            WpfWindowHost.ApplyResize(window, 640, 480);
-
-            Assert.Equal(WindowState.Normal, window.WindowState);
-            Assert.Equal(640, window.Width);
-            Assert.Equal(480, window.Height);
+                Assert.Equal(WindowState.Normal, window.WindowState);
+                Assert.Equal(640, window.Width);
+                Assert.Equal(480, window.Height);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
@@ -68,8 +74,15 @@ public sealed class WpfWindowGeometryTests
         RunOnSta(() =>
         {
             var window = new Window();
-            var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyResize(window, width, height));
-            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            try
+            {
+                var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyResize(window, width, height));
+                Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
@@ -92,12 +105,18 @@ public sealed class WpfWindowGeometryTests
         RunOnSta(() =>
         {
             var window = new Window { WindowState = WindowState.Maximized };
+            try
+            {
+                WpfWindowHost.ApplyMove(window, 120, 80);
 
-            WpfWindowHost.ApplyMove(window, 120, 80);
-
-            Assert.Equal(WindowState.Normal, window.WindowState);
-            Assert.Equal(120, window.Left);
-            Assert.Equal(80, window.Top);
+                Assert.Equal(WindowState.Normal, window.WindowState);
+                Assert.Equal(120, window.Left);
+                Assert.Equal(80, window.Top);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
@@ -151,18 +170,24 @@ public sealed class WpfWindowGeometryTests
         RunOnSta(() =>
         {
             var window = new Window();
+            try
+            {
+                WpfWindowHost.ApplyWindowState(window, WindowStates.Maximized);
+                Assert.Equal(WindowState.Maximized, window.WindowState);
 
-            WpfWindowHost.ApplyWindowState(window, WindowStates.Maximized);
-            Assert.Equal(WindowState.Maximized, window.WindowState);
+                WpfWindowHost.ApplyWindowState(window, WindowStates.Minimized);
+                Assert.Equal(WindowState.Minimized, window.WindowState);
 
-            WpfWindowHost.ApplyWindowState(window, WindowStates.Minimized);
-            Assert.Equal(WindowState.Minimized, window.WindowState);
+                WpfWindowHost.ApplyWindowState(window, WindowStates.Normal);
+                Assert.Equal(WindowState.Normal, window.WindowState);
 
-            WpfWindowHost.ApplyWindowState(window, WindowStates.Normal);
-            Assert.Equal(WindowState.Normal, window.WindowState);
-
-            var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyWindowState(window, "fullscreen"));
-            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+                var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyWindowState(window, "fullscreen"));
+                Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
@@ -238,10 +263,14 @@ public sealed class WpfWindowGeometryTests
             {
                 failure = ex;
             }
+            finally
+            {
+                WpfTestDispatcher.ShutdownCurrent();
+            }
         });
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA thread did not complete in time.");
         if (failure is not null)
         {
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();

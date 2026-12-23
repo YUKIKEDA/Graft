@@ -54,7 +54,7 @@ public sealed class WpfDispatchTests
         {
             gate.Set();
             dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
-            thread.Join(TimeSpan.FromSeconds(5));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA dispatcher thread did not shut down in time.");
         }
     }
 
@@ -101,7 +101,7 @@ public sealed class WpfDispatchTests
         {
             gate.Set();
             dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
-            thread.Join(TimeSpan.FromSeconds(5));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA dispatcher thread did not shut down in time.");
         }
     }
 
@@ -125,11 +125,11 @@ public sealed class WpfDispatchTests
         Exception? failure = null;
         var thread = new Thread(() =>
         {
+            var stop = false;
             try
             {
                 var target = new DependencyObject();
                 var dispatcher = target.Dispatcher;
-                var stop = false;
                 void Flood()
                 {
                     if (!stop)
@@ -150,6 +150,11 @@ public sealed class WpfDispatchTests
             catch (Exception ex)
             {
                 failure = ex;
+            }
+            finally
+            {
+                stop = true;
+                WpfTestDispatcher.ShutdownCurrent();
             }
         });
         thread.SetApartmentState(ApartmentState.STA);

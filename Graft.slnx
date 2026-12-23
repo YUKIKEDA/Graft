@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Graft.Core/Graft.Core.csproj" />
+    <Project Path="src/Graft.Docs/Graft.Docs.csproj" />
     <Project Path="src/Graft.Instrumentation.Analyzer/Graft.Instrumentation.Analyzer.csproj" />
     <Project Path="src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj" />
     <Project Path="src/Graft.Instrumentation/Graft.Instrumentation.csproj" />
@@ -10,6 +11,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Graft.Core.Tests/Graft.Core.Tests.csproj" />
+    <Project Path="tests/Graft.Docs.Tests/Graft.Docs.Tests.csproj" />
     <Project Path="tests/Graft.Instrumentation.Analyzer.Tests/Graft.Instrumentation.Analyzer.Tests.csproj" />
     <Project Path="tests/Graft.Instrumentation.Surface.Tests/Graft.Instrumentation.Surface.Tests.csproj" />
     <Project Path="tests/Graft.Instrumentation.Tests/Graft.Instrumentation.Tests.csproj" />

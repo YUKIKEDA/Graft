@@ -1,0 +1,71 @@
+using System.Text.Json.Serialization;
+
+namespace Graft.Docs;
+
+/// <summary>
+/// Serialized annotation entry inside <see cref="SidecarDocument.Annotations"/>.
+/// </summary>
+public sealed class SidecarAnnotation
+{
+    /// <summary>
+    /// Gets the annotation type (<c>highlight</c>, <c>callout</c>, <c>badge</c>, <c>arrow</c>, or <c>redact</c>).
+    /// </summary>
+    [JsonPropertyName("type")]
+    public required string Type { get; init; }
+
+    /// <summary>
+    /// Gets the primary target id when applicable.
+    /// </summary>
+    [JsonPropertyName("targetId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TargetId { get; init; }
+
+    /// <summary>
+    /// Gets the source target id for <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("fromTargetId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FromTargetId { get; init; }
+
+    /// <summary>
+    /// Gets the destination target id for <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("toTargetId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ToTargetId { get; init; }
+
+    /// <summary>
+    /// Gets the optional text label for <c>callout</c> or <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("label")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Label { get; init; }
+
+    /// <summary>
+    /// Gets the placement string for <c>callout</c> (<c>auto</c>, <c>top</c>, <c>bottom</c>, <c>left</c>, or <c>right</c>).
+    /// </summary>
+    [JsonPropertyName("placement")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Placement { get; init; }
+
+    /// <summary>
+    /// Gets the positive step numeral for <c>badge</c>.
+    /// </summary>
+    [JsonPropertyName("step")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Step { get; init; }
+
+    /// <summary>
+    /// Gets whether spotlight dimming is enabled for <c>highlight</c>.
+    /// </summary>
+    [JsonPropertyName("spotlight")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Spotlight { get; init; }
+
+    /// <summary>
+    /// Gets the redaction mode (<c>Solid</c>, <c>Blur</c>, or <c>Pixelate</c>).
+    /// </summary>
+    [JsonPropertyName("mode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+}
