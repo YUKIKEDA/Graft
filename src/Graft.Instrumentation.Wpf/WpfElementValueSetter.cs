@@ -172,6 +172,14 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
     {
         if (slider.Ticks is { Count: > 0 } ticks)
         {
+            if (
+                Math.Abs(value - slider.Minimum) <= Math.Max(1e-9, Math.Abs(slider.Minimum) * 1e-9)
+                || Math.Abs(value - slider.Maximum) <= Math.Max(1e-9, Math.Abs(slider.Maximum) * 1e-9)
+            )
+            {
+                return true;
+            }
+
             foreach (var tick in ticks)
             {
                 var tickTolerance = Math.Max(1e-9, Math.Abs(tick) * 1e-9);

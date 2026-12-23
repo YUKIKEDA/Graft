@@ -143,6 +143,12 @@ internal static class WpfInvokeToggleAndSetValueValidationTests
 
         valueSetter.SetValue(new ElementSelector { AutomationId = "TicksSlider" }, "7");
         Assert.Equal(7, ticksSlider.Value);
+
+        valueSetter.SetValue(new ElementSelector { AutomationId = "TicksSlider" }, "0");
+        Assert.Equal(0, ticksSlider.Value);
+
+        valueSetter.SetValue(new ElementSelector { AutomationId = "TicksSlider" }, "10");
+        Assert.Equal(10, ticksSlider.Value);
     }
 
     private static void ExerciseDatePickerValidation(StackPanel panel, Window window, IElementValueSetter valueSetter)

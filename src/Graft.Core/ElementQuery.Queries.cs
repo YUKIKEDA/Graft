@@ -251,6 +251,7 @@ public sealed partial class ElementQuery
     /// <exception cref="GraftException">Wait, resolve, or screenshot failed (may include <see cref="GraftException.Report"/>).</exception>
     public async Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions? options, CancellationToken cancellationToken = default)
     {
+        _ = AgentConnection.ValidateScreenshotCaptureOptions(options);
         if (_call.Value is null)
         {
             return await InCallAsync(() => ScreenshotAsync(options, cancellationToken)).ConfigureAwait(false);
@@ -272,7 +273,7 @@ public sealed partial class ElementQuery
                 meta.DpiY,
                 meta.Bounds
             );
-            await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{shot.PngBytes.Length}", cancellationToken, shot.PngBytes)
+            await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{pngBytes.Length}", cancellationToken, pngBytes)
                 .ConfigureAwait(false);
             return shot;
         }

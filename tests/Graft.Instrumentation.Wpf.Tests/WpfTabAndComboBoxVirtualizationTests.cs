@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Graft.Instrumentation;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
@@ -29,6 +30,7 @@ internal static class WpfTabAndComboBoxVirtualizationTests
 
         ExerciseTabItemVisibilityGuards(panel, window, chooser);
         ExerciseVirtualizedComboBoxScrollAndSelect(panel, window, scroller, chooser);
+        ExerciseDirectComboBoxItemsAndDuplicateListBoxScroll(panel, window, scroller);
         ExerciseReadOnlyValuePatternIncludesAutomationId(panel, window, valueSetter);
     }
 
@@ -92,9 +94,51 @@ internal static class WpfTabAndComboBoxVirtualizationTests
         var selector = new ElementSelector { AutomationId = "VirtualizedComboBox" };
         var identity = scroller.ScrollIntoView(selector, 100);
         Assert.Equal(string.Empty, identity.AutomationId);
+        Assert.Null(identity.RuntimeId);
 
         chooser.Select(selector, "Item 100");
         Assert.Equal(100, combo.SelectedIndex);
+    }
+
+    private static void ExerciseDirectComboBoxItemsAndDuplicateListBoxScroll(StackPanel panel, Window window, IElementScroller scroller)
+    {
+        var directCombo = new ComboBox { Height = 28, MaxDropDownHeight = 100 };
+        VirtualizingPanel.SetIsVirtualizing(directCombo, true);
+        VirtualizingPanel.SetVirtualizationMode(directCombo, VirtualizationMode.Recycling);
+        directCombo.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
+        for (var i = 0; i < 120; i++)
+        {
+            directCombo.Items.Add(new ComboBoxItem { Content = $"Direct {i}" });
+        }
+
+        AutomationProperties.SetAutomationId(directCombo, "DirectVirtualizedCombo");
+        panel.Children.Add(directCombo);
+        window.UpdateLayout();
+
+        directCombo.IsDropDownOpen = true;
+        try
+        {
+            var directIdentity = scroller.ScrollIntoView(new ElementSelector { AutomationId = "DirectVirtualizedCombo" }, 100);
+            Assert.NotNull(directIdentity);
+            var item100 = (ComboBoxItem)directCombo.Items[100];
+            Assert.NotNull(VisualTreeHelper.GetParent(item100));
+            Assert.True(item100.ActualHeight > 0);
+        }
+        finally
+        {
+            directCombo.IsDropDownOpen = false;
+        }
+
+        var dupList = new ListBox { Height = 100 };
+        VirtualizingPanel.SetIsVirtualizing(dupList, true);
+        dupList.ItemsSource = Enumerable.Range(0, 100).Select(i => i % 10 == 0 ? "Dup" : $"Other {i}").ToList();
+        AutomationProperties.SetAutomationId(dupList, "DupVirtualizedList");
+        panel.Children.Add(dupList);
+        window.UpdateLayout();
+
+        var dupIdentity = scroller.ScrollIntoView(new ElementSelector { AutomationId = "DupVirtualizedList" }, 80);
+        Assert.NotNull(dupIdentity);
+        Assert.NotNull(dupList.ItemContainerGenerator.ContainerFromIndex(80));
     }
 
     private static void ExerciseReadOnlyValuePatternIncludesAutomationId(StackPanel panel, Window window, IElementValueSetter valueSetter)
