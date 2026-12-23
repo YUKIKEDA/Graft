@@ -89,15 +89,6 @@ internal sealed class WpfWindowHost : IWindowCatalog
     private T InvokeOnUi<T>(Func<T> action)
     {
         var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
-
-        if (dispatcher.CheckAccess())
-        {
-            lock (_gate)
-            {
-                return action();
-            }
-        }
-
         return dispatcher.InvokeWithTimeout(() =>
         {
             lock (_gate)
