@@ -185,9 +185,9 @@ public sealed class GraftSession : IAsyncDisposable
 
         var timeout = WaitOptions.ResolvedExpectTimeout;
         var poll = WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
+        var started = Stopwatch.GetTimestamp();
 
-        while (DateTime.UtcNow < deadline)
+        while (Stopwatch.GetElapsedTime(started) < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
@@ -222,7 +222,7 @@ public sealed class GraftSession : IAsyncDisposable
                 return match;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
@@ -266,9 +266,9 @@ public sealed class GraftSession : IAsyncDisposable
 
         var timeout = WaitOptions.ResolvedExpectTimeout;
         var poll = WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
+        var started = Stopwatch.GetTimestamp();
 
-        while (DateTime.UtcNow < deadline)
+        while (Stopwatch.GetElapsedTime(started) < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
@@ -287,7 +287,7 @@ public sealed class GraftSession : IAsyncDisposable
                 return;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
