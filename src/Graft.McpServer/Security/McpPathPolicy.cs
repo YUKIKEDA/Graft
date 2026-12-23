@@ -105,58 +105,94 @@ public static class McpPathPolicy
     }
 
     /// <summary>
-    /// Verifies every path a Scenario would touch (launch app, screenshots, armed dialog paths).
+    /// Verifies every path a Scenario would touch (launch app, working directory, screenshots, armed dialog paths).
     /// </summary>
     /// <param name="document">Parsed Scenario.</param>
     /// <param name="appPathOverride">
     /// App path override from the tool call; when set, <c>launch.appPath</c> is not used and not checked.
     /// </param>
     /// <exception cref="GraftException">A path is outside the allowed roots.</exception>
-    public static void EnsureScenarioAllowed(ScenarioDocument document, string? appPathOverride)
+    public static void EnsureScenarioAllowed(ScenarioDocument document, string? appPathOverride) =>
+        _ = CanonicalizeScenario(document, appPathOverride);
+
+    /// <summary>
+    /// Verifies and rewrites every path a Scenario would touch (launch app, working directory, screenshots, armed dialog paths) to its canonical full path.
+    /// </summary>
+    /// <param name="document">Parsed Scenario.</param>
+    /// <param name="appPathOverride">
+    /// App path override from the tool call; when set, <c>launch.appPath</c> is not used and not checked.
+    /// </param>
+    /// <returns>A copy of <paramref name="document"/> with validated paths replaced by canonical full paths.</returns>
+    /// <exception cref="GraftException">A path is outside the allowed roots.</exception>
+    public static ScenarioDocument CanonicalizeScenario(ScenarioDocument document, string? appPathOverride)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        foreach (var operation in document.Operations)
+        return new ScenarioDocument
         {
-            switch (operation)
-            {
-                case LaunchOperation launch:
-                    if (string.IsNullOrWhiteSpace(appPathOverride))
-                    {
-                        _ = EnsureAllowed(launch.AppPath, "launch.appPath");
-                    }
+            Version = document.Version,
+            Name = document.Name,
+            Operations = CanonicalizeOperations(document.Operations, appPathOverride),
+        };
+    }
 
-                    if (!string.IsNullOrWhiteSpace(launch.WorkingDirectory))
-                    {
-                        _ = EnsureAllowed(launch.WorkingDirectory, "launch.workingDirectory");
-                    }
+    private static IReadOnlyList<ScenarioOperation> CanonicalizeOperations(IReadOnlyList<ScenarioOperation> operations, string? appPathOverride)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
 
-                    break;
-                case ScreenshotOperation screenshot:
-                    _ = EnsureAllowed(screenshot.Path, "screenshot.path");
-                    break;
-                case ArmOpenFileOperation armOpenFile:
-                    if (armOpenFile.Paths is { Count: > 0 } paths)
+        var canonicalOperations = new List<ScenarioOperation>(operations.Count);
+        foreach (var operation in operations)
+        {
+            canonicalOperations.Add(
+                operation switch
+                {
+                    GroupOperation group => group with { Steps = CanonicalizeOperations(group.Steps, appPathOverride) },
+                    LaunchOperation launch => launch with
                     {
-                        foreach (var entry in paths)
-                        {
-                            _ = EnsureAllowed(entry, "armOpenFile.paths");
-                        }
-                    }
-                    else
+                        AppPath = string.IsNullOrWhiteSpace(appPathOverride) ? EnsureAllowed(launch.AppPath, "launch.appPath") : launch.AppPath,
+                        WorkingDirectory = string.IsNullOrWhiteSpace(launch.WorkingDirectory)
+                            ? launch.WorkingDirectory
+                            : EnsureAllowed(launch.WorkingDirectory, "launch.workingDirectory"),
+                    },
+                    ScreenshotOperation screenshot => screenshot with
                     {
-                        _ = EnsureAllowed(armOpenFile.Path, "armOpenFile.path");
-                    }
-
-                    break;
-                case ArmSaveFileOperation armSaveFile:
-                    _ = EnsureAllowed(armSaveFile.Path, "armSaveFile.path");
-                    break;
-                case ArmOpenFolderOperation armOpenFolder:
-                    _ = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path");
-                    break;
-            }
+                        Path = EnsureAllowed(screenshot.Path, "screenshot.path"),
+                        SidecarPath = string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                            ? screenshot.SidecarPath
+                            : EnsureAllowed(screenshot.SidecarPath, "screenshot.sidecarPath"),
+                    },
+                    ArmOpenFileOperation armOpenFile => CanonicalizeArmOpenFile(armOpenFile),
+                    ArmSaveFileOperation armSaveFile => armSaveFile with { Path = EnsureAllowed(armSaveFile.Path, "armSaveFile.path") },
+                    ArmOpenFolderOperation armOpenFolder => armOpenFolder with { Path = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path") },
+                    _ => operation,
+                }
+            );
         }
+
+        return canonicalOperations;
+    }
+
+    private static ArmOpenFileOperation CanonicalizeArmOpenFile(ArmOpenFileOperation armOpenFile)
+    {
+        if (armOpenFile.Paths is { Count: > 0 } paths)
+        {
+            var canonicalPaths = new string[paths.Count];
+            for (var i = 0; i < paths.Count; i++)
+            {
+                canonicalPaths[i] = EnsureAllowed(paths[i], "armOpenFile.paths");
+            }
+
+            return armOpenFile with
+            {
+                Path = canonicalPaths[0],
+                Paths = canonicalPaths,
+            };
+        }
+
+        return armOpenFile with
+        {
+            Path = EnsureAllowed(armOpenFile.Path, "armOpenFile.path"),
+        };
     }
 
     private static string NormalizePath(string path, string purpose)

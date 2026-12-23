@@ -59,6 +59,21 @@
           "$ref": "#/$defs/wheel"
         },
         {
+          "$ref": "#/$defs/moveHuman"
+        },
+        {
+          "$ref": "#/$defs/clickHuman"
+        },
+        {
+          "$ref": "#/$defs/doubleClickHuman"
+        },
+        {
+          "$ref": "#/$defs/dragHuman"
+        },
+        {
+          "$ref": "#/$defs/wheelHuman"
+        },
+        {
           "$ref": "#/$defs/setValue"
         },
         {
@@ -134,7 +149,19 @@
           "$ref": "#/$defs/waitFor"
         },
         {
+          "$ref": "#/$defs/waitForStable"
+        },
+        {
+          "$ref": "#/$defs/highlight"
+        },
+        {
+          "$ref": "#/$defs/clearHighlight"
+        },
+        {
           "$ref": "#/$defs/expectGone"
+        },
+        {
+          "$ref": "#/$defs/expectCount"
         },
         {
           "$ref": "#/$defs/expectNoBindingErrors"
@@ -296,7 +323,8 @@
         },
         "timeoutSeconds": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 4294967.294
         },
         "workingDirectory": {
           "type": "string",
@@ -325,6 +353,20 @@
         "initialWindowY": {
           "type": "integer"
         }
+      },
+      "dependentRequired": {
+        "initialWindowWidth": [
+          "initialWindowHeight"
+        ],
+        "initialWindowHeight": [
+          "initialWindowWidth"
+        ],
+        "initialWindowX": [
+          "initialWindowY"
+        ],
+        "initialWindowY": [
+          "initialWindowX"
+        ]
       }
     },
     "invoke": {
@@ -661,6 +703,385 @@
         }
       ]
     },
+    "moveHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "moveHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "clickHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "clickHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "pressMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "doubleClickHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "doubleClickHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        },
+        "pressMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "dragHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "dragHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toAutomationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "to": {
+          "$ref": "#/$defs/target"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "moveDurationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holdMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "toAutomationId"
+              ],
+              "not": {
+                "required": [
+                  "to"
+                ]
+              }
+            },
+            {
+              "required": [
+                "to"
+              ],
+              "not": {
+                "required": [
+                  "toAutomationId"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "wheelHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "delta",
+        "steps",
+        "intervalMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "wheelHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "delta": {
+          "type": "integer"
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "moveDurationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
     "setValue": {
       "type": "object",
       "additionalProperties": false,
@@ -678,6 +1099,9 @@
         },
         "value": {
           "type": "string"
+        },
+        "redact": {
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -765,6 +1189,9 @@
         "text": {
           "type": "string"
         },
+        "redact": {
+          "type": "boolean"
+        },
         "target": {
           "$ref": "#/$defs/target"
         }
@@ -814,6 +1241,9 @@
         "delayMs": {
           "type": "integer",
           "minimum": 0
+        },
+        "redact": {
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -909,6 +1339,36 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        },
+        "paddingPx": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "background": {
+          "type": "string",
+          "enum": [
+            "transparent",
+            "theme",
+            "white"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "png",
+            "svg",
+            "bakedPng"
+          ]
+        },
+        "sidecarPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/screenshotAnnotation"
+          }
         }
       },
       "not": {
@@ -917,6 +1377,284 @@
           "target"
         ]
       }
+    },
+    "screenshotAnnotation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "highlight"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "spotlight": {
+              "type": "boolean"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "const": "callout"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "placement": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "top",
+                "bottom",
+                "left",
+                "right"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "step"
+          ],
+          "properties": {
+            "type": {
+              "const": "badge"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "arrow"
+            },
+            "fromAutomationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "from": {
+              "$ref": "#/$defs/target"
+            },
+            "toAutomationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "fromAutomationId"
+                  ],
+                  "not": {
+                    "required": [
+                      "from"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "from"
+                  ],
+                  "not": {
+                    "required": [
+                      "fromAutomationId"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "toAutomationId"
+                  ],
+                  "not": {
+                    "required": [
+                      "to"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "to"
+                  ],
+                  "not": {
+                    "required": [
+                      "toAutomationId"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "redact"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "Solid",
+                "Blur",
+                "Pixelate"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     "scrollIntoView": {
       "type": "object",
@@ -1797,6 +2535,66 @@
         }
       ]
     },
+    "waitForStable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "waitForStable"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "stableFrames": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "frameIntervalMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checkOcclusion": {
+          "type": "boolean"
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
     "expectNoBindingErrors": {
       "type": "object",
       "additionalProperties": false,
@@ -1806,6 +2604,70 @@
       "properties": {
         "action": {
           "const": "expectNoBindingErrors"
+        }
+      }
+    },
+    "highlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "highlight"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "clearHighlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "clearHighlight"
         }
       }
     },
@@ -1822,6 +2684,52 @@
         "automationId": {
           "type": "string",
           "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "expectCount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "count"
+      ],
+      "properties": {
+        "action": {
+          "const": "expectCount"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -1962,6 +2870,9 @@
         },
         "value": {
           "type": "string"
+        },
+        "redact": {
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -2535,8 +3446,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "action",
-        "path"
+        "action"
       ],
       "properties": {
         "action": {
@@ -2545,8 +3455,38 @@
         "path": {
           "type": "string",
           "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "path"
+          ],
+          "not": {
+            "required": [
+              "paths"
+            ]
+          }
+        },
+        {
+          "required": [
+            "paths"
+          ],
+          "not": {
+            "required": [
+              "path"
+            ]
+          }
+        }
+      ]
     },
     "armOpenFileCancel": {
       "type": "object",

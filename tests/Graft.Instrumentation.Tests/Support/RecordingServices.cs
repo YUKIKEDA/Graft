@@ -38,8 +38,22 @@ internal static class RecordingServices
                 DataGridOperator = new GridFake(),
                 WindowCatalog = new WindowFake(),
                 AppDiagnostics = new AppDiagnosticsFake(),
+                ActionabilityChecker = new ActionabilityFake(),
+                ElementHighlighter = new HighlighterFake(),
             }
         );
+    }
+
+    private sealed class HighlighterFake : IElementHighlighter
+    {
+        public void Highlight(ElementSelector selector, int? durationMs, string? label, string? color) { }
+
+        public void ClearHighlight() { }
+    }
+
+    private sealed class ActionabilityFake : IActionabilityChecker
+    {
+        public void WaitForStable(ElementSelector selector, ActionabilityCheckOptions options) { }
     }
 
     private sealed class ScreenshotFake : IScreenshotProvider

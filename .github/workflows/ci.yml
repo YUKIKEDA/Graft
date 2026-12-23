@@ -75,6 +75,12 @@ jobs:
       - name: Test Core (exclude launched-app UI)
         run: dotnet test tests/Graft.Core.Tests/Graft.Core.Tests.csproj --no-build --no-restore -c Debug --filter "Category!=UI" --logger "trx;LogFileName=core.trx"
 
+      - name: Test Docs
+        run: dotnet test tests/Graft.Docs.Tests/Graft.Docs.Tests.csproj --no-build --no-restore -c Debug --logger "trx;LogFileName=docs.trx"
+
+      - name: Test Docs.Skia
+        run: dotnet test tests/Graft.Docs.Skia.Tests/Graft.Docs.Skia.Tests.csproj --no-build --no-restore -c Debug --logger "trx;LogFileName=docs-skia.trx"
+
       - name: Test McpServer (stdio, no launched app)
         run: dotnet test tests/Graft.McpServer.Tests/Graft.McpServer.Tests.csproj --no-build --no-restore -c Debug --filter "Category!=UI" --logger "trx;LogFileName=mcp.trx"
 
@@ -88,6 +94,8 @@ jobs:
           $projects = @(
             "src/Graft.Protocol/Graft.Protocol.csproj",
             "src/Graft.Core/Graft.Core.csproj",
+            "src/Graft.Docs/Graft.Docs.csproj",
+            "src/Graft.Docs.Skia/Graft.Docs.Skia.csproj",
             "src/Graft.Instrumentation/Graft.Instrumentation.csproj",
             "src/Graft.Instrumentation.Analyzer/Graft.Instrumentation.Analyzer.csproj",
             "src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj",
@@ -112,11 +120,17 @@ jobs:
             <packageSources>
               <clear />
               <add key="local" value="$artifactsPath" />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
             </packageSources>
           </configuration>
           "@ | Set-Content -Path $nugetConfig -Encoding UTF8
-          dotnet tool install Graft.McpServer --tool-path $toolDir --configfile $nugetConfig --prerelease
+          $mcpPkg = Get-ChildItem $artifactsPath -Filter "Graft.McpServer.*.nupkg" |
+            Where-Object { $_.Name -match '^Graft\.McpServer\.(\d.+)\.nupkg$' } |
+            Select-Object -First 1
+          if ($null -eq $mcpPkg -or $mcpPkg.Name -notmatch '^Graft\.McpServer\.(\d.+)\.nupkg$') {
+            throw "Graft.McpServer nupkg was not produced in $artifactsPath"
+          }
+          $mcpVersion = $Matches[1]
+          dotnet tool install Graft.McpServer --tool-path $toolDir --configfile $nugetConfig --version $mcpVersion
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exe = Join-Path $toolDir "graft-mcp.exe"
           if (-not (Test-Path $exe)) { throw "Expected tool executable at $exe" }

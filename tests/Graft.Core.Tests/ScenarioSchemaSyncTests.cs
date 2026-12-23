@@ -135,6 +135,80 @@ public sealed class ScenarioSchemaSyncTests
             .Select(e => e.GetString()!)
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(Order(messageBoxEnum), Order(ScenarioJson.AllowedMessageBoxResults));
+
+        var expectedEasings = new HashSet<string>(StringComparer.Ordinal)
+        {
+            Graft.Protocol.MouseEasings.EaseInOut,
+            Graft.Protocol.MouseEasings.Linear,
+        };
+        foreach (var easingAction in new[] { "moveHuman", "clickHuman", "doubleClickHuman", "dragHuman" })
+        {
+            var easingEnum = defs.GetProperty(easingAction)
+                .GetProperty("properties")
+                .GetProperty("easing")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(e => e.GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(expectedEasings), Order(easingEnum));
+        }
+
+        var expectedButtons = new HashSet<string>(StringComparer.Ordinal) { Graft.Protocol.MouseButtons.Left, Graft.Protocol.MouseButtons.Right };
+        var buttonEnum = defs.GetProperty("clickHuman")
+            .GetProperty("properties")
+            .GetProperty("button")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(expectedButtons), Order(buttonEnum));
+
+        var expectedStates = Graft.Protocol.Messages.WindowStates.All.ToHashSet(StringComparer.Ordinal);
+        var stateEnum = defs.GetProperty("setWindowState")
+            .GetProperty("properties")
+            .GetProperty("state")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(expectedStates), Order(stateEnum));
+
+        var targetSchemaProps = defs.GetProperty("target")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var selectorProps = typeof(Graft.Core.Selectors.Selector)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.GetCustomAttribute<System.Text.Json.Serialization.JsonIgnoreAttribute>() is null)
+            .Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..])
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(selectorProps), Order(targetSchemaProps));
+    }
+
+    /// <summary>
+    /// The launch schema enforces symmetric dependentRequired pairing for initial window size and position properties.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Read $defs.launch.dependentRequired from docs/scenario.schema.json
+    ///
+    /// Expected:
+    /// - Width and height require each other, and X and Y require each other
+    /// </remarks>
+    [Fact]
+    public void LaunchSchema_DeclaresInitialWindowPairDependencies()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        var dependentRequired = schema.RootElement.GetProperty("$defs").GetProperty("launch").GetProperty("dependentRequired");
+
+        Assert.Equal(["initialWindowHeight"], dependentRequired.GetProperty("initialWindowWidth").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowWidth"], dependentRequired.GetProperty("initialWindowHeight").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowY"], dependentRequired.GetProperty("initialWindowX").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowX"], dependentRequired.GetProperty("initialWindowY").EnumerateArray().Select(e => e.GetString()));
     }
 
     /// <summary>
@@ -199,6 +273,9 @@ public sealed class ScenarioSchemaSyncTests
     [Theory]
     [InlineData("1e309")]
     [InlineData("1e20")]
+    [InlineData("1e-10")]
+    [InlineData("4294967.295")]
+    [InlineData("5000000")]
     public void Parse_LaunchOverflowOrNonFiniteTimeout_ThrowsGraftException(string timeoutLiteral)
     {
         var json = $$"""{ "v": 1, "steps": [ { "action": "launch", "appPath": "App.exe", "timeoutSeconds": {{timeoutLiteral}} } ] }""";

@@ -171,6 +171,76 @@ public sealed class AgentTests : IDisposable
     }
 
     /// <summary>
+    /// Stop releases the state lock before waiting for session disposal so shutdown callbacks can read Agent state without blocking.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started with a fake IWindowCatalog whose ListWindows waits for Agent.ShutdownToken then reads IsRunning, Current, and Backend
+    ///
+    /// Steps:
+    /// - Handshake and send listWindows
+    /// - Once inside ListWindows, invoke Agent.Stop from another task
+    ///
+    /// Expected:
+    /// - Agent.Stop completes within 2s (before the 5s dispose wait timeout)
+    /// - The callback observes IsRunning=false, Current=null, and the registered Backend
+    /// </remarks>
+    [Fact]
+    public async Task Stop_ReleasesStateLockBeforeDispose_AllowsShutdownCallbackToReadAgentState()
+    {
+        var pipeName = "graft-gate-" + Guid.NewGuid().ToString("N");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observedRunning = true;
+        AgentSession? observedCurrent = null;
+        AgentBackend? observedBackend = null;
+
+        var backend = new AgentBackend
+        {
+            WindowCatalog = new ShutdownAwareWindowCatalog(() =>
+            {
+                entered.TrySetResult();
+                Agent.ShutdownToken.WaitHandle.WaitOne(TimeSpan.FromSeconds(4));
+                observedRunning = Agent.IsRunning;
+                observedCurrent = Agent.Current;
+                observedBackend = Agent.Backend;
+            }),
+        };
+
+        Agent.Use(backend);
+        PipeTestClient.Start(pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        var rpcTask = PipeTestClient.SendAsync(
+            client,
+            new Graft.Protocol.Messages.RequestMessage
+            {
+                V = Graft.Protocol.ProtocolVersion.Current,
+                Id = "2",
+                Method = Graft.Protocol.ProtocolMethods.ListWindows,
+            }
+        );
+
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Run(Agent.Stop).WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.False(observedRunning);
+        Assert.Null(observedCurrent);
+        Assert.Same(backend, observedBackend);
+        try
+        {
+            await rpcTask.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex) when (ex is EndOfStreamException or IOException)
+        {
+            // Expected when Agent.Stop closes the pipe before the response frame is written.
+        }
+
+        Agent.Reset();
+    }
+
+    /// <summary>
     /// Concurrent AgentSession.Dispose calls succeed without throwing.
     /// </summary>
     /// <remarks>
@@ -190,5 +260,22 @@ public sealed class AgentTests : IDisposable
         var session = new AgentSession(pipeName, "secret", backend: null);
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(session.Dispose)));
+    }
+
+    private sealed class ShutdownAwareWindowCatalog(Action onListWindows) : Graft.Instrumentation.Windows.IWindowCatalog
+    {
+        public Graft.Protocol.Messages.ListWindowsResult ListWindows()
+        {
+            onListWindows();
+            return new Graft.Protocol.Messages.ListWindowsResult { Windows = [] };
+        }
+
+        public void SwitchWindow(int windowId) => throw new NotSupportedException();
+
+        public void ResizeWindow(int? windowId, double width, double height) => throw new NotSupportedException();
+
+        public void MoveWindow(int? windowId, double left, double top) => throw new NotSupportedException();
+
+        public void SetWindowState(int? windowId, string state) => throw new NotSupportedException();
     }
 }

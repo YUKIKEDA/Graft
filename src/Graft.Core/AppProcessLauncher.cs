@@ -38,7 +38,8 @@ internal static class AppProcessLauncher
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
 
-        if (!File.Exists(appPath))
+        var fullAppPath = Path.GetFullPath(appPath);
+        if (!File.Exists(fullAppPath))
         {
             throw new GraftException(GraftErrorCodes.ActionFailed, $"App path not found: {appPath}");
         }
@@ -48,7 +49,7 @@ internal static class AppProcessLauncher
             throw new GraftException(GraftErrorCodes.ActionFailed, $"Working directory not found: {workingDirectory}");
         }
 
-        var psi = BuildStartInfo(appPath, pipeName, token, configuration, extraEnvironment, workingDirectory, arguments, noBuild);
+        var psi = BuildStartInfo(fullAppPath, pipeName, token, configuration, extraEnvironment, workingDirectory, arguments, noBuild);
 
         var process = Process.Start(psi) ?? throw new GraftException(GraftErrorCodes.ActionFailed, "Failed to start application process.");
         try
@@ -115,7 +116,7 @@ internal static class AppProcessLauncher
         {
             foreach (var (key, value) in extraEnvironment)
             {
-                if (string.IsNullOrWhiteSpace(key) || value is null)
+                if (string.IsNullOrWhiteSpace(key) || value is null || IsReservedGraftVariable(key))
                 {
                     continue;
                 }
@@ -129,12 +130,16 @@ internal static class AppProcessLauncher
         psi.Environment[GraftEnvironmentNames.PipeName] = pipeName;
         psi.Environment[GraftEnvironmentNames.ConnectToken] = token;
 
-        if (appPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        // Resolve relative app paths against the controller working directory so WorkingDirectory cannot break lookup.
+        var fullAppPath = Path.GetFullPath(appPath);
+        var nonNullArgs = FilterNonNullArguments(arguments);
+
+        if (fullAppPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
             psi.FileName = "dotnet";
             psi.ArgumentList.Add("run");
             psi.ArgumentList.Add("--project");
-            psi.ArgumentList.Add(appPath);
+            psi.ArgumentList.Add(fullAppPath);
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(configuration);
             if (noBuild)
@@ -142,34 +147,49 @@ internal static class AppProcessLauncher
                 psi.ArgumentList.Add("--no-build");
             }
 
-            if (arguments is { Count: > 0 })
+            if (nonNullArgs.Count > 0)
             {
                 psi.ArgumentList.Add("--");
-                foreach (var arg in arguments)
+                foreach (var arg in nonNullArgs)
                 {
-                    if (arg is not null)
-                    {
-                        psi.ArgumentList.Add(arg);
-                    }
+                    psi.ArgumentList.Add(arg);
                 }
             }
         }
         else
         {
-            psi.FileName = appPath;
-            if (arguments is { Count: > 0 })
+            psi.FileName = fullAppPath;
+            foreach (var arg in nonNullArgs)
             {
-                foreach (var arg in arguments)
-                {
-                    if (arg is not null)
-                    {
-                        psi.ArgumentList.Add(arg);
-                    }
-                }
+                psi.ArgumentList.Add(arg);
             }
         }
 
         return psi;
+    }
+
+    private static bool IsReservedGraftVariable(string key) =>
+        key.Equals(GraftEnvironmentNames.Enable, StringComparison.OrdinalIgnoreCase)
+        || key.Equals(GraftEnvironmentNames.PipeName, StringComparison.OrdinalIgnoreCase)
+        || key.Equals(GraftEnvironmentNames.ConnectToken, StringComparison.OrdinalIgnoreCase);
+
+    private static List<string> FilterNonNullArguments(IReadOnlyList<string>? arguments)
+    {
+        var result = new List<string>();
+        if (arguments is null)
+        {
+            return result;
+        }
+
+        foreach (var arg in arguments)
+        {
+            if (arg is not null)
+            {
+                result.Add(arg);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>

@@ -201,6 +201,165 @@ public sealed class InvariantAndApiSurfaceTests
         }
     }
 
+    /// <summary>
+    /// Direct AgentConnection methods reject non-finite offsets and negative indexes or cell coordinates before IPC.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Connected session backed by a fake agent that throws if any post-handshake RPC arrives
+    ///
+    /// Steps:
+    /// - Call ClickAtAsync, ScrollIntoViewAsync, SelectAsync, SelectManyAsync, GetCellTextAsync, SetCellValueAsync, and SelectCellAsync on AgentConnection with invalid arguments
+    ///
+    /// Expected:
+    /// - Every call throws ArgumentOutOfRangeException without triggering IPC
+    /// </remarks>
+    [Fact]
+    public async Task AgentConnection_InvalidOffsetsAndIndexes_ThrowArgumentOutOfRangeBeforeIpc()
+    {
+        var pipeName = "graft-conn-invalid-" + Guid.NewGuid().ToString("N");
+        var server = RunEmptyTreeAgentAsync(pipeName, failOnRpc: true);
+        await using var session = await CreateSessionAsync(pipeName, TimeSpan.FromSeconds(2));
+        try
+        {
+            var conn = session.Connection;
+            var target = new SelectorQuery { AutomationId = "Grid" };
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.ClickAtAsync(target, double.NaN, 0));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.ClickAtAsync(target, 0, double.PositiveInfinity));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.ScrollIntoViewAsync(target, -1));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.SelectAsync(target, -1));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.SelectManyAsync(target, [0, -2]));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.GetCellTextAsync(target, -1, 0));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.GetCellTextAsync(target, 0, -1));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.SetCellValueAsync(target, -1, 0, "v"));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.SetCellValueAsync(target, 0, -1, "v"));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.SelectCellAsync(target, -1, 0));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.SelectCellAsync(target, 0, -1));
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// ScreenshotCaptureOptions validation rejects invalid padding, background, and target entries before polling or IPC.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Connected session backed by a fake agent that throws if any post-handshake RPC arrives
+    /// - Invalid ScreenshotCaptureOptions covering negative padding, bad background, null target, null selector, empty selector, and negative Nth
+    ///
+    /// Steps:
+    /// - Call AgentConnection.ScreenshotAsync, GraftSession.ScreenshotAsync, and ElementQuery.ScreenshotAsync with each invalid options instance
+    ///
+    /// Expected:
+    /// - Negative PaddingPx and Nth throw ArgumentOutOfRangeException; other invalid fields throw ArgumentException
+    /// - No RPC is sent
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotAsync_InvalidCaptureOptions_ThrowsBeforePollingOrIpc()
+    {
+        var pipeName = "graft-shot-invalid-" + Guid.NewGuid().ToString("N");
+        var server = RunEmptyTreeAgentAsync(pipeName, failOnRpc: true);
+        await using var session = await CreateSessionAsync(pipeName, TimeSpan.FromSeconds(2));
+        try
+        {
+            var conn = session.Connection;
+            var query = session.GetByAutomationId("Missing");
+
+            var badPadding = new ScreenshotCaptureOptions { PaddingPx = -1 };
+            var badNth = new ScreenshotCaptureOptions
+            {
+                Targets =
+                [
+                    new ScreenshotTarget
+                    {
+                        Selector = new SelectorQuery { AutomationId = "A", Nth = -1 },
+                    },
+                ],
+            };
+            var badBackground = new ScreenshotCaptureOptions { Background = "magenta" };
+            var nullTarget = new ScreenshotCaptureOptions { Targets = [null!] };
+            var nullSelector = new ScreenshotCaptureOptions { Targets = [new ScreenshotTarget { Selector = null! }] };
+            var emptySelector = new ScreenshotCaptureOptions { Targets = [new ScreenshotTarget { Selector = new SelectorQuery() }] };
+
+            foreach (var options in new[] { badPadding, badNth })
+            {
+                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.ScreenshotAsync(null, options));
+                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => session.ScreenshotAsync(options));
+                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => query.ScreenshotAsync(options));
+            }
+
+            foreach (var options in new[] { badBackground, nullTarget, nullSelector, emptySelector })
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => conn.ScreenshotAsync(null, options));
+                await Assert.ThrowsAsync<ArgumentException>(() => session.ScreenshotAsync(options));
+                await Assert.ThrowsAsync<ArgumentException>(() => query.ScreenshotAsync(options));
+            }
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// GraftSession.ResizeWindowAsync and MoveWindowAsync format fractional DIP values with InvariantCulture under de-DE.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - CurrentThread.CurrentCulture and CurrentUICulture set to de-DE
+    /// - Fake agent accepts resizeWindow and moveWindow and returns an empty tree so WaitForAsync produces a FailureReport
+    ///
+    /// Steps:
+    /// - Call ResizeWindowAsync(800.5, 600.25) and MoveWindowAsync(10.5, 25.5)
+    /// - Trigger WaitForAsync failure to inspect RecentOperations
+    ///
+    /// Expected:
+    /// - RecentOperations record "width=800.5, height=600.25" and "left=10.5, top=25.5"
+    /// </remarks>
+    [Fact]
+    public async Task WindowGeometryDetails_UnderGermanCulture_UseInvariantDecimalSeparator()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        var german = CultureInfo.GetCultureInfo("de-DE");
+        CultureInfo.CurrentCulture = german;
+        CultureInfo.CurrentUICulture = german;
+
+        var pipeName = "graft-win-culture-" + Guid.NewGuid().ToString("N");
+        var server = RunEmptyTreeAgentAsync(pipeName, allowWindowGeometry: true);
+        await using var session = await CreateSessionAsync(pipeName, TimeSpan.FromMilliseconds(100));
+        try
+        {
+            await session.ResizeWindowAsync(800.5, 600.25);
+            await session.MoveWindowAsync(10.5, 25.5);
+
+            var waitEx = await Assert.ThrowsAsync<GraftException>(() => session.GetByAutomationId("Missing").WaitForAsync());
+            Assert.NotNull(waitEx.Report);
+            Assert.NotNull(waitEx.Report.RecentOperations);
+            Assert.Contains(
+                waitEx.Report.RecentOperations,
+                op => op.Action == FailureSteps.ResizeWindow && op.Detail == "width=800.5, height=600.25"
+            );
+            Assert.Contains(waitEx.Report.RecentOperations, op => op.Action == FailureSteps.MoveWindow && op.Detail == "left=10.5, top=25.5");
+            if (waitEx.Report.ScreenshotPath is { } path && File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.CurrentUICulture = previousUiCulture;
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     private static async Task<GraftSession> CreateSessionAsync(string pipeName, TimeSpan timeout)
     {
         var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
@@ -225,7 +384,7 @@ public sealed class InvariantAndApiSurfaceTests
         };
     }
 
-    private static async Task RunEmptyTreeAgentAsync(string pipeName, bool failOnRpc = false)
+    private static async Task RunEmptyTreeAgentAsync(string pipeName, bool failOnRpc = false, bool allowWindowGeometry = false)
     {
         await using var server = new NamedPipeServerStream(
             pipeName,
@@ -255,6 +414,20 @@ public sealed class InvariantAndApiSurfaceTests
                 if (failOnRpc)
                 {
                     throw new InvalidOperationException($"Unexpected RPC '{request.Method}' before argument validation.");
+                }
+
+                if (allowWindowGeometry && request.Method is ProtocolMethods.ResizeWindow or ProtocolMethods.MoveWindow)
+                {
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = request.Id,
+                            Ok = true,
+                        }
+                    );
+                    continue;
                 }
 
                 if (request.Method == ProtocolMethods.GetTree)

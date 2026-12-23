@@ -85,7 +85,7 @@ public sealed class MessageBoxArmTests
     }
 
     /// <summary>
-    /// RecordCapture persists the latest MessageBoxCapture until Reset clears it.
+    /// RecordCapture persists the latest MessageBoxCapture until ArmResult or Reset clears it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -94,13 +94,14 @@ public sealed class MessageBoxArmTests
     /// Steps:
     /// - Record a capture with text, caption, button, and icon.
     /// - Read LastCapture twice.
-    /// - Call Reset and read LastCapture again.
+    /// - Call ArmResult("OK") and verify LastCapture is cleared.
+    /// - Record again, call Reset, and read LastCapture.
     ///
     /// Expected:
-    /// - LastCapture returns the recorded payload on repeated reads and becomes null after Reset.
+    /// - LastCapture returns the recorded payload on repeated reads and becomes null after ArmResult or Reset.
     /// </remarks>
     [Fact]
-    public void RecordCapture_StoresLatestUntilReset()
+    public void RecordCapture_StoresLatestUntilArmResultOrReset()
     {
         MessageBoxArm.Reset();
         var capture = new MessageBoxCapture
@@ -115,6 +116,10 @@ public sealed class MessageBoxArmTests
         Assert.Equal(capture, MessageBoxArm.LastCapture);
         Assert.Equal(capture, MessageBoxArm.LastCapture);
 
+        MessageBoxArm.ArmResult("OK");
+        Assert.Null(MessageBoxArm.LastCapture);
+
+        MessageBoxArm.RecordCapture(capture);
         MessageBoxArm.Reset();
         Assert.Null(MessageBoxArm.LastCapture);
     }

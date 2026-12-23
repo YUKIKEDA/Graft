@@ -82,6 +82,149 @@ public sealed partial class AgentConnection
         WheelAsync(ByAutomationId(automationId), delta, cancellationToken);
 
     /// <summary>
+    /// Calls <c>moveHuman</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="durationMs">Total move duration in milliseconds.</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when moveHuman succeeds.</returns>
+    public Task MoveHumanAsync(
+        string automationId,
+        int durationMs,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => MoveHumanAsync(ByAutomationId(automationId), durationMs, options, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>clickHuman</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="durationMs">Total move duration in milliseconds.</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clickHuman succeeds.</returns>
+    public Task ClickHumanAsync(
+        string automationId,
+        int durationMs,
+        string button = MouseButtons.Left,
+        int pressMs = 50,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => ClickHumanAsync(ByAutomationId(automationId), durationMs, button, pressMs, options, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>doubleClickHuman</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="durationMs">Total move duration in milliseconds.</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
+    /// <param name="intervalMs">Pause between clicks in milliseconds.</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when doubleClickHuman succeeds.</returns>
+    public Task DoubleClickHumanAsync(
+        string automationId,
+        int durationMs,
+        int pressMs = 50,
+        int intervalMs = 80,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => DoubleClickHumanAsync(ByAutomationId(automationId), durationMs, pressMs, intervalMs, options, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>dragHuman</c> from one automation id to another.
+    /// </summary>
+    /// <param name="automationId">Source automation id.</param>
+    /// <param name="toAutomationId">Destination automation id.</param>
+    /// <param name="durationMs">Drag move duration in milliseconds.</param>
+    /// <param name="moveDurationMs">Optional move-to-source duration in milliseconds.</param>
+    /// <param name="holdMs">Optional dwell duration in milliseconds.</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        string automationId,
+        string toAutomationId,
+        int durationMs,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => DragHumanAsync(ByAutomationId(automationId), ByAutomationId(toAutomationId), durationMs, moveDurationMs, holdMs, options, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>wheelHuman</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="delta">Total wheel delta.</param>
+    /// <param name="steps">Number of wheel steps.</param>
+    /// <param name="intervalMs">Pause between wheel steps in milliseconds.</param>
+    /// <param name="moveDurationMs">Optional move duration in milliseconds.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when wheelHuman succeeds.</returns>
+    public Task WheelHumanAsync(
+        string automationId,
+        int delta,
+        int steps,
+        int intervalMs,
+        int moveDurationMs = 0,
+        CancellationToken cancellationToken = default
+    ) => WheelHumanAsync(ByAutomationId(automationId), delta, steps, intervalMs, moveDurationMs, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>waitForStable</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
+    /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
+    /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when waitForStable succeeds.</returns>
+    public Task WaitForStableAsync(
+        string automationId,
+        int? stableFrames = null,
+        int? frameIntervalMs = null,
+        int? timeoutMs = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        bool checkStability = true,
+        CancellationToken cancellationToken = default
+    ) =>
+        WaitForStableAsync(
+            ByAutomationId(automationId),
+            stableFrames,
+            frameIntervalMs,
+            timeoutMs,
+            checkOcclusion,
+            tolerance,
+            checkStability,
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Calls <c>highlight</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="durationMs">Optional auto-removal duration in milliseconds.</param>
+    /// <param name="label">Optional caption label.</param>
+    /// <param name="color">Optional color string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when highlight succeeds.</returns>
+    public Task HighlightAsync(
+        string automationId,
+        int? durationMs = null,
+        string? label = null,
+        string? color = null,
+        CancellationToken cancellationToken = default
+    ) => HighlightAsync(ByAutomationId(automationId), durationMs, label, color, cancellationToken);
+
+    /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.
     /// </summary>
     /// <param name="automationId">Target automation id.</param>

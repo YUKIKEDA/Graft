@@ -322,13 +322,16 @@ public sealed class AgentConnectionProtocolTests
         var pipeName = NewPipeName();
         var calls = 0;
         var png = new byte[] { 1, 2, 3, 4 };
+        var requestReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseServer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = RunFakeAgentAsync(
             pipeName,
             async (stream, request) =>
             {
                 if (Interlocked.Increment(ref calls) == 1)
                 {
-                    await Task.Delay(300);
+                    requestReceived.TrySetResult();
+                    await releaseServer.Task;
                     await JsonMessageCodec.WriteResponseAsync(
                         stream,
                         new ResponseMessage
@@ -357,11 +360,15 @@ public sealed class AgentConnectionProtocolTests
 
         await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
 
-        using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+        using (var cts = new CancellationTokenSource())
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.ScreenshotAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(2)));
+            var screenshotTask = connection.ScreenshotAsync(cts.Token);
+            await requestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => screenshotTask.WaitAsync(TimeSpan.FromSeconds(2)));
         }
 
+        releaseServer.TrySetResult();
         await connection.InvokeAsync("after").WaitAsync(TimeSpan.FromSeconds(2));
 
         await connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
@@ -423,6 +430,51 @@ public sealed class AgentConnectionProtocolTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => connection.InvokeAsync("after"));
 
         serverRelease.Cancel();
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
+    /// SelectManyAsync accepts an empty index list and sends it on the wire to clear selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent captures the selectMany request payload and replies ok=true
+    ///
+    /// Steps:
+    /// - ConnectAsync, then call SelectManyAsync with an empty array
+    ///
+    /// Expected:
+    /// - Call succeeds and the wire params contain "indexes":[]
+    /// </remarks>
+    [Fact]
+    public async Task SelectManyAsync_EmptyIndexes_SendsEmptyArrayAndSucceeds()
+    {
+        var pipeName = NewPipeName();
+        string? capturedParams = null;
+        var server = RunFakeAgentAsync(
+            pipeName,
+            async (stream, request) =>
+            {
+                capturedParams = request.Params?.GetRawText();
+                await JsonMessageCodec.WriteResponseAsync(
+                    stream,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = request.Id,
+                        Ok = true,
+                    }
+                );
+            }
+        );
+
+        await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
+        await connection.SelectManyAsync(new SelectorQuery { AutomationId = "List" }, []);
+
+        Assert.NotNull(capturedParams);
+        Assert.Contains("\"indexes\":[]", capturedParams, StringComparison.Ordinal);
+
+        await connection.DisposeAsync();
         await server.WaitAsync(TimeSpan.FromSeconds(5));
     }
 

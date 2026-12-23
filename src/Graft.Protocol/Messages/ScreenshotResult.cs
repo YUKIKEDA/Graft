@@ -30,4 +30,39 @@ public sealed class ScreenshotResult
     /// </summary>
     [JsonPropertyName("byteLength")]
     public int ByteLength { get; init; }
+
+    /// <summary>
+    /// Gets the exact integer pixel width of the encoded PNG.
+    /// </summary>
+    [JsonPropertyName("pixelWidth")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PixelWidth { get; init; }
+
+    /// <summary>
+    /// Gets the exact integer pixel height of the encoded PNG.
+    /// </summary>
+    [JsonPropertyName("pixelHeight")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PixelHeight { get; init; }
+
+    /// <summary>
+    /// Gets the horizontal DPI of the captured visual.
+    /// </summary>
+    [JsonPropertyName("dpiX")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? DpiX { get; init; }
+
+    /// <summary>
+    /// Gets the vertical DPI of the captured visual.
+    /// </summary>
+    [JsonPropertyName("dpiY")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? DpiY { get; init; }
+
+    /// <summary>
+    /// Gets resolved element bounds measured in the same UI dispatcher frame as the screenshot render.
+    /// </summary>
+    [JsonPropertyName("bounds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ScreenshotElementBounds>? Bounds { get; init; }
 }

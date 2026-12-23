@@ -228,6 +228,57 @@ public sealed class OperationTimelineTests
     }
 
     /// <summary>
+    /// Reusing an output directory with an existing frames/0001.png preserves the prior frame and deletes only new files on OnFailure discard.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Existing OutputDirectory contains frames/0001.png with prior sentinel bytes
+    /// - Retention is OnFailure and MarkFailed is never called
+    ///
+    /// Steps:
+    /// - Capture one frame with distinct PNG bytes
+    /// - Call FinalizeArtifactsAsync
+    ///
+    /// Expected:
+    /// - New frame is written without overwriting frames/0001.png (uses 0002.png)
+    /// - FinalizeArtifactsAsync returns null, deletes 0002.png, and leaves frames/0001.png untouched with its original bytes
+    /// </remarks>
+    [Fact]
+    public async Task Finalize_OnFailure_ReusedOutputDirectory_DoesNotOverwriteOrDeleteExistingFrame()
+    {
+        var dir = NewTempDir();
+        try
+        {
+            var framesDir = Path.Combine(dir, "frames");
+            Directory.CreateDirectory(framesDir);
+            var existingFrame = Path.Combine(framesDir, "0001.png");
+            var existingBytes = new byte[] { 10, 20, 30, 40 };
+            await File.WriteAllBytesAsync(existingFrame, existingBytes);
+
+            var newPng = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 99 };
+            var timeline = new OperationTimeline(
+                new TimelineOptions { OutputDirectory = dir, Retention = TimelineRetention.OnFailure },
+                _ => Task.FromResult(newPng)
+            );
+
+            await timeline.CaptureAfterAsync("invoke", "x");
+            Assert.Equal(existingBytes, await File.ReadAllBytesAsync(existingFrame));
+            Assert.True(File.Exists(Path.Combine(framesDir, "0002.png")));
+
+            var index = await timeline.FinalizeArtifactsAsync();
+
+            Assert.Null(index);
+            Assert.False(File.Exists(Path.Combine(framesDir, "0002.png")));
+            Assert.True(File.Exists(existingFrame));
+            Assert.Equal(existingBytes, await File.ReadAllBytesAsync(existingFrame));
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
+    /// <summary>
     /// MaxFrames caps stored frames and skips additional captures under concurrent calls.
     /// </summary>
     /// <remarks>

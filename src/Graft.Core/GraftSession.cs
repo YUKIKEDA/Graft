@@ -27,10 +27,16 @@ public sealed class GraftSession : IAsyncDisposable
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
+        if (timeline is { HighlightDurationMs: < 0 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeline), timeline.HighlightDurationMs, "HighlightDurationMs must be zero or positive.");
+        }
+
         _process = process;
         _connection = connection;
         if (timeline is not null)
         {
+            TimelineOptions = timeline;
             _timeline = new OperationTimeline(
                 timeline,
                 async ct =>
@@ -91,6 +97,8 @@ public sealed class GraftSession : IAsyncDisposable
         set => _reports.IncludeAppDiagnostics = value;
     }
 
+    internal TimelineOptions? TimelineOptions { get; }
+
     /// <summary>
     /// Starts a scope that collects <see cref="GraftException"/> failures from <see cref="SoftAssertScope.Check"/>.
     /// </summary>
@@ -104,8 +112,8 @@ public sealed class GraftSession : IAsyncDisposable
     /// Starts a named logical test step (supporting nesting) for timeline grouping and failure report breadcrumbs.
     /// </summary>
     /// <param name="name">Non-empty step label.</param>
-    /// <returns>An <see cref="IDisposable"/> handle that closes the step when disposed.</returns>
-    public IDisposable BeginStep(string name) => _stepTracker.Begin(name);
+    /// <returns>A <see cref="StepScope"/> that closes the step when disposed and exposes <see cref="StepScope.MarkFailed"/>.</returns>
+    public StepScope BeginStep(string name) => _stepTracker.Begin(name);
 
     /// <summary>
     /// Runs <paramref name="action"/> inside a named logical test step (supporting nesting), recording timing and pass/fail status.
@@ -136,7 +144,10 @@ public sealed class GraftSession : IAsyncDisposable
     public ElementQuery GetBy(Selector selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new ElementQuery(new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports), selector);
+        return new ElementQuery(
+            new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports, TimelineOptions),
+            selector
+        );
     }
 
     /// <summary>
@@ -239,7 +250,12 @@ public sealed class GraftSession : IAsyncDisposable
         try
         {
             await _connection.ResizeWindowAsync(width, height, windowId, cancellationToken).ConfigureAwait(false);
-            await RecordSuccessAsync(FailureSteps.ResizeWindow, $"width={width}, height={height}", cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.ResizeWindow,
+                    string.Create(CultureInfo.InvariantCulture, $"width={width}, height={height}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
         catch (GraftException ex) when (ex.Report is null)
         {
@@ -262,7 +278,12 @@ public sealed class GraftSession : IAsyncDisposable
         try
         {
             await _connection.MoveWindowAsync(left, top, windowId, cancellationToken).ConfigureAwait(false);
-            await RecordSuccessAsync(FailureSteps.MoveWindow, $"left={left}, top={top}", cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.MoveWindow,
+                    string.Create(CultureInfo.InvariantCulture, $"left={left}, top={top}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
         catch (GraftException ex) when (ex.Report is null)
         {
@@ -582,13 +603,38 @@ public sealed class GraftSession : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Screenshot meta and PNG bytes.</returns>
     /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
-    public async Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)
+    public Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default) => ScreenshotAsync(options: null, cancellationToken);
+
+    /// <summary>
+    /// Captures a PNG screenshot of the current target window with optional atomic bounds targets and background fill.
+    /// Open ToolTips, Popups, and ContextMenus are composited in screen space.
+    /// </summary>
+    /// <param name="options">Optional capture options (targets, padding, background).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Screenshot meta, DPI, optional bounds, and PNG bytes.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions? options, CancellationToken cancellationToken = default)
     {
         try
         {
-            var (meta, pngBytes) = await _connection.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-            var shot = new Screenshot(meta.Format, meta.Width, meta.Height, pngBytes);
-            await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{shot.PngBytes.Length}", cancellationToken, shot.PngBytes)
+            var (meta, pngBytes) = await _connection.ScreenshotAsync(target: null, options, cancellationToken).ConfigureAwait(false);
+            var shot = new Screenshot(
+                meta.Format,
+                meta.Width,
+                meta.Height,
+                pngBytes,
+                meta.PixelWidth,
+                meta.PixelHeight,
+                meta.DpiX,
+                meta.DpiY,
+                meta.Bounds
+            );
+            await RecordSuccessAsync(
+                    FailureSteps.Screenshot,
+                    $"{shot.Width}x{shot.Height}:{pngBytes.Length}",
+                    cancellationToken,
+                    _timeline is null ? null : pngBytes
+                )
                 .ConfigureAwait(false);
             return shot;
         }
@@ -669,6 +715,13 @@ public sealed class GraftSession : IAsyncDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return _timeline?.FinalizeArtifacts();
     }
+
+    /// <summary>
+    /// Removes all active highlight overlays rendered by <c>highlight</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clearHighlight succeeds.</returns>
+    public Task ClearHighlightAsync(CancellationToken cancellationToken = default) => Connection.ClearHighlightAsync(cancellationToken);
 
     /// <summary>
     /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).

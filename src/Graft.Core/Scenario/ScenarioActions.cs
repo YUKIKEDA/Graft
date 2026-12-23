@@ -40,6 +40,30 @@ public static class ScenarioActions
     /// <summary>Scroll the mouse wheel over an element.</summary>
     public const string Wheel = FailureSteps.Wheel;
 
+    /// <summary>Move the cursor to an element along an eased trajectory.</summary>
+    public const string MoveHuman = FailureSteps.MoveHuman;
+
+    /// <summary>Move the cursor to an element along an eased trajectory and click.</summary>
+    public const string ClickHuman = FailureSteps.ClickHuman;
+
+    /// <summary>Move the cursor to an element along an eased trajectory and double-click.</summary>
+    public const string DoubleClickHuman = FailureSteps.DoubleClickHuman;
+
+    /// <summary>Drag from one element to another along an eased trajectory.</summary>
+    public const string DragHuman = FailureSteps.DragHuman;
+
+    /// <summary>Scroll the mouse wheel over an element in paced steps.</summary>
+    public const string WheelHuman = FailureSteps.WheelHuman;
+
+    /// <summary>Wait until an element's bounds stabilize and optionally check hit-test occlusion.</summary>
+    public const string WaitForStable = FailureSteps.WaitForStable;
+
+    /// <summary>Render a non-hit-testable highlight overlay around an element.</summary>
+    public const string Highlight = FailureSteps.Highlight;
+
+    /// <summary>Remove all active highlight overlays.</summary>
+    public const string ClearHighlight = FailureSteps.ClearHighlight;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 
@@ -117,6 +141,9 @@ public static class ScenarioActions
 
     /// <summary>Wait until an element is gone or not visible.</summary>
     public const string ExpectGone = FailureSteps.ExpectGone;
+
+    /// <summary>Expect the number of elements matching a selector.</summary>
+    public const string ExpectCount = FailureSteps.ExpectCount;
 
     /// <summary>Assert that no WPF data-binding errors have been captured.</summary>
     public const string ExpectNoBindingErrors = FailureSteps.ExpectNoBindingErrors;

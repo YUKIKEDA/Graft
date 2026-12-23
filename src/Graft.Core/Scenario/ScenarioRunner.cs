@@ -20,16 +20,25 @@ public static class ScenarioRunner
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the scenario finishes successfully.</returns>
     /// <exception cref="GraftException">Validation, launch, or step execution failed.</exception>
-    public static async Task RunAsync(ScenarioDocument scenario, ScenarioRunOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task RunAsync(ScenarioDocument scenario, ScenarioRunOptions? options = null, CancellationToken cancellationToken = default) =>
+        RunAsync(scenario, options, Application.LaunchAsync, cancellationToken);
+
+    internal static async Task RunAsync(
+        ScenarioDocument scenario,
+        ScenarioRunOptions? options,
+        Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(launcher);
         ValidateOperations(scenario.Operations);
 
         var holder = new SessionHolder();
         var failed = false;
         try
         {
-            await ExecuteAsync(scenario.Operations, holder, options, cancellationToken).ConfigureAwait(false);
+            await ExecuteAsync(scenario.Operations, holder, launcher, options, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -60,9 +69,70 @@ public static class ScenarioRunner
         }
     }
 
+    internal static (
+        ScreenshotCaptureOptions Options,
+        Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
+    ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
+    {
+        var targets = new List<ScreenshotTarget>();
+        var idsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
+
+        string AllocateFallbackId()
+        {
+            var index = targets.Count;
+            while (true)
+            {
+                var candidate = $"target-{index++}";
+                if (usedIds.Add(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        string Register(Selectors.Selector selector)
+        {
+            var query = selector.ToQuery();
+            var key = $"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}";
+            if (idsByKey.TryGetValue(key, out var existing))
+            {
+                return existing;
+            }
+
+            var id = !string.IsNullOrWhiteSpace(query.AutomationId) && usedIds.Add(query.AutomationId) ? query.AutomationId : AllocateFallbackId();
+
+            idsByKey[key] = id;
+            targets.Add(new ScreenshotTarget { Id = id, Selector = query });
+            return id;
+        }
+
+        if (screenshot.Annotations is { Count: > 0 } annotations)
+        {
+            for (var i = 0; i < annotations.Count; i++)
+            {
+                var entry = annotations[i];
+                var targetId = entry.Target is not null ? Register(entry.Target) : null;
+                var fromId = entry.From is not null ? Register(entry.From) : null;
+                var toId = entry.To is not null ? Register(entry.To) : null;
+                map[i] = (targetId, fromId, toId);
+            }
+        }
+
+        var options = new ScreenshotCaptureOptions
+        {
+            PaddingPx = screenshot.PaddingPx,
+            Background = screenshot.Background,
+            Targets = targets.Count > 0 ? targets : null,
+        };
+        return (options, map);
+    }
+
     private static async Task ExecuteAsync(
         IReadOnlyList<ScenarioOperation> operations,
         SessionHolder holder,
+        Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
         ScenarioRunOptions? options,
         CancellationToken cancellationToken
     )
@@ -77,12 +147,12 @@ public static class ScenarioRunner
                     if (session is not null)
                     {
                         await session
-                            .StepAsync(group.Name, () => ExecuteAsync(group.Steps, holder, options, cancellationToken))
+                            .StepAsync(group.Name, () => ExecuteAsync(group.Steps, holder, launcher, options, cancellationToken))
                             .ConfigureAwait(false);
                     }
                     else
                     {
-                        await ExecuteAsync(group.Steps, holder, options, cancellationToken).ConfigureAwait(false);
+                        await ExecuteAsync(group.Steps, holder, launcher, options, cancellationToken).ConfigureAwait(false);
                     }
 
                     break;
@@ -93,7 +163,7 @@ public static class ScenarioRunner
                         throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
                     }
 
-                    holder.Session = await Application.LaunchAsync(ToLaunchOptions(launch, options), cancellationToken).ConfigureAwait(false);
+                    holder.Session = await launcher(ToLaunchOptions(launch, options), cancellationToken).ConfigureAwait(false);
                     break;
 
                 case InvokeOperation invoke:
@@ -131,9 +201,98 @@ public static class ScenarioRunner
                     await session!.GetBy(wheel.Target).WheelAsync(wheel.Delta, cancellationToken).ConfigureAwait(false);
                     break;
 
+                case MoveHumanOperation moveHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(moveHuman.Target)
+                        .MoveHumanAsync(
+                            moveHuman.DurationMs,
+                            new HumanMouseOptions
+                            {
+                                OffsetX = moveHuman.OffsetX,
+                                OffsetY = moveHuman.OffsetY,
+                                Steps = moveHuman.Steps,
+                                Easing = moveHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = moveHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case ClickHumanOperation clickHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(clickHuman.Target)
+                        .ClickHumanAsync(
+                            clickHuman.DurationMs,
+                            clickHuman.Button ?? MouseButtons.Left,
+                            clickHuman.PressMs ?? 50,
+                            new HumanMouseOptions
+                            {
+                                OffsetX = clickHuman.OffsetX,
+                                OffsetY = clickHuman.OffsetY,
+                                Steps = clickHuman.Steps,
+                                Easing = clickHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = clickHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case DoubleClickHumanOperation doubleClickHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(doubleClickHuman.Target)
+                        .DoubleClickHumanAsync(
+                            doubleClickHuman.DurationMs,
+                            doubleClickHuman.PressMs ?? 50,
+                            doubleClickHuman.IntervalMs ?? 80,
+                            new HumanMouseOptions
+                            {
+                                OffsetX = doubleClickHuman.OffsetX,
+                                OffsetY = doubleClickHuman.OffsetY,
+                                Steps = doubleClickHuman.Steps,
+                                Easing = doubleClickHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = doubleClickHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case DragHumanOperation dragHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(dragHuman.Target)
+                        .DragHumanAsync(
+                            dragHuman.To,
+                            dragHuman.DurationMs,
+                            dragHuman.MoveDurationMs,
+                            dragHuman.HoldMs ?? 30,
+                            new HumanMouseOptions
+                            {
+                                Steps = dragHuman.Steps,
+                                Easing = dragHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = dragHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case WheelHumanOperation wheelHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(wheelHuman.Target)
+                        .WheelHumanAsync(wheelHuman.Delta, wheelHuman.Steps, wheelHuman.IntervalMs, wheelHuman.MoveDurationMs, cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+
                 case SetValueOperation setValue:
                     EnsureSession(session);
-                    await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, cancellationToken).ConfigureAwait(false);
+                    await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, setValue.Redact, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case ToggleOperation toggle:
@@ -143,14 +302,14 @@ public static class ScenarioRunner
 
                 case SendKeysOperation sendKeys:
                     EnsureSession(session);
-                    await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, cancellationToken).ConfigureAwait(false);
+                    await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, sendKeys.Redact, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case TypeHumanOperation typeHuman:
                     EnsureSession(session);
                     await session!
                         .GetBy(typeHuman.Target)
-                        .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), cancellationToken)
+                        .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), typeHuman.Redact, cancellationToken)
                         .ConfigureAwait(false);
                     break;
 
@@ -161,10 +320,51 @@ public static class ScenarioRunner
 
                 case ScreenshotOperation screenshot:
                     EnsureSession(session);
+                    var needsAnnotationWriter =
+                        string.Equals(screenshot.Format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal)
+                        || string.Equals(screenshot.Format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal)
+                        || !string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                        || screenshot.Annotations is { Count: > 0 };
+
+                    if (needsAnnotationWriter && options?.AnnotationWriter is null)
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"Screenshot step requests annotated output (format='{screenshot.Format ?? ScreenshotOutputFormat.Png}'), but no IScenarioAnnotationWriter / IAnnotationRenderer is registered."
+                        );
+                    }
+
+                    var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
+                    var hasCaptureOptions =
+                        captureOptions.PaddingPx is not null || captureOptions.Background is not null || captureOptions.Targets is { Count: > 0 };
+
                     var shot = screenshot.Target is { } shotTarget
-                        ? await session!.GetBy(shotTarget).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
-                        : await session!.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-                    await shot.SaveAsync(ResolveScreenshotPath(screenshot.Path, options), cancellationToken).ConfigureAwait(false);
+                        ? (
+                            hasCaptureOptions
+                                ? await session!.GetBy(shotTarget).ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
+                                : await session!.GetBy(shotTarget).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
+                        )
+                        : (
+                            hasCaptureOptions
+                                ? await session!.ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
+                                : await session!.ScreenshotAsync(cancellationToken).ConfigureAwait(false)
+                        );
+
+                    var outputPath = ResolveScreenshotPath(screenshot.Path, options);
+                    if (needsAnnotationWriter)
+                    {
+                        var sidecarPath = string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                            ? null
+                            : ResolveScreenshotPath(screenshot.SidecarPath, options);
+                        await options!
+                            .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetIds, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await shot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+                    }
+
                     break;
 
                 case ScrollIntoViewOperation scroll:
@@ -284,9 +484,42 @@ public static class ScenarioRunner
                     await session!.GetBy(waitFor.Target).WaitForAsync(cancellationToken).ConfigureAwait(false);
                     break;
 
+                case WaitForStableOperation waitForStable:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(waitForStable.Target)
+                        .WaitForStableAsync(
+                            waitForStable.StableFrames,
+                            waitForStable.FrameIntervalMs is { } fi ? TimeSpan.FromMilliseconds(fi) : null,
+                            waitForStable.CheckOcclusion,
+                            waitForStable.Tolerance,
+                            waitForStable.TimeoutMs is { } tm ? TimeSpan.FromMilliseconds(tm) : null,
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case HighlightOperation highlight:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(highlight.Target)
+                        .HighlightAsync(highlight.DurationMs, highlight.Label, highlight.Color, cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+
+                case ClearHighlightOperation:
+                    EnsureSession(session);
+                    await session!.ClearHighlightAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+
                 case ExpectGoneOperation expectGone:
                     EnsureSession(session);
                     await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case ExpectCountOperation expectCount:
+                    EnsureSession(session);
+                    await session!.GetBy(expectCount.Target).ExpectCountAsync(expectCount.Count, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case ExpectNoBindingErrorsOperation:
@@ -313,14 +546,20 @@ public static class ScenarioRunner
                     {
                         await session!
                             .GetBy(setCellValue.Target)
-                            .SetCellValueAsync(setCellValue.Row, setCellValue.Column!.Value, setCellValue.Value, cancellationToken)
+                            .SetCellValueAsync(
+                                setCellValue.Row,
+                                setCellValue.Column!.Value,
+                                setCellValue.Value,
+                                setCellValue.Redact,
+                                cancellationToken
+                            )
                             .ConfigureAwait(false);
                     }
                     else
                     {
                         await session!
                             .GetBy(setCellValue.Target)
-                            .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, cancellationToken)
+                            .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, setCellValue.Redact, cancellationToken)
                             .ConfigureAwait(false);
                     }
 
@@ -530,6 +769,46 @@ public static class ScenarioRunner
 
                     ValidateOperationsCore(group.Steps, allowLaunchAtZero: false);
                     break;
+
+                case LaunchOperation launch:
+                    if (launch.InitialWindowWidth is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowWidth must be positive.");
+                    }
+
+                    if (launch.InitialWindowHeight is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowHeight must be positive.");
+                    }
+
+                    if ((launch.InitialWindowWidth is null) != (launch.InitialWindowHeight is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size."
+                        );
+                    }
+
+                    if ((launch.InitialWindowX is null) != (launch.InitialWindowY is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position."
+                        );
+                    }
+
+                    break;
+
+                case ScreenshotOperation screenshot
+                    when screenshot.Annotations is { Count: > 0 }
+                        && (
+                            string.IsNullOrWhiteSpace(screenshot.Format)
+                            || string.Equals(screenshot.Format, ScreenshotOutputFormat.Png, StringComparison.OrdinalIgnoreCase)
+                        ):
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        $"steps[{i}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'."
+                    );
 
                 case SelectOperation select when select.Key is null && select.Index is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");

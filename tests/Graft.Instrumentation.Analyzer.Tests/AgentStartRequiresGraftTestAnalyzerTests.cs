@@ -19,6 +19,7 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
             public static class WpfGraft
             {
                 public static void Use() { }
+                public static void ResetForTests() { }
             }
 
             public static class WpfControlActions
@@ -31,11 +32,29 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
         }
         """;
 
+    private const string StrippedAgentStubSource = """
+        namespace Graft.Instrumentation
+        {
+            public static class Agent
+            {
+            }
+        }
+        """;
+
+    private const string StrippedWpfStubSource = """
+        namespace Graft.Instrumentation.Wpf
+        {
+            internal static class WpfInstrumentationAssembly { }
+        }
+        """;
+
     private static readonly Lazy<Task<ImmutableArray<MetadataReference>>> Net80References = new(static () =>
         ReferenceAssemblies.Net.Net80.ResolveAsync(LanguageNames.CSharp, CancellationToken.None)
     );
 
     private static readonly Lazy<Task<MetadataReference>> WpfStubReference = new(CreateWpfStubReferenceAsync);
+    private static readonly Lazy<Task<MetadataReference>> StrippedAgentStubReference = new(CreateStrippedAgentStubReferenceAsync);
+    private static readonly Lazy<Task<MetadataReference>> StrippedWpfStubReference = new(CreateStrippedWpfStubReferenceAsync);
 
     /// <summary>
     /// Agent.Start without GRAFT_TEST reports GRAFT001.
@@ -617,6 +636,345 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
         Assert.Contains("Agent.Start", graft001.GetMessage(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// All GRAFT_TEST-only methods on Agent and WpfGraft report GRAFT001 without GRAFT_TEST.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Full metadata references to Graft.Instrumentation and the WPF stub assembly
+    ///
+    /// Steps:
+    /// - Invoke Agent.Start, Agent.Stop, Agent.Use, Agent.Reset, WpfGraft.Use, and WpfGraft.ResetForTests
+    ///
+    /// Expected:
+    /// - Exactly one GRAFT001 diagnostic on each invocation
+    /// </remarks>
+    [Fact]
+    public async Task AllProtectedAgentAndWpfGraftMethods_WithoutGraftTest_ReportGraft001()
+    {
+        const string testCode = """
+            using Graft.Instrumentation;
+            using Graft.Instrumentation.Wpf;
+
+            class C
+            {
+                void M()
+                {
+                    {|GRAFT001:Agent.Start()|};
+                    {|GRAFT001:Agent.Stop()|};
+                    {|GRAFT001:Agent.Use(null)|};
+                    {|GRAFT001:Agent.Reset()|};
+                    {|GRAFT001:WpfGraft.Use()|};
+                    {|GRAFT001:WpfGraft.ResetForTests()|};
+                }
+            }
+            """;
+
+        await RunAsync(testCode, defineGraftTest: false, referenceInstrumentation: true, referenceWpfStub: true);
+    }
+
+    /// <summary>
+    /// Stripped Release metadata references still report GRAFT001 for Agent, WpfGraft, and WpfControlActions.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Stripped stub references containing only empty Agent and internal WpfInstrumentationAssembly
+    ///
+    /// Steps:
+    /// - Invoke Agent.Start/Stop/Use/Reset, WpfGraft.Use/ResetForTests, and WpfControlActions methods via namespace import, qualified name, alias, and using static
+    /// - Reference Agent.Start and WpfGraft.Use as method groups
+    ///
+    /// Expected:
+    /// - One GRAFT001 diagnostic is emitted for each protected API usage alongside raw missing-member errors
+    /// - Zero GRAFT001 diagnostics for nameof expressions
+    /// </remarks>
+    [Fact]
+    public async Task StrippedAssemblies_WithoutGraftTest_ReportGraft001()
+    {
+        const string testCode = """
+            using System;
+            using Graft.Instrumentation;
+            using Graft.Instrumentation.Wpf;
+            using W = Graft.Instrumentation.Wpf.WpfGraft;
+            using static Graft.Instrumentation.Agent;
+
+            class C
+            {
+                void M()
+                {
+                    Agent.Start();
+                    Agent.Stop();
+                    Agent.Use(null);
+                    Agent.Reset();
+                    Start();
+                    WpfGraft.Use();
+                    WpfGraft.ResetForTests();
+                    W.Use();
+                    Graft.Instrumentation.Wpf.WpfGraft.Use();
+                    WpfControlActions.Clear();
+                    WpfControlActions.RegisterInvoke<object>(_ => true);
+                    Action a = Agent.Start;
+                    Action u = WpfGraft.Use;
+                    var n = nameof(Agent.Start) + nameof(WpfGraft.Use) + nameof(WpfControlActions.Clear);
+                }
+            }
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(
+            testCode,
+            defineGraftTest: false,
+            referenceInstrumentation: false,
+            referenceWpfStub: false,
+            referenceStrippedAgent: true,
+            referenceStrippedWpf: true
+        );
+
+        var messages = diagnostics.Where(d => d.Id == "GRAFT001").Select(d => d.GetMessage()).ToList();
+        Assert.Equal(13, messages.Count);
+        Assert.Contains(messages, m => m.Contains("Agent.Start", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("Agent.Stop", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("Agent.Use", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("Agent.Reset", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfGraft.Use", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfGraft.ResetForTests", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfControlActions.Clear", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfControlActions.RegisterInvoke", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Stripped WPF assembly does not trigger GRAFT001 for unrelated local types or non-Graft Start/Stop calls.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Stripped Agent and stripped WpfInstrumentationAssembly references are loaded
+    ///
+    /// Steps:
+    /// - Define local Agent/WpfGraft types with Start/Stop/Use and call them alongside an unrelated Other.Start()
+    ///
+    /// Expected:
+    /// - Zero GRAFT001 diagnostics
+    /// </remarks>
+    [Fact]
+    public async Task StrippedAssemblies_UnrelatedLocalTypes_NoDiagnostic()
+    {
+        const string testCode = """
+            namespace App
+            {
+                static class Agent
+                {
+                    public static void Start() { }
+                    public static void Stop() { }
+                }
+
+                static class WpfGraft
+                {
+                    public static void Use() { }
+                }
+
+                static class Other
+                {
+                    public static void Start() { }
+                }
+
+                class C
+                {
+                    void M()
+                    {
+                        Agent.Start();
+                        Agent.Stop();
+                        WpfGraft.Use();
+                        Other.Start();
+                    }
+                }
+            }
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(
+            testCode,
+            defineGraftTest: false,
+            referenceInstrumentation: false,
+            referenceWpfStub: false,
+            referenceStrippedAgent: true,
+            referenceStrippedWpf: true
+        );
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "GRAFT001");
+    }
+
+    /// <summary>
+    /// Stripped assemblies with GRAFT_TEST defined do not report GRAFT001.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation defines GRAFT_TEST
+    /// - Stripped Agent and stripped WPF stub references are loaded
+    ///
+    /// Steps:
+    /// - Call Agent.Start() and WpfGraft.Use()
+    ///
+    /// Expected:
+    /// - Zero GRAFT001 diagnostics
+    /// </remarks>
+    [Fact]
+    public async Task StrippedAssemblies_WithGraftTest_NoDiagnostic()
+    {
+        const string testCode = """
+            using Graft.Instrumentation;
+            using Graft.Instrumentation.Wpf;
+
+            class C
+            {
+                void M()
+                {
+                    Agent.Start();
+                    WpfGraft.Use();
+                }
+            }
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(
+            testCode,
+            defineGraftTest: true,
+            referenceInstrumentation: false,
+            referenceWpfStub: false,
+            referenceStrippedAgent: true,
+            referenceStrippedWpf: true
+        );
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == "GRAFT001");
+    }
+
+    /// <summary>
+    /// Invalid delegate conversions targeting protected APIs without GRAFT_TEST report GRAFT001.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Full metadata references to Graft.Instrumentation and the WPF stub assembly
+    ///
+    /// Steps:
+    /// - Assign Agent.Start, WpfGraft.Use, and WpfControlActions.Clear to incompatible Action&lt;int&gt; delegates, and pass Agent.Stop to an incompatible Foo(Action&lt;int&gt;) call
+    ///
+    /// Expected:
+    /// - Exactly one GRAFT001 diagnostic for each invalid method-group conversion alongside CS0123 / CS1503
+    /// </remarks>
+    [Fact]
+    public async Task ProtectedApis_InvalidDelegateConversionsWithoutGraftTest_ReportGraft001()
+    {
+        const string testCode = """
+            using System;
+            using Graft.Instrumentation;
+            using Graft.Instrumentation.Wpf;
+
+            class C
+            {
+                void M()
+                {
+                    Action<int> a = Agent.Start;
+                    Action<int> u = WpfGraft.Use;
+                    Action<int> c = WpfControlActions.Clear;
+                    Foo(Agent.Stop);
+                }
+
+                void Foo(Action<int> callback) { }
+            }
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(testCode, defineGraftTest: false, referenceInstrumentation: true, referenceWpfStub: true);
+
+        var ordered = diagnostics.Where(d => d.Id == "GRAFT001").OrderBy(d => d.Location.GetLineSpan().StartLinePosition.Line).ToImmutableArray();
+        Assert.Equal(4, ordered.Length);
+        Assert.Contains("Agent.Start", ordered[0].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("WpfGraft.Use", ordered[1].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("WpfControlActions.Clear", ordered[2].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Agent.Stop", ordered[3].GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Dynamic invocations targeting protected APIs without GRAFT_TEST report GRAFT001.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Full metadata references to Graft.Instrumentation and the WPF stub assembly
+    ///
+    /// Steps:
+    /// - Invoke WpfControlActions.RegisterInvoke&lt;object&gt; and Agent.Use with dynamic arguments
+    ///
+    /// Expected:
+    /// - Exactly one GRAFT001 diagnostic on each dynamic invocation
+    /// </remarks>
+    [Fact]
+    public async Task ProtectedApis_DynamicInvocationsWithoutGraftTest_ReportGraft001()
+    {
+        const string testCode = """
+            using Graft.Instrumentation;
+            using Graft.Instrumentation.Wpf;
+
+            class C
+            {
+                void M(object d)
+                {
+                    WpfControlActions.RegisterInvoke<object>((dynamic)d);
+                    Agent.Use((dynamic)d);
+                }
+            }
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(testCode, defineGraftTest: false, referenceInstrumentation: true, referenceWpfStub: true);
+
+        var ordered = diagnostics.Where(d => d.Id == "GRAFT001").OrderBy(d => d.Location.GetLineSpan().StartLinePosition.Line).ToImmutableArray();
+        Assert.Equal(2, ordered.Length);
+        Assert.Contains("WpfControlActions.RegisterInvoke", ordered[0].GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Agent.Use", ordered[1].GetMessage(), StringComparison.Ordinal);
+    }
+
+    private static async Task<ImmutableArray<Diagnostic>> GetAnalyzerDiagnosticsAsync(
+        string testCode,
+        bool defineGraftTest,
+        bool referenceInstrumentation,
+        bool referenceWpfStub,
+        bool referenceStrippedAgent = false,
+        bool referenceStrippedWpf = false
+    )
+    {
+        var parseOptions = defineGraftTest ? new CSharpParseOptions(preprocessorSymbols: ["GRAFT_TEST"]) : new CSharpParseOptions();
+        var tree = CSharpSyntaxTree.ParseText(testCode, parseOptions, path: "Test.cs");
+        var references = (await Net80References.Value).ToList();
+
+        if (referenceInstrumentation)
+        {
+            references.Add(MetadataReference.CreateFromFile(typeof(Agent).Assembly.Location));
+        }
+
+        if (referenceWpfStub)
+        {
+            references.Add(await WpfStubReference.Value);
+        }
+
+        if (referenceStrippedAgent)
+        {
+            references.Add(await StrippedAgentStubReference.Value);
+        }
+
+        if (referenceStrippedWpf)
+        {
+            references.Add(await StrippedWpfStubReference.Value);
+        }
+
+        var compilation = CSharpCompilation.Create(
+            "AnalyzerTest",
+            [tree],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        return await compilation.WithAnalyzers([new AgentStartRequiresGraftTestAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+    }
+
     private static async Task RunAsync(string testCode, bool defineGraftTest, bool referenceInstrumentation = true, bool referenceWpfStub = false)
     {
         var test = new CSharpAnalyzerTest<AgentStartRequiresGraftTestAnalyzer, DefaultVerifier>
@@ -650,12 +1008,20 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
         await test.RunAsync();
     }
 
-    private static async Task<MetadataReference> CreateWpfStubReferenceAsync()
+    private static Task<MetadataReference> CreateWpfStubReferenceAsync() => CreateStubReferenceAsync("Graft.Instrumentation.Wpf", WpfStubSource);
+
+    private static Task<MetadataReference> CreateStrippedAgentStubReferenceAsync() =>
+        CreateStubReferenceAsync("Graft.Instrumentation", StrippedAgentStubSource);
+
+    private static Task<MetadataReference> CreateStrippedWpfStubReferenceAsync() =>
+        CreateStubReferenceAsync("Graft.Instrumentation.Wpf", StrippedWpfStubSource);
+
+    private static async Task<MetadataReference> CreateStubReferenceAsync(string assemblyName, string source)
     {
-        var syntaxTree = CSharpSyntaxTree.ParseText(WpfStubSource);
+        var syntaxTree = CSharpSyntaxTree.ParseText(source);
         var net80References = await Net80References.Value;
         var compilation = CSharpCompilation.Create(
-            "Graft.Instrumentation.Wpf",
+            assemblyName,
             [syntaxTree],
             net80References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
@@ -666,7 +1032,7 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
         if (!emitResult.Success)
         {
             var errors = string.Join(Environment.NewLine, emitResult.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
-            throw new InvalidOperationException($"Failed to emit WPF stub assembly:{Environment.NewLine}{errors}");
+            throw new InvalidOperationException($"Failed to emit stub assembly '{assemblyName}':{Environment.NewLine}{errors}");
         }
 
         return MetadataReference.CreateFromImage(stream.ToArray());
