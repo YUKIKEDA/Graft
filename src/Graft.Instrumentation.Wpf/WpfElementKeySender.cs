@@ -61,16 +61,55 @@ internal sealed class WpfElementKeySender : IElementKeySender
         );
 
         var started = false;
+        var shutdownToken = Agent.ShutdownToken;
         foreach (var rune in text.EnumerateRunes())
         {
+            if (shutdownToken.IsCancellationRequested)
+            {
+                throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+            }
+
             if (started && delay > TimeSpan.Zero)
             {
-                WpfDispatch.Delay(dispatcher, delay);
+                if (shutdownToken.CanBeCanceled && !dispatcher.CheckAccess())
+                {
+                    if (shutdownToken.WaitHandle.WaitOne(delay))
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+                    }
+                }
+                else
+                {
+                    WpfDispatch.Delay(dispatcher, delay);
+                    if (shutdownToken.IsCancellationRequested)
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+                    }
+                }
             }
 
             started = true;
             var piece = rune.ToString();
-            RunOnUiThread(() => WpfInputInjection.TypeIntoFocused(element, piece), ProtocolMethods.TypeHuman);
+            RunOnUiThread(
+                () =>
+                {
+                    if (!element.IsLoaded || !element.IsEnabled || !WpfElementResolve.IsEffectivelyVisible(element))
+                    {
+                        throw new ElementActionException(
+                            GraftErrorCodes.ElementNotActionable,
+                            "typeHuman target element is no longer loaded, enabled, or visible."
+                        );
+                    }
+
+                    if (!element.IsKeyboardFocusWithin && !element.IsFocused)
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "typeHuman target element lost keyboard focus.");
+                    }
+
+                    WpfInputInjection.TypeIntoFocused(element, piece);
+                },
+                ProtocolMethods.TypeHuman
+            );
         }
     }
 
