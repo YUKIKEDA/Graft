@@ -7,10 +7,11 @@
   -->
   <PropertyGroup Condition="'$(GraftTest)' == 'true'">
     <DefineConstants>$(DefineConstants);GRAFT_TEST</DefineConstants>
-    <_GraftTestTfm Condition="'$(TargetFrameworkVersion)' != '' AND $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '10.0'))"
-      >net10.0</_GraftTestTfm>
-    <_GraftTestTfm Condition="'$(_GraftTestTfm)' == ''">net8.0</_GraftTestTfm>
-    <_GraftInstrumentationTestDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\$(_GraftTestTfm)\Graft.Instrumentation.dll'))</_GraftInstrumentationTestDll>
+    <_GraftInstrumentationTestTfm
+      Condition="'$(TargetFrameworkVersion)' != '' AND $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '10.0'))"
+      >net10.0</_GraftInstrumentationTestTfm>
+    <_GraftInstrumentationTestTfm Condition="'$(_GraftInstrumentationTestTfm)' == ''">net8.0</_GraftInstrumentationTestTfm>
+    <_GraftInstrumentationTestDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\$(_GraftInstrumentationTestTfm)\Graft.Instrumentation.dll'))</_GraftInstrumentationTestDll>
   </PropertyGroup>
 
   <Target
