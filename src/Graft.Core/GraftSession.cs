@@ -104,8 +104,8 @@ public sealed class GraftSession : IAsyncDisposable
     /// Starts a named logical test step (supporting nesting) for timeline grouping and failure report breadcrumbs.
     /// </summary>
     /// <param name="name">Non-empty step label.</param>
-    /// <returns>An <see cref="IDisposable"/> handle that closes the step when disposed.</returns>
-    public IDisposable BeginStep(string name) => _stepTracker.Begin(name);
+    /// <returns>A <see cref="StepScope"/> that closes the step when disposed and exposes <see cref="StepScope.MarkFailed"/>.</returns>
+    public StepScope BeginStep(string name) => _stepTracker.Begin(name);
 
     /// <summary>
     /// Runs <paramref name="action"/> inside a named logical test step (supporting nesting), recording timing and pass/fail status.

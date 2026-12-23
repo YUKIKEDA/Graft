@@ -16,8 +16,8 @@ internal sealed class StepTracker
     /// Starts a new step (nested under the currently active step, if any).
     /// </summary>
     /// <param name="name">Non-empty step label.</param>
-    /// <returns>An <see cref="IDisposable"/> handle that closes the step.</returns>
-    public StepHandle Begin(string name)
+    /// <returns>A <see cref="StepScope"/> that closes the step when disposed.</returns>
+    public StepScope Begin(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
@@ -37,7 +37,7 @@ internal sealed class StepTracker
             _active.Add(record);
         }
 
-        return new StepHandle(this, record);
+        return new StepScope(this, record);
     }
 
     /// <summary>
@@ -160,7 +160,7 @@ internal sealed class StepTracker
         }
     }
 
-    private void Complete(StepRecord record, bool failed)
+    internal void Complete(StepRecord record, bool failed)
     {
         lock (_gate)
         {
@@ -213,32 +213,6 @@ internal sealed class StepTracker
         public int? StartFrameIndex { get; init; }
 
         public int? EndFrameIndex { get; init; }
-    }
-
-    internal sealed class StepHandle : IDisposable
-    {
-        private readonly StepTracker _owner;
-        private readonly StepRecord _record;
-        private bool _failed;
-        private int _disposed;
-
-        internal StepHandle(StepTracker owner, StepRecord record)
-        {
-            _owner = owner;
-            _record = record;
-        }
-
-        public void MarkFailed() => _failed = true;
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            {
-                return;
-            }
-
-            _owner.Complete(_record, _failed);
-        }
     }
 
     internal sealed class StepRecord
