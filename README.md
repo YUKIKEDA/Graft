@@ -315,7 +315,7 @@ The same internal action model also backs:
 
 | Entry         | Where                                                | Use                                                                                      |
 | ------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync` | Declarative scenario. Contract: [`docs/scenario.schema.json`](docs/scenario.schema.json) |
+| Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync` | Declarative scenario (supports `group` step blocks). Contract: [`docs/scenario.schema.json`](docs/scenario.schema.json) |
 | MCP           | `src/Graft.McpServer` (stdio)                        | For an LLM or agent. Atomic tools such as `graft_launch` and `graft_get_diagnostics`     |
 
 The MCP server treats the caller (the LLM) as half-trusted. File paths it receives (the `appPath` to launch, a scenario to read, a screenshot destination, a dialog arm path) must stay **under an allowed root**. The default root is the server's working directory. Add roots with `GRAFT_MCP_ALLOWED_ROOTS` (separated by `Path.PathSeparator`). Set `GRAFT_MCP_ALLOW_ANY_PATH=1` on the server to turn the limit off.

@@ -43,6 +43,7 @@ public static class ScenarioJson
             "timeoutSeconds",
             "workingDirectory"
         ),
+        [ScenarioActions.Group] = Props("action", "name", "steps"),
         [ScenarioActions.Invoke] = Props("action", "automationId", "target"),
         [ScenarioActions.RightClick] = Props("action", "automationId", "target"),
         [ScenarioActions.DoubleClick] = Props("action", "automationId", "target"),
@@ -306,8 +307,32 @@ public static class ScenarioJson
             ScenarioActions.WaitForWindow => CompileWaitForWindow(step, index),
             ScenarioActions.WaitForWindowClosed => CompileWaitForWindowClosed(step, index),
             ScenarioActions.InvokeOpeningWindow => CompileInvokeOpeningWindow(step, index),
+            ScenarioActions.Group => CompileGroup(step, index),
             _ => throw Invalid($"steps[{index}] has unknown action '{action}'."),
         };
+    }
+
+    private static GroupOperation CompileGroup(JsonElement step, int index)
+    {
+        var name = RequireNonEmptyString(step, "name", index);
+        if (
+            !step.TryGetProperty("steps", out var stepsElement)
+            || stepsElement.ValueKind != JsonValueKind.Array
+            || stepsElement.GetArrayLength() == 0
+        )
+        {
+            throw Invalid($"steps[{index}] group requires a non-empty 'steps' array.");
+        }
+
+        var nested = new List<ScenarioOperation>(stepsElement.GetArrayLength());
+        var childIndex = 0;
+        foreach (var child in stepsElement.EnumerateArray())
+        {
+            nested.Add(CompileStep(child, childIndex));
+            childIndex++;
+        }
+
+        return new GroupOperation(name, nested);
     }
 
     private static LaunchOperation CompileLaunch(JsonElement step, int index)

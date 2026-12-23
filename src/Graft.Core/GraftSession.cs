@@ -20,6 +20,7 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly AgentConnection _connection;
     private readonly OperationLog _operationLog = new();
     private readonly TreeBaseline _treeBaseline = new();
+    private readonly StepTracker _stepTracker = new();
     private readonly OperationTimeline? _timeline;
     private readonly FailureReportFactory _reports;
     private int _disposed;
@@ -36,11 +37,12 @@ public sealed class GraftSession : IAsyncDisposable
                 {
                     var (_, pngBytes) = await _connection.ScreenshotAsync(ct).ConfigureAwait(false);
                     return pngBytes;
-                }
+                },
+                _stepTracker
             );
         }
 
-        _reports = new FailureReportFactory(_connection, _operationLog, _treeBaseline, _timeline);
+        _reports = new FailureReportFactory(_connection, _operationLog, _treeBaseline, _timeline, _stepTracker);
     }
 
     /// <summary>
@@ -97,6 +99,34 @@ public sealed class GraftSession : IAsyncDisposable
     /// Expect and actions outside <see cref="SoftAssertScope.Check"/> still fail immediately.
     /// </remarks>
     public SoftAssertScope SoftAssert() => new();
+
+    /// <summary>
+    /// Starts a named logical test step (supporting nesting) for timeline grouping and failure report breadcrumbs.
+    /// </summary>
+    /// <param name="name">Non-empty step label.</param>
+    /// <returns>An <see cref="IDisposable"/> handle that closes the step when disposed.</returns>
+    public IDisposable BeginStep(string name) => _stepTracker.Begin(name);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> inside a named logical test step (supporting nesting), recording timing and pass/fail status.
+    /// </summary>
+    /// <param name="name">Non-empty step label.</param>
+    /// <param name="action">Asynchronous body to execute within the step.</param>
+    /// <returns>A task that completes when <paramref name="action"/> finishes.</returns>
+    public async Task StepAsync(string name, Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        using var step = _stepTracker.Begin(name);
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        catch
+        {
+            step.MarkFailed();
+            throw;
+        }
+    }
 
     /// <summary>
     /// Creates an element query for the given selector (resolved via getTree scoring).

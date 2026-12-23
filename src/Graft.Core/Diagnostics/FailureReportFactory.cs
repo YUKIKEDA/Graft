@@ -18,6 +18,7 @@ internal sealed class FailureReportFactory
     private readonly OperationLog _operationLog;
     private readonly TreeBaseline _treeBaseline;
     private readonly OperationTimeline? _timeline;
+    private readonly StepTracker? _stepTracker;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FailureReportFactory"/> class.
@@ -26,12 +27,20 @@ internal sealed class FailureReportFactory
     /// <param name="operationLog">Recent operations attached to the report.</param>
     /// <param name="treeBaseline">Last successful visual tree, used for tree diff.</param>
     /// <param name="timeline">Optional operation timeline. <see langword="null"/> when timeline capture is off.</param>
-    internal FailureReportFactory(AgentConnection connection, OperationLog operationLog, TreeBaseline treeBaseline, OperationTimeline? timeline)
+    /// <param name="stepTracker">Optional active step tracker for breadcrumb attachment.</param>
+    internal FailureReportFactory(
+        AgentConnection connection,
+        OperationLog operationLog,
+        TreeBaseline treeBaseline,
+        OperationTimeline? timeline,
+        StepTracker? stepTracker = null
+    )
     {
         _connection = connection;
         _operationLog = operationLog;
         _treeBaseline = treeBaseline;
         _timeline = timeline;
+        _stepTracker = stepTracker;
     }
 
     /// <summary>
@@ -71,6 +80,8 @@ internal sealed class FailureReportFactory
     )
     {
         _timeline?.MarkFailed();
+        var stepPath = _stepTracker?.GetActivePath();
+        _stepTracker?.MarkActiveFailed();
         var tree = treeRoot;
         if (tree is null)
         {
@@ -165,6 +176,7 @@ internal sealed class FailureReportFactory
             new FailureReport
             {
                 Step = step,
+                StepPath = stepPath,
                 Expected = expected,
                 Actual = actual,
                 TimedOut = timedOut,
