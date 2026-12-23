@@ -41,7 +41,7 @@ public sealed class WpfUiCaptureTests
     /// - Invoke a disabled button
     /// - setCellValue on a disabled DataGrid and on a collapsed DataGrid
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
-    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, and transparent composite background
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, and screenshot window/OOM/empty-bounds guards
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -52,7 +52,7 @@ public sealed class WpfUiCaptureTests
     /// - SampleMouseTarget resolves as Border
     /// - Disabled button, disabled DataGrid, and collapsed DataGrid → element.notActionable
     /// - VendorGrid handlers run; a declining Button handler still clicks; an accepting one does not
-    /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, honor custom MaxDepth/MaxNodes, reject invalid options, strip AccessText mnemonics, enforce opacity/hit-test actionability, walk adorners once, resolve non-default runtimeIds, match Window bounds origin, and keep composite background transparent
+    /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, honor custom MaxDepth/MaxNodes, reject invalid options, strip AccessText mnemonics, enforce opacity/hit-test actionability, walk adorners once, resolve non-default runtimeIds, match Window bounds origin, keep composite background transparent, and reject minimized/unshown/oversized/empty-bounds screenshots
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()

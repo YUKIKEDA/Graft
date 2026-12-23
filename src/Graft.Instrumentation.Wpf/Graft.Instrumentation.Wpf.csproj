@@ -8,6 +8,9 @@
     <Description>WPF adapter for the Graft in-process agent. Packed with the agent and GRAFT001.</Description>
     <GraftEmbedAnalyzer>true</GraftEmbedAnalyzer>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Instrumentation.Wpf.Tests" />
+  </ItemGroup>
   <ItemGroup Condition="'$(GraftTest)' != 'true'">
     <!-- Default globs include every agent file. Keep only the marker in non-test builds. -->
     <Compile Remove="**\*.cs" />

@@ -348,6 +348,75 @@ internal static class WpfVisualTreeWalkerTests
                 popup.IsOpen = false;
             }
         );
+
+        WithTempWindow(
+            windows,
+            originalId,
+            "Graft Screenshot Guard Test",
+            () =>
+            {
+                var panel = new StackPanel();
+                var zeroBoth = new Border { Width = 0, Height = 0 };
+                AutomationProperties.SetAutomationId(zeroBoth, "ZeroBothBounds");
+                var zeroHeight = new Border { Width = 100, Height = 0 };
+                AutomationProperties.SetAutomationId(zeroHeight, "ZeroHeightBounds");
+                panel.Children.Add(zeroBoth);
+                panel.Children.Add(zeroHeight);
+                return (panel, (object)panel);
+            },
+            (_, window) =>
+            {
+                var zeroBothEx = Assert.Throws<ElementActionException>(() =>
+                    screenshotProvider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "ZeroBothBounds" } })
+                );
+                Assert.Equal(GraftErrorCodes.ElementNotActionable, zeroBothEx.Code);
+                Assert.Contains("empty bounds", zeroBothEx.Message, StringComparison.OrdinalIgnoreCase);
+
+                var zeroHeightEx = Assert.Throws<ElementActionException>(() =>
+                    screenshotProvider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "ZeroHeightBounds" } })
+                );
+                Assert.Equal(GraftErrorCodes.ElementNotActionable, zeroHeightEx.Code);
+                Assert.Contains("empty bounds", zeroHeightEx.Message, StringComparison.OrdinalIgnoreCase);
+
+                window.WindowState = WindowState.Minimized;
+                var minimizedEx = Assert.Throws<ElementActionException>(() => screenshotProvider.Capture(ScreenshotOptions.Default));
+                Assert.Equal(GraftErrorCodes.ElementNotActionable, minimizedEx.Code);
+
+                window.WindowState = WindowState.Normal;
+                Assert.Equal((800, 600), WpfScreenshotProvider.ValidateBitmapSize(800, 600, "Screenshot"));
+
+                var dimEx = Assert.Throws<ElementActionException>(() => WpfScreenshotProvider.ValidateBitmapSize(20_000, 200, "Screenshot"));
+                Assert.Equal(GraftErrorCodes.ActionFailed, dimEx.Code);
+                Assert.Contains("maximum dimension", dimEx.Message, StringComparison.OrdinalIgnoreCase);
+
+                var budgetEx = Assert.Throws<ElementActionException>(() => WpfScreenshotProvider.ValidateBitmapSize(16_384, 16_384, "Screenshot"));
+                Assert.Equal(GraftErrorCodes.ActionFailed, budgetEx.Code);
+                Assert.Contains("budget", budgetEx.Message, StringComparison.OrdinalIgnoreCase);
+
+                var nanEx = Assert.Throws<ElementActionException>(() => WpfScreenshotProvider.ValidateBitmapSize(double.NaN, 100, "Screenshot"));
+                Assert.Equal(GraftErrorCodes.ActionFailed, nanEx.Code);
+                Assert.Contains("not finite", nanEx.Message, StringComparison.OrdinalIgnoreCase);
+            }
+        );
+
+        var unshown = new Window
+        {
+            Title = "Graft Unshown Window Test",
+            Width = 200,
+            Height = 200,
+        };
+        try
+        {
+            var unshownId = windows.ListWindows().Windows.Single(w => w.Title == unshown.Title).WindowId;
+            windows.SwitchWindow(unshownId);
+            var unshownEx = Assert.Throws<ElementActionException>(() => screenshotProvider.Capture(ScreenshotOptions.Default));
+            Assert.Equal(GraftErrorCodes.ElementNotActionable, unshownEx.Code);
+        }
+        finally
+        {
+            windows.SwitchWindow(originalId);
+            unshown.Close();
+        }
     }
 
     private static TreeNode? FindByAutomationId(TreeNode node, string automationId)
