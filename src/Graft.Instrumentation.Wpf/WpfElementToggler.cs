@@ -3,7 +3,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Threading;
+using System.Windows.Input;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -60,7 +60,7 @@ internal sealed class WpfElementToggler : IElementToggler
         {
             if (radioButton.IsChecked != true)
             {
-                radioButton.IsChecked = true;
+                radioButton.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
                 FireClickAndCommand(radioButton);
             }
 
@@ -69,15 +69,17 @@ internal sealed class WpfElementToggler : IElementToggler
         }
 
         // ToggleButton (including CheckBox): IToggleProvider.Toggle() calls OnToggle() without
-        // OnClick(), bypassing Click handlers and Command bindings. Update IsChecked and fire both.
-        toggleButton.IsChecked = toggleButton.IsThreeState
+        // OnClick(), bypassing Click handlers and Command bindings. Use SetCurrentValue so OneWay
+        // bindings stay intact, and match ToggleButton.OnToggle() for non-three-state null (null -> false).
+        bool? nextState = toggleButton.IsThreeState
             ? toggleButton.IsChecked switch
             {
                 false => true,
                 true => null,
                 null => false,
             }
-            : toggleButton.IsChecked != true;
+            : toggleButton.IsChecked == false;
+        toggleButton.SetCurrentValue(ToggleButton.IsCheckedProperty, nextState);
         FireClickAndCommand(toggleButton);
         WpfDispatch.Idle(toggleButton);
     }
@@ -109,6 +111,17 @@ internal sealed class WpfElementToggler : IElementToggler
     private static void FireClickAndCommand(ButtonBase button)
     {
         button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+        if (button.Command is RoutedCommand routedCommand)
+        {
+            var target = button.CommandTarget ?? button;
+            if (routedCommand.CanExecute(button.CommandParameter, target))
+            {
+                routedCommand.Execute(button.CommandParameter, target);
+            }
+
+            return;
+        }
+
         if (button.Command is { } command && command.CanExecute(button.CommandParameter))
         {
             command.Execute(button.CommandParameter);
@@ -126,7 +139,7 @@ internal sealed class WpfElementToggler : IElementToggler
         if (peer?.GetPattern(PatternInterface.Toggle) is IToggleProvider toggleProvider)
         {
             toggleProvider.Toggle();
-            element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(element);
             return true;
         }
 

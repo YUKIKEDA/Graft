@@ -71,15 +71,17 @@ dotnet test Graft.slnx -m:1
 | `Graft.Instrumentation.Wpf` | 対象アプリ。`Graft.Instrumentation` と `Graft.Protocol` が依存として付く。GRAFT001 の DLL は `analyzers/dotnet/cs` に同梱 |
 | `Graft.Instrumentation` | WPF パッケージの依存。直接参照しても GRAFT001 は同梱される |
 | `Graft.Instrumentation.Analyzer` | 単体でも pack する。アプリは上のパッケージ経由で足りる |
+| `Graft.Protocol` | ワイヤ／ツリーの共有スキーマ。`Graft.Core` と `Graft.Instrumentation.Wpf` が自動で参照する |
 | `Graft.Core` | テスト。`Graft.Protocol` は依存として付く |
 | `Graft.TestUtilities` | テスト（任意）。xUnit の共有フィクスチャ |
+| `Graft.McpServer` | LLM / エージェント向けの stdio MCP ホスト。`graft-mcp` .NET ツールとして pack する（`IncludeSymbols=false`） |
 
 ```powershell
 dotnet add package Graft.Instrumentation.Wpf --version 0.1.0
 dotnet add package Graft.Core --version 0.1.0
 ```
 
-NuGet の `Graft.Instrumentation` / `Graft.Instrumentation.Wpf` は `GraftTest` 構成で pack してあり、DLL に Agent と WPF パッチが入っています。呼び出し側の `#if GRAFT_TEST` と GRAFT001 は、これまでどおり利用プロジェクト側の記号で決まります。このリポジトリを `ProjectReference` するときは、Debug / Release の出力には Agent は入らないので、エージェントが要る参照は `Configuration=GraftTest` にしてください。
+NuGet の `Graft.Instrumentation` / `Graft.Instrumentation.Wpf` は `lib/` にエージェントや Harmony パッチを含まない `Release` アセンブリを格納します（`Lib.Harmony` は `PrivateAssets="all"`）。`GraftTest` アセンブリと `0Harmony.dll` は `grafttest/<tfm>/` に同梱され、`GraftTest=true` のときだけ `buildTransitive` ターゲットで差し替えられます。呼び出し側の `#if GRAFT_TEST` と GRAFT001 は、これまでどおり利用プロジェクト側の記号で決まります。このリポジトリを `ProjectReference` するときは Debug / Release の出力にエージェントが入らないため、エージェントが要る参照は `Configuration=GraftTest` にしてください。
 
 ### 1. 対象アプリ（WPF）
 
@@ -142,7 +144,7 @@ dotnet build -p:GraftTest=true
 dotnet build -c GraftTest
 ```
 
-`GraftTest=true`（または `-c GraftTest`）のときだけ、対象アプリと `Graft.Instrumentation` / `Graft.Instrumentation.Wpf` に記号 `GRAFT_TEST` が付きます。Debug / Release の参照には `Agent.Start`、パイプサーバー、WPF の Harmony パッチは入りません。`GRAFT_TEST` が無いコンパイルで `Agent.Start` を参照すると Analyzer **GRAFT001** がエラーになります。Debug 構成への自動紐づけはありません。
+`GraftTest=true`（または `-c GraftTest`）のときだけ、対象アプリと `Graft.Instrumentation` / `Graft.Instrumentation.Wpf` に記号 `GRAFT_TEST` が付きます。Debug / Release の参照には `Agent.Start`、パイプサーバー、WPF の Harmony パッチは入りません。`GRAFT_TEST` が無いコンパイルで `Agent.Start`、`WpfGraft.Use`、`WpfControlActions` を呼び出すか参照すると（デリゲート参照を含む）Analyzer **GRAFT001** がエラーになります。Debug 構成への自動紐づけはありません。
 
 実行時はさらに `GRAFT_ENABLE=1` が無い限りパイプを立てません。`Application.LaunchAsync` がこの環境変数（パイプ名・トークン含む）を付与します。
 
@@ -277,8 +279,8 @@ Dispose 後に `index.html` と `frames/*.png` が出力されます。
 
 本番誤混入防止は 3 段です。
 
-1. **コンパイル時:** `GRAFT_TEST` 外では `Agent.Start` API 自体が存在しない
-2. **Analyzer:** `GRAFT_TEST` 未定義での参照は GRAFT001（Error）
+1. **コンパイル時:** `GRAFT_TEST` 外では `Agent.Start`、`WpfGraft.Use`、`WpfControlActions` API 自体が存在しない
+2. **Analyzer:** `GRAFT_TEST` 未定義での `Agent.Start`、`WpfGraft.Use`、`WpfControlActions` の呼び出し・参照（デリゲート参照を含む）は GRAFT001（Error）
 3. **実行時:** `GRAFT_ENABLE=1` が無い限りパイプを立てない
 
 ### 既知の制限
@@ -317,12 +319,12 @@ public sealed class TodoTests
 
 Fluent API と同じ内部操作モデルに、次も載ります。
 
-| 入口          | 場所                                                 | 用途                                                                            |
-| ------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync` | 宣言的シナリオ。契約は [`docs/scenario.schema.json`](docs/scenario.schema.json) |
-| MCP           | `src/Graft.McpServer`（stdio）                       | LLM / エージェント向け。`graft_launch` など原子ツール                           |
+| 入口          | 場所                                                                       | 用途                                                                                 |
+| ------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync`                       | 宣言的シナリオ。契約は [`docs/scenario.schema.json`](docs/scenario.schema.json)      |
+| MCP           | `Graft.McpServer`（`graft-mcp` .NET ツール、`src/Graft.McpServer`、stdio） | LLM / エージェント向け。`graft_launch` や `graft_get_diagnostics` など原子ツール     |
 
-MCP サーバーは呼び出し元（LLM）を半信頼として扱い、受け取ったファイルパス（起動する `appPath`、読み込む Scenario、スクリーンショットの保存先、ダイアログ Arm のパス）を**許可ルート配下**に制限します。既定の許可ルートはサーバーの作業ディレクトリです。追加する場合は `GRAFT_MCP_ALLOWED_ROOTS`（`Path.PathSeparator` 区切り）、制限を外す場合は `GRAFT_MCP_ALLOW_ANY_PATH=1` をサーバーの環境変数に設定してください。
+MCP サーバーは呼び出し元（LLM）を半信頼として扱い、受け取ったファイルパス（起動する `appPath` と `workingDirectory`、Scenario の `launch.workingDirectory`、読み込む Scenario、スクリーンショットの保存先、ダイアログ Arm のパス）を**許可ルート配下**に制限します。既定の許可ルートはサーバーの作業ディレクトリです。追加する場合は `GRAFT_MCP_ALLOWED_ROOTS`（`Path.PathSeparator` 区切り）、制限を外す場合は `GRAFT_MCP_ALLOW_ANY_PATH=1` をサーバーの環境変数に設定してください。
 
 ## リポジトリ構成
 
@@ -334,7 +336,7 @@ src/
   Graft.Protocol/                ワイヤ／ツリーの共有スキーマ
   Graft.Core/                    Launch、セレクタ、Wait/Expect、Scenario
   Graft.TestUtilities/           xUnit の共有アプリフィクスチャ
-  Graft.McpServer/               MCP ホスト（stdio）
+  Graft.McpServer/               MCP ホスト（stdio、`graft-mcp` .NET ツール）
 tests/sample-apps/               SampleTodoApp / SampleWpfApp
 tools/Graft.SmokeClient/         Handshake + GetTree の手動検証
 ```

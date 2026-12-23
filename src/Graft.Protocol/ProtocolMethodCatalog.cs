@@ -21,7 +21,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.MoveWindow] = typeof(MoveWindowParams),
             [ProtocolMethods.SetWindowState] = typeof(SetWindowStateParams),
             [ProtocolMethods.InvokeOpeningWindow] = typeof(ElementTargetParams),
-            [ProtocolMethods.Screenshot] = typeof(ElementTargetParams),
+            [ProtocolMethods.Screenshot] = typeof(ScreenshotParams),
             [ProtocolMethods.Invoke] = typeof(ElementTargetParams),
             [ProtocolMethods.RightClick] = typeof(ElementTargetParams),
             [ProtocolMethods.DoubleClick] = typeof(ElementTargetParams),
@@ -34,6 +34,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.DoubleClickHuman] = typeof(DoubleClickHumanParams),
             [ProtocolMethods.DragHuman] = typeof(DragHumanParams),
             [ProtocolMethods.WheelHuman] = typeof(WheelHumanParams),
+            [ProtocolMethods.WaitForStable] = typeof(WaitForStableParams),
             [ProtocolMethods.SetValue] = typeof(SetValueParams),
             [ProtocolMethods.Toggle] = typeof(ElementTargetParams),
             [ProtocolMethods.SendKeys] = typeof(SendKeysParams),
@@ -61,5 +62,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.ArmOpenFolderCancel] = typeof(EmptyParams),
             [ProtocolMethods.ArmMessageBox] = typeof(MessageBoxArmParams),
             [ProtocolMethods.GetLastMessageBox] = typeof(EmptyParams),
+            [ProtocolMethods.GetDiagnostics] = typeof(EmptyParams),
+            [ProtocolMethods.ClearDiagnostics] = typeof(EmptyParams),
         };
 }

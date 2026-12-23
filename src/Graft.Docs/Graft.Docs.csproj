@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Description>Pure-managed documentation screenshot annotations (fluent builder, SVG overlay, and sidecar JSON) for Graft.</Description>
+    <PackageTags>graft;wpf;documentation;screenshots;svg</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Docs.Skia" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Graft.Core\Graft.Core.csproj" />
+  </ItemGroup>
+</Project>

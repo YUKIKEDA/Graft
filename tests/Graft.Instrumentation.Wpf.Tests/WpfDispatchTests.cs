@@ -54,7 +54,7 @@ public sealed class WpfDispatchTests
         {
             gate.Set();
             dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
-            thread.Join(TimeSpan.FromSeconds(5));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA dispatcher thread did not shut down in time.");
         }
     }
 
@@ -101,7 +101,7 @@ public sealed class WpfDispatchTests
         {
             gate.Set();
             dispatcher.BeginInvokeShutdown(DispatcherPriority.Send);
-            thread.Join(TimeSpan.FromSeconds(5));
+            Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA dispatcher thread did not shut down in time.");
         }
     }
 
@@ -125,11 +125,11 @@ public sealed class WpfDispatchTests
         Exception? failure = null;
         var thread = new Thread(() =>
         {
+            var stop = false;
             try
             {
                 var target = new DependencyObject();
                 var dispatcher = target.Dispatcher;
-                var stop = false;
                 void Flood()
                 {
                     if (!stop)
@@ -150,6 +150,128 @@ public sealed class WpfDispatchTests
             catch (Exception ex)
             {
                 failure = ex;
+            }
+            finally
+            {
+                stop = true;
+                WpfTestDispatcher.ShutdownCurrent();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA thread did not complete in time.");
+        if (failure is not null)
+        {
+            throw failure;
+        }
+    }
+
+    /// <summary>
+    /// Delay completes promptly on the UI thread even when continuous Normal-priority work reposts itself.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Dedicated STA thread with a Normal-priority callback continuously reposting itself.
+    ///
+    /// Steps:
+    /// - Call WpfDispatch.Delay with a 50ms duration while the Normal-priority flood runs.
+    ///
+    /// Expected:
+    /// - Delay returns within 1 second instead of starving behind Normal-priority work.
+    /// </remarks>
+    [Fact]
+    public void Delay_ContinuousNormalPriorityWork_ReturnsPromptly()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            var stop = false;
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                void Flood()
+                {
+                    if (!stop)
+                    {
+                        _ = dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(Flood));
+                    }
+                }
+
+                _ = dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(Flood));
+
+                var sw = Stopwatch.StartNew();
+                WpfDispatch.Delay(dispatcher, TimeSpan.FromMilliseconds(50));
+                sw.Stop();
+                stop = true;
+
+                Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"Expected Delay not to starve, took {sw.Elapsed}.");
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                stop = true;
+                WpfTestDispatcher.ShutdownCurrent();
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(5)), "STA thread did not complete in time.");
+        if (failure is not null)
+        {
+            throw failure;
+        }
+    }
+
+    /// <summary>
+    /// Delay exits promptly when the cancellation token fires or when the dispatcher is shutting down.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Dedicated STA thread running a WPF Dispatcher.
+    ///
+    /// Steps:
+    /// - Call WpfDispatch.Delay for 10s with a CancellationTokenSource canceled after 50ms.
+    /// - Initiate dispatcher shutdown and call WpfDispatch.Delay for 10s.
+    ///
+    /// Expected:
+    /// - Both calls return well under 2 seconds without throwing.
+    /// </remarks>
+    [Fact]
+    public void Delay_CanceledOrShuttingDown_ReturnsPromptly()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                using var cts = new CancellationTokenSource();
+                cts.CancelAfter(50);
+
+                var sw = Stopwatch.StartNew();
+                WpfDispatch.Delay(dispatcher, TimeSpan.FromSeconds(10), cts.Token);
+                sw.Stop();
+                Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Expected canceled Delay to exit promptly, took {sw.Elapsed}.");
+
+                dispatcher.InvokeShutdown();
+                var shutdownSw = Stopwatch.StartNew();
+                WpfDispatch.Delay(dispatcher, TimeSpan.FromSeconds(10));
+                shutdownSw.Stop();
+                Assert.True(
+                    shutdownSw.Elapsed < TimeSpan.FromSeconds(1),
+                    $"Expected shutdown Delay to return immediately, took {shutdownSw.Elapsed}."
+                );
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+            finally
+            {
+                WpfTestDispatcher.ShutdownCurrent();
             }
         });
         thread.SetApartmentState(ApartmentState.STA);

@@ -110,16 +110,16 @@ TestComplete相当の精度を狙う、という位置づけ。
 コマンド実行可能な名前付きパイプが立ってしまうため、重大なセキュリティホールになる。
 対策の正本は次のとおり（`#if DEBUG` 単体や実行時フラグのみは採用しない）。
 
-- **コンパイル時:** 専用シンボル `GRAFT_TEST` 外では `Agent.Start` API 自体を消す
+- **コンパイル時:** 専用シンボル `GRAFT_TEST` 外では `Agent.Start`、`WpfGraft.Use`、`WpfControlActions` API 自体を消す
 - **Analyzer:** 判定正本はプリプロセッサ記号 `GRAFT_TEST` の有無のみ（Configuration 名や
-  `#if` 囲み緩和は使わない）。未定義コンパイルでの `Agent.Start` 参照はビルドエラー。
+  `#if` 囲み緩和は使わない）。未定義コンパイルでの `Agent.Start`、`WpfGraft.Use`、`WpfControlActions` の呼び出し・参照（メソッドグループやデリゲート参照を含む）はビルドエラー。
   Analyzer は `Graft.Instrumentation.Wpf` / `.Avalonia` 経由で自動導入する
 - **実行時:** `GRAFT_ENABLE=1` が無い限りパイプを立てない
 - **参照:** NuGet 同梱の `Graft.props` / `Graft.targets` を本線とする。
   有効化の正本はプロパティ `GraftTest=true`（`/p:GraftTest=true` または csproj）。
   サンプルに Configuration=`GraftTest` 便利構成も用意（targets が GraftTest=true を立てる）。
   Debug 構成への自動紐づけはしない。`GRAFT_TEST` を `DefineConstants` に追加。
-  Analyzer 必須ルールは `GRAFT001`（GRAFT_TEST 外の Agent.Start → Error）。追加ルールは後追い。
+  Analyzer 必須ルールは `GRAFT001`（`GRAFT_TEST` 外での `Agent.Start`、`WpfGraft.Use`、`WpfControlActions` の呼び出し・デリゲート参照 → Error）。追加ルールは後追い。
   README にコピー＆ペースト例も載せる。常時参照も許容するが、上記コンパイル/Analyzer/実行時が最低ライン。
   `PrivateAssets` 単独は混入防止の正本にしない
 
@@ -152,7 +152,10 @@ TestComplete相当の精度を狙う、という位置づけ。
 - `bounds` の外部正本は **対象ウィンドウクライアント領域の論理座標（DIP）**。
   物理/スクリーン変換はエージェント内部のみ（診断・Inspector の拡張フィールドには可）
 - GetTree はデフォルト上限あり（深さ 25 / ノード 2,000）。超過時は切り詰め＋`truncated: true`。
-  depth/maxNodes/セレクタ起点を指定可能。診断・Inspector 用に expanded（50 / 10,000）
+  `GraftSession.GetTreeAsync(depth, maxNodes)` は `depth >= 0`、`maxNodes > 0`（既定 25 / 2,000）を受け取る。
+  MCP `graft_get_tree` は `depth` 0〜25、`maxNodes` 1〜2,000（既定 25 / 2,000）に制限する。
+  エージェントは要求値を `GetTreeOptions.MaxAllowedDepth = 100`、`MaxAllowedNodes = 50,000` にクランプする。
+  内部のライブ要素解決は `ResolveMaxDepth = 512`、`ResolveMaxNodes = 100,000` を使う
 - `HwndHost` 派生（`WebView2` を含む）の配下は WPF の Visual Tree の外なので走査しない。
   `getTree` に出るのはホスト要素まで。内部の DOM やネイティブ子ウィンドウは `GetByAutomationId` の対象外。
   CDP で DOM を Graft のツリーへ合流させるのは後回し（[#93](https://github.com/YUKIKEDA/Graft/issues/93)）
@@ -190,6 +193,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - ツリー走査・パターン・スクショを含む操作は **UI ディスパッチャへマーシャリングし同期待機**。
   操作パイプラインは直列
 - アクションは actionable（可視・有効・ヒット可能）待ちがデフォルト
+- オプトインの安定性・遮蔽チェック（#253）: wire `waitForStable` が UI スレッド外で連続フレームのスクリーン bounds をサンプリングし、任意で要素中心に対して `VisualTreeHelper.HitTest` を実行する。タイムアウト時は `element.notActionable`（`animating` または `occluded by <Type(id)>`）を返す。`WaitOptions.RequireStable` / `WaitOptions.RequireUnoccluded` で操作前自動チェックを有効化でき、`WaitForStableAsync` で明示的にも呼べる
 - ビジネス期待は Expect ステップが正本。イベント優先、だめならポーリング
 - デフォルトタイムアウト: アクション前待ち 5s / Expect 10s / 起動+Handshake 30s（Options で上書き可）
 - Wait / Expect は **Core 側**。エージェントは原子的な状態取得と操作に徹する
@@ -237,7 +241,7 @@ Graft/
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia アダプタ（Analyzer を自動導入）
 │   │   └── AvaloniaElementAdapter.cs
 │   │
-│   ├── Graft.Instrumentation.Analyzer/   # GRAFT_TEST 外の Agent.Start をエラー化
+│   ├── Graft.Instrumentation.Analyzer/   # GRAFT001: GRAFT_TEST 外の Agent.Start、WpfGraft.Use、WpfControlActions をエラー化
 │   │
 │   ├── Graft.Protocol/                   # ワイヤ／ツリー等の共有スキーマ
 │   │
@@ -277,7 +281,7 @@ Graft/
 - Scenario は初期は `Graft.Core` 内。MCP のみ `Graft.McpServer` に分離
 - 自己修復セレクタは **Core 側**。Instrumentation は現在ツリーとヒント提供に徹する
 - `Graft.TestUtilities` は xUnit 向け。`GraftAppFixture` がコレクション単位で Launch / Dispose する。直列化の `[CollectionDefinition(DisableParallelization = true)]` はテストアセンブリ側に置く（属性は継承されない）。アセンブリをまたぐ SendInput は引き続き `dotnet test -m:1`
-- NuGet は全 `Graft.*` パッケージを同一バージョンで出す（最初は 0.1.0。1.0 未満は公開 API を壊してよい）。ワイヤ互換の正本は `ProtocolVersion.Current`（整数の完全一致）。公開物の Instrumentation / WPF は `lib/` に stripped の `Release` アセンブリを置き（`Lib.Harmony` は private 扱い）、`GraftTest` アセンブリと `0Harmony.dll` は `grafttest/` に同梱して `GraftTest=true` 時のみ `buildTransitive` ターゲットで差し替える。GRAFT001 は同じ nupkg の `analyzers/dotnet/cs` に入れる（ProjectReference の依存は nuspec で Analyzers が除外される）。公開はタグ `v*` と NuGet.org
+- NuGet は全 `Graft.*` パッケージ（`.github/workflows/pack.yml` で計 7 パッケージ）を同一バージョンで出す（最初は 0.1.0。1.0 未満は公開 API を壊してよい）。ワイヤ互換の正本は `ProtocolVersion.Current`（整数の完全一致）。公開物の Instrumentation / WPF は `lib/` に stripped の `Release` アセンブリを置き（`Lib.Harmony` は private 扱い）、`GraftTest` アセンブリと `0Harmony.dll` は `grafttest/` に同梱して `GraftTest=true` 時のみ `buildTransitive` ターゲットで差し替える。GRAFT001 は同じ nupkg の `analyzers/dotnet/cs` に入れる（ProjectReference の依存は nuspec で Analyzers が除外される）。`Graft.McpServer` は `graft-mcp` .NET ツールとして pack する（`PackAsTool=true`、`IncludeSymbols=false` のため `.snupkg` は出力しない）。公開はタグ `v*` と NuGet.org
 - 計画中のドキュメント用パッケージ `Graft.Docs`（ネイティブ依存なし）と `Graft.Docs.Skia`（任意の SkiaSharp レンダラー）は、`Graft.Core` や Instrumentation 系パッケージとは分離する。11節を参照
 
 ## 6. プロダクト名
@@ -469,7 +473,7 @@ GitHub Actions:
 | Q47  | `v` は整数。Handshake 完全一致。版交渉は後回し                                                                                                                                                                                       |
 | Q48  | Q35〜 を本文・section 9/10 へ即反映                                                                                                                                                                                                  |
 | Q49  | セレクタ重み: automationId=100, name=60, controlType=60, 近傍パス=20, 閾値=60（初期 name=40 / controlType=15 から Phase 27 F02 で変更。name / controlType はハードゲート）                                                           |
-| Q50  | 安定エラーコード初期セット（handshake/protocol/element/action/window/pipe/agent/expect/selector）                                                                                                                                    |
+| Q50  | 安定エラーコード初期セット（handshake/protocol/element/action/window/pipe/expect/selector）。PR #306 で未使用の `agent.notEnabled` を削除                                                                                                                                                                                                  |
 | Q51  | setValue はネイティブ置換優先、失敗時クリア+SendInput。append/typeHuman は後付け                                                                                                                                                     |
 | Q52  | SendInput クリックは Peer 点→中心。オフセットオプション可                                                                                                                                                                            |
 | Q53  | ツリー差分デフォルトは診断向け。JSON Patch は後回し                                                                                                                                                                                  |
@@ -508,7 +512,7 @@ GitHub Actions:
 | Q86  | Phase 9 の次は **OS 共通ダイアログ方針**。列キー／他列種は後続                                                                                                                                                                       |
 | Q87  | Phase 10: OpenFile **Runtime シーム**（方針+MVP）。実 OS UIA はしない。                                                                                                                                 |
 | Q88  | アプリは素の `OpenFileDialog`。Harmony で `CommonItemDialog.RunDialog` を差し替え。業務コードに Graft API なし                                                                                                                       |
-| Q89  | 事前 Arm（単一パス OK / Cancel、一回限り）。未アームは実ダイアログ。開封は `waitForNewWindow:false`                                                                                                                                  |
+| Q89  | 事前 Arm（単一パス OK / Cancel、一回限り）。未アームは実ダイアログ。開封は `waitForNewWindow:false`。PR #286 で `Multiselect` 用の `ArmOpenFileAsync(IReadOnlyList<string> paths)`（MCP `graft_arm_open_files`）を追加                                                                                                                 |
 | Q90  | Phase 10 の次は **SaveFile シーム**。Avalonia / Inspector は後ろ                                                                                                                                                                     |
 | Q91  | Phase 11: SaveFile **Runtime シーム**（OpenFile 同型）。                                                                                                                                                |
 | Q92  | 素の `SaveFileDialog`。同一 `CommonItemDialog.RunDialog` パッチ。`DialogArm.SaveFile` は `DialogArm.OpenFile` と独立                                                                                                                  |
@@ -520,11 +524,11 @@ GitHub Actions:
 | Q98  | Phase 12 の次は **MessageBox シーム**。Avalonia / Inspector は後ろ                                                                                                                                                                   |
 | Q99  | Phase 13: MessageBox **Runtime シーム**。                                                                                                                                                               |
 | Q100 | 素の `MessageBox.Show`。Harmony で主要オーバーロードを差し替え。業務コードに Graft API なし                                                                                                                                          |
-| Q101 | `ArmMessageBox(result)`（OK/Cancel/Yes/No/None）、一回限り、`waitForNewWindow:false`。Scenario/MCP                                                                                                                                   |
+| Q101 | `ArmMessageBox(result)`（OK/Cancel/Yes/No/None）、一回限り、`waitForNewWindow:false`。Scenario/MCP。PR #286 で `MessageBoxCapture`（`text`/`caption`/`button`/`icon`）を返す `GetLastMessageBoxAsync()`（wire `getLastMessageBox`、MCP `graft_get_last_message_box`）を追加                                                                      |
 | Q102 | Phase 13 の次は当初 Avalonia だったが、WPF 競合ギャップ埋めを優先（Q103）                                                                                                                                                            |
 | Q103 | Avalonia を後ろへ。Phase 14 は **キー chord**。次は Screenshot → 右クリック/Menu → … → Avalonia                                                                                                                                      |
 | Q104 | `PressAsync` / wire `pressKeys`。`sendKeys` はリテラルのまま。1 呼び出し = 1 chord、フォーカス付き                                                                                                                                   |
-| Q105 | DSL: `Control`/`Alt`/`Shift` + `A`–`Z`/`0`–`9`/Enter/Tab/Escape/Backspace/Delete/Space/Arrow*                                                                                                                                        |
+| Q105 | DSL: `Control`/`Alt`/`Shift` + `A`–`Z`/`0`–`9`/Enter/Tab/Escape/Backspace/Delete/Insert/Home/End/PageUp/PageDown/Space/Arrow*（ナビゲーションキーは PR #307 で追加）                                                                                                                                                                     |
 | Q106 | Sample E2E: TextBox SetValue → Control+A → Delete → Expect 空。                                                                                                                                         |
 | Q107 | Phase 15 は **公開 Screenshot**。Fluent 戻りは meta+bytes の `Screenshot` + `SaveAsync`                                                                                                                                              |
 | Q108 | 対象は現在ターゲット窓のみ。Scenario は path 必須。MCP は path 任意（省略時 temp）                                                                                                                                                   |
@@ -571,18 +575,19 @@ GitHub Actions:
 | Q149 | サイドカー `.graft.json` は整数バージョン `v: 1` とし、Sphinx、MkDocs、Docusaurus や翻訳パイプラインがスクリーンショットを再取得せずに要素 bounds の参照や注釈ラベルのローカライズ再生成を行えるようにする。任意の追加フィールドは `v: 1` のまま、破壊的リネームや座標系変更は `v` を `2` に上げる。設計 Issue #209。 |
 | Q150 | Scenario JSON の `screenshot`（`v` は `1` のまま）と MCP の `graft_screenshot` に任意の `paddingPx`、`background`、`format`（`"png"` / `"svg"` / `"bakedPng"`）、`sidecarPath`、`annotations[]` を追加する。既存ステップの後方互換は保つ。`graft_screenshot` は `path` と `sidecarPath` の双方を `McpPathPolicy` で検証する。`bakedPng` は登録済みの `IAnnotationRenderer` を呼び、`Graft.Core` と `Graft.McpServer` に `SkiaSharp` への無条件依存を入れない。Issue #213。 |
 | Q151 | ウィンドウ位置・サイズ・状態操作の追加ワイヤメソッド `resizeWindow`、`moveWindow`、`setWindowState`（`ProtocolVersion.Current` は `1` のまま）は任意の `windowId`（省略時は現在の対象ウィンドウ）を受け取る。DIP 指定のリサイズと移動は、`Normal` 以外のウィンドウを `WindowState.Normal` に復元してから `UpdateLayout` と `ContextIdle` フラッシュを行う。不正な寸法（`<= 0` または非有限）や未知の状態は `action.failed` で失敗させる。`GraftSession`、Scenario JSON（`v` は `1` のまま）、MCP（`graft_resize_window`、`graft_move_window`、`graft_set_window_state`）に公開する。Issue #256。 |
+| Q152 | アプリ側のランタイム診断として、WPF の `PresentationTraceSources.DataBindingSource` エラー、`DispatcherUnhandledException`、`AppDomain.UnhandledException` を例外を握りつぶさずに境界付きリングバッファ（既定 256 件）へ受動収集する。追加ワイヤメソッド `getDiagnostics` / `clearDiagnostics`（`ProtocolVersion.Current` は `1` のまま）で `AppDiagnosticEntry` を取得・消去できる。`GraftSession` は `GetDiagnosticsAsync`、`ClearDiagnosticsAsync`、`ExpectNoBindingErrorsAsync`、`ExpectNoUnhandledExceptionsAsync`、`IncludeAppDiagnostics`（既定 `true`、`FailureReport.appDiagnostics` 添付）を提供する。Scenario JSON（`expectNoBindingErrors`）と MCP（`graft_get_diagnostics`）に公開する。Issue #254。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 
 ### 現状のベースラインと動機
 
-現在、`screenshot` ワイヤメソッドは `ScreenshotResult`（`format`、`width`、`height`、`byteLength`）に続けて生の PNG フレームを1本返す。
+`screenshot` ワイヤメソッドは `ScreenshotResult`（`format`、`width`、`height`、`byteLength`、および任意の `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、`bounds`）に続けて生の PNG フレームを1本返す。
 `WpfScreenshotProvider.CaptureOnUiThread` は UI ディスパッチャ上で `RenderTargetBitmap` を描画し、要素クリップでは `CroppedBitmap` で切り抜き、開いているオーバーレイ（`ToolTip`、`ContextMenu`、`Popup`）を `Composite` で合成する。
 
-`main` 上では次の2点がドキュメント用スクリーンショットの妨げになっている。
+ドキュメント用キャプチャの前提となる次の2点は `main` に出荷済みである。
 
-- `Composite` が `PointToScreen` の物理座標と 96×96 DPI 固定の `RenderTargetBitmap` を混在させ、背景を `Brushes.White` で塗り潰している（[#192](https://github.com/YUKIKEDA/Graft/issues/192)、PR [#282](https://github.com/YUKIKEDA/Graft/pull/282) で追跡中）。
-- `ScreenshotResult` に DPI 情報と解決済み要素 bounds が含まれない。
+- `Composite` は `VisualTreeHelper.GetDpi(window)` を使い、DIP スケールした `DrawImage` 配置、透明な `Pbgra32` キャンバス（白背景塗り潰しなし）、`PopupRoot` ホスト判定を備える（PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)、[#192](https://github.com/YUKIKEDA/Graft/issues/192)）。
+- `ScreenshotResult` と `Graft.Core.Screenshot` は `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、任意の `bounds` を保持し、要求は任意の `targets`、`paddingPx`、`background` を受け取る（PR [#313](https://github.com/YUKIKEDA/Graft/pull/313)、[#210](https://github.com/YUKIKEDA/Graft/issues/210)）。
 
 Graft は対象アプリ内の WPF ビジュアルツリー、`UpdateLayout` によるレイアウト確定、スコア付きセレクタ解決をすでに保持している。
 別の `getTree` 呼び出しで bounds を読むと、DPI スケール、ウィンドウ枠オフセット、ディスパッチャフレーム間のレイアウト変化で座標がずれる恐れがある。
@@ -729,10 +734,10 @@ JSON のツール結果には `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、`
 
 ### 後続の実装分割
 
-本節は設計文書のみを扱い、次の実装 PR 群の C# コードは含めない。
+#192 と #210 は `main` に出荷済みである。#211〜#213 は未実装の設計文書として残る。
 
-1. [#192](https://github.com/YUKIKEDA/Graft/issues/192)（PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)）: `Composite` の原点・DPI・白背景塗り潰しと `PopupRoot` ホスト判定の修正。
-2. [#210](https://github.com/YUKIKEDA/Graft/issues/210): `screenshot` プロトコルと `WpfScreenshotProvider` への原子的なピクセル空間 `bounds`、`dpiX`/`dpiY`、`pixelWidth`/`pixelHeight`、`paddingPx`、`background` の追加。
+1. [#192](https://github.com/YUKIKEDA/Graft/issues/192)（PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)、出荷済み）: `Composite` の原点・DPI・白背景塗り潰しと `PopupRoot` ホスト判定を修正。
+2. [#210](https://github.com/YUKIKEDA/Graft/issues/210)（PR [#313](https://github.com/YUKIKEDA/Graft/pull/313)、出荷済み）: `screenshot` プロトコルと `WpfScreenshotProvider` に原子的なピクセル空間 `bounds`、`dpiX`/`dpiY`、`pixelWidth`/`pixelHeight`、`paddingPx`、`background` を追加。
 3. [#211](https://github.com/YUKIKEDA/Graft/issues/211): Fluent ビルダー、自動配置、SVG オーバーレイ生成、`v: 1` サイドカー JSON を持つ `Graft.Docs` の追加。
 4. [#212](https://github.com/YUKIKEDA/Graft/issues/212): ピクセル単位の墨消しと CJK フォントフォールバックを備えた任意の `Graft.Docs.Skia` 焼き込み PNG レンダラーの追加。
 5. [#213](https://github.com/YUKIKEDA/Graft/issues/213): Scenario JSON `screenshot` と MCP `graft_screenshot` への注釈・サイドカー出力拡張。

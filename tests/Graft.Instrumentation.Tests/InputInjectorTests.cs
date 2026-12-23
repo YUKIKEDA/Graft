@@ -1004,6 +1004,330 @@ public sealed class InputInjectorTests
         Assert.Equal(delta, parts.Sum());
     }
 
+    /// <summary>
+    /// ResolveHumanStepCount returns at least two trajectory points for small positive durations so sleeps run.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - durationMs values 0, 1, 16, and 17 with steps=null.
+    ///
+    /// Steps:
+    /// - Call InputInjector.ResolveHumanStepCount for each duration.
+    ///
+    /// Expected:
+    /// - durationMs=0 returns 1 point; durationMs=1 and 16 return 2 points; durationMs=17 returns 3 points.
+    /// </remarks>
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    [InlineData(16, 2)]
+    [InlineData(17, 3)]
+    public void ResolveHumanStepCount_DurationBoundary_IncludesStartAndEndPoints(int durationMs, int expectedCount)
+    {
+        Assert.Equal(expectedCount, InputInjector.ResolveHumanStepCount(durationMs, steps: null));
+    }
+
+    /// <summary>
+    /// MoveHumanCore sleeps and emits start and destination points when durationMs is between 1 and 16 with steps=null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Start (10, 20), target (50, 60), durationMs=10, steps=null.
+    ///
+    /// Steps:
+    /// - Call InputInjector.MoveHumanCore with recording send and sleep delegates.
+    ///
+    /// Expected:
+    /// - Emits two move events ((10, 20) then (50, 60)) and sleeps once for 10 ms.
+    /// </remarks>
+    [Fact]
+    public void MoveHumanCore_SmallPositiveDuration_EmitsStartAndEndWithSleep()
+    {
+        var sent = new List<NativeMethods.INPUT[]>();
+        var sleeps = new List<int>();
+
+        InputInjector.MoveHumanCore(10, 20, 50, 60, new HumanMouseMotion(DurationMs: 10), static (x, y) => (x, y), sent.Add, sleeps.Add);
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal((10, 20), (sent[0][0].Data.Mouse.Dx, sent[0][0].Data.Mouse.Dy));
+        Assert.Equal((50, 60), (sent[1][0].Data.Mouse.Dx, sent[1][0].Data.Mouse.Dy));
+        Assert.Equal([10], sleeps);
+    }
+
+    /// <summary>
+    /// ResolveHumanStepCount and SplitWheelDelta reject excessive durations and step counts to prevent unbounded allocations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Values above InputInjector.MaxHumanDurationMs and InputInjector.MaxHumanSteps, including int.MaxValue.
+    ///
+    /// Steps:
+    /// - Call ResolveHumanStepCount with excessive durationMs or steps, and SplitWheelDelta with excessive steps.
+    ///
+    /// Expected:
+    /// - Each call throws ElementActionException with GraftErrorCodes.ActionFailed without allocating large arrays.
+    /// </remarks>
+    [Fact]
+    public void HumanBounds_ExcessiveDurationOrSteps_ThrowsActionFailed()
+    {
+        var durationEx = Assert.Throws<ElementActionException>(() => InputInjector.ResolveHumanStepCount(int.MaxValue, steps: null));
+        Assert.Equal(GraftErrorCodes.ActionFailed, durationEx.Code);
+
+        var stepsEx = Assert.Throws<ElementActionException>(() => InputInjector.ResolveHumanStepCount(100, steps: int.MaxValue));
+        Assert.Equal(GraftErrorCodes.ActionFailed, stepsEx.Code);
+
+        var wheelEx = Assert.Throws<ElementActionException>(() => InputInjector.SplitWheelDelta(120, int.MaxValue));
+        Assert.Equal(GraftErrorCodes.ActionFailed, wheelEx.Code);
+    }
+
+    /// <summary>
+    /// BuildTrajectoryPoints rejects out-of-range curvature values and avoids integer overflow for extreme endpoints.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Curvature values outside [-MaxHumanCurvature, MaxHumanCurvature] and valid endpoints (int.MinValue, 0) to (int.MaxValue, 0).
+    ///
+    /// Steps:
+    /// - Call BuildTrajectoryPoints with curvature=1e6 and -11.0.
+    /// - Call BuildTrajectoryPoints with extreme int endpoints and curvature=0.0.
+    ///
+    /// Expected:
+    /// - Excessive curvature throws ElementActionException with GraftErrorCodes.ActionFailed.
+    /// - Extreme int endpoints complete without overflow and keep start and end coordinates exact.
+    /// </remarks>
+    [Fact]
+    public void BuildTrajectoryPoints_CurvatureBoundsAndExtremeEndpoints_StaySafe()
+    {
+        var highEx = Assert.Throws<ElementActionException>(() =>
+            InputInjector.BuildTrajectoryPoints(0, 0, 100, 0, durationMs: 100, steps: 5, easing: MouseEasings.Linear, curvature: 1e6)
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, highEx.Code);
+
+        var negEx = Assert.Throws<ElementActionException>(() =>
+            InputInjector.BuildTrajectoryPoints(0, 0, 100, 0, durationMs: 100, steps: 5, easing: MouseEasings.Linear, curvature: -11.0)
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, negEx.Code);
+
+        var points = InputInjector.BuildTrajectoryPoints(
+            int.MinValue,
+            0,
+            int.MaxValue,
+            0,
+            durationMs: 100,
+            steps: 3,
+            easing: MouseEasings.Linear,
+            curvature: 0.0
+        );
+        Assert.Equal((int.MinValue, 0), points[0]);
+        Assert.Equal((int.MaxValue, 0), points[^1]);
+    }
+
+    /// <summary>
+    /// NormalizeToVirtualDesktop clamps extreme coordinates in double precision before converting to int.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Virtual desktop origin and coordinates that overflow 32-bit subtraction and double-to-int casts if unguarded.
+    ///
+    /// Steps:
+    /// - Call NormalizeToVirtualDesktop with coordinates far above and below the virtual desktop bounds.
+    ///
+    /// Expected:
+    /// - Coordinates far above the maximum clamp to 65535 instead of wrapping to 0; coordinates far below clamp to 0.
+    /// </remarks>
+    [Theory]
+    [InlineData(int.MaxValue, int.MaxValue, int.MinValue, int.MinValue, 100, 100, 65535, 65535)]
+    [InlineData(int.MinValue, int.MinValue, int.MaxValue, int.MaxValue, 100, 100, 0, 0)]
+    public void NormalizeToVirtualDesktop_ExtremeOutOfRange_ClampsWithoutOverflow(
+        int screenX,
+        int screenY,
+        int left,
+        int top,
+        int width,
+        int height,
+        int expectedX,
+        int expectedY
+    )
+    {
+        var (absX, absY) = InputInjector.NormalizeToVirtualDesktop(screenX, screenY, left, top, width, height);
+
+        Assert.Equal(expectedX, absX);
+        Assert.Equal(expectedY, absY);
+    }
+
+    /// <summary>
+    /// SleepWithCancellation aborts a drag on shutdown and releases the held left mouse button in finally.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A CancellationTokenSource canceled inside the send callback right after MouseEventFLeftDown is emitted.
+    ///
+    /// Steps:
+    /// - Invoke DragHumanCore with holdMs=5000 and sleep delegating to InputInjector.SleepWithCancellation.
+    ///
+    /// Expected:
+    /// - Throws ElementActionException with GraftErrorCodes.ActionFailed promptly.
+    /// - Final emitted mouse event is MouseEventFLeftUp.
+    /// </remarks>
+    [Fact]
+    public void SleepWithCancellation_CanceledDuringDrag_ThrowsAndReleasesLeftButton()
+    {
+        using var cts = new CancellationTokenSource();
+        var events = new List<uint>();
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.DragHumanCore(
+                0,
+                0,
+                10,
+                10,
+                100,
+                10,
+                new HumanMouseMotion(DurationMs: 100, Steps: 3),
+                moveDurationMs: 0,
+                holdMs: 5000,
+                static (x, y) => (x, y),
+                inputs =>
+                {
+                    var flags = inputs[0].Data.Mouse.DwFlags;
+                    events.Add(flags);
+                    if ((flags & NativeMethods.MouseEventFLeftDown) != 0)
+                    {
+                        cts.Cancel();
+                    }
+                },
+                ms => InputInjector.SleepWithCancellation(ms, cts.Token)
+            )
+        );
+
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.True((events[^1] & NativeMethods.MouseEventFLeftUp) != 0, "Expected LeftUp release on cancellation.");
+    }
+
+    /// <summary>
+    /// SendMouseClicksCore emits a compensating button-up event only when a partial SendInput leaves a button down.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Click (2 events) and double-click (4 events) batches with partial sent counts 0, 1, 2, and 3.
+    ///
+    /// Steps:
+    /// - Call InputInjector.SendMouseClicksCore with a fake send delegate returning each partial count and error code 5.
+    ///
+    /// Expected:
+    /// - Throws ElementActionException with GraftErrorCodes.ActionFailed referencing Win32=5.
+    /// - Odd partial counts (1 and 3) emit one compensating up event; even counts (0 and 2) emit no cleanup event.
+    /// </remarks>
+    [Theory]
+    [InlineData(2, 0u, false)]
+    [InlineData(2, 1u, true)]
+    [InlineData(4, 1u, true)]
+    [InlineData(4, 2u, false)]
+    [InlineData(4, 3u, true)]
+    public void SendMouseClicksCore_PartialSend_ReleasesOnlyWhenButtonRemainsDown(int inputCount, uint sentCount, bool expectsRelease)
+    {
+        var inputs =
+            inputCount == 2
+                ? InputInjector.BuildClickInputs(100, 200, NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp)
+                : InputInjector.BuildDoubleClickInputs(100, 200);
+        var calls = new List<NativeMethods.INPUT[]>();
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.SendMouseClicksCore(
+                inputs,
+                100,
+                200,
+                NativeMethods.MouseEventFLeftUp,
+                batch =>
+                {
+                    calls.Add(batch);
+                    return calls.Count == 1 ? sentCount : (uint)batch.Length;
+                },
+                () => 5
+            )
+        );
+
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains($"{sentCount}/{inputCount}", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Win32=5", ex.Message, StringComparison.Ordinal);
+        if (expectsRelease)
+        {
+            Assert.Equal(2, calls.Count);
+            Assert.Single(calls[1]);
+            AssertMouseEvent(calls[1][0], 100, 200, NativeMethods.MouseEventFLeftUp);
+        }
+        else
+        {
+            Assert.Single(calls);
+        }
+    }
+
+    /// <summary>
+    /// SendMouseClicksCore preserves the original ElementActionException if the compensating button-up send throws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Click batch (2 events) where the first send returns 1 and the cleanup send throws IOException.
+    ///
+    /// Steps:
+    /// - Call InputInjector.SendMouseClicksCore.
+    ///
+    /// Expected:
+    /// - ElementActionException referencing Win32=87 propagates unmasked.
+    /// </remarks>
+    [Fact]
+    public void SendMouseClicksCore_CleanupThrows_DoesNotMaskOriginalFailure()
+    {
+        var inputs = InputInjector.BuildClickInputs(10, 20, NativeMethods.MouseEventFRightDown, NativeMethods.MouseEventFRightUp);
+        var call = 0;
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.SendMouseClicksCore(
+                inputs,
+                10,
+                20,
+                NativeMethods.MouseEventFRightUp,
+                _ =>
+                {
+                    call++;
+                    if (call == 1)
+                    {
+                        return 1;
+                    }
+
+                    throw new IOException("cleanup failed");
+                },
+                () => 87
+            )
+        );
+
+        Assert.Equal(2, call);
+        Assert.Contains("Win32=87", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// NativeMethods.GetCursorPos captures Win32 last-error codes so InputInjector.GetCursorPosition reports accurate errors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Sentinel P/Invoke last error 12345 set before calling NativeMethods.GetCursorPos.
+    ///
+    /// Steps:
+    /// - Set Marshal.SetLastPInvokeError(12345), call NativeMethods.GetCursorPos(out _), and read Marshal.GetLastWin32Error().
+    ///
+    /// Expected:
+    /// - Marshal.GetLastWin32Error() is overwritten by the call and is no longer 12345.
+    /// </remarks>
+    [Fact]
+    public void GetCursorPos_PInvoke_SetsLastError()
+    {
+        const int sentinel = 12345;
+        System.Runtime.InteropServices.Marshal.SetLastPInvokeError(sentinel);
+        _ = NativeMethods.GetCursorPos(out _);
+        var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+        Assert.NotEqual(sentinel, error);
+    }
+
     private static NativeMethods.INPUT[] CreateCtrlShiftAChord() =>
         [
             CreateTestVk(NativeMethods.VkControl, keyUp: false, extended: false),
