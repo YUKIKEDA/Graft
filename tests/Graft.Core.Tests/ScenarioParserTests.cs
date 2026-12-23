@@ -1094,4 +1094,130 @@ public sealed class ScenarioParserTests
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Contains("both", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Non-integer or out-of-range scenario versions throw GraftException instead of raw JSON errors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON with version values 1.5 and 999999999999
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed mentioning integer property 'v'
+    /// </remarks>
+    [Theory]
+    [InlineData("1.5")]
+    [InlineData("999999999999")]
+    public void Parse_NonIntegerOrOverflowVersion_ThrowsGraftException(string versionLiteral)
+    {
+        var json = $$"""
+            {
+              "v": {{versionLiteral}},
+              "steps": [
+                { "action": "invoke", "automationId": "SampleButton" }
+              ]
+            }
+            """;
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("'v'", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// select rejects negative and non-integer index values at parse time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON select steps with index values -1, 1.5, and "bad"
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed mentioning select.index
+    /// </remarks>
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    [InlineData("\"bad\"")]
+    public void Parse_SelectInvalidIndex_ThrowsGraftException(string indexLiteral)
+    {
+        var json = $$"""
+            {
+              "v": 1,
+              "steps": [
+                { "action": "select", "automationId": "List", "index": {{indexLiteral}} }
+              ]
+            }
+            """;
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("select.index", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// scrollIntoView and selectMany reject negative indices at parse time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON scrollIntoView with index -1 and selectMany with indexes [0, -2]
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed for both payloads
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "action": "scrollIntoView", "automationId": "List", "index": -1 }""")]
+    [InlineData("""{ "action": "selectMany", "automationId": "List", "indexes": [0, -2] }""")]
+    public void Parse_NegativeListIndexes_ThrowsGraftException(string stepJson)
+    {
+        var json = $$"""
+            {
+              "v": 1,
+              "steps": [
+                {{stepJson}}
+              ]
+            }
+            """;
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// expectNameMatches rejects malformed regular expressions at parse time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON expectNameMatches step with an unclosed group pattern "["
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed mentioning invalid regex pattern
+    /// </remarks>
+    [Fact]
+    public void Parse_ExpectNameMatchesInvalidRegex_ThrowsGraftException()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "expectNameMatches", "automationId": "StatusText", "pattern": "[" }
+              ]
+            }
+            """;
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("invalid regex", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }
