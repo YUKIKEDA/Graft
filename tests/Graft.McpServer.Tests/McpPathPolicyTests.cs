@@ -484,6 +484,112 @@ public sealed class McpPathPolicyTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Windows NTFS alternate data stream syntax is rejected even inside an allowed root.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Running on Windows
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    ///
+    /// Steps:
+    /// - Call EnsureAllowed with ADS paths (absolute :ads, :$DATA, relative :ads, and leading colon)
+    ///
+    /// Expected:
+    /// - Each throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("shot.png:ads")]
+    [InlineData("shot.png:$DATA")]
+    [InlineData(":ads")]
+    public void EnsureAllowed_AlternateDataStream_ThrowsActionFailed(string relativeCandidate)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var absoluteCandidate = relativeCandidate.StartsWith(':') ? relativeCandidate : Path.Combine(_root, relativeCandidate);
+        var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(absoluteCandidate, "path"));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("alternate data streams", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        if (!relativeCandidate.StartsWith(':'))
+        {
+            var relEx = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(relativeCandidate, "path"));
+            Assert.Equal(GraftErrorCodes.ActionFailed, relEx.Code);
+        }
+    }
+
+    /// <summary>
+    /// Windows device path prefixes are rejected by EnsureAllowed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Running on Windows
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    ///
+    /// Steps:
+    /// - Call EnsureAllowed with \\?\, \\.\, //?/, and //./ prefixed paths
+    ///
+    /// Expected:
+    /// - Each throws GraftException with code action.failed mentioning device path prefix
+    /// </remarks>
+    [Theory]
+    [InlineData(@"\\?\")]
+    [InlineData(@"\\.\")]
+    [InlineData("//?/")]
+    [InlineData("//./")]
+    public void EnsureAllowed_WindowsDevicePrefix_ThrowsActionFailed(string prefix)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var candidate = prefix + Path.Combine(_root, "shot.png");
+        var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(candidate, "path"));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("device path prefix", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Malformed GRAFT_MCP_ALLOWED_ROOTS entries and embedded NUL paths throw GraftException with action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS set to an NTFS ADS path or device prefix on Windows
+    /// - EnsureAllowed called with a path containing an embedded NUL character
+    ///
+    /// Steps:
+    /// - Call EnsureAllowed with "bad\0root"
+    /// - On Windows, call GetAllowedRoots with ADS and device-prefix entries
+    ///
+    /// Expected:
+    /// - Each throws GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void GetAllowedRoots_MalformedEntry_ThrowsActionFailed()
+    {
+        // Windows environment variables truncate at NUL, so exercise Path.GetFullPath error wrapping via EnsureAllowed.
+        var nullEx = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed("bad\0root", "path"));
+        Assert.Equal(GraftErrorCodes.ActionFailed, nullEx.Code);
+        Assert.Contains("not a valid path", nullEx.Message, StringComparison.OrdinalIgnoreCase);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Environment.SetEnvironmentVariable(McpPathPolicy.AllowedRootsEnvironmentVariable, Path.Combine(_root, "sub:ads"));
+        var adsEx = Assert.Throws<GraftException>(() => McpPathPolicy.GetAllowedRoots());
+        Assert.Equal(GraftErrorCodes.ActionFailed, adsEx.Code);
+
+        Environment.SetEnvironmentVariable(McpPathPolicy.AllowedRootsEnvironmentVariable, @"\\?\" + _root);
+        var devEx = Assert.Throws<GraftException>(() => McpPathPolicy.GetAllowedRoots());
+        Assert.Equal(GraftErrorCodes.ActionFailed, devEx.Code);
+    }
+
     private static string CreateTempDirectory(string prefix)
     {
         var path = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
