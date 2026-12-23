@@ -109,7 +109,8 @@ internal sealed class WpfElementScroller : IElementScroller
         listBox.UpdateLayout();
         WpfItemContainers.WaitForContainersGenerated(listBox);
 
-        var container = listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        var container =
+            listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement ?? WpfItemContainers.RealizeContainer(listBox, index);
         if (container is null)
         {
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Failed to realize list item at index {index}.");
@@ -128,7 +129,8 @@ internal sealed class WpfElementScroller : IElementScroller
         dataGrid.UpdateLayout();
         WpfItemContainers.WaitForContainersGenerated(dataGrid);
 
-        var container = dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        var container =
+            dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement ?? WpfItemContainers.RealizeContainer(dataGrid, index);
         if (container is null)
         {
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Failed to realize DataGrid row at index {index}.");
@@ -157,7 +159,9 @@ internal sealed class WpfElementScroller : IElementScroller
 
             container.BringIntoView();
             WpfDispatch.Idle(container);
-            return ToIdentity(container);
+            var identity = ToIdentity(container);
+            // Closing the popup invalidates the popup-only RuntimeId, so omit it when restoring IsDropDownOpen=false.
+            return new ElementIdentity { AutomationId = identity.AutomationId, RuntimeId = wasOpen ? identity.RuntimeId : null };
         }
         finally
         {

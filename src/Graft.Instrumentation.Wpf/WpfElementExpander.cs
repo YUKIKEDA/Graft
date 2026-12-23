@@ -63,9 +63,12 @@ internal sealed class WpfElementExpander : IElementExpander
         switch (element)
         {
             case TreeViewItem treeItem:
-                if (expanded && !treeItem.HasItems)
+                if (!treeItem.HasItems)
                 {
-                    throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "TreeViewItem has no child items; cannot expand.");
+                    throw new ElementActionException(
+                        GraftErrorCodes.ElementNotActionable,
+                        $"TreeViewItem has no child items; cannot {(expanded ? "expand" : "collapse")}."
+                    );
                 }
 
                 treeItem.IsExpanded = expanded;
@@ -119,9 +122,12 @@ internal sealed class WpfElementExpander : IElementExpander
             return false;
         }
 
-        if (expanded && provider.ExpandCollapseState == ExpandCollapseState.LeafNode)
+        if (provider.ExpandCollapseState == ExpandCollapseState.LeafNode)
         {
-            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "Element is a leaf node and cannot be expanded.");
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"Element is a leaf node and cannot be {(expanded ? "expanded" : "collapsed")}."
+            );
         }
 
         if (expanded)
