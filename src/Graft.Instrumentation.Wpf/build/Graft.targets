@@ -13,11 +13,11 @@
   -->
   <Target Name="PassGraftTestToInstrumentation" BeforeTargets="AssignProjectConfiguration" Condition="'$(GraftTest)' == 'true'">
     <ItemGroup>
-      <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation'">
-        <AdditionalProperties>Configuration=GraftTest</AdditionalProperties>
-      </ProjectReference>
-      <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation.Wpf'">
-        <AdditionalProperties>Configuration=GraftTest</AdditionalProperties>
+      <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation' OR '%(Filename)' == 'Graft.Instrumentation.Wpf'">
+        <AdditionalProperties Condition="'%(ProjectReference.AdditionalProperties)' == ''">Configuration=GraftTest</AdditionalProperties>
+        <AdditionalProperties
+          Condition="'%(ProjectReference.AdditionalProperties)' != '' AND !$([System.Text.RegularExpressions.Regex]::IsMatch('%(ProjectReference.AdditionalProperties)', '(?i)(^|;)Configuration=GraftTest(;|$)'))"
+          >%(ProjectReference.AdditionalProperties);Configuration=GraftTest</AdditionalProperties>
       </ProjectReference>
     </ItemGroup>
   </Target>

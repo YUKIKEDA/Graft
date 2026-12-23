@@ -22,11 +22,11 @@
       <AdditionalProperties Condition="'$(GraftTest)' == 'true' OR '$(Configuration)' == 'GraftTest'">Configuration=GraftTest</AdditionalProperties>
     </ProjectReference>
     <!-- Consumers of the WPF package get GRAFT001 automatically (project.md Q33). -->
-    <ProjectReference
-      Include="..\Graft.Instrumentation.Analyzer\Graft.Instrumentation.Analyzer.csproj"
-      OutputItemType="Analyzer"
-      ReferenceOutputAssembly="false"
-    />
+    <ProjectReference Include="..\Graft.Instrumentation.Analyzer\Graft.Instrumentation.Analyzer.csproj">
+      <OutputItemType>Analyzer</OutputItemType>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <PrivateAssets>all</PrivateAssets>
+    </ProjectReference>
   </ItemGroup>
   <!-- NuGet: auto-import as package-id props/targets (buildTransitive). Source names stay Graft.*. -->
   <ItemGroup>
