@@ -497,6 +497,104 @@ public sealed class GraftClockTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// A timer callback calling a longer nested AdvanceTime is not rewound when the outer AdvanceTime finishes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh GraftClock pinned to 2026-01-01T00:00:00Z
+    /// - Timer t1 at 100ms calls AdvanceTime(500ms); timer t2 is scheduled at 400ms
+    ///
+    /// Steps:
+    /// - Call AdvanceTime(300ms)
+    ///
+    /// Expected:
+    /// - Callbacks fire in order: t1@100, t2@400
+    /// - GetUtcNow remains at start + 600ms after the outer AdvanceTime returns
+    /// </remarks>
+    [Fact]
+    public void AdvanceTime_NestedLongerAdvance_DoesNotRewindClock()
+    {
+        var clock = new GraftClock();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        clock.SetFixedTime(start);
+
+        var fired = new List<string>();
+        DateTimeOffset innerEnd = default;
+        using var t1 = clock.CreateTimer(
+            _ =>
+            {
+                fired.Add($"t1@{Ms(clock, start)}");
+                clock.AdvanceTime(TimeSpan.FromMilliseconds(500));
+                innerEnd = clock.GetUtcNow();
+            },
+            null,
+            TimeSpan.FromMilliseconds(100),
+            Timeout.InfiniteTimeSpan
+        );
+        using var t2 = clock.CreateTimer(_ => fired.Add($"t2@{Ms(clock, start)}"), null, TimeSpan.FromMilliseconds(400), Timeout.InfiniteTimeSpan);
+
+        clock.AdvanceTime(TimeSpan.FromMilliseconds(300));
+
+        Assert.Equal(["t1@100", "t2@400"], fired);
+        Assert.Equal(start.AddMilliseconds(600), innerEnd);
+        Assert.Equal(start.AddMilliseconds(600), clock.GetUtcNow());
+    }
+
+    /// <summary>
+    /// A concurrent AdvanceTime that finishes earlier with a later target is not rewound by an in-flight shorter AdvanceTime.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh GraftClock pinned to 2026-01-01T00:00:00Z
+    /// - Timer t1 at 50ms signals entered and waits on release (5s timeout)
+    ///
+    /// Steps:
+    /// - Start Task A calling AdvanceTime(100ms) and wait until t1 pauses inside its callback
+    /// - Call AdvanceTime(500ms) on the test thread so virtual time reaches start + 550ms
+    /// - Release Task A and wait for it to finish
+    ///
+    /// Expected:
+    /// - GetUtcNow equals start + 550ms both after the 500ms advance and after Task A returns
+    /// </remarks>
+    [Fact]
+    public async Task AdvanceTime_ConcurrentLongerAdvance_DoesNotRewindClock()
+    {
+        var clock = new GraftClock();
+        var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        clock.SetFixedTime(start);
+
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var gateTimeout = TimeSpan.FromSeconds(5);
+
+        using var t1 = clock.CreateTimer(
+            _ =>
+            {
+                entered.Set();
+                Assert.True(release.Wait(gateTimeout), "Timed out waiting for concurrent AdvanceTime gate release.");
+            },
+            null,
+            TimeSpan.FromMilliseconds(50),
+            Timeout.InfiniteTimeSpan
+        );
+
+        var shorterAdvance = Task.Run(() => clock.AdvanceTime(TimeSpan.FromMilliseconds(100)));
+        try
+        {
+            Assert.True(entered.Wait(gateTimeout), "Timed out waiting for timer callback entry.");
+            clock.AdvanceTime(TimeSpan.FromMilliseconds(500));
+            Assert.Equal(start.AddMilliseconds(550), clock.GetUtcNow());
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await shorterAdvance.WaitAsync(gateTimeout);
+        Assert.Equal(start.AddMilliseconds(550), clock.GetUtcNow());
+    }
+
     private static int Ms(GraftClock clock, DateTimeOffset start) => (int)(clock.GetUtcNow() - start).TotalMilliseconds;
 
     private static RequestMessage Request(string method, JsonElement? parameters, string id) =>

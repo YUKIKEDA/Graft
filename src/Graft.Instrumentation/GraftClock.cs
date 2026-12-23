@@ -275,11 +275,19 @@ public sealed class GraftClock : TimeProvider
 
                 if (nextTimer is null)
                 {
-                    _utcNow = targetUtc;
+                    if (targetUtc > _utcNow)
+                    {
+                        _utcNow = targetUtc;
+                    }
+
                     return;
                 }
 
-                _utcNow = nextDue;
+                if (nextDue > _utcNow)
+                {
+                    _utcNow = nextDue;
+                }
+
                 nextTimer.NextDueUtc = nextTimer.Period is { } period && TryAddUtc(nextDue, period, out var rescheduled) ? rescheduled : null;
             }
 
