@@ -79,18 +79,33 @@
     </ItemGroup>
   </Target>
   <!--
+    _CopyResolvedFilesToPublishPreserveNewest compares only timestamps, so a swapped
+    lib/ or grafttest/ DLL with an older LastWriteTimeUtc is skipped on incremental publish.
+    Force Always (which also checks file size via SkipUnchangedFiles) in both directions.
+  -->
+  <Target Name="_ForceGraftWpfPublishCopy" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="_ComputeResolvedFilesToPublishTypes">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Graft.Instrumentation.Wpf' AND '%(ResolvedFileToPublish.Filename)' == 'Graft.Instrumentation.Wpf' AND '%(ResolvedFileToPublish.Extension)' == '.dll'">
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+  <!--
     GraftTest set in the consumer csproj is not a global property, so it does not
     reach ProjectReferences on its own. Pass it through when this project opts in.
     Depend on IncludeTransitiveProjectReferences (instead of only AfterTargets,
     which MSBuild still schedules after BeforeTargets="AssignProjectConfiguration"
     in import order) so transitive references to Graft.Instrumentation are populated
     before AdditionalProperties is updated.
+    Guard on Exists('$(ProjectAssetsFile)') so Clean or design-time builds before
+    restore do not pull in IncludeTransitiveProjectReferences -> ResolvePackageAssets
+    and fail with NETSDK1004.
   -->
   <Target
     Name="PassGraftTestToInstrumentation"
     DependsOnTargets="IncludeTransitiveProjectReferences"
     BeforeTargets="AssignProjectConfiguration"
-    Condition="'$(GraftTest)' == 'true'"
+    Condition="'$(GraftTest)' == 'true' AND Exists('$(ProjectAssetsFile)')"
   >
     <ItemGroup>
       <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation' OR '%(Filename)' == 'Graft.Instrumentation.Wpf'">

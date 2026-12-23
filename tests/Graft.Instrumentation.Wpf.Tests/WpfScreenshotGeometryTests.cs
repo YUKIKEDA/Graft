@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Graft.Instrumentation.Elements;
@@ -102,6 +104,101 @@ public sealed class WpfScreenshotGeometryTests
         Assert.InRange(Math.Abs(mapped.Y - ((dipBounds.Y * dpiScale) - crop.Y)), 0, 1);
         Assert.InRange(Math.Abs(mapped.Width - (dipBounds.Width * dpiScale)), 0, 1);
         Assert.InRange(Math.Abs(mapped.Height - (dipBounds.Height * dpiScale)), 0, 1);
+    }
+
+    /// <summary>
+    /// ComputePaddedCropRect clamps huge paddingPx values in double instead of overflowing int32 to empty.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Element rect (50, 40, 100, 36) inside a 400x300 bitmap at 100% DPI with paddingPx=int.MaxValue
+    ///
+    /// Steps:
+    /// - Call WpfScreenshotProvider.ComputePaddedCropRect
+    ///
+    /// Expected:
+    /// - Result clamps to the full bitmap (0, 0, 400, 300) instead of Int32Rect.Empty
+    /// </remarks>
+    [Fact]
+    public void ComputePaddedCropRect_MaxPadding_ClampsWithoutOverflow()
+    {
+        var rect = WpfScreenshotProvider.ComputePaddedCropRect(
+            new Rect(50, 40, 100, 36),
+            dpiScaleX: 1.0,
+            dpiScaleY: 1.0,
+            paddingPx: int.MaxValue,
+            bitmapWidth: 400,
+            bitmapHeight: 300
+        );
+
+        Assert.Equal(new Int32Rect(0, 0, 400, 300), rect);
+    }
+
+    /// <summary>
+    /// ComputePaddedCropRect returns empty for off-screen elements even when paddingPx reaches into the bitmap, and for non-finite coordinates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Off-screen element rect beyond right edge with paddingPx=20, and rects with NaN or Infinity coordinates
+    ///
+    /// Steps:
+    /// - Call WpfScreenshotProvider.ComputePaddedCropRect for each case
+    ///
+    /// Expected:
+    /// - Every call returns Int32Rect.Empty
+    /// </remarks>
+    [Theory]
+    [InlineData(405, 50, 100, 30, 20)]
+    [InlineData(-120, 50, 100, 30, 40)]
+    [InlineData(double.NaN, 50, 100, 30, 0)]
+    [InlineData(50, double.PositiveInfinity, 100, 30, 0)]
+    public void ComputePaddedCropRect_OffScreenOrNonFinite_ReturnsEmpty(double x, double y, double w, double h, int paddingPx)
+    {
+        var rect = WpfScreenshotProvider.ComputePaddedCropRect(
+            new Rect(x, y, w, h),
+            dpiScaleX: 1.0,
+            dpiScaleY: 1.0,
+            paddingPx: paddingPx,
+            bitmapWidth: 400,
+            bitmapHeight: 300
+        );
+
+        Assert.Equal(Int32Rect.Empty, rect);
+    }
+
+    /// <summary>
+    /// MapDipBoundsToOutput clamps coordinates exceeding int.MaxValue without signed int32 overflow.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Huge DIP bounds extending far past int.MinValue and int.MaxValue relative to a 400x300 output
+    ///
+    /// Steps:
+    /// - Call WpfScreenshotProvider.MapDipBoundsToOutput
+    ///
+    /// Expected:
+    /// - Returns clamped box (0, 0, 400, 300)
+    /// </remarks>
+    [Fact]
+    public void MapDipBoundsToOutput_HugeCoordinates_ClampsWithoutOverflow()
+    {
+        var mapped = WpfScreenshotProvider.MapDipBoundsToOutput(
+            new Rect(-1e12, -1e12, 2e12, 2e12),
+            dpiScaleX: 1.0,
+            dpiScaleY: 1.0,
+            cropX: 0,
+            cropY: 0,
+            outputWidth: 400,
+            outputHeight: 300,
+            id: "huge",
+            automationId: "HugeBox"
+        );
+
+        Assert.NotNull(mapped);
+        Assert.Equal(0, mapped.X);
+        Assert.Equal(0, mapped.Y);
+        Assert.Equal(400, mapped.Width);
+        Assert.Equal(300, mapped.Height);
     }
 
     /// <summary>
@@ -266,6 +363,209 @@ public sealed class WpfScreenshotGeometryTests
         }
         finally
         {
+            windows.SwitchWindow(originalId);
+            host.Close();
+        }
+
+        ExerciseCompositeAlignmentLogicalAncestorsAndTargets(windows, provider, originalId);
+    }
+
+    private static void ExerciseCompositeAlignmentLogicalAncestorsAndTargets(WpfWindowHost windows, WpfScreenshotProvider provider, int originalId)
+    {
+        var host = new Window
+        {
+            Title = "Composite Alignment And Guard Test Window",
+            Width = 500,
+            Height = 320,
+            Left = 60,
+            Top = 60,
+            Background = Brushes.White,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+        };
+
+        var panel = new Canvas { Width = 500, Height = 320 };
+        var rtlButton = new Button
+        {
+            Width = 100,
+            Height = 30,
+            Content = "RTL",
+            FlowDirection = FlowDirection.RightToLeft,
+        };
+        AutomationProperties.SetAutomationId(rtlButton, "RtlTarget");
+        Canvas.SetLeft(rtlButton, 140);
+        Canvas.SetTop(rtlButton, 40);
+
+        var scaledButton = new Button
+        {
+            Width = 100,
+            Height = 30,
+            Content = "Scaled",
+            RenderTransform = new ScaleTransform(2, 2),
+        };
+        AutomationProperties.SetAutomationId(scaledButton, "ScaledTarget");
+        Canvas.SetLeft(scaledButton, 140);
+        Canvas.SetTop(scaledButton, 100);
+
+        var link = new Hyperlink(new Run("Docs"));
+        AutomationProperties.SetAutomationId(link, "TargetHyperlink");
+        var textBlock = new TextBlock(link);
+        Canvas.SetLeft(textBlock, 20);
+        Canvas.SetTop(textBlock, 190);
+
+        var popupChild = new Border
+        {
+            Width = 40,
+            Height = 20,
+            Background = Brushes.Green,
+        };
+        var popup = new Popup
+        {
+            PlacementTarget = host,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = true,
+            Child = popupChild,
+        };
+
+        var inlineHost = new Button
+        {
+            Width = 60,
+            Height = 24,
+            Content = "Inline",
+        };
+        AutomationProperties.SetAutomationId(inlineHost, "InlineContentButton");
+        var richTextBox = new RichTextBox
+        {
+            Width = 120,
+            Height = 40,
+            Document = new FlowDocument(new Paragraph(new InlineUIContainer(inlineHost))),
+        };
+        AutomationProperties.SetAutomationId(richTextBox, "InlineHostRichTextBox");
+        var inlinePopup = new Popup
+        {
+            PlacementTarget = inlineHost,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = true,
+            Child = new Border
+            {
+                Width = 30,
+                Height = 16,
+                Background = Brushes.Blue,
+            },
+        };
+        Canvas.SetLeft(richTextBox, 20);
+        Canvas.SetTop(richTextBox, 230);
+
+        panel.Children.Add(rtlButton);
+        panel.Children.Add(scaledButton);
+        panel.Children.Add(textBlock);
+        panel.Children.Add(richTextBox);
+        panel.Children.Add(popup);
+        panel.Children.Add(inlinePopup);
+        host.Content = panel;
+
+        try
+        {
+            host.Show();
+            popup.IsOpen = true;
+            inlinePopup.IsOpen = true;
+            host.UpdateLayout();
+            var hostId = windows.ListWindows().Windows.Single(w => w.Title == host.Title).WindowId;
+            windows.SwitchWindow(hostId);
+
+            var dpi = VisualTreeHelper.GetDpi(host);
+            var compositeShot = provider.Capture(
+                new ScreenshotOptions
+                {
+                    Targets =
+                    [
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "rtl",
+                            Selector = new ElementSelector { AutomationId = "RtlTarget" },
+                        },
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "scaled",
+                            Selector = new ElementSelector { AutomationId = "ScaledTarget" },
+                        },
+                    ],
+                }
+            );
+
+            Assert.NotNull(compositeShot.Meta.Bounds);
+            var rtlBounds = compositeShot.Meta.Bounds.Single(b => b.Id == "rtl");
+            var scaledBounds = compositeShot.Meta.Bounds.Single(b => b.Id == "scaled");
+            var rtlExpected = rtlButton.TransformToVisual(host).TransformBounds(new Rect(0, 0, rtlButton.ActualWidth, rtlButton.ActualHeight));
+            var scaledExpected = scaledButton
+                .TransformToVisual(host)
+                .TransformBounds(new Rect(0, 0, scaledButton.ActualWidth, scaledButton.ActualHeight));
+
+            Assert.InRange(Math.Abs(rtlBounds.X - (rtlExpected.X * dpi.DpiScaleX)), 0, 1);
+            Assert.InRange(Math.Abs(rtlBounds.Width - (rtlExpected.Width * dpi.DpiScaleX)), 0, 1);
+            Assert.InRange(Math.Abs(scaledBounds.Width - (scaledExpected.Width * dpi.DpiScaleX)), 0, 1);
+            Assert.InRange(Math.Abs(scaledBounds.Height - (scaledExpected.Height * dpi.DpiScaleY)), 0, 1);
+
+            // Button inside InlineUIContainer traverses a FrameworkContentElement logical ancestor in FindHostingPopup and IsSelfOrAncestor.
+            var inlineShot = provider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "InlineContentButton" } });
+            Assert.True(inlineShot.Meta.Width > 0);
+            Assert.True(inlineShot.Meta.Height > 0);
+
+            var richTextShot = provider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "InlineHostRichTextBox" } });
+            Assert.True(richTextShot.Meta.Width > 0);
+            Assert.True(richTextShot.Meta.Height > 0);
+
+            // Non-FrameworkElement target in options.Targets rejects with element.notActionable just like options.Selector.
+            var hyperlinkEx = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+                provider.Capture(
+                    new ScreenshotOptions
+                    {
+                        Targets =
+                        [
+                            new ScreenshotTargetSpec
+                            {
+                                Id = "link",
+                                Selector = new ElementSelector { AutomationId = "TargetHyperlink" },
+                            },
+                        ],
+                    }
+                )
+            );
+            Assert.Equal(Graft.Protocol.GraftErrorCodes.ElementNotActionable, hyperlinkEx.Code);
+
+            // Failing ancillary overlay (shifted outside its PopupRoot bitmap) must not abort the primary element clip.
+            var offscreenOverlay = new Border
+            {
+                Width = 50,
+                Height = 20,
+                Background = Brushes.Red,
+                RenderTransform = new TranslateTransform(500, 0),
+            };
+            var badPopup = new Popup
+            {
+                PlacementTarget = rtlButton,
+                Placement = PlacementMode.Right,
+                StaysOpen = true,
+                Child = offscreenOverlay,
+            };
+            panel.Children.Add(badPopup);
+            badPopup.IsOpen = true;
+            host.UpdateLayout();
+            try
+            {
+                var rtlShot = provider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "RtlTarget" } });
+                Assert.True(rtlShot.Meta.Width > 0);
+                Assert.True(rtlShot.Meta.Height > 0);
+            }
+            finally
+            {
+                badPopup.IsOpen = false;
+            }
+        }
+        finally
+        {
+            inlinePopup.IsOpen = false;
+            popup.IsOpen = false;
             windows.SwitchWindow(originalId);
             host.Close();
         }
