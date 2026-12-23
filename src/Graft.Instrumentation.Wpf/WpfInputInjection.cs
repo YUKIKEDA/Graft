@@ -166,6 +166,21 @@ internal static class WpfInputInjection
         FlushIdle(element);
     }
 
+    /// <summary>
+    /// Opens an existing <see cref="ToolTip"/> instance without replacing <see cref="FrameworkElement.ToolTip"/>.
+    /// </summary>
+    /// <remarks>
+    /// String and arbitrary <see cref="FrameworkElement"/> ToolTip values are left untouched so
+    /// app templates, bindings, and resource references are never overwritten.
+    /// </remarks>
+    internal static void OpenToolTipIfPresent(FrameworkElement element)
+    {
+        if (element.ToolTip is ToolTip toolTip)
+        {
+            toolTip.IsOpen = true;
+        }
+    }
+
     private static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
 
     private static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0)
@@ -215,28 +230,5 @@ internal static class WpfInputInjection
 
         var local = new Point(element.ActualWidth / 2, element.ActualHeight / 2);
         return element.PointToScreen(local);
-    }
-
-    private static void OpenToolTipIfPresent(FrameworkElement element)
-    {
-        switch (element.ToolTip)
-        {
-            case ToolTip toolTip:
-                toolTip.IsOpen = true;
-                break;
-            case string text:
-            {
-                var toolTip = new ToolTip { Content = text, IsOpen = true };
-                element.ToolTip = toolTip;
-                break;
-            }
-
-            case FrameworkElement content:
-            {
-                var toolTip = new ToolTip { Content = content, IsOpen = true };
-                element.ToolTip = toolTip;
-                break;
-            }
-        }
     }
 }
