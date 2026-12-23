@@ -29,6 +29,9 @@ internal static class WpfVisualTreeWalker
     /// <summary>
     /// Captures <paramref name="root"/> and descendants with depth/node limits.
     /// </summary>
+    /// <remarks>
+    /// Element bounds are reported in DIP relative to <paramref name="root"/>'s visual origin, matching <see cref="WpfScreenshotProvider"/>.
+    /// </remarks>
     /// <param name="root">Window used as tree root and bounds origin.</param>
     /// <param name="options">Capture limits.</param>
     /// <returns>Tree result including truncation flag.</returns>
@@ -48,8 +51,7 @@ internal static class WpfVisualTreeWalker
         }
 
         var state = new WalkState(options) { LiveByRuntimeId = new Dictionary<int, object>() };
-        var boundsOrigin = root.Content as Visual ?? root;
-        var treeRoot = BuildNode(root, root, boundsOrigin, depth: 0, state);
+        var treeRoot = BuildNode(root, root, boundsOrigin: root, depth: 0, state);
 
         var handles = new Dictionary<int, WeakReference<object>>(state.LiveByRuntimeId.Count);
         foreach (var (id, obj) in state.LiveByRuntimeId)
@@ -127,8 +129,7 @@ internal static class WpfVisualTreeWalker
     {
         ArgumentNullException.ThrowIfNull(root);
         var state = new WalkState(ResolveWalkOptions) { LiveByRuntimeId = new Dictionary<int, object>() };
-        var boundsOrigin = root.Content as Visual ?? root;
-        var tree = BuildNode(root, root, boundsOrigin, depth: 0, state);
+        var tree = BuildNode(root, root, boundsOrigin: root, depth: 0, state);
         TreeNode node;
         try
         {
