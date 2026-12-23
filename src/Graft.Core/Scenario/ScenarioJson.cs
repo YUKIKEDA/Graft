@@ -128,6 +128,7 @@ public static class ScenarioJson
         ),
         [ScenarioActions.Highlight] = Props("action", "automationId", "color", "durationMs", "label", "target"),
         [ScenarioActions.ClearHighlight] = Props("action"),
+        [ScenarioActions.DropFiles] = Props("action", "automationId", "paths", "target"),
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
         [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
         [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "row", "target", "value"),
@@ -338,6 +339,7 @@ public static class ScenarioJson
             ScenarioActions.WaitForStable => CompileWaitForStable(step, index),
             ScenarioActions.Highlight => CompileHighlight(step, index),
             ScenarioActions.ClearHighlight => new ClearHighlightOperation(),
+            ScenarioActions.DropFiles => CompileDropFiles(step, index),
             ScenarioActions.ExpectGone => CompileExpectGone(step, index),
             ScenarioActions.GetCellText => CompileGetCellText(step, index),
             ScenarioActions.SetCellValue => CompileSetCellValue(step, index),
@@ -640,6 +642,33 @@ public static class ScenarioJson
         }
 
         return new HighlightOperation(target, durationMs, label, color);
+    }
+
+    private static DropFilesOperation CompileDropFiles(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        if (
+            !step.TryGetProperty("paths", out var pathsElement)
+            || pathsElement.ValueKind != JsonValueKind.Array
+            || pathsElement.GetArrayLength() == 0
+        )
+        {
+            throw Invalid($"steps[{index}].paths must be a non-empty array of strings.");
+        }
+
+        var paths = new List<string>(pathsElement.GetArrayLength());
+        for (var i = 0; i < pathsElement.GetArrayLength(); i++)
+        {
+            var entry = pathsElement[i];
+            if (entry.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(entry.GetString()))
+            {
+                throw Invalid($"steps[{index}].paths[{i}] must be a non-empty string.");
+            }
+
+            paths.Add(entry.GetString()!);
+        }
+
+        return new DropFilesOperation(target, paths);
     }
 
     private static int? TryReadNonNegativeOptionalInt(JsonElement step, string propertyName, int index)

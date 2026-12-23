@@ -59,6 +59,9 @@ public static class FailureSteps
     /// <summary>clearHighlight action failed.</summary>
     public const string ClearHighlight = ProtocolMethods.ClearHighlight;
 
+    /// <summary>dropFiles action failed.</summary>
+    public const string DropFiles = ProtocolMethods.DropFiles;
+
     /// <summary>setValue action failed.</summary>
     public const string SetValue = ProtocolMethods.SetValue;
 

@@ -37,8 +37,14 @@ internal static class RecordingServices
                 WindowCatalog = new WindowFake(),
                 ActionabilityChecker = new ActionabilityFake(),
                 ElementHighlighter = new HighlighterFake(),
+                FileDropper = new FileDropperFake(),
             }
         );
+    }
+
+    private sealed class FileDropperFake : IFileDropper
+    {
+        public void DropFiles(ElementSelector selector, IReadOnlyList<string> paths) { }
     }
 
     private sealed class HighlighterFake : IElementHighlighter

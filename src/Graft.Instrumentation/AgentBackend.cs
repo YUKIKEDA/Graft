@@ -101,6 +101,11 @@ public sealed class AgentBackend
     /// Gets the element highlighter used for <c>highlight</c> and <c>clearHighlight</c>.
     /// </summary>
     public IElementHighlighter? ElementHighlighter { get; init; }
+
+    /// <summary>
+    /// Gets the file dropper used for <c>dropFiles</c>.
+    /// </summary>
+    public IFileDropper? FileDropper { get; init; }
 }
 
 #endif

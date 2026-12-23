@@ -61,6 +61,9 @@ public static class ScenarioActions
     /// <summary>Remove all active highlight overlays.</summary>
     public const string ClearHighlight = FailureSteps.ClearHighlight;
 
+    /// <summary>Simulate dropping files onto a WPF AllowDrop target.</summary>
+    public const string DropFiles = FailureSteps.DropFiles;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 

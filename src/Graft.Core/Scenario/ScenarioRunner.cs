@@ -354,6 +354,11 @@ public static class ScenarioRunner
                         await session!.ClearHighlightAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
+                    case DropFilesOperation dropFiles:
+                        EnsureSession(session);
+                        await session!.GetBy(dropFiles.Target).DropFilesAsync(dropFiles.Paths, cancellationToken).ConfigureAwait(false);
+                        break;
+
                     case ExpectGoneOperation expectGone:
                         EnsureSession(session);
                         await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);

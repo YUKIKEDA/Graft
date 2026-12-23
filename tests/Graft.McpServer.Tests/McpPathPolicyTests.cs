@@ -659,6 +659,41 @@ public sealed class McpPathPolicyTests : IDisposable
         return path;
     }
 
+    /// <summary>
+    /// EnsureScenarioAllowed rejects dropFiles paths outside the allowed roots.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Scenario document containing a dropFiles step with a path outside the temp root
+    ///
+    /// Steps:
+    /// - Call McpPathPolicy.EnsureScenarioAllowed
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed naming dropFiles.paths
+    /// </remarks>
+    [Fact]
+    public void EnsureScenarioAllowed_DropFilesOutsideRoot_Throws()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "graft-outside-" + Guid.NewGuid().ToString("N"), "secret.txt");
+        var appPath = Path.Combine(_root, "App.csproj");
+        var json = $$"""
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": {{System.Text.Json.JsonSerializer.Serialize(appPath)}} },
+                { "action": "dropFiles", "automationId": "DropZone", "paths": [{{System.Text.Json.JsonSerializer.Serialize(outside)}}] }
+              ]
+            }
+            """;
+        var doc = Graft.Core.Scenario.ScenarioJson.Parse(json);
+
+        var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureScenarioAllowed(doc, appPathOverride: null));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("dropFiles.paths", ex.Message, StringComparison.Ordinal);
+    }
+
     private static void CreateJunction(string linkPath, string targetPath)
     {
         using var process = Process.Start(

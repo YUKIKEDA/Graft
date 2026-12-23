@@ -124,6 +124,7 @@ public sealed class RequestParamsRoundTripTests
             },
             "label"
         );
+        AssertRoundTrip(new DropFilesParams { AutomationId = "DropZone", Paths = [@"C:\temp\a.txt", @"C:\temp\b.png"] }, "paths");
         AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value");
         AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text");
         AssertRoundTrip(

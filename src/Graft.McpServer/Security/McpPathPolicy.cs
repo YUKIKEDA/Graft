@@ -155,6 +155,13 @@ public static class McpPathPolicy
                 case ArmOpenFolderOperation armOpenFolder:
                     _ = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path");
                     break;
+                case DropFilesOperation dropFiles:
+                    foreach (var entry in dropFiles.Paths)
+                    {
+                        _ = EnsureAllowed(entry, "dropFiles.paths");
+                    }
+
+                    break;
             }
         }
     }

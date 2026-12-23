@@ -113,6 +113,11 @@ public static class ProtocolMethods
     public const string ClearHighlight = "clearHighlight";
 
     /// <summary>
+    /// Simulates a WPF file drag-and-drop operation (<c>DataFormats.FileDrop</c>) onto a drop target.
+    /// </summary>
+    public const string DropFiles = "dropFiles";
+
+    /// <summary>
     /// Replaces an element's value (e.g. TextBox) via <c>params.automationId</c> and <c>params.value</c>.
     /// </summary>
     public const string SetValue = "setValue";

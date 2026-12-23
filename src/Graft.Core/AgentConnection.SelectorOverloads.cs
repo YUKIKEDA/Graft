@@ -213,6 +213,16 @@ public sealed partial class AgentConnection
     ) => HighlightAsync(ByAutomationId(automationId), durationMs, label, color, cancellationToken);
 
     /// <summary>
+    /// Calls <c>dropFiles</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="paths">Non-empty list of file paths.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dropFiles succeeds.</returns>
+    public Task DropFilesAsync(string automationId, IReadOnlyList<string> paths, CancellationToken cancellationToken = default) =>
+        DropFilesAsync(ByAutomationId(automationId), paths, cancellationToken);
+
+    /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.
     /// </summary>
     /// <param name="automationId">Target automation id.</param>

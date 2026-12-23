@@ -55,6 +55,7 @@ public static class WpfGraft
                     DataGridOperator = new WpfDataGridOperator(resolver),
                     ActionabilityChecker = new WpfActionabilityChecker(resolver),
                     ElementHighlighter = new WpfElementHighlighter(resolver),
+                    FileDropper = new WpfFileDropper(resolver),
                 }
             );
             _registered = true;

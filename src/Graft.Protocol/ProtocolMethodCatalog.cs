@@ -34,6 +34,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.WaitForStable] = typeof(WaitForStableParams),
             [ProtocolMethods.Highlight] = typeof(HighlightParams),
             [ProtocolMethods.ClearHighlight] = typeof(EmptyParams),
+            [ProtocolMethods.DropFiles] = typeof(DropFilesParams),
             [ProtocolMethods.SetValue] = typeof(SetValueParams),
             [ProtocolMethods.Toggle] = typeof(ElementTargetParams),
             [ProtocolMethods.SendKeys] = typeof(SendKeysParams),
