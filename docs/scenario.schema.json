@@ -1271,6 +1271,36 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        },
+        "paddingPx": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "background": {
+          "type": "string",
+          "enum": [
+            "transparent",
+            "theme",
+            "white"
+          ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "png",
+            "svg",
+            "bakedPng"
+          ]
+        },
+        "sidecarPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/screenshotAnnotation"
+          }
         }
       },
       "not": {
@@ -1279,6 +1309,284 @@
           "target"
         ]
       }
+    },
+    "screenshotAnnotation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "highlight"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "spotlight": {
+              "type": "boolean"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label"
+          ],
+          "properties": {
+            "type": {
+              "const": "callout"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "placement": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "top",
+                "bottom",
+                "left",
+                "right"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "step"
+          ],
+          "properties": {
+            "type": {
+              "const": "badge"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "arrow"
+            },
+            "fromAutomationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "from": {
+              "$ref": "#/$defs/target"
+            },
+            "toAutomationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "fromAutomationId"
+                  ],
+                  "not": {
+                    "required": [
+                      "from"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "from"
+                  ],
+                  "not": {
+                    "required": [
+                      "fromAutomationId"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "toAutomationId"
+                  ],
+                  "not": {
+                    "required": [
+                      "to"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "to"
+                  ],
+                  "not": {
+                    "required": [
+                      "toAutomationId"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "redact"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "Solid",
+                "Blur",
+                "Pixelate"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     },
     "scrollIntoView": {
       "type": "object",

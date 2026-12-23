@@ -96,7 +96,17 @@ public static class ScenarioJson
         [ScenarioActions.SendKeys] = Props("action", "automationId", "redact", "target", "text"),
         [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "redact", "target", "text"),
         [ScenarioActions.PressKeys] = Props("action", "automationId", "keys", "target"),
-        [ScenarioActions.Screenshot] = Props("action", "automationId", "path", "target"),
+        [ScenarioActions.Screenshot] = Props(
+            "action",
+            "annotations",
+            "automationId",
+            "background",
+            "format",
+            "paddingPx",
+            "path",
+            "sidecarPath",
+            "target"
+        ),
         [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "index", "target"),
         [ScenarioActions.Select] = Props("action", "automationId", "index", "key", "target"),
         [ScenarioActions.SelectMany] = Props("action", "automationId", "indexes", "target"),
@@ -773,7 +783,199 @@ public static class ScenarioJson
     {
         var path = RequireNonEmptyString(step, "path", index);
         var target = RequireSide(step, index, "automationId", "target", required: false);
-        return new ScreenshotOperation(path, target);
+
+        int? paddingPx = null;
+        if (step.TryGetProperty("paddingPx", out var paddingElement))
+        {
+            if (paddingElement.ValueKind != JsonValueKind.Number || !paddingElement.TryGetInt32(out var parsedPadding) || parsedPadding < 0)
+            {
+                throw Invalid($"steps[{index}] screenshot.paddingPx must be a non-negative integer.");
+            }
+
+            paddingPx = parsedPadding;
+        }
+
+        string? background = null;
+        if (step.TryGetProperty("background", out var bgElement))
+        {
+            if (
+                bgElement.ValueKind != JsonValueKind.String
+                || !Graft.Protocol.Messages.ScreenshotBackground.TryNormalize(bgElement.GetString(), out background)
+            )
+            {
+                throw Invalid($"steps[{index}] screenshot.background must be 'transparent', 'theme', or 'white'.");
+            }
+
+            if (background is null)
+            {
+                throw Invalid($"steps[{index}] screenshot.background must be 'transparent', 'theme', or 'white'.");
+            }
+        }
+
+        string? format = null;
+        if (step.TryGetProperty("format", out var formatElement))
+        {
+            if (
+                formatElement.ValueKind != JsonValueKind.String
+                || !ScreenshotOutputFormat.TryNormalize(formatElement.GetString(), out format)
+                || format is null
+            )
+            {
+                throw Invalid($"steps[{index}] screenshot.format must be 'png', 'svg', or 'bakedPng'.");
+            }
+        }
+
+        string? sidecarPath = null;
+        if (step.TryGetProperty("sidecarPath", out _))
+        {
+            sidecarPath = RequireNonEmptyString(step, "sidecarPath", index);
+        }
+
+        IReadOnlyList<ScreenshotAnnotationSpec>? annotations = null;
+        if (step.TryGetProperty("annotations", out var annotationsElement))
+        {
+            if (annotationsElement.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}] screenshot.annotations must be an array.");
+            }
+
+            var list = new List<ScreenshotAnnotationSpec>(annotationsElement.GetArrayLength());
+            var entryIndex = 0;
+            foreach (var entry in annotationsElement.EnumerateArray())
+            {
+                list.Add(CompileScreenshotAnnotation(entry, index, entryIndex));
+                entryIndex++;
+            }
+
+            annotations = list;
+        }
+
+        if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
+        {
+            throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
+        }
+
+        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations);
+    }
+
+    private static ScreenshotAnnotationSpec CompileScreenshotAnnotation(JsonElement entry, int stepIndex, int entryIndex)
+    {
+        var context = $"steps[{stepIndex}].annotations[{entryIndex}]";
+        if (entry.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        if (!entry.TryGetProperty("type", out var typeElement) || typeElement.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid($"{context} requires string property 'type'.");
+        }
+
+        var type = typeElement.GetString()!;
+        switch (type)
+        {
+            case "highlight":
+            {
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "spotlight"), context);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                var spotlight = false;
+                if (entry.TryGetProperty("spotlight", out var spotlightEl))
+                {
+                    if (spotlightEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    {
+                        throw Invalid($"{context}.spotlight must be a boolean.");
+                    }
+
+                    spotlight = spotlightEl.GetBoolean();
+                }
+
+                return new ScreenshotAnnotationSpec("highlight", Target: target, Spotlight: spotlight);
+            }
+
+            case "callout":
+            {
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "label", "placement"), context);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                var label = RequireNonEmptyString(entry, "label", stepIndex);
+                string? placement = null;
+                if (entry.TryGetProperty("placement", out var placementEl))
+                {
+                    if (placementEl.ValueKind != JsonValueKind.String)
+                    {
+                        throw Invalid($"{context}.placement must be a string.");
+                    }
+
+                    placement = placementEl.GetString();
+                    if (placement is not ("auto" or "top" or "bottom" or "left" or "right"))
+                    {
+                        throw Invalid($"{context}.placement must be 'auto', 'top', 'bottom', 'left', or 'right'.");
+                    }
+                }
+
+                return new ScreenshotAnnotationSpec("callout", Target: target, Label: label, Placement: placement);
+            }
+
+            case "badge":
+            {
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "step"), context);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                if (
+                    !entry.TryGetProperty("step", out var stepEl)
+                    || stepEl.ValueKind != JsonValueKind.Number
+                    || !stepEl.TryGetInt32(out var stepNumber)
+                    || stepNumber <= 0
+                )
+                {
+                    throw Invalid($"{context}.step must be a positive integer.");
+                }
+
+                return new ScreenshotAnnotationSpec("badge", Target: target, Step: stepNumber);
+            }
+
+            case "arrow":
+            {
+                EnsureAllowedProperties(entry, Props("type", "fromAutomationId", "from", "toAutomationId", "to", "label"), context);
+                var from = RequireSide(entry, stepIndex, "fromAutomationId", "from", required: true);
+                var to = RequireSide(entry, stepIndex, "toAutomationId", "to", required: true);
+                string? label = null;
+                if (entry.TryGetProperty("label", out var labelEl))
+                {
+                    if (labelEl.ValueKind != JsonValueKind.String)
+                    {
+                        throw Invalid($"{context}.label must be a string.");
+                    }
+
+                    label = labelEl.GetString();
+                }
+
+                return new ScreenshotAnnotationSpec("arrow", From: from, To: to, Label: label);
+            }
+
+            case "redact":
+            {
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "mode"), context);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                string? mode = null;
+                if (entry.TryGetProperty("mode", out var modeEl))
+                {
+                    if (modeEl.ValueKind != JsonValueKind.String)
+                    {
+                        throw Invalid($"{context}.mode must be a string.");
+                    }
+
+                    mode = modeEl.GetString();
+                    if (mode is not ("Solid" or "Blur" or "Pixelate"))
+                    {
+                        throw Invalid($"{context}.mode must be 'Solid', 'Blur', or 'Pixelate'.");
+                    }
+                }
+
+                return new ScreenshotAnnotationSpec("redact", Target: target, Mode: mode);
+            }
+
+            default:
+                throw Invalid($"{context} has unsupported annotation type '{type}'.");
+        }
     }
 
     private static ScrollIntoViewOperation CompileScrollIntoView(JsonElement step, int index)

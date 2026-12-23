@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json.Nodes;
 using Graft.Core;
 using Graft.Core.Scenario;
+using Graft.Docs;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.Protocol;
@@ -17,15 +18,18 @@ namespace Graft.McpServer.Tools;
 public sealed class GraftRunScenarioTool
 {
     private readonly GraftSessionHub _hub;
+    private readonly McpScenarioAnnotationWriter _annotationWriter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftRunScenarioTool"/> class.
     /// </summary>
     /// <param name="hub">Process-wide session hub used to serialize scenario runs with atomic sessions.</param>
-    public GraftRunScenarioTool(GraftSessionHub hub)
+    /// <param name="annotationRenderer">Optional baked PNG annotation renderer (for example <c>Graft.Docs.Skia.SkiaAnnotationRenderer</c>).</param>
+    public GraftRunScenarioTool(GraftSessionHub hub, IAnnotationRenderer? annotationRenderer = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         _hub = hub;
+        _annotationWriter = new McpScenarioAnnotationWriter(annotationRenderer);
     }
 
     /// <summary>
@@ -73,10 +77,12 @@ public sealed class GraftRunScenarioTool
                         ? ScenarioJson.ParseFile(McpPathPolicy.EnsureAllowed(scenarioPath, "scenarioPath"))
                         : ScenarioJson.Parse(scenarioJson!);
 
-                    var options = string.IsNullOrWhiteSpace(appPath)
-                        ? null
-                        : new ScenarioRunOptions { AppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath") };
-                    document = McpPathPolicy.CanonicalizeScenario(document, options?.AppPath);
+                    var options = new ScenarioRunOptions
+                    {
+                        AppPath = string.IsNullOrWhiteSpace(appPath) ? null : McpPathPolicy.EnsureAllowed(appPath, "appPath"),
+                        AnnotationWriter = _annotationWriter,
+                    };
+                    document = McpPathPolicy.CanonicalizeScenario(document, options.AppPath);
 
                     await ScenarioRunner.RunAsync(document, options, cancellationToken).ConfigureAwait(false);
 

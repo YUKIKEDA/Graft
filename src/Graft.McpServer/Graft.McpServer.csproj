@@ -21,5 +21,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Graft.Core\Graft.Core.csproj" />
+    <ProjectReference Include="..\Graft.Docs\Graft.Docs.csproj" />
   </ItemGroup>
 </Project>

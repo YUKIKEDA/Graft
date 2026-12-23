@@ -141,7 +141,13 @@ public static class McpPathPolicy
                             ? launch.WorkingDirectory
                             : EnsureAllowed(launch.WorkingDirectory, "launch.workingDirectory"),
                     },
-                    ScreenshotOperation screenshot => screenshot with { Path = EnsureAllowed(screenshot.Path, "screenshot.path") },
+                    ScreenshotOperation screenshot => screenshot with
+                    {
+                        Path = EnsureAllowed(screenshot.Path, "screenshot.path"),
+                        SidecarPath = string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                            ? screenshot.SidecarPath
+                            : EnsureAllowed(screenshot.SidecarPath, "screenshot.sidecarPath"),
+                    },
                     ArmOpenFileOperation armOpenFile => CanonicalizeArmOpenFile(armOpenFile),
                     ArmSaveFileOperation armSaveFile => armSaveFile with { Path = EnsureAllowed(armSaveFile.Path, "armSaveFile.path") },
                     ArmOpenFolderOperation armOpenFolder => armOpenFolder with { Path = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path") },

@@ -684,7 +684,7 @@ public sealed class McpPathPolicyTests : IDisposable
                 Operations =
                 [
                     new LaunchOperation(@"..\..\App.exe", WorkingDirectory: _root),
-                    new ScreenshotOperation(@"..\..\shot.png"),
+                    new ScreenshotOperation(@"..\..\shot.png", SidecarPath: @"..\..\shot.graft.json"),
                     new ArmOpenFileOperation(@"..\..\single.txt"),
                     new ArmOpenFileOperation(@"..\..\m1.txt", [@"..\..\m1.txt", @"..\..\m2.txt"]),
                     new ArmSaveFileOperation(@"..\..\escaped.txt"),
@@ -699,6 +699,7 @@ public sealed class McpPathPolicyTests : IDisposable
             Assert.Equal(Path.GetFullPath(_root), launch.WorkingDirectory);
             var shot = Assert.IsType<ScreenshotOperation>(canonical.Operations[1]);
             Assert.Equal(Path.Combine(_root, "shot.png"), shot.Path);
+            Assert.Equal(Path.Combine(_root, "shot.graft.json"), shot.SidecarPath);
             var openSingle = Assert.IsType<ArmOpenFileOperation>(canonical.Operations[2]);
             Assert.Equal(Path.Combine(_root, "single.txt"), openSingle.Path);
             Assert.Null(openSingle.Paths);
