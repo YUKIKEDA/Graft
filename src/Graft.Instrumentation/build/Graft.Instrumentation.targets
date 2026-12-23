@@ -85,9 +85,7 @@
     BeforeTargets="_ComputeResolvedFilesToPublishTypes"
   >
     <ItemGroup>
-      <ResolvedFileToPublish
-        Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Graft.Instrumentation' AND '%(ResolvedFileToPublish.Filename)' == 'Graft.Instrumentation' AND '%(ResolvedFileToPublish.Extension)' == '.dll'"
-      >
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Graft.Instrumentation' AND '%(ResolvedFileToPublish.Filename)' == 'Graft.Instrumentation' AND '%(ResolvedFileToPublish.Extension)' == '.dll'">
         <CopyToPublishDirectory>Always</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>

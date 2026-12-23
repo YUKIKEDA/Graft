@@ -83,15 +83,9 @@
     lib/ or grafttest/ DLL with an older LastWriteTimeUtc is skipped on incremental publish.
     Force Always (which also checks file size via SkipUnchangedFiles) in both directions.
   -->
-  <Target
-    Name="_ForceGraftWpfPublishCopy"
-    AfterTargets="ComputeResolvedFilesToPublishList"
-    BeforeTargets="_ComputeResolvedFilesToPublishTypes"
-  >
+  <Target Name="_ForceGraftWpfPublishCopy" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="_ComputeResolvedFilesToPublishTypes">
     <ItemGroup>
-      <ResolvedFileToPublish
-        Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Graft.Instrumentation.Wpf' AND '%(ResolvedFileToPublish.Filename)' == 'Graft.Instrumentation.Wpf' AND '%(ResolvedFileToPublish.Extension)' == '.dll'"
-      >
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Graft.Instrumentation.Wpf' AND '%(ResolvedFileToPublish.Filename)' == 'Graft.Instrumentation.Wpf' AND '%(ResolvedFileToPublish.Extension)' == '.dll'">
         <CopyToPublishDirectory>Always</CopyToPublishDirectory>
       </ResolvedFileToPublish>
     </ItemGroup>
