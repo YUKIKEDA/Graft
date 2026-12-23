@@ -206,17 +206,17 @@ public sealed class McpSecretRedactionTests
     }
 
     /// <summary>
-    /// GraftAtomicTools.ScrubReport strips tree, diff, healing candidates, and screenshot paths while scrubbing nested failures and recent operations.
+    /// GraftAtomicTools.ScrubReport strips tree, diff, healing candidates, screenshot paths, and app diagnostics while scrubbing nested failures and recent operations.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - FailureReport containing a nested FailureReport, Tree, TreeDiff, HealingCandidates, ScreenshotPath, and RecentOperations embedding a secret
+    /// - FailureReport containing a nested FailureReport, Tree, TreeDiff, HealingCandidates, ScreenshotPath, AppDiagnostics, and RecentOperations embedding a secret
     ///
     /// Steps:
     /// - Call GraftAtomicTools.ScrubReport with the secret value
     ///
     /// Expected:
-    /// - Tree, TreeDiff, HealingCandidates, and ScreenshotPath are null on both outer and nested reports
+    /// - Tree, TreeDiff, HealingCandidates, ScreenshotPath, and AppDiagnostics are null on both outer and nested reports
     /// - Expected, Actual, and RecentOperations.Detail replace the secret with "[redacted]"
     /// </remarks>
     [Fact]
@@ -239,6 +239,15 @@ public sealed class McpSecretRedactionTests
                 Children = [],
             },
             ScreenshotPath = @"C:\temp\secret.png",
+            AppDiagnostics =
+            [
+                new AppDiagnosticEntry
+                {
+                    Timestamp = DateTimeOffset.UtcNow,
+                    Category = AppDiagnosticCategories.Binding,
+                    Message = $"Binding failed for {secret}",
+                },
+            ],
         };
         var outer = new FailureReport
         {
@@ -261,6 +270,7 @@ public sealed class McpSecretRedactionTests
                 },
             ],
             ScreenshotPath = @"C:\temp\outer.png",
+            AppDiagnostics = nested.AppDiagnostics,
             Failures = [nested],
         };
 
@@ -269,9 +279,11 @@ public sealed class McpSecretRedactionTests
         Assert.Null(scrubbed.TreeDiff);
         Assert.Null(scrubbed.HealingCandidates);
         Assert.Null(scrubbed.ScreenshotPath);
+        Assert.Null(scrubbed.AppDiagnostics);
         var child = Assert.Single(scrubbed.Failures!);
         Assert.Null(child.Tree);
         Assert.Null(child.ScreenshotPath);
+        Assert.Null(child.AppDiagnostics);
         Assert.Equal($"val={OperationLog.RedactedValue}", child.Expected);
         Assert.Equal($"act={OperationLog.RedactedValue}", child.Actual);
         Assert.Equal($"Box={OperationLog.RedactedValue}", Assert.Single(child.RecentOperations!).Detail);

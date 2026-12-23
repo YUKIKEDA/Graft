@@ -79,6 +79,12 @@ public sealed class FailureReport
     public TreeDiff? TreeDiff { get; init; }
 
     /// <summary>
+    /// Gets application-side runtime diagnostics (binding errors and unhandled exceptions) captured before the failure.
+    /// </summary>
+    [JsonPropertyName("appDiagnostics")]
+    public IReadOnlyList<AppDiagnosticEntry>? AppDiagnostics { get; init; }
+
+    /// <summary>
     /// Gets the individual reports collected by a soft-assert scope.
     /// </summary>
     /// <remarks>

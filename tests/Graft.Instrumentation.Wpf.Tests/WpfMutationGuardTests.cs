@@ -26,12 +26,19 @@ public sealed class WpfMutationGuardTests
     [StaFact]
     public void ToIdentity_WithoutAutomationId_DoesNotMutateContainer()
     {
-        var item = new ListBoxItem { Content = "Row 0" };
+        try
+        {
+            var item = new ListBoxItem { Content = "Row 0" };
 
-        var identity = WpfElementScroller.ToIdentity(item);
+            var identity = WpfElementScroller.ToIdentity(item);
 
-        Assert.Equal(string.Empty, identity.AutomationId);
-        Assert.Equal(string.Empty, AutomationProperties.GetAutomationId(item));
+            Assert.Equal(string.Empty, identity.AutomationId);
+            Assert.Equal(string.Empty, AutomationProperties.GetAutomationId(item));
+        }
+        finally
+        {
+            WpfTestDispatcher.ShutdownCurrent();
+        }
     }
 
     /// <summary>
@@ -50,13 +57,20 @@ public sealed class WpfMutationGuardTests
     [StaFact]
     public void ToIdentity_WithAutomationId_ReturnsExistingId()
     {
-        var item = new ListBoxItem { Content = "Row 40" };
-        AutomationProperties.SetAutomationId(item, "ListItem-40");
+        try
+        {
+            var item = new ListBoxItem { Content = "Row 40" };
+            AutomationProperties.SetAutomationId(item, "ListItem-40");
 
-        var identity = WpfElementScroller.ToIdentity(item);
+            var identity = WpfElementScroller.ToIdentity(item);
 
-        Assert.Equal("ListItem-40", identity.AutomationId);
-        Assert.Equal("ListItem-40", AutomationProperties.GetAutomationId(item));
+            Assert.Equal("ListItem-40", identity.AutomationId);
+            Assert.Equal("ListItem-40", AutomationProperties.GetAutomationId(item));
+        }
+        finally
+        {
+            WpfTestDispatcher.ShutdownCurrent();
+        }
     }
 
     /// <summary>
@@ -75,11 +89,18 @@ public sealed class WpfMutationGuardTests
     [StaFact]
     public void OpenToolTipIfPresent_StringToolTip_DoesNotOverwriteToolTip()
     {
-        var button = new Button { ToolTip = "Save" };
+        try
+        {
+            var button = new Button { ToolTip = "Save" };
 
-        WpfInputInjection.OpenToolTipIfPresent(button);
+            WpfInputInjection.OpenToolTipIfPresent(button);
 
-        Assert.Equal("Save", Assert.IsType<string>(button.ToolTip));
+            Assert.Equal("Save", Assert.IsType<string>(button.ToolTip));
+        }
+        finally
+        {
+            WpfTestDispatcher.ShutdownCurrent();
+        }
     }
 
     /// <summary>
@@ -98,12 +119,19 @@ public sealed class WpfMutationGuardTests
     [StaFact]
     public void OpenToolTipIfPresent_FrameworkElementToolTip_DoesNotOverwriteToolTip()
     {
-        var content = new TextBlock { Text = "Hint" };
-        var button = new Button { ToolTip = content };
+        try
+        {
+            var content = new TextBlock { Text = "Hint" };
+            var button = new Button { ToolTip = content };
 
-        WpfInputInjection.OpenToolTipIfPresent(button);
+            WpfInputInjection.OpenToolTipIfPresent(button);
 
-        Assert.Same(content, button.ToolTip);
+            Assert.Same(content, button.ToolTip);
+        }
+        finally
+        {
+            WpfTestDispatcher.ShutdownCurrent();
+        }
     }
 
     /// <summary>
@@ -122,13 +150,20 @@ public sealed class WpfMutationGuardTests
     [StaFact]
     public void OpenToolTipIfPresent_BoundToolTip_PreservesBinding()
     {
-        var button = new Button { DataContext = new { Hint = "Bound hint" } };
-        button.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Hint"));
+        try
+        {
+            var button = new Button { DataContext = new { Hint = "Bound hint" } };
+            button.SetBinding(FrameworkElement.ToolTipProperty, new Binding("Hint"));
 
-        WpfInputInjection.OpenToolTipIfPresent(button);
+            WpfInputInjection.OpenToolTipIfPresent(button);
 
-        Assert.NotNull(BindingOperations.GetBindingExpression(button, FrameworkElement.ToolTipProperty));
-        Assert.Equal("Bound hint", button.ToolTip);
+            Assert.NotNull(BindingOperations.GetBindingExpression(button, FrameworkElement.ToolTipProperty));
+            Assert.Equal("Bound hint", button.ToolTip);
+        }
+        finally
+        {
+            WpfTestDispatcher.ShutdownCurrent();
+        }
     }
 
     /// <summary>
@@ -147,13 +182,25 @@ public sealed class WpfMutationGuardTests
     [StaFact]
     public void OpenToolTipIfPresent_ToolTipControl_OpensWithoutReplacing()
     {
-        var tip = new ToolTip { Content = "Tip", IsOpen = false };
-        var button = new Button { ToolTip = tip };
+        ToolTip? tip = null;
+        try
+        {
+            tip = new ToolTip { Content = "Tip", IsOpen = false };
+            var button = new Button { ToolTip = tip };
 
-        WpfInputInjection.OpenToolTipIfPresent(button);
+            WpfInputInjection.OpenToolTipIfPresent(button);
 
-        Assert.Same(tip, button.ToolTip);
-        Assert.True(tip.IsOpen);
-        tip.IsOpen = false;
+            Assert.Same(tip, button.ToolTip);
+            Assert.True(tip.IsOpen);
+        }
+        finally
+        {
+            if (tip is not null)
+            {
+                tip.IsOpen = false;
+            }
+
+            WpfTestDispatcher.ShutdownCurrent();
+        }
     }
 }

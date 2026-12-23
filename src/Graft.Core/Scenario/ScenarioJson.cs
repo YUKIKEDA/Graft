@@ -116,8 +116,19 @@ public static class ScenarioJson
         [ScenarioActions.ExpectValue] = Props("action", "automationId", "target", "value"),
         [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "target", "toolTip"),
         [ScenarioActions.WaitFor] = Props("action", "automationId", "target"),
+        [ScenarioActions.WaitForStable] = Props(
+            "action",
+            "automationId",
+            "checkOcclusion",
+            "frameIntervalMs",
+            "stableFrames",
+            "target",
+            "timeoutMs",
+            "tolerance"
+        ),
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
         [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "target"),
+        [ScenarioActions.ExpectNoBindingErrors] = Props("action"),
         [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
         [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "redact", "row", "target", "value"),
         [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "row", "target"),
@@ -327,8 +338,10 @@ public static class ScenarioJson
             ScenarioActions.ExpectValue => CompileExpectValue(step, index),
             ScenarioActions.ExpectToolTip => CompileExpectToolTip(step, index),
             ScenarioActions.WaitFor => CompileWaitFor(step, index),
+            ScenarioActions.WaitForStable => CompileWaitForStable(step, index),
             ScenarioActions.ExpectGone => CompileExpectGone(step, index),
             ScenarioActions.ExpectCount => CompileExpectCount(step, index),
+            ScenarioActions.ExpectNoBindingErrors => new ExpectNoBindingErrorsOperation(),
             ScenarioActions.GetCellText => CompileGetCellText(step, index),
             ScenarioActions.SetCellValue => CompileSetCellValue(step, index),
             ScenarioActions.SelectCell => CompileSelectCell(step, index),
@@ -437,12 +450,12 @@ public static class ScenarioJson
 
         if ((initialWindowWidth is null) != (initialWindowHeight is null))
         {
-            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when either is set.");
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size.");
         }
 
         if ((initialWindowX is null) != (initialWindowY is null))
         {
-            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when either is set.");
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position.");
         }
 
         return new LaunchOperation(
@@ -588,6 +601,37 @@ public static class ScenarioJson
         var intervalMs = RequireNonNegativeInt(step, "intervalMs", index);
         var moveDurationMs = TryReadNonNegativeOptionalInt(step, "moveDurationMs", index) ?? 0;
         return new WheelHumanOperation(target, delta, steps, intervalMs, moveDurationMs);
+    }
+
+    private static WaitForStableOperation CompileWaitForStable(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var stableFrames = TryReadOptionalInt(step, "stableFrames", index);
+        if (stableFrames is < 2)
+        {
+            throw Invalid($"steps[{index}].stableFrames must be an integer >= 2.");
+        }
+
+        var frameIntervalMs = TryReadNonNegativeOptionalInt(step, "frameIntervalMs", index);
+        var timeoutMs = TryReadPositiveOptionalInt(step, "timeoutMs", index);
+        var checkOcclusion = false;
+        if (step.TryGetProperty("checkOcclusion", out var checkElement))
+        {
+            if (checkElement.ValueKind != JsonValueKind.True && checkElement.ValueKind != JsonValueKind.False)
+            {
+                throw Invalid($"steps[{index}].checkOcclusion must be a boolean.");
+            }
+
+            checkOcclusion = checkElement.GetBoolean();
+        }
+
+        var tolerance = TryReadFiniteDouble(step, "tolerance", index);
+        if (tolerance is < 0)
+        {
+            throw Invalid($"steps[{index}].tolerance must be non-negative.");
+        }
+
+        return new WaitForStableOperation(target, stableFrames, frameIntervalMs, timeoutMs, checkOcclusion, tolerance);
     }
 
     private static int? TryReadNonNegativeOptionalInt(JsonElement step, string propertyName, int index)

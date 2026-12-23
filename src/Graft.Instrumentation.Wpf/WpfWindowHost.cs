@@ -62,27 +62,13 @@ internal sealed class WpfWindowHost : IWindowCatalog
 
     /// <inheritdoc />
     public void ResizeWindow(int? windowId, double width, double height) =>
-        InvokeOnUi(() =>
-        {
-            var window = ResolveWindow_NoLock(windowId);
-            ApplyResize(window, width, height);
-        });
+        InvokeGeometryOnUi(windowId, window => ApplyResize(window, width, height));
 
     /// <inheritdoc />
-    public void MoveWindow(int? windowId, double left, double top) =>
-        InvokeOnUi(() =>
-        {
-            var window = ResolveWindow_NoLock(windowId);
-            ApplyMove(window, left, top);
-        });
+    public void MoveWindow(int? windowId, double left, double top) => InvokeGeometryOnUi(windowId, window => ApplyMove(window, left, top));
 
     /// <inheritdoc />
-    public void SetWindowState(int? windowId, string state) =>
-        InvokeOnUi(() =>
-        {
-            var window = ResolveWindow_NoLock(windowId);
-            ApplyWindowState(window, state);
-        });
+    public void SetWindowState(int? windowId, string state) => InvokeGeometryOnUi(windowId, window => ApplyWindowState(window, state));
 
     /// <summary>
     /// Gets the current target window (defaults to <see cref="Application.MainWindow"/>).
@@ -112,6 +98,11 @@ internal sealed class WpfWindowHost : IWindowCatalog
         if (window.WindowState != WindowState.Normal)
         {
             window.WindowState = WindowState.Normal;
+        }
+
+        if (window.SizeToContent != SizeToContent.Manual)
+        {
+            window.SizeToContent = SizeToContent.Manual;
         }
 
         window.Width = width;
@@ -214,6 +205,22 @@ internal sealed class WpfWindowHost : IWindowCatalog
             {
                 return action();
             }
+        });
+    }
+
+    private void InvokeGeometryOnUi(int? windowId, Action<Window> apply)
+    {
+        var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
+        dispatcher.InvokeWithTimeout(() =>
+        {
+            Window window;
+            lock (_gate)
+            {
+                window = ResolveWindow_NoLock(windowId);
+            }
+
+            // Run layout, events, and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
+            apply(window);
         });
     }
 

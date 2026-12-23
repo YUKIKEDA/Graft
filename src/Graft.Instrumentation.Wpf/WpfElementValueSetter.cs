@@ -4,7 +4,6 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -69,7 +68,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             ValidateMaxLength(textBox.MaxLength, value, automationId);
             textBox.Text = value;
             textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-            textBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(textBox);
             return;
         }
 
@@ -77,7 +76,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         {
             ValidateMaxLength(passwordBox.MaxLength, value, automationId);
             passwordBox.Password = value;
-            passwordBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(passwordBox);
             return;
         }
 
@@ -117,7 +116,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
     {
         richTextBox.Document.Blocks.Clear();
         richTextBox.Document.Blocks.Add(new Paragraph(new Run(value)));
-        richTextBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(richTextBox);
     }
 
     private static void ValidateMaxLength(int maxLength, string value, string automationId)
@@ -163,7 +162,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         }
 
         slider.Value = parsed;
-        slider.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(slider);
     }
 
     private static bool IsOnSliderTick(Slider slider, double value)
@@ -236,7 +235,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"setValue for DatePicker '{automationId}' rejected the date.");
         }
 
-        datePicker.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(datePicker);
     }
 
     private static bool TrySetValueViaAutomationPeer(FrameworkElement element, string value, string automationId)
@@ -263,7 +262,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
         return true;
     }
 }

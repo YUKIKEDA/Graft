@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
@@ -11,6 +12,24 @@ namespace Graft.Core;
 /// </summary>
 public sealed partial class ElementQuery
 {
+    private static readonly HashSet<string> ActionabilityCheckedSteps = new(StringComparer.Ordinal)
+    {
+        FailureSteps.Invoke,
+        FailureSteps.InvokeOpeningWindow,
+        FailureSteps.RightClick,
+        FailureSteps.DoubleClick,
+        FailureSteps.Hover,
+        FailureSteps.Drag,
+        FailureSteps.ClickAt,
+        FailureSteps.Wheel,
+        FailureSteps.MoveHuman,
+        FailureSteps.ClickHuman,
+        FailureSteps.DoubleClickHuman,
+        FailureSteps.DragHuman,
+        FailureSteps.WheelHuman,
+        FailureSteps.Toggle,
+    };
+
     private async Task<bool> PollUntilAsync(
         TimeSpan timeout,
         Func<CancellationToken, Task<bool>> attempt,
@@ -46,6 +65,8 @@ public sealed partial class ElementQuery
         CancellationToken cancellationToken,
         string? expected = null,
         Func<string, string>? detail = null,
+        TimeSpan? actionTimeout = null,
+        long? startedTimestamp = null,
         string? secretToScrub = null
     ) =>
         RunActionAsync<object?>(
@@ -58,6 +79,8 @@ public sealed partial class ElementQuery
             cancellationToken,
             expected,
             detail is null ? null : (id, _) => detail(id),
+            actionTimeout: actionTimeout,
+            startedTimestamp: startedTimestamp,
             secretToScrub: secretToScrub
         );
 
@@ -68,19 +91,73 @@ public sealed partial class ElementQuery
         string? expected = null,
         Func<string, T, string>? detail = null,
         bool recordSuccess = true,
+        TimeSpan? actionTimeout = null,
+        long? startedTimestamp = null,
         string? secretToScrub = null
     )
     {
         if (_call.Value is null)
         {
-            return await InCallAsync(() => RunActionAsync(step, send, cancellationToken, expected, detail, recordSuccess, secretToScrub))
+            return await InCallAsync(() =>
+                    RunActionAsync(step, send, cancellationToken, expected, detail, recordSuccess, actionTimeout, startedTimestamp, secretToScrub)
+                )
                 .ConfigureAwait(false);
         }
 
-        var target = await RequireTargetAsync(cancellationToken).ConfigureAwait(false);
+        var waitOpts = _session.WaitOptions;
+        ResolvedStabilityParams? preActionStability =
+            (waitOpts.RequireStable || waitOpts.RequireUnoccluded) && ActionabilityCheckedSteps.Contains(step)
+                ? ResolveStabilityParams(
+                    waitOpts,
+                    stableFrames: null,
+                    sampleInterval: null,
+                    tolerance: null,
+                    timeout: actionTimeout,
+                    checkStability: waitOpts.RequireStable
+                )
+                : null;
+        var started = startedTimestamp ?? Stopwatch.GetTimestamp();
+        var totalBudget = preActionStability is { } resolvedPre
+            ? TimeSpan.FromMilliseconds(resolvedPre.TimeoutMs)
+            : actionTimeout ?? waitOpts.ResolvedActionTimeout;
+
+        var target = await RequireTargetAsync(cancellationToken, totalBudget).ConfigureAwait(false);
         var label = DescribeQuery(target);
         try
         {
+            if (preActionStability is { } stability)
+            {
+                var remainingMs = RemainingTimeoutMs(started, totalBudget);
+                if (remainingMs <= 0)
+                {
+                    throw await CreateFailureAsync(
+                            GraftErrorCodes.ActionTimeout,
+                            string.Create(
+                                CultureInfo.InvariantCulture,
+                                $"Timed out after {totalBudget.TotalSeconds:0.###}s waiting for element stability."
+                            ),
+                            step,
+                            expected: expected,
+                            timedOut: true,
+                            cancellationToken: cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                await _session
+                    .Connection.WaitForStableAsync(
+                        target,
+                        stability.StableFrames,
+                        stability.IntervalMs,
+                        remainingMs,
+                        waitOpts.RequireUnoccluded,
+                        stability.Tolerance,
+                        checkStability: stability.CheckStability,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+
             var result = await send(target).ConfigureAwait(false);
             if (recordSuccess)
             {
@@ -106,6 +183,69 @@ public sealed partial class ElementQuery
         }
     }
 
+    private readonly record struct ResolvedStabilityParams(int? StableFrames, int IntervalMs, int TimeoutMs, double Tolerance, bool CheckStability);
+
+    private static ResolvedStabilityParams ResolveStabilityParams(
+        WaitOptions waitOpts,
+        int? stableFrames,
+        TimeSpan? sampleInterval,
+        double? tolerance,
+        TimeSpan? timeout,
+        bool checkStability
+    )
+    {
+        int? resolvedFrames = null;
+        if (checkStability)
+        {
+            var frames = stableFrames ?? waitOpts.StableFrames;
+            if (frames < 2)
+            {
+                throw new ArgumentOutOfRangeException(nameof(stableFrames), frames, "StableFrames must be at least 2.");
+            }
+
+            resolvedFrames = frames;
+        }
+
+        var interval = sampleInterval ?? waitOpts.StabilitySampleInterval;
+        var intervalTotalMs = interval.TotalMilliseconds;
+        if (!double.IsFinite(intervalTotalMs) || intervalTotalMs < 0 || intervalTotalMs > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sampleInterval), interval, $"SampleInterval must be between 0 and {int.MaxValue} ms.");
+        }
+
+        var resolvedTimeout = timeout ?? waitOpts.ResolvedActionTimeout;
+        var timeoutTotalMs = resolvedTimeout.TotalMilliseconds;
+        if (!double.IsFinite(timeoutTotalMs) || timeoutTotalMs <= 0 || timeoutTotalMs > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeout), resolvedTimeout, $"Timeout must be greater than 0 and at most {int.MaxValue} ms.");
+        }
+
+        var resolvedTolerance = tolerance ?? waitOpts.StabilityTolerance;
+        if (!double.IsFinite(resolvedTolerance) || resolvedTolerance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), resolvedTolerance, "Tolerance must be a finite non-negative number.");
+        }
+
+        return new ResolvedStabilityParams(
+            resolvedFrames,
+            (int)intervalTotalMs,
+            (int)Math.Ceiling(timeoutTotalMs),
+            resolvedTolerance,
+            checkStability
+        );
+    }
+
+    private static int RemainingTimeoutMs(long startedTimestamp, TimeSpan totalBudget)
+    {
+        var remaining = totalBudget - Stopwatch.GetElapsedTime(startedTimestamp);
+        if (remaining <= TimeSpan.Zero)
+        {
+            return 0;
+        }
+
+        return (int)Math.Ceiling(Math.Min(int.MaxValue, remaining.TotalMilliseconds));
+    }
+
     private Task<string> SendActionAsync(string step, Func<SelectorQuery, Task> send, CancellationToken cancellationToken) =>
         RunActionAsync(
             step,
@@ -118,15 +258,18 @@ public sealed partial class ElementQuery
             recordSuccess: false
         );
 
-    private async Task<SelectorQuery> RequireTargetAsync(CancellationToken cancellationToken)
+    private async Task<SelectorQuery> RequireTargetAsync(CancellationToken cancellationToken, TimeSpan? timeoutOverride = null)
     {
-        var (target, _) = await RequireTargetNodeAsync(cancellationToken).ConfigureAwait(false);
+        var (target, _) = await RequireTargetNodeAsync(cancellationToken, timeoutOverride).ConfigureAwait(false);
         return target;
     }
 
-    private async Task<(SelectorQuery Target, TreeNode Node)> RequireTargetNodeAsync(CancellationToken cancellationToken)
+    private async Task<(SelectorQuery Target, TreeNode Node)> RequireTargetNodeAsync(
+        CancellationToken cancellationToken,
+        TimeSpan? timeoutOverride = null
+    )
     {
-        var node = await WaitForActionableAsync(cancellationToken).ConfigureAwait(false);
+        var node = await WaitForActionableAsync(cancellationToken, timeoutOverride).ConfigureAwait(false);
         return (TargetFor(node), node);
     }
 

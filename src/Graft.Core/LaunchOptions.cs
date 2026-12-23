@@ -65,23 +65,35 @@ public sealed class LaunchOptions
     public bool NoBuild { get; init; }
 
     /// <summary>
-    /// Gets an optional initial window width in pixels applied after connect on Windows.
+    /// Gets an optional initial window width in device-independent pixels applied over IPC after connect.
     /// </summary>
+    /// <remarks>
+    /// Must be specified together with <see cref="InitialWindowHeight"/>.
+    /// </remarks>
     public int? InitialWindowWidth { get; init; }
 
     /// <summary>
-    /// Gets an optional initial window height in pixels applied after connect on Windows.
+    /// Gets an optional initial window height in device-independent pixels applied over IPC after connect.
     /// </summary>
+    /// <remarks>
+    /// Must be specified together with <see cref="InitialWindowWidth"/>.
+    /// </remarks>
     public int? InitialWindowHeight { get; init; }
 
     /// <summary>
-    /// Gets an optional initial window left (X) coordinate in pixels applied after connect on Windows.
+    /// Gets an optional initial window left (X) coordinate in device-independent pixels applied over IPC after connect.
     /// </summary>
+    /// <remarks>
+    /// Must be specified together with <see cref="InitialWindowY"/>.
+    /// </remarks>
     public int? InitialWindowX { get; init; }
 
     /// <summary>
-    /// Gets an optional initial window top (Y) coordinate in pixels applied after connect on Windows.
+    /// Gets an optional initial window top (Y) coordinate in device-independent pixels applied over IPC after connect.
     /// </summary>
+    /// <remarks>
+    /// Must be specified together with <see cref="InitialWindowX"/>.
+    /// </remarks>
     public int? InitialWindowY { get; init; }
 
     /// <summary>
@@ -94,13 +106,14 @@ public sealed class LaunchOptions
     public TimelineOptions? Timeline { get; init; }
 
     /// <summary>
-    /// Gets extra environment variables merged into the child process
-    /// (after Graft's own <c>GRAFT_*</c> values).
+    /// Gets extra environment variables merged into the child process before Graft's reserved
+    /// <c>GRAFT_ENABLE</c>, <c>GRAFT_PIPE_NAME</c>, and <c>GRAFT_CONNECT_TOKEN</c> variables.
     /// </summary>
     /// <remarks>
     /// Optional extra process environment for the child app.
     /// Prefer app UI / settings for end-user configuration; use this when the host must inject process-level values.
-    /// Null or empty keys are ignored. Values overwrite any inherited variable of the same name.
+    /// Null or empty keys are ignored. Reserved Graft variables cannot be overridden regardless of casing.
+    /// Non-reserved values overwrite any inherited variable of the same name.
     /// </remarks>
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
 

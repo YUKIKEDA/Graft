@@ -52,6 +52,9 @@ public static class ScenarioActions
     /// <summary>Scroll the mouse wheel over an element in paced steps.</summary>
     public const string WheelHuman = FailureSteps.WheelHuman;
 
+    /// <summary>Wait until an element's bounds stabilize and optionally check hit-test occlusion.</summary>
+    public const string WaitForStable = FailureSteps.WaitForStable;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 
@@ -132,6 +135,9 @@ public static class ScenarioActions
 
     /// <summary>Expect the number of elements matching a selector.</summary>
     public const string ExpectCount = FailureSteps.ExpectCount;
+
+    /// <summary>Assert that no WPF data-binding errors have been captured.</summary>
+    public const string ExpectNoBindingErrors = FailureSteps.ExpectNoBindingErrors;
 
     /// <summary>Read a DataGrid cell display text.</summary>
     public const string GetCellText = FailureSteps.GetCellText;
