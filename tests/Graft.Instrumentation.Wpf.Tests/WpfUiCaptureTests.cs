@@ -81,6 +81,9 @@ public sealed class WpfUiCaptureTests
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         Window? window = null;
+        System.Windows.Controls.Primitives.Popup? popup = null;
+        ToolTip? tip = null;
+        ContextMenu? contextMenu = null;
         try
         {
             window = CreateSampleWindow();
@@ -144,7 +147,7 @@ public sealed class WpfUiCaptureTests
                 Height = 28,
             };
             AutomationProperties.SetAutomationId(popupButton, "PopupShotButton");
-            var popup = new System.Windows.Controls.Primitives.Popup
+            popup = new System.Windows.Controls.Primitives.Popup
             {
                 PlacementTarget = popupHost,
                 Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
@@ -190,7 +193,7 @@ public sealed class WpfUiCaptureTests
             tipSection.Children.Add(new TextBlock { Text = "Tip section" });
             var tipHost = new Button { Content = "TipHost" };
             AutomationProperties.SetAutomationId(tipHost, "TipShotHost");
-            var tip = new ToolTip { Content = "HelloTip" };
+            tip = new ToolTip { Content = "HelloTip" };
             tipHost.ToolTip = tip;
             tipSection.Children.Add(tipHost);
             ((StackPanel)window.Content).Children.Add(tipSection);
@@ -249,7 +252,7 @@ public sealed class WpfUiCaptureTests
                 Height = 32,
             };
             AutomationProperties.SetAutomationId(menuHost, "ContextMenuShotHost");
-            var contextMenu = new ContextMenu();
+            contextMenu = new ContextMenu();
             contextMenu.Items.Add(new MenuItem { Header = "ShotPing" });
             menuHost.ContextMenu = contextMenu;
             ((StackPanel)window.Content).Children.Add(menuHost);
@@ -388,8 +391,23 @@ public sealed class WpfUiCaptureTests
         finally
         {
             WpfGraft.ResetForTests();
+            if (contextMenu is not null)
+            {
+                contextMenu.IsOpen = false;
+            }
+
+            if (tip is not null)
+            {
+                tip.IsOpen = false;
+            }
+
+            if (popup is not null)
+            {
+                popup.IsOpen = false;
+            }
+
             window?.Close();
-            app.Shutdown();
+            WpfTestDispatcher.ShutdownCurrent(() => app.Shutdown());
         }
     }
 

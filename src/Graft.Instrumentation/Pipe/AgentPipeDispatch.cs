@@ -25,12 +25,12 @@ internal sealed partial class AgentPipeServer
     {
         if (string.IsNullOrWhiteSpace(request.Id))
         {
-            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), false, null);
+            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), !handshaken, null);
         }
 
         if (string.IsNullOrWhiteSpace(request.Method))
         {
-            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), false, null);
+            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), !handshaken, null);
         }
 
         if (request.V != ProtocolVersion.Current)
@@ -93,6 +93,19 @@ internal sealed partial class AgentPipeServer
                         request.Id,
                         GraftErrorCodes.ActionFailed,
                         $"Screenshot byteLength mismatch: meta={capture.Meta.ByteLength}, frame={capture.PngBytes.Length}."
+                    ),
+                    false,
+                    null
+                );
+            }
+
+            if (capture.PngBytes.Length > FrameIO.DefaultMaxPayloadBytes)
+            {
+                return (
+                    Error(
+                        request.Id,
+                        GraftErrorCodes.ActionFailed,
+                        $"Screenshot PNG size {capture.PngBytes.Length} bytes exceeds maximum frame payload {FrameIO.DefaultMaxPayloadBytes} bytes."
                     ),
                     false,
                     null
