@@ -279,6 +279,7 @@ internal static class RequestParamsReader
     public static (ElementSelector Selector, ActionabilityCheckOptions Options) ReadWaitForStable(JsonElement? paramsElement)
     {
         var parsed = Read<WaitForStableParams>(paramsElement);
+        var checkStability = parsed.Value.CheckStability ?? true;
         var stableFrames = parsed.Value.StableFrames ?? ActionabilityCheckOptions.DefaultStableFrames;
         if (stableFrames < 2)
         {
@@ -305,6 +306,7 @@ internal static class RequestParamsReader
             StableFrames = stableFrames,
             FrameIntervalMs = frameIntervalMs,
             TimeoutMs = timeoutMs,
+            CheckStability = checkStability,
             CheckOcclusion = parsed.Value.CheckOcclusion ?? false,
             Tolerance = tolerance,
         };

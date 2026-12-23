@@ -1363,6 +1363,33 @@ public sealed class ScenarioParserTests
     }
 
     /// <summary>
+    /// Invalid waitForStable scenario step properties throw GraftException with code action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON containing waitForStable with invalid stableFrames, frameIntervalMs, timeoutMs, tolerance, or checkOcclusion
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each invalid step payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "stableFrames": 1 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "frameIntervalMs": -1 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "timeoutMs": 0 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "tolerance": -0.1 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "checkOcclusion": "yes" }""")]
+    public void Parse_WaitForStable_InvalidOptions_ThrowsGraftException(string stepJson)
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
     /// expectCount steps compile with automationId or nested target and a non-negative integer count.
     /// </summary>
     /// <remarks>

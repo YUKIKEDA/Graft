@@ -380,7 +380,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
                 );
             }
 
-            var hostElement = FindEnclosingFrameworkElement(hyperlink);
+            var hostElement = WpfElementResolve.FindEnclosingFrameworkElement(hyperlink);
             if (hostElement is not null && (!hostElement.IsVisible || !hostElement.IsEnabled))
             {
                 throw new ElementActionException(
@@ -477,22 +477,6 @@ internal sealed class WpfElementInvoker : IElementInvoker
 
     private FrameworkElement ResolveActionableFrameworkElement(ElementSelector selector) =>
         WpfElementResolve.ResolveActionable(_resolver, selector).Element;
-
-    private static FrameworkElement? FindEnclosingFrameworkElement(DependencyObject element)
-    {
-        DependencyObject? current = LogicalTreeHelper.GetParent(element);
-        while (current is not null)
-        {
-            if (current is FrameworkElement frameworkElement)
-            {
-                return frameworkElement;
-            }
-
-            current = LogicalTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
 
     private static bool TryInvokeViaAutomationPeer(FrameworkElement element)
     {

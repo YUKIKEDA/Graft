@@ -182,7 +182,8 @@ public sealed partial class AgentConnection
     /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
     /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
     /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
-    /// <param name="tolerance">Optional maximum allowed bounds delta.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when waitForStable succeeds.</returns>
     public Task WaitForStableAsync(
@@ -192,8 +193,19 @@ public sealed partial class AgentConnection
         int? timeoutMs = null,
         bool checkOcclusion = false,
         double? tolerance = null,
+        bool checkStability = true,
         CancellationToken cancellationToken = default
-    ) => WaitForStableAsync(ByAutomationId(automationId), stableFrames, frameIntervalMs, timeoutMs, checkOcclusion, tolerance, cancellationToken);
+    ) =>
+        WaitForStableAsync(
+            ByAutomationId(automationId),
+            stableFrames,
+            frameIntervalMs,
+            timeoutMs,
+            checkOcclusion,
+            tolerance,
+            checkStability,
+            cancellationToken
+        );
 
     /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.

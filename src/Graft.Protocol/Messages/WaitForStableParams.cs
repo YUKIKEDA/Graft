@@ -26,6 +26,12 @@ public sealed class WaitForStableParams : ElementTargetParams
     public int? TimeoutMs { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether to verify bounding-box stability across consecutive samples (defaults to <see langword="true"/>).
+    /// </summary>
+    [JsonPropertyName("checkStability")]
+    public bool? CheckStability { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether to verify the click point is not occluded via hit-testing.
     /// </summary>
     [JsonPropertyName("checkOcclusion")]

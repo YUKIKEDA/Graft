@@ -82,7 +82,7 @@ internal static class WpfWindowAndInputHardeningTests
 
         var delayCallbackRan = false;
         _ = dispatcher.BeginInvoke(() => delayCallbackRan = true, DispatcherPriority.Normal);
-        delayMethod.Invoke(null, [dispatcher, TimeSpan.FromMilliseconds(25)]);
+        delayMethod.Invoke(null, [dispatcher, TimeSpan.FromMilliseconds(25), CancellationToken.None]);
         Assert.True(delayCallbackRan);
 
         var uiCallbackRan = false;

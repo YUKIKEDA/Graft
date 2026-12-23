@@ -41,6 +41,7 @@ public sealed class WireParamsDispatchTests : IDisposable
           "stableFrames": "f",
           "frameIntervalMs": "f",
           "timeoutMs": "t",
+          "checkStability": "b",
           "checkOcclusion": "b",
           "tolerance": "t",
           "windowId": "w",
@@ -373,10 +374,6 @@ public sealed class WireParamsDispatchTests : IDisposable
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":-10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":0,"intervalMs":10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":-1}""")]
-    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","stableFrames":1}""")]
-    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","frameIntervalMs":-1}""")]
-    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","timeoutMs":0}""")]
-    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","tolerance":-0.1}""")]
     public async Task HumanMouse_InvalidSemanticParams_ReturnsActionFailed(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);
@@ -384,6 +381,37 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         using var doc = JsonDocument.Parse(json);
         var response = await PipeTestClient.SendAsync(client, Request(method, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// Invalid waitForStable semantic parameters return action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe
+    /// - Recording fakes registered for all services
+    ///
+    /// Steps:
+    /// - Send waitForStable with stableFrames=1, frameIntervalMs=-1, timeoutMs=0, or tolerance=-0.1
+    ///
+    /// Expected:
+    /// - Every response has ok=false and Error.Code equal to action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Panel","stableFrames":1}""")]
+    [InlineData("""{"automationId":"Panel","frameIntervalMs":-1}""")]
+    [InlineData("""{"automationId":"Panel","timeoutMs":0}""")]
+    [InlineData("""{"automationId":"Panel","tolerance":-0.1}""")]
+    public async Task WaitForStable_InvalidSemanticParams_ReturnsActionFailed(string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.WaitForStable, doc.RootElement.Clone(), "2"));
 
         Assert.False(response.Ok);
         Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);

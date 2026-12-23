@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Graft.Core.Diagnostics;
 using Graft.Protocol;
@@ -38,24 +39,39 @@ public sealed partial class ElementQuery
     )
     {
         var opts = _session.WaitOptions;
-        var resolvedFrames = stableFrames ?? opts.StableFrames;
-        var resolvedIntervalMs = (int)Math.Max(0, (sampleInterval ?? opts.StabilitySampleInterval).TotalMilliseconds);
-        var resolvedTimeoutMs = (int)Math.Max(1, Math.Min(int.MaxValue, (timeout ?? opts.ResolvedActionTimeout).TotalMilliseconds));
-        var resolvedTolerance = tolerance ?? opts.StabilityTolerance;
+        var resolved = ResolveStabilityParams(opts, stableFrames, sampleInterval, tolerance, timeout, checkStability: true);
+        var totalBudget = TimeSpan.FromMilliseconds(resolved.TimeoutMs);
+        var started = Stopwatch.GetTimestamp();
         return RunActionAsync(
             FailureSteps.WaitForStable,
-            id =>
-                _session.Connection.WaitForStableAsync(
-                    id,
-                    resolvedFrames,
-                    resolvedIntervalMs,
-                    resolvedTimeoutMs,
-                    checkOcclusion,
-                    resolvedTolerance,
-                    cancellationToken
-                ),
+            async id =>
+            {
+                var remainingMs = RemainingTimeoutMs(started, totalBudget);
+                if (remainingMs <= 0)
+                {
+                    throw new GraftException(
+                        GraftErrorCodes.ActionTimeout,
+                        string.Create(CultureInfo.InvariantCulture, $"Timed out after {totalBudget.TotalSeconds:0.###}s waiting for stable element.")
+                    );
+                }
+
+                await _session
+                    .Connection.WaitForStableAsync(
+                        id,
+                        resolved.StableFrames,
+                        resolved.IntervalMs,
+                        remainingMs,
+                        checkOcclusion,
+                        resolved.Tolerance,
+                        checkStability: true,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            },
             cancellationToken,
-            detail: id => $"{id};frames={resolvedFrames};occlusion={checkOcclusion}"
+            detail: id => $"{id};frames={resolved.StableFrames};occlusion={checkOcclusion}",
+            actionTimeout: totalBudget,
+            startedTimestamp: started
         );
     }
 
@@ -191,9 +207,9 @@ public sealed partial class ElementQuery
             .ConfigureAwait(false);
     }
 
-    private async Task<TreeNode> WaitForActionableAsync(CancellationToken cancellationToken)
+    private async Task<TreeNode> WaitForActionableAsync(CancellationToken cancellationToken, TimeSpan? timeoutOverride = null)
     {
-        var timeout = _session.WaitOptions.ResolvedActionTimeout;
+        var timeout = timeoutOverride ?? _session.WaitOptions.ResolvedActionTimeout;
         string? lastActual = null;
         TreeNode? lastRoot = null;
         var sawNotActionable = false;

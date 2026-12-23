@@ -636,7 +636,8 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
     /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
     /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
-    /// <param name="tolerance">Optional maximum allowed bounds delta.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
     public async Task WaitForStableAsync(
@@ -646,6 +647,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
         int? timeoutMs = null,
         bool checkOcclusion = false,
         double? tolerance = null,
+        bool checkStability = true,
         CancellationToken cancellationToken = default
     )
     {
@@ -685,6 +687,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                                 StableFrames = stableFrames,
                                 FrameIntervalMs = frameIntervalMs,
                                 TimeoutMs = timeoutMs,
+                                CheckStability = checkStability,
                                 CheckOcclusion = checkOcclusion,
                                 Tolerance = tolerance,
                             },
