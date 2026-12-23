@@ -53,7 +53,8 @@ jobs:
             "src/Graft.Instrumentation/Graft.Instrumentation.csproj",
             "src/Graft.Instrumentation.Analyzer/Graft.Instrumentation.Analyzer.csproj",
             "src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj",
-            "src/Graft.TestUtilities/Graft.TestUtilities.csproj"
+            "src/Graft.TestUtilities/Graft.TestUtilities.csproj",
+            "src/Graft.McpServer/Graft.McpServer.csproj"
           )
           foreach ($project in $projects) {
             dotnet pack $project -c Release -o artifacts --nologo @versionArgs

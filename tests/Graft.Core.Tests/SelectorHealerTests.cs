@@ -144,6 +144,31 @@ public sealed class SelectorHealerTests
         Assert.Equal("Item1", TreeSelector.Resolve(root, healed).AutomationId);
     }
 
+    /// <summary>
+    /// Candidate deduplication uses structured tuple keys so pipe characters do not collide.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Window(Main) contains two buttons: AutomationId="a|b" with Name="c", and AutomationId="a" with Name="b|c"
+    ///
+    /// Steps:
+    /// - Call SelectorHealer.ProposeCandidates with a failing selector
+    ///
+    /// Expected:
+    /// - Both distinct stable-identity candidates are returned without colliding on a '|' delimiter
+    /// </remarks>
+    [Fact]
+    public void ProposeCandidates_WithPipeCharacters_DoesNotCollideOnDelimiter()
+    {
+        var root = Node("Window", "Sample", "Main", [Node("Button", "b|c", "a", []), Node("Button", "c", "a|b", [])]);
+        var failed = new Selector { AutomationId = "Missing", Name = "Other" };
+
+        var candidates = SelectorHealer.ProposeCandidates(root, failed);
+
+        Assert.Contains(candidates, c => c.Selector.Name == "b|c" && c.Selector.ControlType == "Button");
+        Assert.Contains(candidates, c => c.Selector.Name == "c" && c.Selector.ControlType == "Button");
+    }
+
     private static TreeNode SampleTree() =>
         Node("Window", "Sample", "Main", [Node("Button", "Click Me", "SampleButton", []), Node("Text", "Idle", "StatusText", [])]);
 

@@ -271,6 +271,42 @@ public sealed class OperationTimelineTests
         }
     }
 
+    /// <summary>
+    /// CaptureAfterAsync rethrows OperationCanceledException when the caller token is cancelled.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pre-cancelled CancellationToken
+    /// - OperationTimeline whose capture callback observes cancellation
+    ///
+    /// Steps:
+    /// - Call CaptureAfterAsync with the cancelled token
+    ///
+    /// Expected:
+    /// - Throws OperationCanceledException instead of swallowing caller cancellation
+    /// </remarks>
+    [Fact]
+    public async Task CaptureAfter_WhenCallerCancels_RethrowsOperationCanceledException()
+    {
+        var dir = NewTempDir();
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var timeline = new OperationTimeline(
+                new TimelineOptions { OutputDirectory = dir, Retention = TimelineRetention.Always },
+                ct => Task.FromCanceled<byte[]>(ct)
+            );
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => timeline.CaptureAfterAsync("invoke", "btn", cts.Token));
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
     private static string NewTempDir() => Path.Combine(Path.GetTempPath(), "graft-timeline-tests", Guid.NewGuid().ToString("N"));
 
     private static void TryDelete(string dir)

@@ -163,7 +163,22 @@ internal sealed class WpfElementInvoker : IElementInvoker
                 );
             }
 
+            var hostElement = FindEnclosingFrameworkElement(hyperlink);
+            if (hostElement is not null && (!hostElement.IsVisible || !hostElement.IsEnabled))
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    $"Element '{resolved.AutomationId}' is not actionable (visible={hostElement.IsVisible}, enabled={hostElement.IsEnabled})."
+                );
+            }
+
+            if (WpfControlActions.TryInvoke(hyperlink))
+            {
+                return;
+            }
+
             hyperlink.DoClick();
+            WpfDispatch.Idle(hyperlink);
             return;
         }
 
@@ -222,6 +237,22 @@ internal sealed class WpfElementInvoker : IElementInvoker
 
     private FrameworkElement ResolveActionableFrameworkElement(ElementSelector selector) =>
         WpfElementResolve.ResolveActionable(_resolver, selector).Element;
+
+    private static FrameworkElement? FindEnclosingFrameworkElement(DependencyObject element)
+    {
+        DependencyObject? current = LogicalTreeHelper.GetParent(element);
+        while (current is not null)
+        {
+            if (current is FrameworkElement frameworkElement)
+            {
+                return frameworkElement;
+            }
+
+            current = LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
 
     private static bool TryInvokeViaAutomationPeer(FrameworkElement element)
     {

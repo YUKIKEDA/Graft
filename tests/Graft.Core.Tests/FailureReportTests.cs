@@ -127,6 +127,64 @@ public sealed class FailureReportTests
     }
 
     /// <summary>
+    /// RelativeSteps round-trip through FailureReport JSON and are omitted when null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - FailureReportSelector with RelativeSteps containing child, sibling, and nth entries
+    /// - FailureReportSelector with null RelativeSteps
+    ///
+    /// Steps:
+    /// - Serialize both reports and deserialize the report with RelativeSteps
+    ///
+    /// Expected:
+    /// - The report without RelativeSteps omits the relativeSteps JSON key
+    /// - The decoded report preserves kind, nested selector, and index values
+    /// </remarks>
+    [Fact]
+    public void Serialize_ThenDeserialize_PreservesRelativeSteps()
+    {
+        var withoutSteps = new FailureReport
+        {
+            Step = FailureSteps.Invoke,
+            Selector = FailureReportSelector.FromSelector(Selector.ByAutomationId("Root")),
+        };
+        using (var doc = JsonDocument.Parse(FailureReportJson.Serialize(withoutSteps)))
+        {
+            Assert.False(doc.RootElement.GetProperty("selector").TryGetProperty("relativeSteps", out _));
+        }
+
+        var withSteps = new FailureReport
+        {
+            Step = FailureSteps.Invoke,
+            Selector = new FailureReportSelector
+            {
+                AutomationId = "Panel",
+                RelativeSteps =
+                [
+                    new FailureReportRelativeStep { Kind = "child", Selector = FailureReportSelector.FromSelector(Selector.ByName("Row")) },
+                    new FailureReportRelativeStep
+                    {
+                        Kind = "sibling",
+                        Selector = FailureReportSelector.FromSelector(Selector.ByControlType("Button")),
+                    },
+                    new FailureReportRelativeStep { Kind = "nth", Index = 2 },
+                ],
+            },
+        };
+
+        var decoded = FailureReportJson.Deserialize(FailureReportJson.Serialize(withSteps));
+        Assert.NotNull(decoded.Selector.RelativeSteps);
+        Assert.Equal(3, decoded.Selector.RelativeSteps.Count);
+        Assert.Equal("child", decoded.Selector.RelativeSteps[0].Kind);
+        Assert.Equal("Row", decoded.Selector.RelativeSteps[0].Selector?.Name);
+        Assert.Equal("sibling", decoded.Selector.RelativeSteps[1].Kind);
+        Assert.Equal("Button", decoded.Selector.RelativeSteps[1].Selector?.ControlType);
+        Assert.Equal("nth", decoded.Selector.RelativeSteps[2].Kind);
+        Assert.Equal(2, decoded.Selector.RelativeSteps[2].Index);
+    }
+
+    /// <summary>
     /// HealingCandidates round-trip through FailureReport JSON.
     /// </summary>
     /// <remarks>

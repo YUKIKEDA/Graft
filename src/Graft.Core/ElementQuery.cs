@@ -299,6 +299,11 @@ public sealed class ElementQuery
                     {
                         await _session.Connection.SwitchWindowAsync(newborn.WindowId, ct).ConfigureAwait(false);
                     }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.WindowNotFound)
+                    {
+                        // The newborn window closed between listWindows and switchWindow; keep polling until timeout.
+                        return false;
+                    }
                     catch (GraftException ex) when (ex.Report is null)
                     {
                         throw await CreateFailureAsync(
@@ -1052,8 +1057,13 @@ public sealed class ElementQuery
                         await RecordSuccessAsync(FailureSteps.ExpectGone, "not-found", ct).ConfigureAwait(false);
                         return true;
                     }
-                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed)
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed or GraftErrorCodes.ElementAmbiguous)
                     {
+                        if (ex.Code is GraftErrorCodes.ElementAmbiguous)
+                        {
+                            lastActual = ex.Message;
+                        }
+
                         // Keep polling.
                         return false;
                     }
@@ -1133,9 +1143,10 @@ public sealed class ElementQuery
         }
 
         ArgumentNullException.ThrowIfNull(expectedText);
-        var host = await RequireTargetAsync(cancellationToken).ConfigureAwait(false);
         var timeout = _session.WaitOptions.ResolvedExpectTimeout;
+        SelectorQuery? host = null;
         string? lastActual = null;
+        TreeNode? lastRoot = null;
         var sawCell = false;
         var matched = await PollUntilAsync(
                 timeout,
@@ -1143,6 +1154,19 @@ public sealed class ElementQuery
                 {
                     try
                     {
+                        if (host is null)
+                        {
+                            var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
+                            lastRoot = tree.Root;
+                            var node = ResolveNode(tree.Root);
+                            if (!node.Enabled || !node.Visible)
+                            {
+                                return false;
+                            }
+
+                            host = TargetFor(node);
+                        }
+
                         var actual = columnKey is null
                             ? await _session.Connection.GetCellTextAsync(host, row, column!.Value, ct).ConfigureAwait(false)
                             : await _session.Connection.GetCellTextAsync(host, row, columnKey, ct).ConfigureAwait(false);
@@ -1158,6 +1182,11 @@ public sealed class ElementQuery
                     }
                     catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound or GraftErrorCodes.ActionFailed)
                     {
+                        if (ex.Code is GraftErrorCodes.ElementNotFound)
+                        {
+                            host = null;
+                        }
+
                         // Still waiting for the cell / grid to be ready.
                         return false;
                     }
@@ -1180,6 +1209,7 @@ public sealed class ElementQuery
                     expected: expectedText,
                     actual: lastActual,
                     timedOut: true,
+                    treeRoot: lastRoot,
                     cancellationToken: cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -1191,6 +1221,7 @@ public sealed class ElementQuery
                 FailureSteps.ExpectCellText,
                 expected: expectedText,
                 timedOut: true,
+                treeRoot: lastRoot,
                 cancellationToken: cancellationToken
             )
             .ConfigureAwait(false);
@@ -1649,7 +1680,7 @@ public sealed class ElementQuery
             code,
             message,
             step,
-            FailureReportSelector.FromSelector(_selector),
+            BuildReportSelector(),
             expected,
             actual,
             timedOut,
@@ -1667,6 +1698,42 @@ public sealed class ElementQuery
             innerException,
             cancellationToken
         );
+    }
+
+    private FailureReportSelector BuildReportSelector()
+    {
+        var baseSelector = FailureReportSelector.FromSelector(_selector);
+        if (_relativeSteps.Count == 0)
+        {
+            return baseSelector;
+        }
+
+        var steps = new List<FailureReportRelativeStep>(_relativeSteps.Count);
+        foreach (var step in _relativeSteps)
+        {
+            switch (step)
+            {
+                case ChildStep child:
+                    steps.Add(new FailureReportRelativeStep { Kind = "child", Selector = FailureReportSelector.FromSelector(child.Selector) });
+                    break;
+                case SiblingStep sibling:
+                    steps.Add(new FailureReportRelativeStep { Kind = "sibling", Selector = FailureReportSelector.FromSelector(sibling.Selector) });
+                    break;
+                case NthStep nth:
+                    steps.Add(new FailureReportRelativeStep { Kind = "nth", Index = nth.Index });
+                    break;
+            }
+        }
+
+        return new FailureReportSelector
+        {
+            AutomationId = baseSelector.AutomationId,
+            Name = baseSelector.Name,
+            ControlType = baseSelector.ControlType,
+            NearAutomationId = baseSelector.NearAutomationId,
+            Nth = baseSelector.Nth,
+            RelativeSteps = steps,
+        };
     }
 
     private Task<ElementIdentity> ScrollIntoViewCoreAsync(int? index, CancellationToken cancellationToken) =>

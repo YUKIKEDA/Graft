@@ -115,12 +115,25 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
     private void SelectRowOnUiThread(ElementSelector selector, string columnKey, string value)
     {
         var dataGrid = ResolveActionableDataGrid(selector);
+        if (dataGrid.SelectionUnit == DataGridSelectionUnit.Cell)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"selectRow requires SelectionUnit FullRow or CellOrRowHeader (got {dataGrid.SelectionUnit})."
+            );
+        }
+
         var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column: null, columnKey);
         var dataColumn = dataGrid.Columns[columnIndex];
         var matches = new List<int>();
 
         for (var row = 0; row < dataGrid.Items.Count; row++)
         {
+            if (ReferenceEquals(dataGrid.Items[row], CollectionView.NewItemPlaceholder))
+            {
+                continue;
+            }
+
             _ = WpfElementScroller.ScrollListItem(dataGrid, row);
             dataGrid.ScrollIntoView(dataGrid.Items[row], dataColumn);
             dataGrid.UpdateLayout();
@@ -240,6 +253,16 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
     private void AddRowOnUiThread(ElementSelector selector)
     {
         var dataGrid = ResolveActionableDataGrid(selector);
+        if (dataGrid.IsReadOnly)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "DataGrid is read-only; cannot addRow.");
+        }
+
+        if (!dataGrid.CanUserAddRows)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "DataGrid CanUserAddRows is false; cannot addRow.");
+        }
+
         if (dataGrid.ItemsSource is IEditableCollectionView editable)
         {
             var added = editable.AddNew();
@@ -292,6 +315,16 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
     private void DeleteSelectedRowsOnUiThread(ElementSelector selector)
     {
         var dataGrid = ResolveActionableDataGrid(selector);
+        if (dataGrid.IsReadOnly)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "DataGrid is read-only; cannot deleteSelectedRows.");
+        }
+
+        if (!dataGrid.CanUserDeleteRows)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "DataGrid CanUserDeleteRows is false; cannot deleteSelectedRows.");
+        }
+
         var selected = dataGrid.SelectedItems.Cast<object>().ToList();
         if (selected.Count == 0 && dataGrid.SelectedItem is { } single)
         {
@@ -394,6 +427,8 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
         column switch
         {
             DataGridCheckBoxColumn => WpfDataGridCells.ReadCheckBoxText(content),
+            DataGridComboBoxColumn => WpfDataGridCells.ReadComboBoxText(content),
+            DataGridHyperlinkColumn => WpfDataGridCells.ReadHyperlinkText(content),
             DataGridTemplateColumn => WpfDataGridCells.ReadTemplateText(content),
             _ => WpfDataGridCells.ReadDisplayText(content),
         };
