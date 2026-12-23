@@ -119,6 +119,29 @@ public sealed class GraftSession : IAsyncDisposable
     public ElementQuery GetByControlType(string controlType) => GetBy(Selector.ByControlType(controlType));
 
     /// <summary>
+    /// Captures the live visual tree for the current target window without producing a failure report on success.
+    /// </summary>
+    /// <param name="depth">Optional maximum tree depth (&gt;= 0). Uses <see cref="AgentConnection.DefaultTreeDepth"/> when <see langword="null"/>.</param>
+    /// <param name="maxNodes">Optional maximum node count (&gt; 0). Uses <see cref="AgentConnection.DefaultTreeMaxNodes"/> when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Tree snapshot and truncation flag.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is negative or <paramref name="maxNodes"/> is not positive.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<GetTreeResult> GetTreeAsync(int? depth = null, int? maxNodes = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _connection.GetTreeAsync(depth, maxNodes, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.GetTree, $"truncated={result.Truncated}", cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetTree, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Lists open windows with session-local <c>windowId</c> values.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -185,9 +208,9 @@ public sealed class GraftSession : IAsyncDisposable
 
         var timeout = WaitOptions.ResolvedExpectTimeout;
         var poll = WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
+        var started = Stopwatch.GetTimestamp();
 
-        while (DateTime.UtcNow < deadline)
+        while (Stopwatch.GetElapsedTime(started) < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
@@ -222,7 +245,7 @@ public sealed class GraftSession : IAsyncDisposable
                 return match;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
@@ -266,9 +289,9 @@ public sealed class GraftSession : IAsyncDisposable
 
         var timeout = WaitOptions.ResolvedExpectTimeout;
         var poll = WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
+        var started = Stopwatch.GetTimestamp();
 
-        while (DateTime.UtcNow < deadline)
+        while (Stopwatch.GetElapsedTime(started) < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
@@ -287,7 +310,7 @@ public sealed class GraftSession : IAsyncDisposable
                 return;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
@@ -442,7 +465,11 @@ public sealed class GraftSession : IAsyncDisposable
         _disposed = true;
         try
         {
-            _ = _timeline?.FinalizeArtifacts();
+            if (_timeline is not null)
+            {
+                _ = await _timeline.FinalizeArtifactsAsync().ConfigureAwait(false);
+            }
+
             await _connection.DisposeAsync().ConfigureAwait(false);
         }
         finally

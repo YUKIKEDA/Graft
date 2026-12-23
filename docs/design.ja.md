@@ -89,7 +89,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 5. デフォルトではテスト完了後に対象プロセスを終了（セッション再利用はオプトイン）
 
 ```
-[コントローラー: Graft.Core / 将来 Graft.McpServer]
+[コントローラー: Graft.Core / Graft.McpServer]
    │ 名前付きパイプ
    │  4byte長さプレフィックス + JSONエンベロープ
    │  （バイナリは後続フレーム）
@@ -118,7 +118,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - **参照:** NuGet 同梱の `Graft.props` / `Graft.targets` を本線とする。
   有効化の正本はプロパティ `GraftTest=true`（`/p:GraftTest=true` または csproj）。
   サンプルに Configuration=`GraftTest` 便利構成も用意（targets が GraftTest=true を立てる）。
-  Debug 構成への自動紐づけはしない。`GRAFT_TEST` を DefineConstants に追加。
+  Debug 構成への自動紐づけはしない。`GRAFT_TEST` を `DefineConstants` に追加。
   Analyzer 必須ルールは `GRAFT001`（GRAFT_TEST 外の Agent.Start → Error）。追加ルールは後追い。
   README にコピー＆ペースト例も載せる。常時参照も許容するが、上記コンパイル/Analyzer/実行時が最低ライン。
   `PrivateAssets` 単独は混入防止の正本にしない
@@ -128,8 +128,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - パイプ名はランナーが生成し `GRAFT_PIPE_NAME` で渡す（並列テスト時の衝突回避）
 - パイプ ACL は同一ユーザーのみ。接続後にプロトコル版＋`GRAFT_CONNECT_TOKEN` でハンドシェイク
 - **同時接続は単一クライアントのみ**。追加接続は拒否。切断後の再接続＋Handshake は許可
-- 公開主経路は **Launch**（Core が環境変数を付与して起動）。`Connect(pipeName, token)` は
-  低レベル API として用意し、ドキュメントの第一級にはしない
+- 公開主経路は **Launch**（Core が環境変数を付与して起動）。`Application.ConnectAsync(pipeName, token, timeout)` は、既に起動しているプロセス向けの低レベル `AgentConnection` API として案内する
 - デフォルトは起動→終了。セッション再利用は Fixture 寿命へのオプトイン
 
 ### セマンティックツリー・セレクタ（決定済み）
@@ -162,7 +161,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - ツリー差分は初期 **Core 側のみ**（エージェントは上限付き完全ツリー）。
   失敗レポートの `treeDiff` は診断向け（`added` / `removed` / `changed`。`changed.fields` は変わった属性名、`before` / `after` は子を含まないスナップショット）。
   基準は直前の成功操作で使った getTree。基準が無い、または `GraftSession.IncludeTreeDiff == false` のときは付けない。対象窓を切り替えたら基準は捨てる。
-  要素の同一性はツリー内で一意な `automationId`。無い・重複のときは親からのパス（無名は `#ControlType@兄弟index`）。`runtimeId` は差分に使わない。bounds は 0.01 DIP 以内の差を同じとみなす。JSON Patch は後回し
+  要素の同一性はツリー内で一意な `automationId`。無い・重複のときは親からのパス（無名は `#ControlType@siblingIndex`（兄弟のインデックス））。`runtimeId` は差分に使わない。bounds は 0.01 DIP 以内の差を同じとみなす。JSON Patch は後回し
 - ソフトアサート: `GraftSession.SoftAssert()` の `Check` が `GraftException` を貯め、`DisposeAsync` で `expect.failed` を 1 回投げる。集約レポートの `failures` に個別の `FailureReport` が入る。`Check` の外の Expect は従来どおり即失敗。Scenario / MCP にソフト用のステップは無い
 
 ### 入力・待機・スレッド（決定済み）
@@ -555,7 +554,7 @@ GitHub Actions:
 | Q139 | H02: Frame のみ・専用 DSL なし・Sample + WaitFor/Expect。NavigationWindow は本 Must 外。                                                                                                                       |
 | Q140 | D06: Core オプション・Always/OnFailure・Dispose+Save・操作後1枚・PNG+HTML（速度・字幕）・画像系 NuGet/FFmpeg なし。Must。                                                                                      |
 | Q141 | Avalonia 前に SampleTodoApp を利用ガイド正本化。MVVM+DI+テーマ+実 JSON。R3/ObservableCollections。                                                                                                             |
-| Q142 | LaunchOptions.Environment 汎用（任意）。SampleTodo 保存先は UI/OpenFolder（settings.json）。E2E は ArmOpenFolder。ストーリー 1 本。R3（CommunityToolkit.Mvvm 不使用）。デモシードなし                                                |
+| Q142 | `LaunchOptions.Environment` 汎用（任意）。SampleTodo 保存先は UI/OpenFolder（`settings.json`）。E2E は ArmOpenFolder。ストーリー 1 本。R3（CommunityToolkit.Mvvm 不使用）。デモシードなし                                                |
 | Q143 | P02 を Must 昇格（Phase 35）。Avalonia 再禁止。`element.ScreenshotAsync`。窓 RTB 交差クリップ + Popup ルート RTB。開時 ToolTip 子ノード。開時 overlay は要素・窓 SS に合成。wire 任意 automationId/runtimeId。 |
 | Q144 | 要素操作のワイヤ宛先は、既存 params 上の公開セレクタ（`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`。ドラッグは `toName`, `toControlType`, `toNearAutomationId`, `toNth` も）。Core は待ち・その呼び出しの heal・失敗レポートのために getTree を見て、heal 後のセレクタを送る。エージェントは heal せず、getTree 順・同一重みでライブの木を1回解決する。`child`/`sibling` は送らない。スクリーンショットも同じフィールド。`runtimeId` は走査の通し番号のままで、ワイヤ宛先にしない。`ProtocolVersion.Current` は 1。採点は Protocol へ移し、`Selector` は Core に残す。Q143 のスクリーンショット宛先（automationId/runtimeId）に代わる。コードは #172。 |
 | Q145 | Scenario JSON と MCP は、公開セレクタを入れ子の `target` に置く（`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`）。トップレベルの `automationId` は短い形。同じ側はどちらか一方。対象必須のステップはどちらか一方。ドラッグの相手は `toAutomationId` か `to` で、左右は独立。`expectName.name` は期待する表示名のまま。screenshot は両方なければ窓全体。`waitForWindow` / `waitForWindowClosed` は窓の `automationId` のままで `target` は足さない。`child`/`sibling` は置かない。文書 `v` は 1。コードは #140。 |

@@ -102,6 +102,20 @@ public sealed class DialogArm
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether an arm is currently pending without consuming it.
+    /// </summary>
+    internal bool HasPendingArm
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _kind != ArmKind.None;
+            }
+        }
+    }
+
     private enum ArmKind
     {
         None,
