@@ -292,6 +292,7 @@ public sealed class GraftDocsTests
         Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { AccentColor = null! }).ToSvg());
         Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { FontFamily = " " }).ToSvg());
         Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { SpotlightColor = "rgba(15, 23, 42, 2)" }).ToSvg());
+        Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { AccentColor = "rgb(255, 0, NaN)" }).ToSvg());
         Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { FontFamily = "Segoe\0UI" }).ToSvg());
     }
 
