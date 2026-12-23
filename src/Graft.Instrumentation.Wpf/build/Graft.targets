@@ -50,17 +50,48 @@
         <Private>false</Private>
         <NuGetPackageId>Graft.Instrumentation.Wpf</NuGetPackageId>
       </Reference>
-      <Reference Include="$(_GraftHarmonyDll)" Condition="'@(_GraftWpfRefToRemove)' != '' AND Exists('$(_GraftHarmonyDll)')">
-        <Private>false</Private>
-        <NuGetPackageId>Graft.Instrumentation.Wpf</NuGetPackageId>
-      </Reference>
+    </ItemGroup>
+  </Target>
+  <!--
+    GenerateBuildDependencyFile and GeneratePublishDependencyFile do not track $(GraftTest).
+    Persist the effective flag to a per-configuration state file and include it in
+    $(MSBuildAllProjects) so toggling GraftTest invalidates *.deps.json in both directions.
+  -->
+  <PropertyGroup Condition="'$(_GraftTestStateRegistered)' != 'true' AND '$(IntermediateOutputPath)' != ''">
+    <_GraftTestStateRegistered>true</_GraftTestStateRegistered>
+    <_GraftTestStateFile>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)graft.test.state'))))</_GraftTestStateFile>
+    <MSBuildAllProjects>$(MSBuildAllProjects);$(_GraftTestStateFile)</MSBuildAllProjects>
+  </PropertyGroup>
+  <Target Name="_WriteGraftWpfTestState" BeforeTargets="GenerateBuildDependencyFile;GeneratePublishDependencyFile">
+    <PropertyGroup>
+      <_GraftTestStateValue Condition="'$(GraftTest)' == 'true'">true</_GraftTestStateValue>
+      <_GraftTestStateValue Condition="'$(_GraftTestStateValue)' == ''">false</_GraftTestStateValue>
+      <_GraftTestStateFile Condition="'$(_GraftTestStateFile)' == ''"
+        >$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)graft.test.state'))))</_GraftTestStateFile>
+      <_GraftTestStateDir>$([System.IO.Path]::GetDirectoryName('$(_GraftTestStateFile)'))</_GraftTestStateDir>
+      <MSBuildAllProjects Condition="'$(_GraftTestStateRegistered)' != 'true'">$(MSBuildAllProjects);$(_GraftTestStateFile)</MSBuildAllProjects>
+      <_GraftTestStateRegistered>true</_GraftTestStateRegistered>
+    </PropertyGroup>
+    <MakeDir Directories="$(_GraftTestStateDir)" Condition="!Exists('$(_GraftTestStateDir)')" />
+    <WriteLinesToFile File="$(_GraftTestStateFile)" Lines="$(_GraftTestStateValue)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_GraftTestStateFile)" />
     </ItemGroup>
   </Target>
   <!--
     GraftTest set in the consumer csproj is not a global property, so it does not
     reach ProjectReferences on its own. Pass it through when this project opts in.
+    Depend on IncludeTransitiveProjectReferences (instead of only AfterTargets,
+    which MSBuild still schedules after BeforeTargets="AssignProjectConfiguration"
+    in import order) so transitive references to Graft.Instrumentation are populated
+    before AdditionalProperties is updated.
   -->
-  <Target Name="PassGraftTestToInstrumentation" BeforeTargets="AssignProjectConfiguration" Condition="'$(GraftTest)' == 'true'">
+  <Target
+    Name="PassGraftTestToInstrumentation"
+    DependsOnTargets="IncludeTransitiveProjectReferences"
+    BeforeTargets="AssignProjectConfiguration"
+    Condition="'$(GraftTest)' == 'true'"
+  >
     <ItemGroup>
       <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation' OR '%(Filename)' == 'Graft.Instrumentation.Wpf'">
         <AdditionalProperties Condition="'%(ProjectReference.AdditionalProperties)' == ''">Configuration=GraftTest</AdditionalProperties>
