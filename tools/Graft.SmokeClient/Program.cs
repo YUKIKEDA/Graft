@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Graft.Core;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
