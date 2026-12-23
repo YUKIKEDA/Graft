@@ -79,7 +79,18 @@ public sealed class RequestParamsRoundTripTests
         );
         AssertRoundTrip(new ColumnKeyParams { AutomationId = "Grid", ColumnKey = "Name" }, "columnKey");
         AssertRoundTrip(new DialogPathParams { Path = @"C:\temp\a.txt" }, "path");
+        AssertRoundTrip(new DialogPathParams { Paths = [@"C:\temp\a.txt", @"C:\temp\b.txt"] }, "paths");
         AssertRoundTrip(new MessageBoxArmParams { Result = "OK" }, "result");
+        AssertRoundTrip(
+            new MessageBoxCapture
+            {
+                Text = "Delete file?",
+                Caption = "Confirm",
+                Button = "YesNo",
+                Icon = "Warning",
+            },
+            "caption"
+        );
 
         var cellWithoutValue = JsonMessageCodec.SerializeParams(
             new CellParams

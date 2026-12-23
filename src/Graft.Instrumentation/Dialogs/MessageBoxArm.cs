@@ -1,3 +1,5 @@
+using Graft.Protocol.Messages;
+
 namespace Graft.Instrumentation.Dialogs;
 
 #if GRAFT_TEST
@@ -18,6 +20,21 @@ public static class MessageBoxArm
     };
 
     private static MessageBoxArmResult? _result;
+    private static MessageBoxCapture? _lastCapture;
+
+    /// <summary>
+    /// Gets the payload captured from the most recent intercepted <c>MessageBox.Show</c> call, or <see langword="null"/> if none was captured since the last reset.
+    /// </summary>
+    public static MessageBoxCapture? LastCapture
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return _lastCapture;
+            }
+        }
+    }
 
     /// <summary>
     /// Arms the next <c>MessageBox.Show</c> to return <paramref name="result"/> (one-shot).
@@ -41,13 +58,27 @@ public static class MessageBoxArm
     }
 
     /// <summary>
-    /// Clears any pending arm without consuming (tests).
+    /// Clears any pending arm and the last captured <c>MessageBox.Show</c> payload (tests and disconnect cleanup).
     /// </summary>
     public static void Reset()
     {
         lock (Gate)
         {
             _result = null;
+            _lastCapture = null;
+        }
+    }
+
+    /// <summary>
+    /// Records the payload captured from an intercepted <c>MessageBox.Show</c> call.
+    /// </summary>
+    /// <param name="capture">Captured MessageBox text, caption, button, and icon.</param>
+    public static void RecordCapture(MessageBoxCapture capture)
+    {
+        ArgumentNullException.ThrowIfNull(capture);
+        lock (Gate)
+        {
+            _lastCapture = capture;
         }
     }
 

@@ -158,6 +158,9 @@ public static class FailureSteps
     /// <summary>armMessageBox failed.</summary>
     public const string ArmMessageBox = ProtocolMethods.ArmMessageBox;
 
+    /// <summary>getLastMessageBox failed.</summary>
+    public const string GetLastMessageBox = ProtocolMethods.GetLastMessageBox;
+
     /// <summary>listWindows failed.</summary>
     public const string ListWindows = ProtocolMethods.ListWindows;
 

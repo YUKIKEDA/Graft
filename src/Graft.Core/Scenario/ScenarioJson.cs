@@ -723,7 +723,32 @@ public static class ScenarioJson
         return new WaitForWindowClosedOperation(title, automationId);
     }
 
-    private static ArmOpenFileOperation CompileArmOpenFile(JsonElement step, int index) => new(RequireNonEmptyString(step, "path", index));
+    private static ArmOpenFileOperation CompileArmOpenFile(JsonElement step, int index)
+    {
+        if (step.TryGetProperty("paths", out var pathsElement))
+        {
+            if (pathsElement.ValueKind != JsonValueKind.Array || pathsElement.GetArrayLength() == 0)
+            {
+                throw Invalid($"steps[{index}].paths must be a non-empty array of strings.");
+            }
+
+            var paths = new List<string>(pathsElement.GetArrayLength());
+            for (var i = 0; i < pathsElement.GetArrayLength(); i++)
+            {
+                var entry = pathsElement[i];
+                if (entry.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(entry.GetString()))
+                {
+                    throw Invalid($"steps[{index}].paths[{i}] must be a non-empty string.");
+                }
+
+                paths.Add(entry.GetString()!);
+            }
+
+            return new ArmOpenFileOperation(paths[0], paths);
+        }
+
+        return new(RequireNonEmptyString(step, "path", index));
+    }
 
     private static ArmSaveFileOperation CompileArmSaveFile(JsonElement step, int index) => new(RequireNonEmptyString(step, "path", index));
 
