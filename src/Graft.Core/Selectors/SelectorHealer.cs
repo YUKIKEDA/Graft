@@ -1,4 +1,3 @@
-using System.Globalization;
 using Graft.Core.Diagnostics;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
@@ -112,11 +111,11 @@ public static class SelectorHealer
     private static List<(Selector Selector, int Score, string Reason)> CollectSuccessful(TreeNode root, Selector failedSelector)
     {
         var results = new List<(Selector Selector, int Score, string Reason)>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<(string?, string?, string?, string?, int?)>();
 
         foreach (var variant in EnumerateRelaxedVariants(failedSelector))
         {
-            if (!TryResolveUnique(root, variant, out var score))
+            if (!TryResolveUnique(root, variant, out var score, out _))
             {
                 continue;
             }
@@ -239,20 +238,12 @@ public static class SelectorHealer
                 NearAutomationId = near,
             };
 
-            if (!TryResolveUnique(root, selector, out var score))
+            if (!TryResolveUnique(root, selector, out var score, out var resolved))
             {
                 continue;
             }
 
-            try
-            {
-                var resolved = TreeSelector.Resolve(root, selector);
-                if (!string.Equals(resolved.AutomationId, node.AutomationId, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-            }
-            catch (GraftException)
+            if (!string.Equals(resolved.AutomationId, node.AutomationId, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -261,9 +252,10 @@ public static class SelectorHealer
         }
     }
 
-    private static bool TryResolveUnique(TreeNode root, Selector selector, out int score)
+    private static bool TryResolveUnique(TreeNode root, Selector selector, out int score, out TreeNode resolved)
     {
         score = 0;
+        resolved = null!;
         if (!selector.HasAnyCriterion())
         {
             return false;
@@ -274,7 +266,13 @@ public static class SelectorHealer
             var node = TreeSelector.Resolve(root, selector);
             var ancestors = TreeSelector.FindAncestors(root, node);
             score = TreeSelector.Score(node, selector, ancestors);
-            return score >= SelectorWeights.Threshold && !string.IsNullOrWhiteSpace(node.AutomationId);
+            if (score >= SelectorWeights.Threshold && !string.IsNullOrWhiteSpace(node.AutomationId))
+            {
+                resolved = node;
+                return true;
+            }
+
+            return false;
         }
         catch (GraftException)
         {
@@ -295,15 +293,8 @@ public static class SelectorHealer
         }
     }
 
-    private static string SelectorKey(Selector s) =>
-        string.Join(
-            '|',
-            NullIfWhiteSpace(s.AutomationId) ?? string.Empty,
-            NullIfWhiteSpace(s.Name) ?? string.Empty,
-            NullIfWhiteSpace(s.ControlType) ?? string.Empty,
-            NullIfWhiteSpace(s.NearAutomationId) ?? string.Empty,
-            s.Nth?.ToString(CultureInfo.InvariantCulture) ?? string.Empty
-        );
+    private static (string?, string?, string?, string?, int?) SelectorKey(Selector s) =>
+        (NullIfWhiteSpace(s.AutomationId), NullIfWhiteSpace(s.Name), NullIfWhiteSpace(s.ControlType), NullIfWhiteSpace(s.NearAutomationId), s.Nth);
 
     private static bool SelectorEquals(Selector a, Selector b) =>
         string.Equals(NullIfWhiteSpace(a.AutomationId), NullIfWhiteSpace(b.AutomationId), StringComparison.Ordinal)

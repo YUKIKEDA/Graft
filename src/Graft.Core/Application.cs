@@ -84,6 +84,12 @@ public static class Application
         if (first == connectTask)
         {
             raceCts.Cancel();
+            _ = exitTask.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted,
+                TaskScheduler.Default
+            );
             return await connectTask.ConfigureAwait(false);
         }
 
