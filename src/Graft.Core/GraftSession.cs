@@ -552,12 +552,32 @@ public sealed class GraftSession : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Screenshot meta and PNG bytes.</returns>
     /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
-    public async Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)
+    public Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default) => ScreenshotAsync(options: null, cancellationToken);
+
+    /// <summary>
+    /// Captures a PNG screenshot of the current target window with optional atomic bounds targets and background fill.
+    /// Open ToolTips, Popups, and ContextMenus are composited in screen space.
+    /// </summary>
+    /// <param name="options">Optional capture options (targets, padding, background).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Screenshot meta, DPI, optional bounds, and PNG bytes.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions? options, CancellationToken cancellationToken = default)
     {
         try
         {
-            var (meta, pngBytes) = await _connection.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-            var shot = new Screenshot(meta.Format, meta.Width, meta.Height, pngBytes);
+            var (meta, pngBytes) = await _connection.ScreenshotAsync(target: null, options, cancellationToken).ConfigureAwait(false);
+            var shot = new Screenshot(
+                meta.Format,
+                meta.Width,
+                meta.Height,
+                pngBytes,
+                meta.PixelWidth,
+                meta.PixelHeight,
+                meta.DpiX,
+                meta.DpiY,
+                meta.Bounds
+            );
             await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{shot.PngBytes.Length}", cancellationToken, shot.PngBytes)
                 .ConfigureAwait(false);
             return shot;

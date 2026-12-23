@@ -200,10 +200,11 @@ await connection.InvokeAsync("SampleButton");
 ## Common actions
 
 ```csharp
-// Find
+// Find (including relational narrowing)
 app.GetByAutomationId("SaveButton");
 app.GetByName("OK");
 app.GetByControlType("Button");
+app.GetByControlType("ListBoxItem").HasText("Buy milk").ChildByName("Delete");
 
 // Act
 await app.GetByAutomationId("NameBox").SetValueAsync("hello");
@@ -222,6 +223,7 @@ _ = await app.GetByAutomationId("ImportButton")
 
 // Expect
 await app.GetByAutomationId("StatusText").ExpectNameAsync("Saved");
+await app.GetByControlType("ListBoxItem").ExpectCountAsync(3);
 await app.GetByAutomationId("Row").WaitForAsync();
 await app.WaitForWindowAsync(automationId: "Main");
 ```
@@ -245,6 +247,8 @@ await using (var soft = app.SoftAssert())
 ```csharp
 await app.GetByAutomationId("SearchBox").TypeHumanAsync("tokyo", TimeSpan.FromMilliseconds(40));
 ```
+
+For smooth cursor trajectories, dwell presses, or stepped scrolling without blocking the UI thread, use the human-paced mouse actions: `MoveHumanAsync`, `ClickHumanAsync`, `DoubleClickHumanAsync`, `DragHumanAsync`, and `WheelHumanAsync`. Immediate mouse actions (`InvokeAsync`, `RightClickAsync`, `DoubleClickAsync`, `HoverAsync`, `DragAsync`, `ClickAtAsync`, `WheelAsync`) stay unchanged.
 
 ### Action timeline (optional)
 

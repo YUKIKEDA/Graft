@@ -269,8 +269,183 @@ public sealed class SelectorTests
         Assert.Same(second, matched);
     }
 
+    /// <summary>
+    /// HasText narrows matching nodes using ordinal substring match across own or descendant Name and Value.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ListBox with three ListBoxItem rows containing descendant TextBlock names and one Value string
+    ///
+    /// Steps:
+    /// - Resolve with ControlType ListBoxItem and HasText "Eggs"
+    /// - Resolve with ControlType ListBoxItem and HasText "val-42"
+    ///
+    /// Expected:
+    /// - Each selector resolves the unique matching row
+    /// </remarks>
+    [Fact]
+    public void Resolve_HasText_MatchesDescendantNameOrValue()
+    {
+        var row1 = Node("ListBoxItem", string.Empty, "Row1", [Node("TextBlock", "Buy Milk", string.Empty, [])]);
+        var row2 = Node("ListBoxItem", string.Empty, "Row2", [Node("TextBlock", "Buy Eggs", string.Empty, [])]);
+        var row3 = NodeWithValue(
+            "ListBoxItem",
+            string.Empty,
+            "Row3",
+            value: null,
+            [NodeWithValue("TextBox", string.Empty, "Note", value: "val-42", [])]
+        );
+        var root = Node("Window", "Main", "Main", [Node("ListBox", string.Empty, "List", [row1, row2, row3])]);
+
+        Assert.Same(row2, TreeSelector.Resolve(root, new Selector { ControlType = "ListBoxItem", HasText = "Eggs" }));
+        Assert.Same(row3, TreeSelector.Resolve(root, new Selector { ControlType = "ListBoxItem", HasText = "val-42" }));
+    }
+
+    /// <summary>
+    /// Has matches only elements with a strict descendant matching the sub-selector and ignores self-matches.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tree with a Panel containing a Button named "Delete" and an empty Panel, plus a standalone Button
+    ///
+    /// Steps:
+    /// - Resolve Panel with Has = ByName("Delete")
+    /// - ResolveAll Button with Has = ByControlType("Button")
+    ///
+    /// Expected:
+    /// - Panel resolves to the panel containing the Delete button
+    /// - Button with Has Button returns empty (no self-match)
+    /// </remarks>
+    [Fact]
+    public void Resolve_Has_RequiresStrictDescendantAndExcludesSelf()
+    {
+        var withDelete = Node("Panel", string.Empty, "RowWithDelete", [Node("Button", "Delete", "Del", [])]);
+        var emptyPanel = Node("Panel", string.Empty, "EmptyRow", []);
+        var root = Node("Window", "Main", "Main", [withDelete, emptyPanel]);
+
+        var matched = TreeSelector.Resolve(root, Selector.ByControlType("Panel").Filter(has: Selector.ByName("Delete")));
+        Assert.Same(withDelete, matched);
+
+        var selfMatches = TreeSelector.ResolveAll(root, Selector.ByControlType("Button").Filter(has: Selector.ByControlType("Button")));
+        Assert.Empty(selfMatches);
+    }
+
+    /// <summary>
+    /// Has and HasText filtering applies before Nth and before best-score tie selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - PanelA (with NearAutomationId match) has a ListBoxItem without "Target"
+    /// - PanelB has two ListBoxItems containing "Target"
+    ///
+    /// Steps:
+    /// - Resolve ListBoxItem with NearAutomationId "PanelA", HasText "Target", and Nth 1
+    ///
+    /// Expected:
+    /// - Returns the second ListBoxItem containing "Target" even though PanelA scored higher without the filter
+    /// </remarks>
+    [Fact]
+    public void Resolve_HasText_AppliesBeforeScoringTiesAndNth()
+    {
+        var nonMatchingHighScore = Node("ListBoxItem", string.Empty, "Item0", [Node("TextBlock", "Other", string.Empty, [])]);
+        var firstTarget = Node("ListBoxItem", string.Empty, "Item1", [Node("TextBlock", "Target 1", string.Empty, [])]);
+        var secondTarget = Node("ListBoxItem", string.Empty, "Item2", [Node("TextBlock", "Target 2", string.Empty, [])]);
+        var root = Node(
+            "Window",
+            "Main",
+            "Main",
+            [Node("Panel", string.Empty, "PanelA", [nonMatchingHighScore]), Node("Panel", string.Empty, "PanelB", [firstTarget, secondTarget])]
+        );
+
+        var selector = new Selector
+        {
+            ControlType = "ListBoxItem",
+            NearAutomationId = "PanelA",
+            HasText = "Target",
+            Nth = 1,
+        };
+
+        var matched = TreeSelector.Resolve(root, selector);
+        Assert.Same(secondTarget, matched);
+    }
+
+    /// <summary>
+    /// Invalid nested Has selector or blank HasText throws selector.invalid even when no parent matches.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Sample tree without ListBoxItem nodes
+    ///
+    /// Steps:
+    /// - Call TreeSelector.ResolveAll with empty Has selector and whitespace HasText
+    ///
+    /// Expected:
+    /// - Both throw GraftException with code selector.invalid
+    /// </remarks>
+    [Fact]
+    public void ResolveAll_InvalidHasOrHasText_ThrowsSelectorInvalid()
+    {
+        var emptyHas = Assert.Throws<GraftException>(() =>
+            TreeSelector.ResolveAll(SampleTree(), new Selector { ControlType = "ListBoxItem", Has = new Selector() })
+        );
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, emptyHas.Code);
+
+        var blankHasText = Assert.Throws<GraftException>(() =>
+            TreeSelector.ResolveAll(SampleTree(), new Selector { ControlType = "ListBoxItem", HasText = "   " })
+        );
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, blankHasText.Code);
+    }
+
+    /// <summary>
+    /// SelectorHealer does not auto-heal filtered selectors so relational constraints are never dropped.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tree has a single Button named "Save" with AutomationId "SaveBtn"
+    ///
+    /// Steps:
+    /// - Call SelectorHealer.TryGetAutoHeal with Name "Save", wrong ControlType "TextBlock", and HasText "Save"
+    ///
+    /// Expected:
+    /// - Returns false instead of relaxing away HasText
+    /// </remarks>
+    [Fact]
+    public void TryGetAutoHeal_FilteredSelector_ReturnsFalse()
+    {
+        var root = Node("Window", "Main", "Main", [Node("Button", "Save", "SaveBtn", [])]);
+        var failed = new Selector
+        {
+            Name = "Save",
+            ControlType = "TextBlock",
+            HasText = "Save",
+        };
+
+        Assert.False(SelectorHealer.TryGetAutoHeal(root, failed, out _));
+    }
+
     private static TreeNode SampleTree() =>
         Node("Window", "Sample", "Main", [Node("Button", "Click Me", "SampleButton", []), Node("Text", "Idle", "StatusText", [])]);
+
+    private static TreeNode NodeWithValue(string controlType, string name, string automationId, string? value, TreeNode[] children) =>
+        new()
+        {
+            RuntimeId = automationId.GetHashCode(StringComparison.Ordinal),
+            ControlType = controlType,
+            Name = name,
+            AutomationId = automationId,
+            Value = value,
+            Bounds = new ElementBounds
+            {
+                X = 0,
+                Y = 0,
+                Width = 10,
+                Height = 10,
+            },
+            Enabled = true,
+            Visible = true,
+            Focused = false,
+            Children = children,
+        };
 
     private static TreeNode ZeroIdNode(string controlType, string name, string automationId, params TreeNode[] children) =>
         new()

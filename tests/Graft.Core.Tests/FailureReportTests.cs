@@ -185,6 +185,58 @@ public sealed class FailureReportTests
     }
 
     /// <summary>
+    /// Has, HasText, filter steps, and last steps round-trip through FailureReport JSON and omit nulls.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - FailureReportSelector built from a Selector with Has and HasText
+    /// - RelativeSteps containing a filter step (selector + text) and a last step
+    ///
+    /// Steps:
+    /// - Serialize and deserialize via FailureReportJson
+    ///
+    /// Expected:
+    /// - Has, HasText, filter selector/text, and last step survive round-trip
+    /// - ToSelector preserves Has and HasText
+    /// </remarks>
+    [Fact]
+    public void Serialize_ThenDeserialize_PreservesFilterAndLastMetadata()
+    {
+        var source = Selector.ByControlType("ListBoxItem").Filter(has: Selector.ByName("Delete"), hasText: "Milk");
+        var report = new FailureReport
+        {
+            Step = FailureSteps.ExpectCount,
+            Selector = new FailureReportSelector
+            {
+                ControlType = source.ControlType,
+                Has = FailureReportSelector.FromSelector(source.Has!),
+                HasText = source.HasText,
+                RelativeSteps =
+                [
+                    new FailureReportRelativeStep
+                    {
+                        Kind = "filter",
+                        Selector = FailureReportSelector.FromSelector(Selector.ByAutomationId("Badge")),
+                        Text = "Urgent",
+                    },
+                    new FailureReportRelativeStep { Kind = "last" },
+                ],
+            },
+        };
+
+        var decoded = FailureReportJson.Deserialize(FailureReportJson.Serialize(report));
+        Assert.Equal("Delete", decoded.Selector.Has?.Name);
+        Assert.Equal("Milk", decoded.Selector.HasText);
+        Assert.Equal("Delete", decoded.Selector.ToSelector().Has?.Name);
+        Assert.Equal("Milk", decoded.Selector.ToSelector().HasText);
+        Assert.NotNull(decoded.Selector.RelativeSteps);
+        Assert.Equal("filter", decoded.Selector.RelativeSteps[0].Kind);
+        Assert.Equal("Badge", decoded.Selector.RelativeSteps[0].Selector?.AutomationId);
+        Assert.Equal("Urgent", decoded.Selector.RelativeSteps[0].Text);
+        Assert.Equal("last", decoded.Selector.RelativeSteps[1].Kind);
+    }
+
+    /// <summary>
     /// HealingCandidates round-trip through FailureReport JSON.
     /// </summary>
     /// <remarks>
