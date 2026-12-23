@@ -1425,7 +1425,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
 
     private static async Task<NamedPipeClientStream> ConnectPipeAsync(string pipeName, CancellationToken cancellationToken)
     {
-        var stream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        var stream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
         try
         {

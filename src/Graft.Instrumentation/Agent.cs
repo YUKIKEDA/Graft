@@ -17,21 +17,49 @@ public static class Agent
     private static readonly object Sync = new();
 
     private static AgentBackend? _backend;
+    private static AgentSession? _current;
 
     /// <summary>
     /// Gets the active session when the agent has started; otherwise <see langword="null"/>.
     /// </summary>
-    public static AgentSession? Current { get; private set; }
+    public static AgentSession? Current
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _current;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the backend passed to <see cref="Use"/>, or <see langword="null"/> when none is registered.
     /// </summary>
-    public static AgentBackend? Backend => _backend;
+    public static AgentBackend? Backend
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _backend;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether a session is active.
     /// </summary>
-    public static bool IsRunning => Current is not null;
+    public static bool IsRunning
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _current is not null;
+            }
+        }
+    }
 
     /// <summary>
     /// Registers the framework backend used by the next <see cref="Start"/>.
@@ -100,8 +128,10 @@ public static class Agent
 
         lock (Sync)
         {
-            Current?.Dispose();
-            Current = new AgentSession(pipeName, token, _backend);
+            var previous = _current;
+            _current = null;
+            previous?.Dispose();
+            _current = new AgentSession(pipeName, token, _backend);
         }
     }
 
@@ -112,8 +142,9 @@ public static class Agent
     {
         lock (Sync)
         {
-            Current?.Dispose();
-            Current = null;
+            var previous = _current;
+            _current = null;
+            previous?.Dispose();
         }
     }
 #endif

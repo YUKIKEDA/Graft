@@ -55,8 +55,8 @@ internal static class RequestParamsReader
             return new GetTreeOptions();
         }
 
-        var maxDepth = parsed.Depth is >= 0 ? parsed.Depth.Value : GetTreeOptions.DefaultMaxDepth;
-        var maxNodes = parsed.MaxNodes is > 0 ? parsed.MaxNodes.Value : GetTreeOptions.DefaultMaxNodes;
+        var maxDepth = parsed.Depth is >= 0 ? Math.Min(parsed.Depth.Value, GetTreeOptions.MaxAllowedDepth) : GetTreeOptions.DefaultMaxDepth;
+        var maxNodes = parsed.MaxNodes is > 0 ? Math.Min(parsed.MaxNodes.Value, GetTreeOptions.MaxAllowedNodes) : GetTreeOptions.DefaultMaxNodes;
         return new GetTreeOptions { MaxDepth = maxDepth, MaxNodes = maxNodes };
     }
 
