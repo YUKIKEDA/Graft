@@ -105,7 +105,9 @@ internal sealed class WpfFileDropper : IFileDropper
 
     /// <summary>
     /// Constructs a <see cref="DataFormats.FileDrop"/> <see cref="DataObject"/> and raises PreviewDragEnter/DragEnter,
-    /// PreviewDragOver/DragOver, and PreviewDrop/Drop on <paramref name="dropTarget"/>.
+    /// PreviewDragOver/DragOver, and PreviewDrop/Drop on <paramref name="dropTarget"/>, preserving <c>Handled</c>
+    /// within each tunnel/bubble pair and carrying <c>Effects</c> across stages. If enter or over leaves
+    /// <see cref="DragDropEffects.None"/>, remaining stages are skipped and PreviewDragLeave/DragLeave are raised.
     /// </summary>
     /// <param name="dropTarget">Element accepting drops.</param>
     /// <param name="paths">File paths to attach to <see cref="DataFormats.FileDrop"/>.</param>
@@ -114,19 +116,41 @@ internal sealed class WpfFileDropper : IFileDropper
         var data = new DataObject(DataFormats.FileDrop, paths);
         var center = dropTarget is FrameworkElement fe ? new Point(fe.ActualWidth / 2.0, fe.ActualHeight / 2.0) : new Point(0, 0);
 
-        Raise(dropTarget, DragDrop.PreviewDragEnterEvent, data, center);
-        Raise(dropTarget, DragDrop.DragEnterEvent, data, center);
-        Raise(dropTarget, DragDrop.PreviewDragOverEvent, data, center);
-        Raise(dropTarget, DragDrop.DragOverEvent, data, center);
-        Raise(dropTarget, DragDrop.PreviewDropEvent, data, center);
-        Raise(dropTarget, DragDrop.DropEvent, data, center);
+        var effects = RaisePair(dropTarget, DragDrop.PreviewDragEnterEvent, DragDrop.DragEnterEvent, data, center, DragDropEffects.All);
+        if (effects == DragDropEffects.None)
+        {
+            RaisePair(dropTarget, DragDrop.PreviewDragLeaveEvent, DragDrop.DragLeaveEvent, data, center, effects);
+            return;
+        }
+
+        effects = RaisePair(dropTarget, DragDrop.PreviewDragOverEvent, DragDrop.DragOverEvent, data, center, effects);
+        if (effects == DragDropEffects.None)
+        {
+            RaisePair(dropTarget, DragDrop.PreviewDragLeaveEvent, DragDrop.DragLeaveEvent, data, center, effects);
+            return;
+        }
+
+        RaisePair(dropTarget, DragDrop.PreviewDropEvent, DragDrop.DropEvent, data, center, effects);
     }
 
-    private static void Raise(UIElement target, RoutedEvent routedEvent, IDataObject data, Point point)
+    private static DragDropEffects RaisePair(
+        UIElement target,
+        RoutedEvent previewEvent,
+        RoutedEvent bubbleEvent,
+        IDataObject data,
+        Point point,
+        DragDropEffects effects
+    )
     {
-        var args = (DragEventArgs)DragEventArgsCtor.Invoke([data, DragDropKeyStates.None, DragDropEffects.All, target, point]);
-        args.RoutedEvent = routedEvent;
+        var args = (DragEventArgs)DragEventArgsCtor.Invoke([data, DragDropKeyStates.None, effects, target, point]);
+        args.RoutedEvent = previewEvent;
         args.Source = target;
         target.RaiseEvent(args);
+
+        // Reuse args without resetting Handled so normal bubble handlers are skipped while handledEventsToo handlers observe it,
+        // and any Effects change made by the preview handler carries into the bubble handler.
+        args.RoutedEvent = bubbleEvent;
+        target.RaiseEvent(args);
+        return args.Effects;
     }
 }
