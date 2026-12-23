@@ -21,12 +21,16 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly OperationLog _operationLog = new();
     private readonly TreeBaseline _treeBaseline = new();
     private readonly OperationTimeline? _timeline;
-    internal TimelineOptions? TimelineOptions { get; }
     private readonly FailureReportFactory _reports;
     private int _disposed;
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
+        if (timeline is { HighlightDurationMs: < 0 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeline), timeline.HighlightDurationMs, "HighlightDurationMs must be zero or positive.");
+        }
+
         _process = process;
         _connection = connection;
         if (timeline is not null)
@@ -90,6 +94,8 @@ public sealed class GraftSession : IAsyncDisposable
         get => _reports.IncludeAppDiagnostics;
         set => _reports.IncludeAppDiagnostics = value;
     }
+
+    internal TimelineOptions? TimelineOptions { get; }
 
     /// <summary>
     /// Starts a scope that collects <see cref="GraftException"/> failures from <see cref="SoftAssertScope.Check"/>.

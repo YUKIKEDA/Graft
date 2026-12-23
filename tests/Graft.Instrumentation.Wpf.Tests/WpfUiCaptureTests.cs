@@ -55,6 +55,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
     /// - Exercise WpfActionabilityChecker stationary convergence, transform animations, timeout clamping, overlay/popup occlusion, ScrollViewer clipping, zero-size/detached/hitTestVisible guards, Hyperlink targets, occlusion-only mode, and shutdown cancellation
+    /// - Exercise WpfElementHighlighter attachment, ClearHighlight, HitTestCore/DetectOccluder pass-through, badge placement above element and top-edge/right-edge clamping, RTL non-mirroring, screenshot visibility, timer expiry, Window.Closed, Adorner.Unloaded, client disconnect, Agent.Stop, and WpfGraft.ResetForTests cleanup
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -78,6 +79,7 @@ public sealed class WpfUiCaptureTests
     /// - Closed target windows throw window.notFound; Delay and RunOffUiThread keep the dispatcher responsive; TypeIntoFocused rejects unfocused elements
     /// - Clipped elements scroll into view before click-point computation; unrecoverable clipping and out-of-viewport ClickAt offsets throw element.notActionable
     /// - WpfActionabilityChecker converges on stationary and Hyperlink targets, flags animating/occluded/zero-size/detached/clipped/non-hit-testable controls as element.notActionable, clamps waits, detects open Popup overlays, supports Popup targets and occlusion-only mode, and cancels promptly on Agent.ShutdownToken
+    /// - WpfElementHighlighter attaches and clears adorners, passes point/geometry hit-tests and DetectOccluder, places the caption badge above the element (clamped inside AdornerLayer at edges), preserves LTR text orientation inside RTL containers, appears in screenshots until cleared, expires via timer, and clears active highlights on Window.Closed, Adorner.Unloaded, client disconnect, Agent.Stop, and WpfGraft.ResetForTests
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -393,6 +395,7 @@ public sealed class WpfUiCaptureTests
             WpfViewportClippingTests.Exercise(window);
             WpfActionabilityCheckerTests.Exercise(window);
             WpfAppDiagnosticsTests.Exercise(window);
+            WpfElementHighlighterTests.Exercise(window);
         }
         finally
         {

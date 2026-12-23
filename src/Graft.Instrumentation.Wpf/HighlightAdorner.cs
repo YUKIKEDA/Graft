@@ -42,6 +42,12 @@ internal sealed class HighlightAdorner : Adorner
     }
 
     /// <inheritdoc />
+    protected override HitTestResult? HitTestCore(PointHitTestParameters hitTestParameters) => null;
+
+    /// <inheritdoc />
+    protected override GeometryHitTestResult? HitTestCore(GeometryHitTestParameters hitTestParameters) => null;
+
+    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         var rect = new Rect(AdornedElement.RenderSize);
@@ -70,8 +76,63 @@ internal sealed class HighlightAdorner : Adorner
             Brushes.White,
             dpi
         );
-        var badgeRect = new Rect(rect.Left, Math.Max(0, rect.Top - text.Height - 6), text.Width + 10, text.Height + 4);
+        var badgeWidth = text.Width + 10;
+        var badgeHeight = text.Height + 4;
+        var badgeX = rect.Left;
+        var badgeY = rect.Top - text.Height - 6;
+
+        var isMirrored = false;
+        if (VisualTreeHelper.GetParent(this) is AdornerLayer layer && layer.RenderSize.Width > 0 && layer.RenderSize.Height > 0)
+        {
+            try
+            {
+                // Transform the AdornerLayer bounds into local space so clamping works under offsets and RTL flips.
+                var layerBounds = layer.TransformToDescendant(this).TransformBounds(new Rect(layer.RenderSize));
+                if (badgeY < layerBounds.Top)
+                {
+                    badgeY = Math.Max(layerBounds.Top, rect.Top);
+                }
+
+                if (badgeY + badgeHeight > layerBounds.Bottom)
+                {
+                    badgeY = Math.Max(layerBounds.Top, layerBounds.Bottom - badgeHeight);
+                }
+
+                if (badgeX + badgeWidth > layerBounds.Right)
+                {
+                    badgeX = Math.Max(layerBounds.Left, layerBounds.Right - badgeWidth);
+                }
+
+                if (badgeX < layerBounds.Left)
+                {
+                    badgeX = layerBounds.Left;
+                }
+
+                // AdornerLayer propagates AdornedElement's FlowDirection onto the adorner, mirroring DrawingContext in RTL subtrees and windows.
+                var root = (Visual?)Window.GetWindow(layer) ?? layer;
+                var toRoot = TransformToAncestor(root);
+                var deltaX = toRoot.Transform(new Point(1, 0)).X - toRoot.Transform(new Point(0, 0)).X;
+                isMirrored = deltaX < 0;
+            }
+            catch (InvalidOperationException)
+            {
+                // Keep the un-clamped, un-flipped position when detached during teardown.
+            }
+        }
+
+        var badgeRect = new Rect(badgeX, badgeY, badgeWidth, badgeHeight);
+        if (isMirrored)
+        {
+            drawingContext.PushTransform(
+                new ScaleTransform(-1.0, 1.0, badgeRect.Left + (badgeRect.Width / 2.0), badgeRect.Top + (badgeRect.Height / 2.0))
+            );
+        }
+
         drawingContext.DrawRoundedRectangle(_labelBackground, null, badgeRect, 3.0, 3.0);
         drawingContext.DrawText(text, new Point(badgeRect.Left + 5, badgeRect.Top + 2));
+        if (isMirrored)
+        {
+            drawingContext.Pop();
+        }
     }
 }

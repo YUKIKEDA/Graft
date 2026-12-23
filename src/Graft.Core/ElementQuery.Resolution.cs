@@ -160,7 +160,7 @@ public sealed partial class ElementQuery
                 try
                 {
                     await _session
-                        .Connection.HighlightAsync(target, Math.Max(0, _session.TimelineOptions.HighlightDurationMs), step, null, cancellationToken)
+                        .Connection.HighlightAsync(target, _session.TimelineOptions.HighlightDurationMs, step, null, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch (GraftException)
