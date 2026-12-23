@@ -35,7 +35,7 @@ The documents people open most often have a Japanese translation next to the Eng
 | [`docs/language.md`](language.md)       | [`docs/language.ja.md`](language.ja.md)       |
 
 - The Japanese file has the same name with `.ja` before the extension, in the same folder
-- Both files start with a language switch line: `English | [日本語](X.ja.md)` in the English file, `[English](X.md) | 日本語` in the Japanese file
+- Both files start with a language switch line: in the English file, `English | ` followed by a link to `X.ja.md` labeled `日本語`; in the Japanese file, a link to `X.md` labeled `English` followed by ` | 日本語`
 - **English is the source of truth.** When the two disagree, the English file wins, and the Japanese file is the one to fix
 - Both files keep the same headings in the same order, so that a section in one can be found in the other. Code blocks, tables of identifiers, and links are the same in both
 - The NuGet package uses `README.md` (English) only

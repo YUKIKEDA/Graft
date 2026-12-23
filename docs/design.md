@@ -81,7 +81,7 @@ The first idea was process injection (start the target exe suspended and inject 
 5. By default the target process exits when the test finishes (session reuse is opt-in)
 
 ```
-[controller: Graft.Core / future Graft.McpServer]
+[controller: Graft.Core / Graft.McpServer]
    │ named pipe
    │  4-byte length prefix + JSON envelope
    │  (binary is a following frame)

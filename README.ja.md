@@ -321,11 +321,11 @@ dotnet test Graft.slnx -m:1
 - コミット: Conventional Commits（`type(scope): 件名`。件名は英語）
 - `src/` の公開 API は XML ドキュメント必須
 - テストの Fact / Theory は `summary` + `remarks`（Preconditions / Steps / Expected）
-- 貢献手順: [CONTRIBUTING.md](CONTRIBUTING.md)
+- 貢献手順: [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md)
 
 ### CI
 
-GitHub Actions の **CI**（`windows-latest`）はフォーマット、ビルド、アプリ起動なしのテストです。SendInput を使う全解 E2E はインタラクティブな Windows セッションが必要なため、セルフホスト runner を用意したときだけ **UI** workflow が `main` で走ります（fork の PR では動きません）。Graft は仮想ディスプレイを提供しません。詳細は [CONTRIBUTING.md](CONTRIBUTING.md#ci) です。
+GitHub Actions の **CI**（`windows-latest`）はフォーマット、ビルド、アプリ起動なしのテストです。SendInput を使う全解 E2E はインタラクティブな Windows セッションが必要なため、セルフホスト runner を用意したときだけ **UI** workflow が `main` で走ります（fork の PR では動きません）。Graft は仮想ディスプレイを提供しません。詳細は [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md#ci) です。
 
 ## ライセンス
 
