@@ -12,6 +12,8 @@ namespace Graft.Core;
 /// </remarks>
 internal sealed class FailureReportFactory
 {
+    internal static readonly TimeSpan DiagnosticTimeout = TimeSpan.FromSeconds(3);
+
     private readonly AgentConnection _connection;
     private readonly OperationLog _operationLog;
     private readonly TreeBaseline _treeBaseline;
@@ -67,7 +69,9 @@ internal sealed class FailureReportFactory
         {
             try
             {
-                tree = (await _connection.GetTreeAsync(cancellationToken).ConfigureAwait(false)).Root;
+                using var treeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                treeCts.CancelAfter(DiagnosticTimeout);
+                tree = (await _connection.GetTreeAsync(treeCts.Token).ConfigureAwait(false)).Root;
             }
             catch (Exception)
             {
@@ -77,22 +81,55 @@ internal sealed class FailureReportFactory
         }
 
         string? screenshotPath = null;
+        string? pendingPath = null;
         try
         {
-            var (_, pngBytes) = await _connection.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-            var path = Path.Combine(Path.GetTempPath(), $"graft-fail-{Guid.NewGuid():N}.png");
-            await File.WriteAllBytesAsync(path, pngBytes, cancellationToken).ConfigureAwait(false);
-            screenshotPath = path;
+            using var shotCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            shotCts.CancelAfter(DiagnosticTimeout);
+            var (_, pngBytes) = await _connection.ScreenshotAsync(shotCts.Token).ConfigureAwait(false);
+            if (pngBytes is { Length: > 0 })
+            {
+                pendingPath = Path.Combine(Path.GetTempPath(), $"graft-fail-{Guid.NewGuid():N}.png");
+                await File.WriteAllBytesAsync(pendingPath, pngBytes, shotCts.Token).ConfigureAwait(false);
+                screenshotPath = pendingPath;
+            }
+        }
+        catch (Exception)
+        {
+            if (pendingPath is not null)
+            {
+                TryDeleteFile(pendingPath);
+            }
+
+            // Best-effort attachment; keep the original failure.
+        }
+
+        IReadOnlyList<HealingCandidate>? healingCandidates = null;
+        try
+        {
+            healingCandidates = proposeHealingCandidates?.Invoke(tree);
+            if (healingCandidates is { Count: 0 })
+            {
+                healingCandidates = null;
+            }
         }
         catch (Exception)
         {
             // Best-effort attachment; keep the original failure.
+            healingCandidates = null;
         }
 
-        var healingCandidates = proposeHealingCandidates?.Invoke(tree);
-        if (healingCandidates is { Count: 0 })
+        TreeDiff? treeDiff = null;
+        if (tree is not null)
         {
-            healingCandidates = null;
+            try
+            {
+                treeDiff = _treeBaseline.Diff(tree);
+            }
+            catch (Exception)
+            {
+                // Best-effort attachment; keep the original failure.
+            }
         }
 
         var recent = _operationLog.Snapshot();
@@ -110,9 +147,24 @@ internal sealed class FailureReportFactory
                 Tree = tree,
                 ScreenshotPath = screenshotPath,
                 HealingCandidates = healingCandidates,
-                TreeDiff = tree is null ? null : _treeBaseline.Diff(tree),
+                TreeDiff = treeDiff,
             },
             innerException
         );
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception)
+        {
+            // Best-effort temp cleanup.
+        }
     }
 }

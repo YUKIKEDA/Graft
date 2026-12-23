@@ -35,10 +35,15 @@ internal static partial class NativeMethods
     public const byte VkMenu = 0x12;
     public const byte VkEscape = 0x1B;
     public const byte VkSpace = 0x20;
+    public const byte VkPrior = 0x21;
+    public const byte VkNext = 0x22;
+    public const byte VkEnd = 0x23;
+    public const byte VkHome = 0x24;
     public const byte VkLeft = 0x25;
     public const byte VkUp = 0x26;
     public const byte VkRight = 0x27;
     public const byte VkDown = 0x28;
+    public const byte VkInsert = 0x2D;
     public const byte VkDelete = 0x2E;
     public const byte VkA = 0x41;
     public const byte VkNumPad0 = 0x60;
@@ -80,9 +85,22 @@ internal static partial class NativeMethods
     public const int SmCxVirtualScreen = 78;
     public const int SmCyVirtualScreen = 79;
 
+    public const int SwRestore = 9;
+
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetForegroundWindow(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsIconic(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

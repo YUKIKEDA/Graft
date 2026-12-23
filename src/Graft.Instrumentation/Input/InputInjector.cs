@@ -12,18 +12,19 @@ namespace Graft.Instrumentation.Input;
 public static class InputInjector
 {
     /// <summary>
-    /// Attempts to bring <paramref name="windowHandle"/> to the foreground.
+    /// Attempts to restore (if minimized) and bring <paramref name="windowHandle"/> to the foreground, verifying activation.
     /// </summary>
     /// <param name="windowHandle">HWND.</param>
-    public static void SetForegroundWindow(IntPtr windowHandle)
-    {
-        if (windowHandle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        NativeMethods.SetForegroundWindow(windowHandle);
-    }
+    /// <returns><see langword="true"/> if <paramref name="windowHandle"/> is the foreground window; otherwise <see langword="false"/>.</returns>
+    public static bool SetForegroundWindow(IntPtr windowHandle) =>
+        SetForegroundWindowCore(
+            windowHandle,
+            NativeMethods.IsIconic,
+            NativeMethods.ShowWindow,
+            NativeMethods.SetForegroundWindow,
+            NativeMethods.GetForegroundWindow,
+            Thread.Sleep
+        );
 
     /// <summary>
     /// Moves the cursor to screen coordinates and performs a left click.
@@ -126,8 +127,11 @@ public static class InputInjector
     /// Sends one keyboard chord (modifiers down → key → modifiers up).
     /// </summary>
     /// <param name="chord">Normalized chord.</param>
-    public static void PressChord(KeyChord chord) =>
-        Send(BuildPressChordInputs(chord, static vk => NativeMethods.MapVirtualKey(vk, NativeMethods.MapVkToVsc)));
+    public static void PressChord(KeyChord chord)
+    {
+        var inputs = BuildPressChordInputs(chord, static vk => NativeMethods.MapVirtualKey(vk, NativeMethods.MapVkToVsc));
+        PressChordCore(inputs, SendRaw, Marshal.GetLastWin32Error);
+    }
 
     /// <summary>
     /// Sends the Ctrl+A then Delete chords through <paramref name="pressChord"/>.
@@ -196,6 +200,109 @@ public static class InputInjector
         }
 
         return inputs;
+    }
+
+    /// <summary>
+    /// Restores <paramref name="windowHandle"/> if minimized and verifies foreground activation with bounded retries.
+    /// </summary>
+    internal static bool SetForegroundWindowCore(
+        IntPtr windowHandle,
+        Func<IntPtr, bool> isIconic,
+        Func<IntPtr, int, bool> showWindow,
+        Func<IntPtr, bool> setForeground,
+        Func<IntPtr> getForeground,
+        Action<int> sleep,
+        int maxAttempts = 3,
+        int retryDelayMs = 10
+    )
+    {
+        if (windowHandle == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (isIconic(windowHandle))
+        {
+            showWindow(windowHandle, NativeMethods.SwRestore);
+        }
+        else if (getForeground() == windowHandle)
+        {
+            return true;
+        }
+
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            setForeground(windowHandle);
+            if (getForeground() == windowHandle)
+            {
+                return true;
+            }
+
+            if (attempt + 1 < maxAttempts)
+            {
+                sleep(retryDelayMs);
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Sends a symmetric chord sequence (<c>[mods down, key down, key up, mods up]</c>) and performs
+    /// best-effort key-up cleanup for any key whose down event was injected before a partial failure.
+    /// </summary>
+    internal static void PressChordCore(NativeMethods.INPUT[] inputs, Func<NativeMethods.INPUT[], uint> send, Func<int> getLastError)
+    {
+        var sent = send(inputs);
+        if (sent == inputs.Length)
+        {
+            return;
+        }
+
+        var error = getLastError();
+        if (sent > 0 && sent < inputs.Length)
+        {
+            var cleanup = BuildChordKeyUpCleanup(inputs, sent);
+            if (cleanup.Length > 0)
+            {
+                try
+                {
+                    send(cleanup);
+                }
+                catch
+                {
+                    // Best-effort release so the original failure is never masked.
+                }
+            }
+        }
+
+        throw CreateFailed($"SendInput injected {sent}/{inputs.Length} events (Win32={error}).");
+    }
+
+    /// <summary>
+    /// Builds compensating key-up events in LIFO order for keys pressed in the first <paramref name="sent"/>
+    /// slots of a symmetric chord array without their mirrored key-up having been injected.
+    /// </summary>
+    internal static NativeMethods.INPUT[] BuildChordKeyUpCleanup(NativeMethods.INPUT[] inputs, uint sent)
+    {
+        var half = inputs.Length / 2;
+        var lastPressedIndex = Math.Min((int)sent, half) - 1;
+        if (lastPressedIndex < 0)
+        {
+            return [];
+        }
+
+        var cleanup = new List<NativeMethods.INPUT>(lastPressedIndex + 1);
+        for (var i = lastPressedIndex; i >= 0; i--)
+        {
+            var mirrorIndex = inputs.Length - 1 - i;
+            if (mirrorIndex >= sent)
+            {
+                cleanup.Add(inputs[mirrorIndex]);
+            }
+        }
+
+        return cleanup.ToArray();
     }
 
     /// <summary>
@@ -316,9 +423,12 @@ public static class InputInjector
             NativeMethods.GetSystemMetrics(NativeMethods.SmCyVirtualScreen)
         );
 
+    private static uint SendRaw(NativeMethods.INPUT[] inputs) =>
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+
     private static void Send(NativeMethods.INPUT[] inputs)
     {
-        var sent = NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+        var sent = SendRaw(inputs);
         if (sent != inputs.Length)
         {
             throw CreateFailed($"SendInput injected {sent}/{inputs.Length} events (Win32={Marshal.GetLastWin32Error()}).");

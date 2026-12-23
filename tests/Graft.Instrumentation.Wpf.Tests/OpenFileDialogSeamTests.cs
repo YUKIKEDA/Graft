@@ -157,4 +157,68 @@ public sealed class OpenFileDialogSeamTests
             MessageBoxArm.Reset();
         }
     }
+
+    /// <summary>
+    /// Armed multiple paths populate both FileName and FileNames when Multiselect is true.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread; WpfGraft.Use installed the RunDialog patch.
+    ///
+    /// Steps:
+    /// - DialogArm.OpenFile.ArmPaths with two paths.
+    /// - ShowDialog on an OpenFileDialog with Multiselect = true.
+    ///
+    /// Expected:
+    /// - Result is true, FileName is the first path, and FileNames contains both armed paths in order.
+    /// </remarks>
+    [StaFact]
+    public void ArmPaths_MultiselectTrue_SetsFileNameAndFileNames()
+    {
+        WpfGraft.ResetForTests();
+        DialogArm.OpenFile.Reset();
+        WpfGraft.Use();
+
+        string[] paths = [@"C:\graft-multi-1.txt", @"C:\graft-multi-2.txt"];
+        DialogArm.OpenFile.ArmPaths(paths);
+
+        var dialog = new OpenFileDialog { Multiselect = true };
+        var result = dialog.ShowDialog();
+
+        Assert.True(result);
+        Assert.Equal(paths[0], dialog.FileName);
+        Assert.Equal(paths, dialog.FileNames);
+    }
+
+    /// <summary>
+    /// Armed multiple paths set only the first path when Multiselect is false.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread; WpfGraft.Use installed the RunDialog patch.
+    ///
+    /// Steps:
+    /// - DialogArm.OpenFile.ArmPaths with two paths.
+    /// - ShowDialog on an OpenFileDialog with Multiselect = false.
+    ///
+    /// Expected:
+    /// - Result is true, FileName is the first path, and FileNames contains only the first path.
+    /// </remarks>
+    [StaFact]
+    public void ArmPaths_MultiselectFalse_SetsOnlyFirstPath()
+    {
+        WpfGraft.ResetForTests();
+        DialogArm.OpenFile.Reset();
+        WpfGraft.Use();
+
+        string[] paths = [@"C:\graft-single-1.txt", @"C:\graft-single-2.txt"];
+        DialogArm.OpenFile.ArmPaths(paths);
+
+        var dialog = new OpenFileDialog { Multiselect = false };
+        var result = dialog.ShowDialog();
+
+        Assert.True(result);
+        Assert.Equal(paths[0], dialog.FileName);
+        Assert.Equal([paths[0]], dialog.FileNames);
+    }
 }

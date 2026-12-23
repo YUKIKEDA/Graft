@@ -39,18 +39,23 @@ internal static class WpfVisualTree
     internal static IEnumerable<T> FindVisualChildren<T>(DependencyObject parent)
         where T : DependencyObject
     {
-        var count = VisualTreeHelper.GetChildrenCount(parent);
-        for (var i = 0; i < count; i++)
+        var stack = new Stack<DependencyObject>();
+        for (var i = VisualTreeHelper.GetChildrenCount(parent) - 1; i >= 0; i--)
         {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match)
+            stack.Push(VisualTreeHelper.GetChild(parent, i));
+        }
+
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (current is T match)
             {
                 yield return match;
             }
 
-            foreach (var nested in FindVisualChildren<T>(child))
+            for (var i = VisualTreeHelper.GetChildrenCount(current) - 1; i >= 0; i--)
             {
-                yield return nested;
+                stack.Push(VisualTreeHelper.GetChild(current, i));
             }
         }
     }

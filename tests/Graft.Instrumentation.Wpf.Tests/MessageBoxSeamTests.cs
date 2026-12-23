@@ -138,4 +138,72 @@ public sealed class MessageBoxSeamTests
             MessageBoxArm.Reset();
         }
     }
+
+    /// <summary>
+    /// Intercepted MessageBox.Show records text, caption, button, and icon in MessageBoxArm.LastCapture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread; WpfGraft.Use installed the MessageBox patch.
+    ///
+    /// Steps:
+    /// - ArmResult OK.
+    /// - Call MessageBox.Show("Delete item?", "Confirm", MessageBoxButton.YesNo, MessageBoxImage.Warning).
+    /// - Read MessageBoxArm.LastCapture.
+    ///
+    /// Expected:
+    /// - Result is OK and LastCapture records text, caption, button, and icon (using <see cref="MessageBoxImage.Warning"/>'s canonical enum name).
+    /// </remarks>
+    [StaFact]
+    public void InterceptedShow_FullArgs_CapturesPayload()
+    {
+        WpfGraft.ResetForTests();
+        MessageBoxArm.Reset();
+        WpfGraft.Use();
+
+        MessageBoxArm.ArmResult("OK");
+        var result = MessageBox.Show("Delete item?", "Confirm", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+        Assert.Equal(MessageBoxResult.OK, result);
+        var capture = MessageBoxArm.LastCapture;
+        Assert.NotNull(capture);
+        Assert.Equal("Delete item?", capture.Text);
+        Assert.Equal("Confirm", capture.Caption);
+        Assert.Equal("YesNo", capture.Button);
+        Assert.Equal(MessageBoxImage.Warning.ToString(), capture.Icon);
+    }
+
+    /// <summary>
+    /// Intercepted single-argument MessageBox.Show records text with null optional fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread; WpfGraft.Use installed the MessageBox patch.
+    ///
+    /// Steps:
+    /// - ArmResult OK.
+    /// - Call MessageBox.Show("Saved").
+    /// - Read MessageBoxArm.LastCapture.
+    ///
+    /// Expected:
+    /// - Result is OK, Text is "Saved", and Caption, Button, and Icon are null.
+    /// </remarks>
+    [StaFact]
+    public void InterceptedShow_TextOnlyOverload_CapturesTextWithNullOptionals()
+    {
+        WpfGraft.ResetForTests();
+        MessageBoxArm.Reset();
+        WpfGraft.Use();
+
+        MessageBoxArm.ArmResult("OK");
+        var result = MessageBox.Show("Saved");
+
+        Assert.Equal(MessageBoxResult.OK, result);
+        var capture = MessageBoxArm.LastCapture;
+        Assert.NotNull(capture);
+        Assert.Equal("Saved", capture.Text);
+        Assert.Null(capture.Caption);
+        Assert.Null(capture.Button);
+        Assert.Null(capture.Icon);
+    }
 }

@@ -1,9 +1,7 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -58,37 +56,65 @@ internal sealed class WpfMenuSelector : IMenuSelector
     {
         var root = ResolveMenuRoot(selector);
         ItemsControl current = root;
+        var openedSubmenus = new List<MenuItem>();
+        var succeeded = false;
 
-        for (var i = 0; i < segments.Length; i++)
+        try
         {
-            var segment = segments[i];
-            var item = FindMenuItem(current, segment, path);
-            if (!item.IsEnabled)
+            for (var i = 0; i < segments.Length; i++)
             {
-                throw new ElementActionException(
-                    GraftErrorCodes.ElementNotActionable,
-                    $"Menu item '{segment}' is not actionable (enabled=False) for path '{path}'."
-                );
-            }
+                var segment = segments[i];
+                var item = FindMenuItem(current, segment, path);
+                if (!item.IsEnabled)
+                {
+                    throw new ElementActionException(
+                        GraftErrorCodes.ElementNotActionable,
+                        $"Menu item '{segment}' is not actionable (enabled=False) for path '{path}'."
+                    );
+                }
 
-            var isLast = i == segments.Length - 1;
-            if (isLast)
+                var isLast = i == segments.Length - 1;
+                if (isLast)
+                {
+                    ActivateLeaf(item);
+                    succeeded = true;
+                    return;
+                }
+
+                if (!item.HasItems)
+                {
+                    throw new ElementActionException(
+                        GraftErrorCodes.ActionFailed,
+                        $"Menu item '{segment}' has no submenu; cannot continue path '{path}'."
+                    );
+                }
+
+                var wasOpen = item.IsSubmenuOpen;
+                item.IsSubmenuOpen = true;
+                if (!wasOpen)
+                {
+                    openedSubmenus.Add(item);
+                }
+
+                item.UpdateLayout();
+                WpfItemContainers.WaitForContainersGenerated(item);
+                current = item;
+            }
+        }
+        finally
+        {
+            if (!succeeded)
             {
-                ActivateLeaf(item);
-                return;
-            }
+                for (var i = openedSubmenus.Count - 1; i >= 0; i--)
+                {
+                    openedSubmenus[i].IsSubmenuOpen = false;
+                }
 
-            if (!item.HasItems)
-            {
-                throw new ElementActionException(
-                    GraftErrorCodes.ActionFailed,
-                    $"Menu item '{segment}' has no submenu; cannot continue path '{path}'."
-                );
+                if (openedSubmenus.Count > 0)
+                {
+                    WpfDispatch.Idle(root);
+                }
             }
-
-            item.IsSubmenuOpen = true;
-            item.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
-            current = item;
         }
     }
 
@@ -115,35 +141,16 @@ internal sealed class WpfMenuSelector : IMenuSelector
         return (ItemsControl)element;
     }
 
-    private static MenuItem FindMenuItem(ItemsControl parent, string automationId, string path)
-    {
-        foreach (var item in parent.Items)
-        {
-            var container = item as FrameworkElement ?? parent.ItemContainerGenerator.ContainerFromItem(item) as FrameworkElement;
-            if (container is not MenuItem menuItem)
-            {
-                continue;
-            }
-
-            var id = AutomationProperties.GetAutomationId(menuItem);
-            if (string.Equals(id, automationId, StringComparison.Ordinal))
-            {
-                return menuItem;
-            }
-        }
-
-        throw new ElementResolveException(
-            GraftErrorCodes.ElementNotFound,
-            $"Menu item '{automationId}' was not found under current menu for path '{path}'."
-        );
-    }
+    private static MenuItem FindMenuItem(ItemsControl parent, string automationId, string path) =>
+        WpfItemContainers.FindUniqueContainer<MenuItem>(parent, automationId, "Menu", path);
 
     private static void ActivateLeaf(MenuItem menuItem)
     {
         if (menuItem.HasItems)
         {
             menuItem.IsSubmenuOpen = true;
-            menuItem.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            menuItem.UpdateLayout();
+            WpfItemContainers.WaitForContainersGenerated(menuItem);
             return;
         }
 
@@ -153,7 +160,7 @@ internal sealed class WpfMenuSelector : IMenuSelector
         }
 
         menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));
-        menuItem.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(menuItem);
     }
 
     private static bool TryInvokeViaAutomationPeer(FrameworkElement element)
@@ -167,6 +174,7 @@ internal sealed class WpfMenuSelector : IMenuSelector
         if (peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invokeProvider)
         {
             invokeProvider.Invoke();
+            WpfDispatch.Idle(element);
             return true;
         }
 

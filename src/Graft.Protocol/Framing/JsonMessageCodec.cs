@@ -11,12 +11,7 @@ public static class JsonMessageCodec
     /// <summary>
     /// Shared serializer options for wire JSON.
     /// </summary>
-    public static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = null,
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false,
-    };
+    public static readonly JsonSerializerOptions Options = CreateOptions();
 
     /// <summary>
     /// Serializes a params object with <see cref="Options"/>.
@@ -104,5 +99,17 @@ public static class JsonMessageCodec
     {
         var payload = await FrameIO.ReadAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         return DecodeResponse(payload);
+    }
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = null,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = false,
+        };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
     }
 }

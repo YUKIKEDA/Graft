@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -74,10 +75,12 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         {
             DataGridTextColumn => WpfDataGridCells.ReadDisplayText(content),
             DataGridCheckBoxColumn => WpfDataGridCells.ReadCheckBoxText(content),
+            DataGridComboBoxColumn => WpfDataGridCells.ReadComboBoxText(content),
+            DataGridHyperlinkColumn => WpfDataGridCells.ReadHyperlinkText(content),
             DataGridTemplateColumn => WpfDataGridCells.ReadTemplateText(content),
             _ => throw new ElementActionException(
                 GraftErrorCodes.ActionFailed,
-                $"Column {columnIndex} is '{dataColumn.GetType().Name}'; only DataGridTextColumn, DataGridCheckBoxColumn, and DataGridTemplateColumn are supported."
+                $"Column {columnIndex} is '{dataColumn.GetType().Name}'; only DataGridTextColumn, DataGridCheckBoxColumn, DataGridComboBoxColumn, DataGridHyperlinkColumn, and DataGridTemplateColumn are supported."
             ),
         };
     }
@@ -92,7 +95,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             );
         }
 
-        var columnIndex = ResolveGridViewColumnIndex(gridView, column, columnKey);
+        var columnIndex = ResolveGridViewColumnIndex(listView, gridView, column, columnKey);
         EnsureListItemsIndex(listView, row);
         _ = WpfElementScroller.ScrollListItem(listView, row);
         listView.UpdateLayout();
@@ -115,6 +118,16 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             listView.ScrollIntoView(item);
             listView.UpdateLayout();
             WpfDispatch.Idle(listView);
+
+            var rowPresenter = WpfVisualTree.FindVisualChild<GridViewRowPresenter>(rowContainer);
+            if (rowPresenter is not null && columnIndex < VisualTreeHelper.GetChildrenCount(rowPresenter))
+            {
+                if (VisualTreeHelper.GetChild(rowPresenter, columnIndex) is FrameworkElement cellElement)
+                {
+                    return WpfDataGridCells.ReadTemplateText(cellElement);
+                }
+            }
+
             var cells = WpfVisualTree.FindVisualChildren<TextBlock>(rowContainer).ToList();
             if (columnIndex < cells.Count)
             {
@@ -130,33 +143,112 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
 
     private static string ReadBoundValue(object item, Binding binding)
     {
+        var culture = binding.ConverterCulture ?? CultureInfo.InvariantCulture;
+        object? current = item;
         var path = binding.Path?.Path;
-        if (string.IsNullOrEmpty(path))
+        if (!string.IsNullOrEmpty(path))
         {
-            return Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty;
+            foreach (var segment in path.Split('.'))
+            {
+                if (current is null)
+                {
+                    current = null;
+                    break;
+                }
+
+                current = ResolvePathSegment(current, segment, path);
+            }
         }
 
-        object? current = item;
-        foreach (var segment in path.Split('.'))
+        if (binding.Converter is not null)
         {
-            if (current is null)
-            {
-                return string.Empty;
-            }
+            current = binding.Converter.Convert(current, typeof(string), binding.ConverterParameter, culture);
+        }
 
+        if (!string.IsNullOrEmpty(binding.StringFormat))
+        {
+            var format = binding.StringFormat.Contains("{0", StringComparison.Ordinal) ? binding.StringFormat : $"{{0:{binding.StringFormat}}}";
+            return string.Format(culture, format, current);
+        }
+
+        return Convert.ToString(current, culture) ?? string.Empty;
+    }
+
+    private static object? ResolvePathSegment(object current, string segment, string fullPath)
+    {
+        var bracketIndex = segment.IndexOf('[');
+        if (bracketIndex < 0)
+        {
             var property = current.GetType().GetProperty(segment);
             if (property is null)
             {
                 throw new ElementActionException(
                     GraftErrorCodes.ActionFailed,
-                    $"ListView binding path '{path}' could not resolve property '{segment}' on {current.GetType().Name}."
+                    $"ListView binding path '{fullPath}' could not resolve property '{segment}' on {current.GetType().Name}."
                 );
             }
 
-            current = property.GetValue(current);
+            return property.GetValue(current);
         }
 
-        return Convert.ToString(current, CultureInfo.InvariantCulture) ?? string.Empty;
+        var closingBracket = segment.IndexOf(']', bracketIndex + 1);
+        if (closingBracket < 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"ListView binding path '{fullPath}' has an unclosed indexer '{segment}'."
+            );
+        }
+
+        var propertyName = segment[..bracketIndex];
+        var keyText = segment[(bracketIndex + 1)..closingBracket];
+        var target = current;
+        if (!string.IsNullOrEmpty(propertyName))
+        {
+            var property = current.GetType().GetProperty(propertyName);
+            if (property is null)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"ListView binding path '{fullPath}' could not resolve property '{propertyName}' on {current.GetType().Name}."
+                );
+            }
+
+            var next = property.GetValue(current);
+            if (next is null)
+            {
+                return null;
+            }
+
+            target = next;
+        }
+
+        if (target is System.Collections.IList list && int.TryParse(keyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intIndex))
+        {
+            return intIndex >= 0 && intIndex < list.Count ? list[intIndex] : null;
+        }
+
+        if (target is System.Collections.IDictionary dict)
+        {
+            return dict.Contains(keyText) ? dict[keyText] : null;
+        }
+
+        var intIndexer = target.GetType().GetProperty("Item", [typeof(int)]);
+        if (intIndexer is not null && int.TryParse(keyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var typedIndex))
+        {
+            return intIndexer.GetValue(target, [typedIndex]);
+        }
+
+        var stringIndexer = target.GetType().GetProperty("Item", [typeof(string)]);
+        if (stringIndexer is not null)
+        {
+            return stringIndexer.GetValue(target, [keyText]);
+        }
+
+        throw new ElementActionException(
+            GraftErrorCodes.ActionFailed,
+            $"ListView binding path '{fullPath}' could not resolve indexer '{segment}' on {target.GetType().Name}."
+        );
     }
 
     private void SetCellValueOnUiThread(ElementSelector selector, int row, int? column, string? columnKey, string value)
@@ -176,7 +268,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
 
         if (dataGrid.IsReadOnly || dataColumn.IsReadOnly)
         {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"DataGrid cell at column {columnIndex} is read-only.");
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"DataGrid cell at column {columnIndex} is read-only.");
         }
 
         _ = WpfElementScroller.ScrollListItem(dataGrid, row);
@@ -201,109 +293,254 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             switch (dataColumn)
             {
                 case DataGridTextColumn:
-                    SetTextCell(content, value, row, columnIndex, dataGrid);
+                case DataGridHyperlinkColumn:
+                    SetTextCell(content, value, row, columnIndex);
                     break;
                 case DataGridCheckBoxColumn:
-                    SetCheckBoxCell(content, value, row, columnIndex, dataGrid);
+                    SetCheckBoxCell(content, value, row, columnIndex);
+                    break;
+                case DataGridComboBoxColumn comboColumn:
+                    SetComboBoxCell(content, comboColumn, value, row, columnIndex);
                     break;
                 case DataGridTemplateColumn:
-                    SetTemplateCell(content, value, row, columnIndex, dataGrid);
+                    SetTemplateCell(content, value, row, columnIndex);
                     break;
                 default:
-                    dataGrid.CancelEdit();
                     throw new ElementActionException(
                         GraftErrorCodes.ActionFailed,
-                        $"Column {columnIndex} is '{dataColumn.GetType().Name}'; only DataGridTextColumn, DataGridCheckBoxColumn, and DataGridTemplateColumn are supported."
+                        $"Column {columnIndex} is '{dataColumn.GetType().Name}'; only DataGridTextColumn, DataGridCheckBoxColumn, DataGridComboBoxColumn, DataGridHyperlinkColumn, and DataGridTemplateColumn are supported."
                     );
             }
 
             if (!dataGrid.CommitEdit(DataGridEditingUnit.Cell, true) || !dataGrid.CommitEdit(DataGridEditingUnit.Row, true))
             {
-                dataGrid.CancelEdit();
-                throw new ElementActionException(GraftErrorCodes.ActionFailed, $"CommitEdit failed at row {row}, column {columnIndex}.");
+                var validationDetails = FormatValidationErrors(rowContainer, content);
+                CancelCellAndRowEdit(dataGrid);
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"CommitEdit failed at row {row}, column {columnIndex}{validationDetails}."
+                );
             }
         }
         catch
         {
-            try
-            {
-                dataGrid.CancelEdit();
-            }
-            catch
-            {
-                // Best-effort cancel.
-            }
-
+            CancelCellAndRowEdit(dataGrid);
             throw;
         }
 
         WpfDispatch.Idle(dataGrid);
     }
 
-    private static void SetTextCell(FrameworkElement? content, string value, int row, int columnIndex, DataGrid dataGrid)
+    private static void SetTextCell(FrameworkElement? content, string value, int row, int columnIndex)
     {
         var textBox = content as TextBox ?? WpfVisualTree.FindVisualChild<TextBox>(content);
         if (textBox is null)
         {
-            dataGrid.CancelEdit();
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"No TextBox editor found at row {row}, column {columnIndex}.");
+        }
+
+        if (!textBox.IsEnabled || textBox.IsReadOnly)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"TextBox editor at row {row}, column {columnIndex} is not editable."
+            );
         }
 
         textBox.Text = value;
         textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
     }
 
-    private static void SetCheckBoxCell(FrameworkElement? content, string value, int row, int columnIndex, DataGrid dataGrid)
+    private static void SetCheckBoxCell(FrameworkElement? content, string value, int row, int columnIndex)
     {
         if (!TryParseCheckBoxValue(value, out var isChecked))
         {
-            dataGrid.CancelEdit();
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"setCellValue for CheckBox requires 'True' or 'False' (got '{value}').");
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setCellValue for CheckBox requires 'True', 'False', or 'Indeterminate' (got '{value}')."
+            );
         }
 
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
         if (checkBox is null)
         {
-            dataGrid.CancelEdit();
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"No CheckBox editor found at row {row}, column {columnIndex}.");
+        }
+
+        if (!checkBox.IsEnabled)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"CheckBox editor at row {row}, column {columnIndex} is disabled."
+            );
+        }
+
+        if (isChecked is null && !checkBox.IsThreeState)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setCellValue 'Indeterminate' requires IsThreeState=true on CheckBox at row {row}, column {columnIndex}."
+            );
         }
 
         checkBox.IsChecked = isChecked;
         checkBox.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateSource();
     }
 
-    private static void SetTemplateCell(FrameworkElement? content, string value, int row, int columnIndex, DataGrid dataGrid)
+    private static void SetComboBoxCell(FrameworkElement? content, DataGridComboBoxColumn? column, string value, int row, int columnIndex)
+    {
+        var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
+        if (comboBox is null)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"No ComboBox editor found at row {row}, column {columnIndex}.");
+        }
+
+        if (!comboBox.IsEnabled)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"ComboBox editor at row {row}, column {columnIndex} is disabled."
+            );
+        }
+
+        var displayMemberPath = !string.IsNullOrEmpty(comboBox.DisplayMemberPath) ? comboBox.DisplayMemberPath : column?.DisplayMemberPath;
+        int? matchIndex = null;
+        for (var i = 0; i < comboBox.Items.Count; i++)
+        {
+            var text = WpfDataGridCells.FormatComboItem(comboBox.Items[i], displayMemberPath);
+            if (!string.Equals(text, value, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (matchIndex is not null)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementAmbiguous,
+                    $"Multiple ComboBox items matched '{value}' at row {row}, column {columnIndex}."
+                );
+            }
+
+            matchIndex = i;
+        }
+
+        if (matchIndex is not null)
+        {
+            comboBox.SelectedIndex = matchIndex.Value;
+            comboBox.GetBindingExpression(Selector.SelectedItemProperty)?.UpdateSource();
+            comboBox.GetBindingExpression(Selector.SelectedValueProperty)?.UpdateSource();
+            return;
+        }
+
+        if (comboBox.IsEditable)
+        {
+            if (comboBox.IsReadOnly)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    $"Editable ComboBox editor at row {row}, column {columnIndex} is read-only."
+                );
+            }
+
+            comboBox.Text = value;
+            comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+            return;
+        }
+
+        throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No ComboBox item matched '{value}' at row {row}, column {columnIndex}.");
+    }
+
+    private static void SetTemplateCell(FrameworkElement? content, string value, int row, int columnIndex)
     {
         var textBox = content as TextBox ?? WpfVisualTree.FindVisualChild<TextBox>(content);
         if (textBox is not null)
         {
-            textBox.Text = value;
-            textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            SetTextCell(textBox, value, row, columnIndex);
             return;
         }
 
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
         if (checkBox is not null)
         {
-            if (!TryParseCheckBoxValue(value, out var isChecked))
-            {
-                dataGrid.CancelEdit();
-                throw new ElementActionException(
-                    GraftErrorCodes.ActionFailed,
-                    $"setCellValue for Template CheckBox requires 'True' or 'False' (got '{value}')."
-                );
-            }
-
-            checkBox.IsChecked = isChecked;
-            checkBox.GetBindingExpression(ToggleButton.IsCheckedProperty)?.UpdateSource();
+            SetCheckBoxCell(checkBox, value, row, columnIndex);
             return;
         }
 
-        dataGrid.CancelEdit();
+        var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
+        if (comboBox is not null)
+        {
+            SetComboBoxCell(comboBox, column: null, value, row, columnIndex);
+            return;
+        }
+
         throw new ElementActionException(
             GraftErrorCodes.ActionFailed,
-            $"Template column at row {row}, column {columnIndex} has no single TextBox/CheckBox editor."
+            $"Template column at row {row}, column {columnIndex} has no single TextBox/CheckBox/ComboBox editor."
         );
+    }
+
+    private static void CancelCellAndRowEdit(DataGrid dataGrid)
+    {
+        try
+        {
+            _ = dataGrid.CancelEdit(DataGridEditingUnit.Cell);
+        }
+        catch
+        {
+            // Best-effort cell cancel.
+        }
+
+        try
+        {
+            _ = dataGrid.CancelEdit(DataGridEditingUnit.Row);
+        }
+        catch
+        {
+            // Best-effort row cancel.
+        }
+    }
+
+    private static string FormatValidationErrors(DataGridRow rowContainer, FrameworkElement? cellContent)
+    {
+        var messages = new List<string>();
+        CollectValidationErrors(rowContainer, messages);
+        if (cellContent is not null)
+        {
+            CollectValidationErrors(cellContent, messages);
+            foreach (var child in WpfVisualTree.FindVisualChildren<FrameworkElement>(cellContent))
+            {
+                CollectValidationErrors(child, messages);
+            }
+        }
+
+        foreach (var child in WpfVisualTree.FindVisualChildren<FrameworkElement>(rowContainer))
+        {
+            CollectValidationErrors(child, messages);
+        }
+
+        if (messages.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return $" (validation errors: {string.Join("; ", messages.Distinct(StringComparer.Ordinal))})";
+    }
+
+    private static void CollectValidationErrors(DependencyObject element, List<string> messages)
+    {
+        if (!Validation.GetHasError(element))
+        {
+            return;
+        }
+
+        foreach (var error in Validation.GetErrors(element))
+        {
+            var text = error.ErrorContent?.ToString();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                messages.Add(text);
+            }
+        }
     }
 
     private FrameworkElement ResolveCellHost(ElementSelector selector)
@@ -320,7 +557,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         };
     }
 
-    private static int ResolveGridViewColumnIndex(GridView gridView, int? column, string? columnKey)
+    private static int ResolveGridViewColumnIndex(ListView listView, GridView gridView, int? column, string? columnKey)
     {
         var hasColumn = column is not null;
         var hasKey = !string.IsNullOrWhiteSpace(columnKey);
@@ -352,7 +589,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         var matches = new List<int>();
         for (var i = 0; i < gridView.Columns.Count; i++)
         {
-            if (string.Equals(WpfDataGridCells.FormatHeader(gridView.Columns[i].Header), key, StringComparison.Ordinal))
+            if (string.Equals(WpfDataGridCells.GetGridViewColumnHeaderText(listView, gridView.Columns[i]), key, StringComparison.Ordinal))
             {
                 matches.Add(i);
             }
@@ -387,7 +624,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         }
     }
 
-    private static bool TryParseCheckBoxValue(string value, out bool isChecked)
+    private static bool TryParseCheckBoxValue(string value, out bool? isChecked)
     {
         if (string.Equals(value, "True", StringComparison.Ordinal))
         {
@@ -401,7 +638,13 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             return true;
         }
 
-        isChecked = false;
+        if (string.Equals(value, "Indeterminate", StringComparison.Ordinal))
+        {
+            isChecked = null;
+            return true;
+        }
+
+        isChecked = null;
         return false;
     }
 

@@ -89,7 +89,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 5. デフォルトではテスト完了後に対象プロセスを終了（セッション再利用はオプトイン）
 
 ```
-[コントローラー: Graft.Core / 将来 Graft.McpServer]
+[コントローラー: Graft.Core / Graft.McpServer]
    │ 名前付きパイプ
    │  4byte長さプレフィックス + JSONエンベロープ
    │  （バイナリは後続フレーム）
@@ -118,7 +118,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - **参照:** NuGet 同梱の `Graft.props` / `Graft.targets` を本線とする。
   有効化の正本はプロパティ `GraftTest=true`（`/p:GraftTest=true` または csproj）。
   サンプルに Configuration=`GraftTest` 便利構成も用意（targets が GraftTest=true を立てる）。
-  Debug 構成への自動紐づけはしない。`GRAFT_TEST` を DefineConstants に追加。
+  Debug 構成への自動紐づけはしない。`GRAFT_TEST` を `DefineConstants` に追加。
   Analyzer 必須ルールは `GRAFT001`（GRAFT_TEST 外の Agent.Start → Error）。追加ルールは後追い。
   README にコピー＆ペースト例も載せる。常時参照も許容するが、上記コンパイル/Analyzer/実行時が最低ライン。
   `PrivateAssets` 単独は混入防止の正本にしない
@@ -128,8 +128,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - パイプ名はランナーが生成し `GRAFT_PIPE_NAME` で渡す（並列テスト時の衝突回避）
 - パイプ ACL は同一ユーザーのみ。接続後にプロトコル版＋`GRAFT_CONNECT_TOKEN` でハンドシェイク
 - **同時接続は単一クライアントのみ**。追加接続は拒否。切断後の再接続＋Handshake は許可
-- 公開主経路は **Launch**（Core が環境変数を付与して起動）。`Connect(pipeName, token)` は
-  低レベル API として用意し、ドキュメントの第一級にはしない
+- 公開主経路は **Launch**（Core が環境変数を付与して起動）。`Application.ConnectAsync(pipeName, token, timeout)` は、既に起動しているプロセス向けの低レベル `AgentConnection` API として案内する
 - デフォルトは起動→終了。セッション再利用は Fixture 寿命へのオプトイン
 
 ### セマンティックツリー・セレクタ（決定済み）
@@ -162,7 +161,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - ツリー差分は初期 **Core 側のみ**（エージェントは上限付き完全ツリー）。
   失敗レポートの `treeDiff` は診断向け（`added` / `removed` / `changed`。`changed.fields` は変わった属性名、`before` / `after` は子を含まないスナップショット）。
   基準は直前の成功操作で使った getTree。基準が無い、または `GraftSession.IncludeTreeDiff == false` のときは付けない。対象窓を切り替えたら基準は捨てる。
-  要素の同一性はツリー内で一意な `automationId`。無い・重複のときは親からのパス（無名は `#ControlType@兄弟index`）。`runtimeId` は差分に使わない。bounds は 0.01 DIP 以内の差を同じとみなす。JSON Patch は後回し
+  要素の同一性はツリー内で一意な `automationId`。無い・重複のときは親からのパス（無名は `#ControlType@siblingIndex`（兄弟のインデックス））。`runtimeId` は差分に使わない。bounds は 0.01 DIP 以内の差を同じとみなす。JSON Patch は後回し
 - ソフトアサート: `GraftSession.SoftAssert()` の `Check` が `GraftException` を貯め、`DisposeAsync` で `expect.failed` を 1 回投げる。集約レポートの `failures` に個別の `FailureReport` が入る。`Check` の外の Expect は従来どおり即失敗。Scenario / MCP にソフト用のステップは無い
 
 ### 入力・待機・スレッド（決定済み）
@@ -227,7 +226,8 @@ Graft/
 │   │   └── Agent.cs
 │   │
 │   ├── Graft.Instrumentation.Wpf/        # WPF アダプタ（Analyzer を自動導入）
-│   │   └── WpfElementAdapter.cs
+│   │   ├── WpfGraft.cs
+│   │   └── WpfElement*.cs
 │   │
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia アダプタ（Analyzer を自動導入）
 │   │   └── AvaloniaElementAdapter.cs
@@ -273,6 +273,7 @@ Graft/
 - 自己修復セレクタは **Core 側**。Instrumentation は現在ツリーとヒント提供に徹する
 - `Graft.TestUtilities` は xUnit 向け。`GraftAppFixture` がコレクション単位で Launch / Dispose する。直列化の `[CollectionDefinition(DisableParallelization = true)]` はテストアセンブリ側に置く（属性は継承されない）。アセンブリをまたぐ SendInput は引き続き `dotnet test -m:1`
 - NuGet は全 `Graft.*` パッケージを同一バージョンで出す（最初は 0.1.0。1.0 未満は公開 API を壊してよい）。ワイヤ互換の正本は `ProtocolVersion.Current`（整数の完全一致）。公開物の Instrumentation / WPF は `lib/` に stripped の `Release` アセンブリを置き（`Lib.Harmony` は private 扱い）、`GraftTest` アセンブリと `0Harmony.dll` は `grafttest/` に同梱して `GraftTest=true` 時のみ `buildTransitive` ターゲットで差し替える。GRAFT001 は同じ nupkg の `analyzers/dotnet/cs` に入れる（ProjectReference の依存は nuspec で Analyzers が除外される）。公開はタグ `v*` と NuGet.org
+- 計画中のドキュメント用パッケージ `Graft.Docs`（ネイティブ依存なし）と `Graft.Docs.Skia`（任意の SkiaSharp レンダラー）は、`Graft.Core` や Instrumentation 系パッケージとは分離する。11節を参照
 
 ## 6. プロダクト名
 
@@ -555,7 +556,177 @@ GitHub Actions:
 | Q139 | H02: Frame のみ・専用 DSL なし・Sample + WaitFor/Expect。NavigationWindow は本 Must 外。                                                                                                                       |
 | Q140 | D06: Core オプション・Always/OnFailure・Dispose+Save・操作後1枚・PNG+HTML（速度・字幕）・画像系 NuGet/FFmpeg なし。Must。                                                                                      |
 | Q141 | Avalonia 前に SampleTodoApp を利用ガイド正本化。MVVM+DI+テーマ+実 JSON。R3/ObservableCollections。                                                                                                             |
-| Q142 | LaunchOptions.Environment 汎用（任意）。SampleTodo 保存先は UI/OpenFolder（settings.json）。E2E は ArmOpenFolder。ストーリー 1 本。R3（CommunityToolkit.Mvvm 不使用）。デモシードなし                                                |
+| Q142 | `LaunchOptions.Environment` 汎用（任意）。SampleTodo 保存先は UI/OpenFolder（`settings.json`）。E2E は ArmOpenFolder。ストーリー 1 本。R3（CommunityToolkit.Mvvm 不使用）。デモシードなし                                                |
 | Q143 | P02 を Must 昇格（Phase 35）。Avalonia 再禁止。`element.ScreenshotAsync`。窓 RTB 交差クリップ + Popup ルート RTB。開時 ToolTip 子ノード。開時 overlay は要素・窓 SS に合成。wire 任意 automationId/runtimeId。 |
 | Q144 | 要素操作のワイヤ宛先は、既存 params 上の公開セレクタ（`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`。ドラッグは `toName`, `toControlType`, `toNearAutomationId`, `toNth` も）。Core は待ち・その呼び出しの heal・失敗レポートのために getTree を見て、heal 後のセレクタを送る。エージェントは heal せず、getTree 順・同一重みでライブの木を1回解決する。`child`/`sibling` は送らない。スクリーンショットも同じフィールド。`runtimeId` は走査の通し番号のままで、ワイヤ宛先にしない。`ProtocolVersion.Current` は 1。採点は Protocol へ移し、`Selector` は Core に残す。Q143 のスクリーンショット宛先（automationId/runtimeId）に代わる。コードは #172。 |
 | Q145 | Scenario JSON と MCP は、公開セレクタを入れ子の `target` に置く（`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`）。トップレベルの `automationId` は短い形。同じ側はどちらか一方。対象必須のステップはどちらか一方。ドラッグの相手は `toAutomationId` か `to` で、左右は独立。`expectName.name` は期待する表示名のまま。screenshot は両方なければ窓全体。`waitForWindow` / `waitForWindowClosed` は窓の `automationId` のままで `target` は足さない。`child`/`sibling` は置かない。文書 `v` は 1。コードは #140。 |
+| Q146 | ドキュメント用スクリーンショットは `screenshot` 上の原子的なピクセル空間契約を使う（`ProtocolVersion.Current` は `1` のまま）。エージェントが `RenderTargetBitmap.Render` と同じ UI ディスパッチャフレーム内で任意の `targets` を計測し、`dpiX`、`dpiY`、`pixelWidth`、`pixelHeight`、出力 PNG ピクセル座標の `bounds` を返す。対象アプリ内に注釈は描かない。設計 Issue #209、実装 #210。 |
+| Q147 | スクリーンショットのオプションに任意の `paddingPx`（要素クリップ専用。描画ビットマップ境界へクランプし、返却 `bounds` を切り抜き原点分ずらす）と `background`（`"transparent"` / `"theme"` / `"white"`）を追加する。ダークテーマや角丸の白縁を避けるため、ドキュメント・合成用途では `"transparent"` を推奨既定とする。前提の Composite 修正は #192、実装は #210。 |
+| Q148 | ドキュメント注釈を `Graft.Docs`（ネイティブ依存なし、クロスプラットフォーム: `Graft.Core.GraftSession` / `Graft.Core.Screenshot` 向け Fluent ビルダー、SVG オーバーレイ生成、サイドカー `.graft.json`、`AnnotationTheme`、自動配置）と任意の `Graft.Docs.Skia`（`Graft.Docs` + `SkiaSharp` 依存: CJK/Unicode フォントフォールバックとピクセル単位の `Solid`/`Blur`/`Pixelate` 墨消しを備えた PNG 焼き込み用 `IAnnotationRenderer`）に分離する。`Graft.Core` と `Graft.Docs` は `SkiaSharp` を参照しない。Issue #211、#212。 |
+| Q149 | サイドカー `.graft.json` は整数バージョン `v: 1` とし、Sphinx、MkDocs、Docusaurus や翻訳パイプラインがスクリーンショットを再取得せずに要素 bounds の参照や注釈ラベルのローカライズ再生成を行えるようにする。任意の追加フィールドは `v: 1` のまま、破壊的リネームや座標系変更は `v` を `2` に上げる。設計 Issue #209。 |
+| Q150 | Scenario JSON の `screenshot`（`v` は `1` のまま）と MCP の `graft_screenshot` に任意の `paddingPx`、`background`、`format`（`"png"` / `"svg"` / `"bakedPng"`）、`sidecarPath`、`annotations[]` を追加する。既存ステップの後方互換は保つ。`graft_screenshot` は `path` と `sidecarPath` の双方を `McpPathPolicy` で検証する。`bakedPng` は登録済みの `IAnnotationRenderer` を呼び、`Graft.Core` と `Graft.McpServer` に `SkiaSharp` への無条件依存を入れない。Issue #213。 |
+
+## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
+
+### 現状のベースラインと動機
+
+現在、`screenshot` ワイヤメソッドは `ScreenshotResult`（`format`、`width`、`height`、`byteLength`）に続けて生の PNG フレームを1本返す。
+`WpfScreenshotProvider.CaptureOnUiThread` は UI ディスパッチャ上で `RenderTargetBitmap` を描画し、要素クリップでは `CroppedBitmap` で切り抜き、開いているオーバーレイ（`ToolTip`、`ContextMenu`、`Popup`）を `Composite` で合成する。
+
+`main` 上では次の2点がドキュメント用スクリーンショットの妨げになっている。
+
+- `Composite` が `PointToScreen` の物理座標と 96×96 DPI 固定の `RenderTargetBitmap` を混在させ、背景を `Brushes.White` で塗り潰している（[#192](https://github.com/YUKIKEDA/Graft/issues/192)、PR [#282](https://github.com/YUKIKEDA/Graft/pull/282) で追跡中）。
+- `ScreenshotResult` に DPI 情報と解決済み要素 bounds が含まれない。
+
+Graft は対象アプリ内の WPF ビジュアルツリー、`UpdateLayout` によるレイアウト確定、スコア付きセレクタ解決をすでに保持している。
+別の `getTree` 呼び出しで bounds を読むと、DPI スケール、ウィンドウ枠オフセット、ディスパッチャフレーム間のレイアウト変化で座標がずれる恐れがある。
+同じキャプチャ処理内で要素 bounds を計測すれば、このずれを防げる。
+
+### 原子的なピクセル空間座標契約
+
+追加する要求・応答フィールドはすべて任意である。
+既存の呼び出し側はそのまま動作し、`ProtocolVersion.Current` は `1` のままとする。
+
+**ワイヤ要求（`screenshot` params）**
+
+- 既存の任意セレクタフィールド（`automationId`、`name`、`controlType`、`nearAutomationId`、`nth`）は引き続き要素クリップの指定に使う。未指定時は対象ウィンドウと開いているオーバーレイを撮る。
+- `targets`（任意配列）: `RenderTargetBitmap.Render` と同じ UI ディスパッチャパス内で計測するセレクタ群。各要素は任意の呼び出し側 `id` と同じ公開セレクタフィールドを持つ。`child`、`sibling`、`runtimeId` は送らない。
+- `paddingPx`（任意の 0 以上整数）: 要素クリップを描画ビットマップのピクセル単位で外側へ広げる。切り抜き矩形は `[0, bitmapPixelWidth]` と `[0, bitmapPixelHeight]` の範囲にクランプする。ウィンドウ全体キャプチャは既にウィンドウ境界で終わるため `paddingPx` を無視する。
+- `background`（任意文字列）: `"transparent"`、`"theme"`、`"white"` のいずれか。
+  - `"transparent"` は背景のアルファ値を透明のまま保ち、角丸やドロップシャドウを明暗どちらのページにも自然に載せる。
+  - `"theme"` は対象ウィンドウの解決済み `Background` ブラシがあれば塗り、なければ透明のままにする。
+  - `"white"` は印刷や既存用途向けに白で塗り潰す。
+  - ドキュメント・合成用途では `"transparent"` を推奨既定とする。
+
+**ワイヤ応答（`ScreenshotResult`）**
+
+既存フィールドの `format`（`"png"`）、`width`、`height`、`byteLength` は維持する。
+原子契約として次の任意フィールドを追加する。
+
+- `pixelWidth` と `pixelHeight`: エンコード済み PNG の正確な整数ピクセル寸法。DIP とピクセルの曖昧さをなくす。
+- `dpiX` と `dpiY`: `VisualTreeHelper.GetDpi` から得た実際の水平・垂直 DPI。`Composite` は `96` を固定値にせず、この DPI を保持する。
+- `bounds`（任意配列）: `targets`（および要素クリップ時はクリップ対象自身）の解決済み矩形。各要素は `{ id?, automationId?, x, y, width, height }` を持ち、単位は正確な PNG ピクセル座標である。
+
+**整列と境界のルール**
+
+1. `UpdateLayout`、`RenderTargetBitmap.Render`、`TransformToVisual`、DPI スケーリング（`dip * dpiScale`）、切り抜き原点減算、`paddingPx` クランプを同じ UI ディスパッチャフレーム内で同期実行する。
+2. 複数レイヤー（ウィンドウと開いている `Popup`、`ToolTip`、`ContextMenu`）を合成する場合は、全レイヤーを単一の共通 DPI 座標空間へ変換してから外接矩形を求め、`RenderTargetBitmap(destW, destH, dpiX, dpiY, PixelFormats.Pbgra32)` を作る。
+3. 返却する各矩形は最終切り抜き原点 `(-cropX, -cropY)` だけずらし、`[0, pixelWidth]` と `[0, pixelHeight]` にクランプする。原点 `(0, 0)` は常に出力 PNG の左上ピクセルである。
+4. 明示的に指定された計測対象セレクタが解決できない場合は `element.notFound` または `element.ambiguous` を返す。解決できても切り抜き後の PNG と交差しない場合は `bounds` から省く。
+5. 許容誤差は、単一レイヤー・`Composite` とも 100%、125%、150%、200% の各 DPI スケールで `<= 1 px` を目標とする。
+6. エージェントは対象アプリ内にドキュメント注釈を描かない。`Graft.Core` も画像エンコードやネイティブ描画への依存を持たない。`Graft.Core.Screenshot` に `DpiX`、`DpiY`、`PixelWidth`、`PixelHeight`、`Bounds` を追加し、既存の 4 引数コンストラクタ互換を保つ。
+
+### パッケージ分離
+
+| パッケージ                  | ネイティブ依存          | 責務                                                                                                                  |
+| --------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Graft.Instrumentation.Wpf` | WPF のみ（Windows）     | PNG バイト列の取得、DPI 保持、`paddingPx` / `background` 適用、同一 UI ディスパッチャフレームでの `bounds` 計測を行う。 |
+| `Graft.Core`                | なし                    | スクリーンショットオプションを送り、`Graft.Core.Screenshot` にメタデータ（`PixelWidth`、`PixelHeight`、`DpiX`、`DpiY`、`Bounds`）を保持する。 |
+| `Graft.Docs`（計画）        | なし（クロスプラットフォーム） | Fluent 注釈ビルダー、自動配置ヒューリスティック、`AnnotationTheme`、単体 SVG オーバーレイ生成、サイドカー `.graft.json` を提供する。 |
+| `Graft.Docs.Skia`（計画）   | `SkiaSharp`（任意）     | `IAnnotationRenderer` を実装し、注釈、CJK/Unicode テキスト、ピクセル単位の墨消しを単体 PNG に焼き込む。                |
+
+**`Graft.Docs`（ネイティブ依存なし）**
+
+- `Graft.Core` を参照し、ネイティブバイナリなしで Windows と Linux の両方で動作する。
+- `Graft.Core.GraftSession` と `Graft.Core.Screenshot` に Fluent 拡張メソッドを公開する（補足: `Graft.Instrumentation.Screenshot.ScreenshotCapture` は `#if GRAFT_TEST` 下のエージェント内部型のため、公開ビルダーは Core 側の型に生やす）。
+- 5 種類の注釈要素（`highlight`、`callout`、`badge`（連番ステップ）、`arrow`、`redact`）に対応する。
+- 吹き出しラベルが強調対象に重なったり画像端からはみ出たりしないよう、自動配置ヒューリスティックを備える。
+- `AnnotationTheme` トークン（アクセントカラー、線幅、フォントファミリー、バッジ半径、スポットライト暗転色）でブランドドキュメントに合わせられる。
+- マネージドコードのみで次の2つを出力する。
+  - PNG をリンクまたは埋め込み、ベクタの強調・バッジ・矢印・吹き出し・不透明な墨消し矩形を重ねた単体 SVG（1.1 または 2.0）。
+  - バージョン付きサイドカー `.graft.json`（後述）。
+
+**`Graft.Docs.Skia`（任意の焼き込み PNG レンダラー）**
+
+- `Graft.Docs` と `SkiaSharp` を参照する。`Graft.Core` と `Graft.Docs` は `SkiaSharp` を一切参照しない。
+- `SkiaSharp.NativeAssets.Win32` と `SkiaSharp.NativeAssets.Linux` の参照は `Graft.Docs.Skia` 内に閉じ込め、Windows と Linux の CI で動作させる。
+- SVG オーバーレイを弾く・除去する配信先（GitHub README、Word、PDF、Confluence、Zendesk）向けに、単体で完結する PNG を出力する。
+- 角丸の強調枠、周囲を暗くするスポットライトマスク、連番バッジ、矢印、CJK/Unicode フォントフォールバック付き吹き出しを描画する。
+- ピクセル単位の墨消しモード（`Solid`、`Blur`、`Pixelate`）を実装する。各モードは墨消し矩形内の元 PNG ピクセルを上書きするため、出力画像から機密情報を復元できない。
+
+**墨消しのセキュリティ境界**
+
+SVG オーバーレイの `redact` 矩形は、SVG レイヤー上で見た目を覆うだけである。
+元の PNG を外部リンクするか未加工のまま埋め込むと、元ピクセルは復元できてしまう。
+復元されてはならない機密情報や個人情報を含むスクリーンショットには、`Graft.Docs.Skia` の焼き込み PNG 出力を使う。
+
+### サイドカー JSON スキーマ（v: 1）
+
+Graft は必要に応じてスクリーンショットの隣にサイドカーファイル（`<image>.graft.json` または明示指定の `sidecarPath`）を書き出す。
+トップレベルの整数フィールド `v` は `1` であり、ワイヤプロトコルや `docs/scenario.schema.json` の整数バージョニング方針に揃える。
+
+ドキュメントツールチェーン（Sphinx、MkDocs、Docusaurus）や翻訳スクリプトは、対象アプリを再起動して PNG を撮り直さなくても、このファイルから要素 bounds と注釈定義を読み込み、ローカライズ済みラベルを再生成できる。
+
+```json
+{
+  "v": 1,
+  "image": {
+    "path": "settings-dialog.png",
+    "format": "png",
+    "pixelWidth": 1200,
+    "pixelHeight": 800,
+    "dpiX": 144,
+    "dpiY": 144,
+    "background": "transparent"
+  },
+  "bounds": [
+    { "id": "save", "automationId": "SaveButton", "x": 960, "y": 710, "width": 180, "height": 54 },
+    { "id": "token", "automationId": "ApiTokenBox", "x": 320, "y": 240, "width": 640, "height": 48 }
+  ],
+  "theme": {
+    "accentColor": "#2563EB",
+    "strokeWidth": 3,
+    "fontFamily": "Segoe UI",
+    "badgeRadius": 14
+  },
+  "annotations": [
+    { "type": "redact", "targetId": "token", "mode": "Pixelate" },
+    { "type": "highlight", "targetId": "save" },
+    { "type": "badge", "targetId": "save", "step": 1 },
+    { "type": "callout", "targetId": "save", "label": "Save changes", "placement": "top" }
+  ]
+}
+```
+
+バージョニングルールは次のとおり。
+
+- 任意の追加フィールドは `v: 1` に留める。
+- 破壊的なフィールドリネーム、削除、座標系変更では `v` を `2` に上げる。
+- `bounds` の座標はすべて出力 PNG の左上 `(0, 0)` を原点とする整数ピクセル値である。
+
+### Scenario JSON と MCP の連携
+
+**Scenario JSON（`docs/scenario.schema.json`）**
+
+シナリオ文書のバージョン `v` は `1` のままとする。
+既存ステップ（`action`、`path`、任意の `automationId` XOR `target`）を変えずに、`screenshot` ステップへ次の任意フィールドを追加する。
+
+- `paddingPx`: 要素クリップ用の 0 以上整数。
+- `background`: `"transparent"`、`"theme"`、`"white"` のいずれか。
+- `format`: `"png"`（既定）、`"svg"`、`"bakedPng"` のいずれか。
+- `sidecarPath`: `v: 1` サイドカー JSON の出力先パス（任意）。
+- `annotations`: 注釈エントリ（`highlight`、`callout`、`badge`、`arrow`、`redact`）の任意配列。各エントリは Q145 に揃えて `automationId` XOR `target` で対象を選ぶ。`arrow` は始点と終点の両セレクタを指定する。
+
+`docs/scenario.schema.json` とパーサー・ランナーの一致は `ScenarioSchemaSyncTests` で検証する。
+
+**MCP（`Graft.McpServer`）**
+
+`graft_screenshot` も同じ任意パラメータ（`paddingPx`、`background`、`format`、`sidecarPath`、`annotations`）を公開する。
+`path` と `sidecarPath` の両方を `McpPathPolicy` で検証し、許可ルート外への書き込みを防ぐ。
+JSON のツール結果には `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、`bounds`、出力先パスを含める。
+
+**レンダラー登録**
+
+`Graft.Core` と `Graft.McpServer` は `SkiaSharp` に無条件依存してはならない。
+`format: "bakedPng"` を指定した場合は、登録済みの `IAnnotationRenderer`（`Graft.Docs.Skia` が提供）を呼び出す。
+未登録のまま要求された場合は、注釈なしの PNG を黙って書き出さず明示的なエラーを返す。
+
+### 後続の実装分割
+
+本節は設計文書のみを扱い、次の実装 PR 群の C# コードは含めない。
+
+1. [#192](https://github.com/YUKIKEDA/Graft/issues/192)（PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)）: `Composite` の原点・DPI・白背景塗り潰しと `PopupRoot` ホスト判定の修正。
+2. [#210](https://github.com/YUKIKEDA/Graft/issues/210): `screenshot` プロトコルと `WpfScreenshotProvider` への原子的なピクセル空間 `bounds`、`dpiX`/`dpiY`、`pixelWidth`/`pixelHeight`、`paddingPx`、`background` の追加。
+3. [#211](https://github.com/YUKIKEDA/Graft/issues/211): Fluent ビルダー、自動配置、SVG オーバーレイ生成、`v: 1` サイドカー JSON を持つ `Graft.Docs` の追加。
+4. [#212](https://github.com/YUKIKEDA/Graft/issues/212): ピクセル単位の墨消しと CJK フォントフォールバックを備えた任意の `Graft.Docs.Skia` 焼き込み PNG レンダラーの追加。
+5. [#213](https://github.com/YUKIKEDA/Graft/issues/213): Scenario JSON `screenshot` と MCP `graft_screenshot` への注釈・サイドカー出力拡張。

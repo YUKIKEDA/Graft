@@ -1,4 +1,5 @@
-﻿using Graft.Core;
+﻿using System.Diagnostics;
+using Graft.Core;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
 using Graft.SmokeClient;
@@ -65,7 +66,7 @@ static async Task<int> RunAsync(CliOptions options)
 
     var connectPipe = options.PipeName ?? throw new GraftException(GraftErrorCodes.ActionFailed, "connect requires --pipe-name.");
     await using var connection = await Application.ConnectAsync(connectPipe, options.Token, timeout, cancellationToken).ConfigureAwait(false);
-    await RunOnConnectionAsync(connection, options, cancellationToken).ConfigureAwait(false);
+    await RunOnConnectionAsync(connection, options, timeout, cancellationToken).ConfigureAwait(false);
     return 0;
 }
 
@@ -92,9 +93,9 @@ static async Task RunOnSessionAsync(GraftSession session, CliOptions options, Ca
     Console.WriteLine($"StatusText name={status.Name}");
 }
 
-static async Task RunOnConnectionAsync(AgentConnection connection, CliOptions options, CancellationToken cancellationToken)
+static async Task RunOnConnectionAsync(AgentConnection connection, CliOptions options, TimeSpan timeout, CancellationToken cancellationToken)
 {
-    var button = await WaitForSampleButtonAsync(connection, cancellationToken).ConfigureAwait(false);
+    var button = await WaitForSampleButtonAsync(connection, timeout, cancellationToken).ConfigureAwait(false);
     PrintSampleButton(button);
 
     var (meta, pngBytes) = await connection.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
@@ -105,7 +106,7 @@ static async Task RunOnConnectionAsync(AgentConnection connection, CliOptions op
     await connection.InvokeAsync(TreeSearch.SampleButtonAutomationId, cancellationToken).ConfigureAwait(false);
     Console.WriteLine($"Invoked {TreeSearch.SampleButtonAutomationId}");
 
-    var status = await WaitForStatusTextAsync(connection, "Clicked 1", cancellationToken).ConfigureAwait(false);
+    var status = await WaitForStatusTextAsync(connection, "Clicked 1", timeout, cancellationToken).ConfigureAwait(false);
     Console.WriteLine($"StatusText name={status.Name}");
 }
 
@@ -126,10 +127,12 @@ static string ResolveScreenshotPath(string? screenshotOut)
     return Path.Combine(Path.GetTempPath(), $"graft-smoke-{Guid.NewGuid():N}.png");
 }
 
-static async Task<TreeNode> WaitForSampleButtonAsync(AgentConnection connection, CancellationToken cancellationToken)
+static async Task<TreeNode> WaitForSampleButtonAsync(AgentConnection connection, TimeSpan timeout, CancellationToken cancellationToken)
 {
+    var poll = TimeSpan.FromMilliseconds(100);
+    var started = Stopwatch.GetTimestamp();
     GraftException? last = null;
-    for (var attempt = 0; attempt < 50; attempt++)
+    do
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -148,16 +151,29 @@ static async Task<TreeNode> WaitForSampleButtonAsync(AgentConnection connection,
             last = ex;
         }
 
-        await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-    }
+        var remaining = timeout - Stopwatch.GetElapsedTime(started);
+        if (remaining <= TimeSpan.Zero)
+        {
+            break;
+        }
+
+        await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
+    } while (Stopwatch.GetElapsedTime(started) < timeout);
 
     throw last ?? new GraftException(GraftErrorCodes.ElementNotFound, $"Element '{TreeSearch.SampleButtonAutomationId}' not found.");
 }
 
-static async Task<TreeNode> WaitForStatusTextAsync(AgentConnection connection, string expectedName, CancellationToken cancellationToken)
+static async Task<TreeNode> WaitForStatusTextAsync(
+    AgentConnection connection,
+    string expectedName,
+    TimeSpan timeout,
+    CancellationToken cancellationToken
+)
 {
+    var poll = TimeSpan.FromMilliseconds(100);
+    var started = Stopwatch.GetTimestamp();
     GraftException? last = null;
-    for (var attempt = 0; attempt < 50; attempt++)
+    do
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -183,8 +199,14 @@ static async Task<TreeNode> WaitForStatusTextAsync(AgentConnection connection, s
             last = ex;
         }
 
-        await Task.Delay(100, cancellationToken).ConfigureAwait(false);
-    }
+        var remaining = timeout - Stopwatch.GetElapsedTime(started);
+        if (remaining <= TimeSpan.Zero)
+        {
+            break;
+        }
+
+        await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
+    } while (Stopwatch.GetElapsedTime(started) < timeout);
 
     throw last ?? new GraftException(GraftErrorCodes.ExpectFailed, $"StatusText did not become '{expectedName}'.");
 }

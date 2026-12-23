@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Media;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -108,18 +110,68 @@ internal static class WpfElementResolve
     /// <param name="element">Resolved element.</param>
     /// <param name="automationId">Automation id placed in the message.</param>
     /// <param name="subject">Noun in the message. <c>Element</c> or <c>DataGrid</c>.</param>
-    /// <exception cref="ElementActionException">The element is disabled or hidden.</exception>
+    /// <exception cref="ElementActionException">The element is disabled, hidden, or effectively transparent.</exception>
     internal static void RequireActionable(FrameworkElement element, string automationId, string subject = "Element")
     {
-        if (element.IsEnabled && element.IsVisible)
+        var visible = IsEffectivelyVisible(element);
+        if (element.IsEnabled && visible)
         {
             return;
         }
 
         throw new ElementActionException(
             GraftErrorCodes.ElementNotActionable,
-            $"{subject} '{automationId}' is not actionable (enabled={element.IsEnabled}, visible={element.IsVisible})."
+            $"{subject} '{automationId}' is not actionable (enabled={element.IsEnabled}, visible={visible})."
         );
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="element"/> is visible and has positive opacity across its visual ancestors.
+    /// </summary>
+    /// <param name="element">Element to inspect.</param>
+    /// <returns><see langword="true"/> when visible with positive effective opacity; otherwise <see langword="false"/>.</returns>
+    internal static bool IsEffectivelyVisible(FrameworkElement element)
+    {
+        if (!element.IsVisible)
+        {
+            return false;
+        }
+
+        DependencyObject? current = element;
+        while (current is not null)
+        {
+            if (current is UIElement ui && !(ui.Opacity > 0))
+            {
+                return false;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Throws <see cref="GraftErrorCodes.ElementNotActionable"/> when <paramref name="element"/> or a visual ancestor has <c>IsHitTestVisible == false</c>.
+    /// </summary>
+    /// <param name="element">Element targeted by pointer input.</param>
+    /// <exception cref="ElementActionException">The element cannot receive pointer hit-testing.</exception>
+    internal static void RequireHitTestVisible(FrameworkElement element)
+    {
+        DependencyObject? current = element;
+        while (current is not null)
+        {
+            if (current is UIElement ui && !ui.IsHitTestVisible)
+            {
+                var automationId = AutomationProperties.GetAutomationId(element) ?? string.Empty;
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    $"Element '{automationId}' is not actionable for pointer input (hitTestVisible=false)."
+                );
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
     }
 
     private static (T Element, string AutomationId) Cast<T>(ResolvedElement resolved, string operation)
