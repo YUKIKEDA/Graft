@@ -136,6 +136,8 @@ internal sealed partial class AgentPipeServer
         const string gridMissing = "No DataGrid operator is registered. " + use;
         const string treeMissing = "No UI tree provider is registered. " + use;
         const string windowsMissing = "No window catalog is registered. " + use;
+        const string diagnosticsMissing = "No app diagnostics collector is registered. " + use;
+        const string actionabilityMissing = "No actionability checker is registered. " + use;
 
         return new Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>>(StringComparer.Ordinal)
         {
@@ -323,6 +325,17 @@ internal sealed partial class AgentPipeServer
                     {
                         var (selector, delta, steps, intervalMs, moveDurationMs) = RequestParamsReader.ReadWheelHuman(request.Params);
                         invoker.WheelHuman(selector, delta, steps, intervalMs, moveDurationMs);
+                    }
+                ),
+            [ProtocolMethods.WaitForStable] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ActionabilityChecker,
+                    actionabilityMissing,
+                    checker =>
+                    {
+                        var (selector, options) = RequestParamsReader.ReadWaitForStable(request.Params);
+                        checker.WaitForStable(selector, options);
                     }
                 ),
             [ProtocolMethods.SetValue] = (server, request) =>
@@ -595,6 +608,16 @@ internal sealed partial class AgentPipeServer
                     },
                     MapAllFailed
                 ),
+            [ProtocolMethods.GetDiagnostics] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.AppDiagnostics,
+                    diagnosticsMissing,
+                    diagnostics => Ok(request.Id, JsonSerializer.SerializeToElement(diagnostics.GetDiagnostics(), JsonMessageCodec.Options)),
+                    MapAllFailed
+                ),
+            [ProtocolMethods.ClearDiagnostics] = (server, request) =>
+                Call(request, server.Backend?.AppDiagnostics, diagnosticsMissing, diagnostics => diagnostics.ClearDiagnostics(), MapAllFailed),
         };
     }
 

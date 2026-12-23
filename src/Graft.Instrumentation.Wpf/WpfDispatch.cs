@@ -25,7 +25,7 @@ internal static class WpfDispatch
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Maximum time <see cref="Idle"/> waits for the dispatcher to reach <see cref="DispatcherPriority.ContextIdle"/>.
+    /// Maximum time <see cref="Idle(DispatcherObject, TimeSpan?)"/> waits for the dispatcher to reach <see cref="DispatcherPriority.ContextIdle"/>.
     /// </summary>
     internal static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(2);
 
@@ -129,7 +129,17 @@ internal static class WpfDispatch
     internal static void Idle(DispatcherObject element, TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(element);
-        var dispatcher = element.Dispatcher;
+        Idle(element.Dispatcher, timeout);
+    }
+
+    /// <summary>
+    /// Pumps <paramref name="dispatcher"/> toward <see cref="DispatcherPriority.ContextIdle"/> with a bounded wait so continuous animations cannot hang forever.
+    /// </summary>
+    /// <param name="dispatcher">Dispatcher to pump.</param>
+    /// <param name="timeout">Maximum time to wait; defaults to <see cref="IdleTimeout"/>.</param>
+    internal static void Idle(Dispatcher dispatcher, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
         if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             return;
@@ -140,7 +150,7 @@ internal static class WpfDispatch
         {
             _ = dispatcher.InvokeWithTimeout(() =>
             {
-                Idle(element, wait);
+                Idle(dispatcher, wait);
                 return true;
             });
             return;
@@ -198,14 +208,18 @@ internal static class WpfDispatch
             if (effectiveToken.CanBeCanceled)
             {
                 _ = effectiveToken.WaitHandle.WaitOne(duration);
-                return;
+            }
+            else
+            {
+                Thread.Sleep(duration);
             }
 
-            Thread.Sleep(duration);
             return;
         }
 
         var frame = new DispatcherFrame();
+
+        // Use Send so continuous Render/Normal animation work cannot starve the delay/timeout deadline.
         var timer = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = duration };
 
         void Stop()
@@ -216,19 +230,26 @@ internal static class WpfDispatch
 
         timer.Tick += (_, _) => Stop();
         using var registration = effectiveToken.CanBeCanceled
-            ? effectiveToken.Register(() =>
-            {
-                if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+            ? effectiveToken.Register(
+                static state =>
                 {
-                    _ = dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Stop));
-                }
-            })
+                    var (targetDispatcher, stop) = ((Dispatcher, Action))state!;
+                    if (!targetDispatcher.HasShutdownStarted && !targetDispatcher.HasShutdownFinished)
+                    {
+                        _ = targetDispatcher.BeginInvoke(DispatcherPriority.Send, stop);
+                    }
+                },
+                (dispatcher, (Action)Stop)
+            )
             : default;
 
         timer.Start();
         try
         {
-            Dispatcher.PushFrame(frame);
+            if (!effectiveToken.IsCancellationRequested)
+            {
+                Dispatcher.PushFrame(frame);
+            }
         }
         finally
         {

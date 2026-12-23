@@ -142,6 +142,20 @@ public sealed class RequestParamsRoundTripTests
             "intervalMs",
             covered
         );
+        AssertRoundTrip(
+            new WaitForStableParams
+            {
+                AutomationId = "Panel",
+                StableFrames = 4,
+                FrameIntervalMs = 20,
+                TimeoutMs = 2000,
+                CheckStability = false,
+                CheckOcclusion = true,
+                Tolerance = 0.5,
+            },
+            "checkStability",
+            covered
+        );
         AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value", covered);
         AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text", covered);
         AssertRoundTrip(
@@ -193,6 +207,23 @@ public sealed class RequestParamsRoundTripTests
                 Icon = "Warning",
             },
             "caption",
+            covered
+        );
+        AssertRoundTrip(
+            new GetDiagnosticsResult
+            {
+                Entries =
+                [
+                    new AppDiagnosticEntry
+                    {
+                        Timestamp = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+                        Category = AppDiagnosticCategories.Binding,
+                        Message = "MissingProperty not found",
+                        Source = "System.Windows.Data",
+                    },
+                ],
+            },
+            "category",
             covered
         );
 

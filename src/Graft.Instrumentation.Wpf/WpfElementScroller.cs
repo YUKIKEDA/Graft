@@ -160,6 +160,7 @@ internal sealed class WpfElementScroller : IElementScroller
             container.BringIntoView();
             WpfDispatch.Idle(container);
             var identity = ToIdentity(container);
+
             // Closing the popup invalidates the popup-only RuntimeId, so omit it when restoring IsDropDownOpen=false.
             return new ElementIdentity { AutomationId = identity.AutomationId, RuntimeId = wasOpen ? identity.RuntimeId : null };
         }

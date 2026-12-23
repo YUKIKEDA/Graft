@@ -39,10 +39,10 @@ public sealed partial class GraftAtomicTools
     /// <param name="workingDirectory">Optional working directory under the allowed roots.</param>
     /// <param name="arguments">Optional command-line arguments passed via ArgumentList.</param>
     /// <param name="noBuild">When true and launching a csproj, passes --no-build.</param>
-    /// <param name="initialWindowWidth">Optional initial window width in pixels.</param>
-    /// <param name="initialWindowHeight">Optional initial window height in pixels.</param>
-    /// <param name="initialWindowX">Optional initial window X coordinate in pixels.</param>
-    /// <param name="initialWindowY">Optional initial window Y coordinate in pixels.</param>
+    /// <param name="initialWindowWidth">Optional initial window width in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowHeight"/>.</param>
+    /// <param name="initialWindowHeight">Optional initial window height in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowWidth"/>.</param>
+    /// <param name="initialWindowX">Optional initial window X coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowY"/>.</param>
+    /// <param name="initialWindowY">Optional initial window Y coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowX"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_launch")]
@@ -57,10 +57,10 @@ public sealed partial class GraftAtomicTools
         [Description("Optional working directory inside the allowed roots.")] string? workingDirectory = null,
         [Description("Optional command-line arguments.")] string[]? arguments = null,
         [Description("Pass --no-build when launching a csproj.")] bool noBuild = false,
-        [Description("Optional initial window width in pixels.")] int? initialWindowWidth = null,
-        [Description("Optional initial window height in pixels.")] int? initialWindowHeight = null,
-        [Description("Optional initial window X coordinate in pixels.")] int? initialWindowX = null,
-        [Description("Optional initial window Y coordinate in pixels.")] int? initialWindowY = null,
+        [Description("Initial window width in device-independent pixels (DIP). Requires initialWindowHeight.")] int? initialWindowWidth = null,
+        [Description("Initial window height in device-independent pixels (DIP). Requires initialWindowWidth.")] int? initialWindowHeight = null,
+        [Description("Initial window X coordinate in device-independent pixels (DIP). Requires initialWindowY.")] int? initialWindowX = null,
+        [Description("Initial window Y coordinate in device-independent pixels (DIP). Requires initialWindowX.")] int? initialWindowY = null,
         CancellationToken cancellationToken = default
     ) =>
         _hub.RunAsync(
@@ -101,6 +101,40 @@ public sealed partial class GraftAtomicTools
                         return ToolResults.Ok(new JsonObject { ["processId"] = launched.ProcessId, ["appPath"] = fullAppPath });
                     })
                     .ConfigureAwait(false);
+            },
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_get_diagnostics")]
+    [Description("Return buffered WPF data-binding errors and unhandled exceptions captured by the in-process agent.")]
+    public partial Task<CallToolResult> GetDiagnostics(CancellationToken cancellationToken = default) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var result = await session.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+                var entries = new JsonArray();
+                foreach (var entry in result.Entries)
+                {
+                    var obj = new JsonObject
+                    {
+                        ["timestamp"] = entry.Timestamp,
+                        ["category"] = entry.Category,
+                        ["message"] = entry.Message,
+                    };
+                    if (entry.Source is not null)
+                    {
+                        obj["source"] = entry.Source;
+                    }
+
+                    entries.Add(obj);
+                }
+
+                return ToolResults.Ok(new JsonObject { ["entries"] = entries });
             },
             cancellationToken
         );

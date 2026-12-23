@@ -31,7 +31,7 @@ internal static class WpfViewportClippingTests
     private static readonly MethodInfo ClickAtElementMethod = InjectionType.GetMethod("ClickAtElement", BindingFlags.Static | BindingFlags.Public)!;
 
     /// <summary>
-    /// Runs vertical scroll, horizontal scroll, non-scrollable clip, layout/explicit clip, root bounds, drag refresh, and <c>ClickAt</c> offset checks on the single WPF <see cref="Application"/>.
+    /// Runs vertical scroll, horizontal scroll, non-scrollable clip, layout/explicit clip, root bounds, popup root, drag refresh, and <c>ClickAt</c> offset checks on the single WPF <see cref="Application"/>.
     /// </summary>
     /// <param name="ownerWindow">Shown owner window (unused; a dedicated window keeps the test viewport unclipped).</param>
     internal static void Exercise(Window ownerWindow)
@@ -57,6 +57,7 @@ internal static class WpfViewportClippingTests
             ExerciseGridLayoutClippedChildren(panel, window);
             ExerciseExplicitElementClip(panel, window);
             ExerciseOutOfWindowCanvasElementThrows();
+            ExercisePopupRootStaysActionable(panel, window);
             ExerciseResolveDragPointsRefreshesFromPointAfterScroll(panel, window);
             ExerciseNonFiniteClickAtAndClickablePoint(panel, window);
         }
@@ -277,10 +278,103 @@ internal static class WpfViewportClippingTests
             var tie = Assert.Throws<TargetInvocationException>(() => InvokeResolveClickPoint(outsideButton, 0, 0));
             var ex = Assert.IsType<ElementActionException>(tie.InnerException);
             Assert.Equal(GraftErrorCodes.ElementNotActionable, ex.Code);
+
+            var rightGap = smallWindow.ActualWidth - canvas.ActualWidth;
+            var bottomGap = smallWindow.ActualHeight - canvas.ActualHeight;
+            Assert.True(rightGap > 2, $"Expected standard Window frame overhang on the right, got {rightGap} DIP.");
+            Assert.True(bottomGap > 2, $"Expected standard Window frame overhang on the bottom, got {bottomGap} DIP.");
+
+            var rightOverhangButton = new Button
+            {
+                Content = "RightOverhang",
+                Width = Math.Min(10, rightGap - 1),
+                Height = 20,
+            };
+            Canvas.SetLeft(rightOverhangButton, canvas.ActualWidth + 1);
+            Canvas.SetTop(rightOverhangButton, 10);
+            canvas.Children.Add(rightOverhangButton);
+
+            var bottomOverhangButton = new Button
+            {
+                Content = "BottomOverhang",
+                Width = 20,
+                Height = Math.Min(10, bottomGap - 1),
+            };
+            Canvas.SetLeft(bottomOverhangButton, 10);
+            Canvas.SetTop(bottomOverhangButton, canvas.ActualHeight + 1);
+            canvas.Children.Add(bottomOverhangButton);
+
+            var insideButton = new Button
+            {
+                Content = "Inside",
+                Width = 40,
+                Height = 20,
+            };
+            Canvas.SetLeft(insideButton, 10);
+            Canvas.SetTop(insideButton, 10);
+            canvas.Children.Add(insideButton);
+
+            smallWindow.UpdateLayout();
+
+            var insidePoint = InvokeResolveClickPoint(insideButton, 0, 0);
+            AssertPointInsideElement(smallWindow, insideButton, insidePoint);
+
+            var rightTie = Assert.Throws<TargetInvocationException>(() => InvokeResolveClickPoint(rightOverhangButton, 0, 0));
+            var rightEx = Assert.IsType<ElementActionException>(rightTie.InnerException);
+            Assert.Equal(GraftErrorCodes.ElementNotActionable, rightEx.Code);
+
+            var bottomTie = Assert.Throws<TargetInvocationException>(() => InvokeResolveClickPoint(bottomOverhangButton, 0, 0));
+            var bottomEx = Assert.IsType<ElementActionException>(bottomTie.InnerException);
+            Assert.Equal(GraftErrorCodes.ElementNotActionable, bottomEx.Code);
         }
         finally
         {
             smallWindow.Close();
+        }
+    }
+
+    private static void ExercisePopupRootStaysActionable(StackPanel panel, Window window)
+    {
+        panel.Children.Clear();
+        foreach (var allowsTransparency in new[] { false, true })
+        {
+            var popupButton = new Button
+            {
+                Content = "PopupTarget",
+                Width = 80,
+                Height = 28,
+            };
+            var popup = new System.Windows.Controls.Primitives.Popup
+            {
+                PlacementTarget = window,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+                StaysOpen = true,
+                AllowsTransparency = allowsTransparency,
+                Child = new Border
+                {
+                    Width = 100,
+                    Height = 40,
+                    Background = Brushes.White,
+                    Child = popupButton,
+                },
+            };
+            panel.Children.Add(popup);
+            try
+            {
+                popup.IsOpen = true;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.Background);
+
+                var popupRoot = PresentationSource.FromVisual(popupButton)?.RootVisual;
+                Assert.NotNull(popupRoot);
+                var screenPoint = InvokeResolveClickPoint(popupButton, 0, 0);
+                AssertPointInsideElement(popupRoot!, popupButton, screenPoint);
+            }
+            finally
+            {
+                popup.IsOpen = false;
+                panel.Children.Remove(popup);
+            }
         }
     }
 

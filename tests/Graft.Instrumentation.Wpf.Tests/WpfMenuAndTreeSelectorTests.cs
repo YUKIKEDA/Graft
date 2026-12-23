@@ -120,11 +120,8 @@ internal static class WpfMenuAndTreeSelectorTests
         AutomationProperties.SetAutomationId(dupA, "DupNode");
         var dupB = new TreeViewItem { Header = "B" };
         AutomationProperties.SetAutomationId(dupB, "DupNode");
-        var collapsedNode = new TreeViewItem { Header = "Collapsed", Visibility = Visibility.Collapsed };
-        AutomationProperties.SetAutomationId(collapsedNode, "CollapsedNode");
         parent.Items.Add(dupA);
         parent.Items.Add(dupB);
-        parent.Items.Add(collapsedNode);
         dupTree.Items.Add(parent);
 
         panel.Children.Add(dupTree);
@@ -135,10 +132,23 @@ internal static class WpfMenuAndTreeSelectorTests
         );
         Assert.Equal(GraftErrorCodes.ElementAmbiguous, ambiguous.Code);
 
-        var collapsed = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
-            treeSelector.SelectTree(new ElementSelector { AutomationId = "DupTree" }, "Root/CollapsedNode")
+        var hiddenNode = new TreeViewItem { Header = "Hidden", Visibility = Visibility.Collapsed };
+        AutomationProperties.SetAutomationId(hiddenNode, "HiddenNode");
+        var zeroOpacityNode = new TreeViewItem { Header = "ZeroOpacity", Opacity = 0 };
+        AutomationProperties.SetAutomationId(zeroOpacityNode, "ZeroOpacityNode");
+        parent.Items.Add(hiddenNode);
+        parent.Items.Add(zeroOpacityNode);
+        window.UpdateLayout();
+
+        var hiddenEx = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            treeSelector.SelectTree(new ElementSelector { AutomationId = "DupTree" }, "Root/HiddenNode")
         );
-        Assert.Equal(GraftErrorCodes.ElementNotActionable, collapsed.Code);
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, hiddenEx.Code);
+
+        var opacityEx = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            treeSelector.SelectTree(new ElementSelector { AutomationId = "DupTree" }, "Root/ZeroOpacityNode")
+        );
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, opacityEx.Code);
 
         var items = new ObservableCollection<TreeNodeVm>();
         for (var i = 0; i < 80; i++)

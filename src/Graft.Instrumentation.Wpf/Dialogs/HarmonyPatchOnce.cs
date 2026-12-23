@@ -6,33 +6,41 @@ namespace Graft.Instrumentation.Wpf.Dialogs;
 internal static class HarmonyPatchOnce
 {
     /// <summary>
-    /// Executes <paramref name="apply"/> once when <paramref name="applied"/> transitions from 0 to 1,
-    /// invoking <paramref name="rollback"/> and resetting <paramref name="applied"/> to 0 if <paramref name="apply"/> throws.
+    /// Executes <paramref name="apply"/> once under <paramref name="gate"/> while <paramref name="applied"/> is <see langword="false"/>,
+    /// invoking <paramref name="rollback"/> and leaving <paramref name="applied"/> <see langword="false"/> if <paramref name="apply"/> throws.
     /// </summary>
-    public static void Run(ref int applied, Action apply, Action rollback)
+    public static void Run(object gate, ref bool applied, Action apply, Action rollback)
     {
-        if (Interlocked.Exchange(ref applied, 1) != 0)
-        {
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(gate);
+        ArgumentNullException.ThrowIfNull(apply);
+        ArgumentNullException.ThrowIfNull(rollback);
 
-        try
+        lock (gate)
         {
-            apply();
-        }
-        catch
-        {
+            if (applied)
+            {
+                return;
+            }
+
             try
             {
-                rollback();
+                apply();
+                applied = true;
             }
             catch
             {
-                // Preserve the original patch failure if rollback also throws.
-            }
+                try
+                {
+                    rollback();
+                }
+                catch
+                {
+                    // Preserve the original patch failure if rollback also throws.
+                }
 
-            Interlocked.Exchange(ref applied, 0);
-            throw;
+                applied = false;
+                throw;
+            }
         }
     }
 }
