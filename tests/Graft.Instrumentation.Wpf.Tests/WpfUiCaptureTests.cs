@@ -43,6 +43,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
     /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits and deep/large scored resolution
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -55,6 +56,7 @@ public sealed class WpfUiCaptureTests
     /// - VendorGrid handlers run; a declining Button handler still clicks; an accepting one does not
     /// - TextBox and editable ComboBox LostFocus bindings update without moving focus, and ContextIdle runs for all four controls
     /// - Failed menu navigation closes opened submenus; duplicate sibling AutomationIds throw element.ambiguous; virtualized tree item is selected
+    /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, and honor custom MaxDepth/MaxNodes
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -350,10 +352,11 @@ public sealed class WpfUiCaptureTests
             var ambiguous = Assert.Throws<ElementResolveException>(() => resolver.Resolve(new ElementSelector { AutomationId = "DupId" }));
             Assert.Equal(GraftErrorCodes.ElementAmbiguous, ambiguous.Code);
 
-            // WPF allows one Application per AppDomain, so control-action, value-setter, and menu/tree-selector checks share this window.
+            // WPF allows one Application per AppDomain, so control-action, value-setter, menu/tree-selector, and walker checks share this window.
             WpfControlActionsTests.Exercise(window);
             WpfElementValueSetterTests.Exercise(window);
             WpfMenuAndTreeSelectorTests.Exercise(window);
+            WpfVisualTreeWalkerTests.Exercise(window);
         }
         finally
         {
