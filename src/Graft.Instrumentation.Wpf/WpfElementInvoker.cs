@@ -174,12 +174,16 @@ internal sealed class WpfElementInvoker : IElementInvoker
     }
 
     /// <inheritdoc />
-    public void ClickAt(ElementSelector selector, double offsetX, double offsetY) =>
+    public void ClickAt(ElementSelector selector, double offsetX, double offsetY)
+    {
+        InputInjector.ValidateFinite(offsetX, "offsetX");
+        InputInjector.ValidateFinite(offsetY, "offsetY");
         RunOnUiThread(
             selector,
             s => WpfInputInjection.ClickAtElement(ResolveActionableFrameworkElement(s), offsetX, offsetY),
             ProtocolMethods.ClickAt
         );
+    }
 
     /// <inheritdoc />
     public void Wheel(ElementSelector selector, int delta) =>
@@ -239,15 +243,23 @@ internal sealed class WpfElementInvoker : IElementInvoker
             {
                 var fromElement = ResolveActionableFrameworkElement(from);
                 var target = ResolveActionableFrameworkElement(to);
-                var start = WpfInputInjection.PrepareScreenPoint(fromElement);
-                var end = WpfInputInjection.PrepareScreenPoint(target, activateWindow: false);
+                var (start, end) = WpfInputInjection.PrepareDrag(fromElement, target);
                 return (target, start, end);
             }
         );
 
         WpfDispatch.RunOffUiThread(
             dispatcher,
-            () => InputInjector.DragHuman(fromPoint.X, fromPoint.Y, toPoint.X, toPoint.Y, motion, moveDurationMs, holdMs)
+            () =>
+                InputInjector.DragHuman(
+                    (int)Math.Round(fromPoint.X),
+                    (int)Math.Round(fromPoint.Y),
+                    (int)Math.Round(toPoint.X),
+                    (int)Math.Round(toPoint.Y),
+                    motion,
+                    moveDurationMs,
+                    holdMs
+                )
         );
         InvokeOnUi(dispatcher, () => WpfInputInjection.FlushIdle(toElement));
     }
@@ -354,11 +366,12 @@ internal sealed class WpfElementInvoker : IElementInvoker
             }
 
             var hostElement = WpfElementResolve.FindEnclosingFrameworkElement(hyperlink);
-            if (hostElement is not null && (!hostElement.IsVisible || !hostElement.IsEnabled))
+            var hostVisible = hostElement is not null && WpfElementResolve.IsEffectivelyVisible(hostElement);
+            if (hostElement is null || !hostElement.IsEnabled || !hostVisible)
             {
                 throw new ElementActionException(
                     GraftErrorCodes.ElementNotActionable,
-                    $"Element '{target.AutomationId}' is not actionable (visible={hostElement.IsVisible}, enabled={hostElement.IsEnabled})."
+                    $"Element '{target.AutomationId}' is not actionable (hostFound={hostElement is not null}, visible={hostVisible}, enabled={hostElement?.IsEnabled ?? false})."
                 );
             }
 

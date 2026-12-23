@@ -43,7 +43,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
     /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
-    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, and screenshot window/OOM/empty-bounds guards
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, screenshot window/OOM/empty-bounds guards, and closed-MenuItem header/icon/AccessText and ContextMenu ToolTip handle resolution
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock
@@ -51,6 +51,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise invoke on ToggleButton/CheckBox/RadioButton and setValue validation for MaxLength, Slider bounds/ticks, and DatePicker range/blackout dates
     /// - Exercise TabItem visibility guards, virtualized ComboBox scrolling/key selection, and read-only ValuePattern diagnostics
     /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
+    /// - Exercise WpfWindowHost resize/move/state on shown SizeToContent windows and closed-window handling
     /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
     /// - Exercise WpfActionabilityChecker stationary convergence, transform animations, timeout clamping, overlay/popup occlusion, ScrollViewer clipping, zero-size/detached/hitTestVisible guards, Hyperlink targets, occlusion-only mode, and shutdown cancellation
@@ -387,9 +388,11 @@ public sealed class WpfUiCaptureTests
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
             WpfScreenshotGeometryTests.Exercise();
+            WpfWindowGeometryTests.Exercise(window);
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
             WpfActionabilityCheckerTests.Exercise(window);
+            WpfAppDiagnosticsTests.Exercise(window);
         }
         finally
         {

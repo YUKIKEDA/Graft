@@ -1850,6 +1850,63 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>getDiagnostics</c> to retrieve buffered application-side runtime diagnostics.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured diagnostic entries in chronological order (oldest first).</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.GetDiagnostics,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "getDiagnostics failed.");
+        if (response.Result is not { } resultElement)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "getDiagnostics returned no result.");
+        }
+
+        return resultElement.Deserialize<GetDiagnosticsResult>(JsonMessageCodec.Options)
+            ?? throw new GraftException(GraftErrorCodes.ActionFailed, "getDiagnostics result deserialized to null.");
+    }
+
+    /// <summary>
+    /// Calls <c>clearDiagnostics</c> to reset the agent's buffered runtime diagnostics.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the buffer is cleared.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClearDiagnostics,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clearDiagnostics failed.");
+    }
+
+    /// <summary>
     /// Calls <c>screenshot</c> and reads the following raw PNG frame.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>

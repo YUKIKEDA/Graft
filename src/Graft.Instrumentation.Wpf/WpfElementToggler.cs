@@ -3,7 +3,6 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -126,7 +125,7 @@ internal sealed class WpfElementToggler : IElementToggler
         if (peer?.GetPattern(PatternInterface.Toggle) is IToggleProvider toggleProvider)
         {
             toggleProvider.Toggle();
-            element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(element);
             return true;
         }
 

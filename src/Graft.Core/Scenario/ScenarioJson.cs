@@ -130,6 +130,7 @@ public static class ScenarioJson
         [ScenarioActions.ClearHighlight] = Props("action"),
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
         [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "target"),
+        [ScenarioActions.ExpectNoBindingErrors] = Props("action"),
         [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
         [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "row", "target", "value"),
         [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "row", "target"),
@@ -344,6 +345,7 @@ public static class ScenarioJson
             ScenarioActions.ClearHighlight => new ClearHighlightOperation(),
             ScenarioActions.ExpectGone => CompileExpectGone(step, index),
             ScenarioActions.ExpectCount => CompileExpectCount(step, index),
+            ScenarioActions.ExpectNoBindingErrors => new ExpectNoBindingErrorsOperation(),
             ScenarioActions.GetCellText => CompileGetCellText(step, index),
             ScenarioActions.SetCellValue => CompileSetCellValue(step, index),
             ScenarioActions.SelectCell => CompileSelectCell(step, index),
@@ -452,12 +454,12 @@ public static class ScenarioJson
 
         if ((initialWindowWidth is null) != (initialWindowHeight is null))
         {
-            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when either is set.");
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size.");
         }
 
         if ((initialWindowX is null) != (initialWindowY is null))
         {
-            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when either is set.");
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position.");
         }
 
         return new LaunchOperation(

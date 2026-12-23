@@ -220,6 +220,23 @@ public sealed class RequestParamsRoundTripTests
             "caption",
             covered
         );
+        AssertRoundTrip(
+            new GetDiagnosticsResult
+            {
+                Entries =
+                [
+                    new AppDiagnosticEntry
+                    {
+                        Timestamp = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+                        Category = AppDiagnosticCategories.Binding,
+                        Message = "MissingProperty not found",
+                        Source = "System.Windows.Data",
+                    },
+                ],
+            },
+            "category",
+            covered
+        );
 
         var catalogTypes = ProtocolMethodCatalog.ParamTypes.Values.ToHashSet();
         Assert.Subset(covered, catalogTypes);

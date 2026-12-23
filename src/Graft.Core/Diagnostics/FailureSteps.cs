@@ -188,6 +188,18 @@ public static class FailureSteps
     /// <summary>getLastMessageBox failed.</summary>
     public const string GetLastMessageBox = ProtocolMethods.GetLastMessageBox;
 
+    /// <summary>getDiagnostics failed.</summary>
+    public const string GetDiagnostics = ProtocolMethods.GetDiagnostics;
+
+    /// <summary>clearDiagnostics failed.</summary>
+    public const string ClearDiagnostics = ProtocolMethods.ClearDiagnostics;
+
+    /// <summary>expectNoBindingErrors failed because one or more data-binding errors were captured.</summary>
+    public const string ExpectNoBindingErrors = "expectNoBindingErrors";
+
+    /// <summary>expectNoUnhandledExceptions failed because one or more unhandled exceptions were captured.</summary>
+    public const string ExpectNoUnhandledExceptions = "expectNoUnhandledExceptions";
+
     /// <summary>listWindows failed.</summary>
     public const string ListWindows = ProtocolMethods.ListWindows;
 
