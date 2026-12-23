@@ -23,7 +23,28 @@ internal static class WpfDataGridCells
     /// <param name="columnKey">Column Header string, or <see langword="null"/> when using an index.</param>
     /// <returns>The column index.</returns>
     /// <exception cref="ElementActionException">The column arguments are invalid, or the column was not found.</exception>
-    internal static int ResolveColumnIndex(DataGrid dataGrid, int? column, string? columnKey)
+    internal static int ResolveColumnIndex(DataGrid dataGrid, int? column, string? columnKey) =>
+        ResolveColumnIndexCore(dataGrid.Columns.Count, column, columnKey, i => GetColumnHeaderText(dataGrid, dataGrid.Columns[i]), "DataGrid");
+
+    /// <summary>
+    /// Returns the GridView column index named by exactly one of <paramref name="column"/> or <paramref name="columnKey"/>.
+    /// </summary>
+    /// <param name="listView">Owning list view.</param>
+    /// <param name="gridView">Target grid view.</param>
+    /// <param name="column">Zero-based column index, or <see langword="null"/> when using a header.</param>
+    /// <param name="columnKey">Column Header string, or <see langword="null"/> when using an index.</param>
+    /// <returns>The column index.</returns>
+    /// <exception cref="ElementActionException">The column arguments are invalid, or the column was not found.</exception>
+    internal static int ResolveGridViewColumnIndex(ListView listView, GridView gridView, int? column, string? columnKey) =>
+        ResolveColumnIndexCore(
+            gridView.Columns.Count,
+            column,
+            columnKey,
+            i => GetGridViewColumnHeaderText(listView, gridView.Columns[i]),
+            "GridView"
+        );
+
+    private static int ResolveColumnIndexCore(int count, int? column, string? columnKey, Func<int, string> getHeader, string controlName)
     {
         var hasColumn = column is not null;
         var hasKey = !string.IsNullOrWhiteSpace(columnKey);
@@ -40,12 +61,9 @@ internal static class WpfDataGridCells
                 throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.column must be >= 0.");
             }
 
-            if (index >= dataGrid.Columns.Count)
+            if (index >= count)
             {
-                throw new ElementActionException(
-                    GraftErrorCodes.ElementNotFound,
-                    $"Column index {index} is out of range (count={dataGrid.Columns.Count})."
-                );
+                throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Column index {index} is out of range (count={count}).");
             }
 
             return index;
@@ -53,9 +71,9 @@ internal static class WpfDataGridCells
 
         var key = columnKey!.Trim();
         var matches = new List<int>();
-        for (var i = 0; i < dataGrid.Columns.Count; i++)
+        for (var i = 0; i < count; i++)
         {
-            if (string.Equals(GetColumnHeaderText(dataGrid, dataGrid.Columns[i]), key, StringComparison.Ordinal))
+            if (string.Equals(getHeader(i), key, StringComparison.Ordinal))
             {
                 matches.Add(i);
             }
@@ -63,18 +81,37 @@ internal static class WpfDataGridCells
 
         if (matches.Count == 0)
         {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No DataGrid column Header matched columnKey '{key}'.");
+            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No {controlName} column Header matched columnKey '{key}'.");
         }
 
         if (matches.Count > 1)
         {
             throw new ElementActionException(
                 GraftErrorCodes.ElementAmbiguous,
-                $"Multiple DataGrid columns matched columnKey '{key}' ({matches.Count})."
+                $"Multiple {controlName} columns matched columnKey '{key}' ({matches.Count})."
             );
         }
 
         return matches[0];
+    }
+
+    /// <summary>
+    /// Throws when <paramref name="row"/> is outside the items control's items.
+    /// </summary>
+    /// <param name="itemsControl">Target items control.</param>
+    /// <param name="row">Zero-based row index.</param>
+    /// <exception cref="ElementActionException">The row index is invalid or out of range.</exception>
+    internal static void EnsureItemsIndex(ItemsControl itemsControl, int row)
+    {
+        if (row < 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.row must be >= 0.");
+        }
+
+        if (row >= itemsControl.Items.Count)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Row index {row} is out of range (count={itemsControl.Items.Count}).");
+        }
     }
 
     /// <summary>
@@ -85,16 +122,7 @@ internal static class WpfDataGridCells
     /// <exception cref="ElementActionException">The row index is invalid or out of range.</exception>
     internal static void EnsureRowIndex(DataGrid dataGrid, int row)
     {
-        if (row < 0)
-        {
-            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.row must be >= 0.");
-        }
-
-        if (row >= dataGrid.Items.Count)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Row index {row} is out of range (count={dataGrid.Items.Count}).");
-        }
-
+        EnsureItemsIndex(dataGrid, row);
         if (ReferenceEquals(dataGrid.Items[row], CollectionView.NewItemPlaceholder))
         {
             throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Row index {row} targets CollectionView.NewItemPlaceholder.");
