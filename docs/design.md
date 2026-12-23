@@ -213,7 +213,8 @@ Graft/
 │   │   └── Agent.cs
 │   │
 │   ├── Graft.Instrumentation.Wpf/        # WPF adapter (imports the analyzer)
-│   │   └── WpfElementAdapter.cs
+│   │   ├── WpfGraft.cs
+│   │   └── WpfElement*.cs
 │   │
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia adapter (imports the analyzer)
 │   │   └── AvaloniaElementAdapter.cs
