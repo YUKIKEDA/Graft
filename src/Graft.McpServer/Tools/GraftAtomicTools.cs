@@ -1615,6 +1615,38 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Arms the next Graft OpenFile seam with multiple file paths (OK, one-shot).
+    /// </summary>
+    /// <param name="paths">File paths to return when <c>Multiselect</c> is enabled.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_arm_open_files")]
+    [Description("Arm the next OpenFileDialog.ShowDialog (RunDialog seam) to return multiple paths when Multiselect is enabled (one-shot).")]
+    public partial Task<CallToolResult> ArmOpenFiles(
+        [Description("File paths to return (inside the allowed roots).")] string[] paths,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                if (paths is null || paths.Length == 0)
+                {
+                    throw new ArgumentException("At least one path is required.", nameof(paths));
+                }
+
+                var allowedPaths = new string[paths.Length];
+                for (var i = 0; i < paths.Length; i++)
+                {
+                    allowedPaths[i] = McpPathPolicy.EnsureAllowed(paths[i], $"paths[{i}]");
+                }
+
+                await session.ArmOpenFileAsync(allowedPaths, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(new JsonObject { ["paths"] = new JsonArray(allowedPaths.Select(p => JsonValue.Create(p)).ToArray()) });
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Arms the next MessageBox.Show with a MessageBoxResult (one-shot).
     /// </summary>
     /// <param name="result">MessageBoxResult name: None, OK, Cancel, Yes, or No.</param>
@@ -1631,6 +1663,34 @@ public sealed partial class GraftAtomicTools
             {
                 await session.ArmMessageBoxAsync(result, cancellationToken).ConfigureAwait(false);
                 return ToolResults.Ok(new JsonObject { ["result"] = result });
+            },
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_get_last_message_box")]
+    [Description("Return the text, caption, button, and icon captured from the most recent intercepted MessageBox.Show call.")]
+    public partial Task<CallToolResult> GetLastMessageBox(CancellationToken cancellationToken = default) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var capture = await session.GetLastMessageBoxAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(
+                    capture is null
+                        ? new JsonObject { ["captured"] = false }
+                        : new JsonObject
+                        {
+                            ["captured"] = true,
+                            ["text"] = capture.Text,
+                            ["caption"] = capture.Caption,
+                            ["button"] = capture.Button,
+                            ["icon"] = capture.Icon,
+                        }
+                );
             },
             cancellationToken
         );

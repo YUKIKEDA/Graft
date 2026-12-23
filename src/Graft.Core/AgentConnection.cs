@@ -986,6 +986,49 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>armOpenFile</c> to arm the next Graft OpenFile seam with one or more paths (OK).
+    /// </summary>
+    /// <param name="paths">File paths to return from the seam.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when arming succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ArmOpenFileAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            throw new ArgumentException("At least one path is required.", nameof(paths));
+        }
+
+        var pathArray = new string[paths.Count];
+        for (var i = 0; i < paths.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(paths[i]))
+            {
+                throw new ArgumentException($"paths[{i}] must be a non-empty string.", nameof(paths));
+            }
+
+            pathArray[i] = paths[i];
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ArmOpenFile,
+                    Params = JsonMessageCodec.SerializeParams(new DialogPathParams { Paths = pathArray }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "armOpenFile failed.");
+    }
+
+    /// <summary>
     /// Calls <c>armOpenFileCancel</c> to arm the next Graft OpenFile seam as cancel.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -1139,6 +1182,37 @@ public sealed partial class AgentConnection : IAsyncDisposable
             .ConfigureAwait(false);
 
         EnsureOk(response, "armMessageBox failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>getLastMessageBox</c> to inspect the most recent intercepted <c>MessageBox.Show</c> payload.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured payload, or <see langword="null"/> if none was intercepted since the last reset.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task<MessageBoxCapture?> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.GetLastMessageBox,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "getLastMessageBox failed.");
+        if (response.Result is not { ValueKind: JsonValueKind.Object } resultElement)
+        {
+            return null;
+        }
+
+        return resultElement.Deserialize<MessageBoxCapture>(JsonMessageCodec.Options);
     }
 
     /// <summary>

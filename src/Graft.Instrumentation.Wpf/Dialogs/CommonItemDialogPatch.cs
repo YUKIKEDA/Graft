@@ -48,6 +48,8 @@ internal static class CommonItemDialogPatch
         );
     }
 
+    private static readonly FieldInfo? ItemNamesField = ResolveItemNamesField();
+
     private static MethodInfo? ResolveRunDialogMethod()
     {
         var commonItemDialog = AccessTools.TypeByName("Microsoft.Win32.CommonItemDialog");
@@ -61,6 +63,21 @@ internal static class CommonItemDialogPatch
         }
 
         return AccessTools.Method(typeof(FileDialog), "RunDialog", [typeof(IntPtr)]);
+    }
+
+    private static FieldInfo? ResolveItemNamesField()
+    {
+        var commonItemDialog = AccessTools.TypeByName("Microsoft.Win32.CommonItemDialog");
+        if (commonItemDialog is not null)
+        {
+            var field = AccessTools.Field(commonItemDialog, "_itemNames");
+            if (field is not null)
+            {
+                return field;
+            }
+        }
+
+        return AccessTools.Field(typeof(FileDialog), "_fileNames");
     }
 
     /// <summary>
@@ -81,7 +98,7 @@ internal static class CommonItemDialogPatch
     {
         if (__instance is OpenFileDialog open)
         {
-            return TryApplyFileArm(open, DialogArm.OpenFile.TryConsume, ref __result);
+            return TryApplyOpenFileArm(open, ref __result);
         }
 
         if (__instance is SaveFileDialog save)
@@ -95,6 +112,34 @@ internal static class CommonItemDialogPatch
         }
 
         return true;
+    }
+
+    private static bool TryApplyOpenFileArm(OpenFileDialog dialog, ref bool result)
+    {
+        if (!DialogArm.OpenFile.TryConsumePaths(out var paths, out var canceled))
+        {
+            return true;
+        }
+
+        if (canceled)
+        {
+            result = false;
+            return false;
+        }
+
+        dialog.FileName = paths[0];
+        if (paths.Length > 1 && dialog.Multiselect)
+        {
+            if (ItemNamesField is null)
+            {
+                throw new InvalidOperationException("Could not locate CommonItemDialog._itemNames or FileDialog._fileNames for multiselect seam.");
+            }
+
+            ItemNamesField.SetValue(dialog, (string[])paths.Clone());
+        }
+
+        result = true;
+        return false;
     }
 
     private static bool TryApplyFileArm(FileDialog dialog, TryConsumeArm tryConsume, ref bool result)

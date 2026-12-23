@@ -196,4 +196,61 @@ public sealed class DialogArmTests
 
         Assert.Fail("Expected dialog and MessageBox arms to reset after client disconnect.");
     }
+
+    /// <summary>
+    /// ArmPaths returns all armed paths once via TryConsumePaths and the first path via TryConsume.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - DialogArm.OpenFile starts clean (Reset).
+    ///
+    /// Steps:
+    /// - ArmPaths with two paths.
+    /// - Call TryConsumePaths twice.
+    /// - Re-arm with the same two paths and call TryConsume.
+    ///
+    /// Expected:
+    /// - First TryConsumePaths returns both paths with canceled=false; second returns false.
+    /// - TryConsume returns the first path.
+    /// </remarks>
+    [Fact]
+    public void ArmPaths_IsOneShot_ReturnsAllPathsAndFirstPath()
+    {
+        DialogArm.OpenFile.Reset();
+        var input = new[] { @"C:\one.txt", @"C:\two.txt" };
+
+        DialogArm.OpenFile.ArmPaths(input);
+        Assert.True(DialogArm.OpenFile.TryConsumePaths(out var paths, out var canceled));
+        Assert.False(canceled);
+        Assert.Equal(input, paths);
+        Assert.False(DialogArm.OpenFile.TryConsumePaths(out _, out _));
+
+        DialogArm.OpenFile.ArmPaths(input);
+        Assert.True(DialogArm.OpenFile.TryConsume(out var firstPath, out canceled));
+        Assert.False(canceled);
+        Assert.Equal(@"C:\one.txt", firstPath);
+    }
+
+    /// <summary>
+    /// ArmPaths rejects empty lists and whitespace entries.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - DialogArm.OpenFile starts clean (Reset).
+    ///
+    /// Steps:
+    /// - Call ArmPaths with an empty array and with an array containing a blank entry.
+    ///
+    /// Expected:
+    /// - Throws ArgumentException in both cases without arming DialogArm.OpenFile.
+    /// </remarks>
+    [Fact]
+    public void ArmPaths_EmptyOrBlankEntry_Throws()
+    {
+        DialogArm.OpenFile.Reset();
+
+        Assert.Throws<ArgumentException>(() => DialogArm.OpenFile.ArmPaths([]));
+        Assert.Throws<ArgumentException>(() => DialogArm.OpenFile.ArmPaths([@"C:\valid.txt", " "]));
+        Assert.False(DialogArm.OpenFile.HasPendingArm);
+    }
 }

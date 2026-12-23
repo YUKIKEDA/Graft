@@ -325,6 +325,24 @@ public sealed class GraftSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Arms the next <c>OpenFileDialog.ShowDialog</c> (via RunDialog seam) to return one or more <paramref name="paths"/> (one-shot).
+    /// </summary>
+    /// <param name="paths">File paths to return when <c>Multiselect</c> is enabled (the first path also populates <c>FileName</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when arming succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task ArmOpenFileAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            throw new ArgumentException("At least one path is required.", nameof(paths));
+        }
+
+        return RunArmAsync(FailureSteps.ArmOpenFile, string.Join(", ", paths), ct => _connection.ArmOpenFileAsync(paths, ct), cancellationToken);
+    }
+
+    /// <summary>
     /// Arms the next <c>OpenFileDialog.ShowDialog</c> (via RunDialog seam) as cancel (one-shot).
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -388,6 +406,26 @@ public sealed class GraftSession : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(result);
         return RunArmAsync(FailureSteps.ArmMessageBox, result, ct => _connection.ArmMessageBoxAsync(result, ct), cancellationToken);
+    }
+
+    /// <summary>
+    /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured text, caption, button, and icon, or <see langword="null"/> if none was intercepted.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<MessageBoxCapture?> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var capture = await _connection.GetLastMessageBoxAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.GetLastMessageBox, capture?.Caption ?? capture?.Text, cancellationToken).ConfigureAwait(false);
+            return capture;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetLastMessageBox, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

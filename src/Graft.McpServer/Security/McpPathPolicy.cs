@@ -118,7 +118,18 @@ public static class McpPathPolicy
                     _ = EnsureAllowed(screenshot.Path, "screenshot.path");
                     break;
                 case ArmOpenFileOperation armOpenFile:
-                    _ = EnsureAllowed(armOpenFile.Path, "armOpenFile.path");
+                    if (armOpenFile.Paths is { Count: > 0 } paths)
+                    {
+                        foreach (var entry in paths)
+                        {
+                            _ = EnsureAllowed(entry, "armOpenFile.paths");
+                        }
+                    }
+                    else
+                    {
+                        _ = EnsureAllowed(armOpenFile.Path, "armOpenFile.path");
+                    }
+
                     break;
                 case ArmSaveFileOperation armSaveFile:
                     _ = EnsureAllowed(armSaveFile.Path, "armSaveFile.path");
