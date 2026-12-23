@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -95,7 +94,7 @@ internal sealed class WpfElementScroller : IElementScroller
         if (index is null)
         {
             element.BringIntoView();
-            element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(element);
             return ToIdentity(element, automationId);
         }
 
@@ -117,7 +116,7 @@ internal sealed class WpfElementScroller : IElementScroller
         }
 
         container.BringIntoView();
-        container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(container);
         return ToIdentity(container);
     }
 
@@ -136,7 +135,7 @@ internal sealed class WpfElementScroller : IElementScroller
         }
 
         container.BringIntoView();
-        container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(container);
         return ToIdentity(container);
     }
 
@@ -157,7 +156,7 @@ internal sealed class WpfElementScroller : IElementScroller
             }
 
             container.BringIntoView();
-            container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(container);
             return ToIdentity(container);
         }
         finally
@@ -172,7 +171,7 @@ internal sealed class WpfElementScroller : IElementScroller
         if (WpfItemContainers.RealizeContainer(itemsControl, index) is FrameworkElement existing)
         {
             existing.BringIntoView();
-            existing.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(existing);
             return ToIdentity(existing);
         }
 

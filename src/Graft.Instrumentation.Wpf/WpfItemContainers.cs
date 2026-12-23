@@ -4,7 +4,6 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
-using System.Windows.Threading;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
 
@@ -49,7 +48,7 @@ internal static class WpfItemContainers
 
         while (generator.Status != GeneratorStatus.ContainersGenerated && deadline.Elapsed < effectiveTimeout)
         {
-            PumpFor(itemsControl.Dispatcher, TimeSpan.FromMilliseconds(15));
+            WpfDispatch.Delay(itemsControl.Dispatcher, TimeSpan.FromMilliseconds(15));
             itemsControl.UpdateLayout();
             WpfDispatch.Idle(itemsControl);
         }
@@ -237,20 +236,5 @@ internal static class WpfItemContainers
         }
 
         return null;
-    }
-
-    private static void PumpFor(Dispatcher dispatcher, TimeSpan duration)
-    {
-        var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(duration, DispatcherPriority.Background, (_, _) => frame.Continue = false, dispatcher);
-        timer.Start();
-        try
-        {
-            Dispatcher.PushFrame(frame);
-        }
-        finally
-        {
-            timer.Stop();
-        }
     }
 }

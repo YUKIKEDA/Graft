@@ -188,20 +188,26 @@ internal static class WpfDispatch
     /// </summary>
     /// <param name="dispatcher">UI dispatcher.</param>
     /// <param name="duration">Wait duration.</param>
-    /// <param name="cancellationToken">Optional cancellation token that ends the wait early.</param>
+    /// <param name="cancellationToken">Optional cancellation token; defaults to <see cref="Agent.ShutdownToken"/> when not cancelable.</param>
     internal static void Delay(Dispatcher dispatcher, TimeSpan duration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
-        if (duration <= TimeSpan.Zero || cancellationToken.IsCancellationRequested)
+        if (duration <= TimeSpan.Zero || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        var effectiveToken = cancellationToken.CanBeCanceled ? cancellationToken : Agent.ShutdownToken;
+        if (effectiveToken.IsCancellationRequested)
         {
             return;
         }
 
         if (!dispatcher.CheckAccess())
         {
-            if (cancellationToken.CanBeCanceled)
+            if (effectiveToken.CanBeCanceled)
             {
-                _ = cancellationToken.WaitHandle.WaitOne(duration);
+                _ = effectiveToken.WaitHandle.WaitOne(duration);
             }
             else
             {
@@ -211,32 +217,36 @@ internal static class WpfDispatch
             return;
         }
 
-        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
-        {
-            return;
-        }
-
         var frame = new DispatcherFrame();
 
         // Use Send so continuous Render/Normal animation work cannot starve the delay/timeout deadline.
-        var timer = new DispatcherTimer(duration, DispatcherPriority.Send, (_, _) => frame.Continue = false, dispatcher);
-        using var registration = cancellationToken.CanBeCanceled
-            ? cancellationToken.Register(
+        var timer = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = duration };
+
+        void Stop()
+        {
+            timer.Stop();
+            frame.Continue = false;
+        }
+
+        timer.Tick += (_, _) => Stop();
+        using var registration = effectiveToken.CanBeCanceled
+            ? effectiveToken.Register(
                 static state =>
                 {
-                    var (targetDispatcher, targetFrame) = ((Dispatcher, DispatcherFrame))state!;
+                    var (targetDispatcher, stop) = ((Dispatcher, Action))state!;
                     if (!targetDispatcher.HasShutdownStarted && !targetDispatcher.HasShutdownFinished)
                     {
-                        _ = targetDispatcher.BeginInvoke(() => targetFrame.Continue = false, DispatcherPriority.Send);
+                        _ = targetDispatcher.BeginInvoke(DispatcherPriority.Send, stop);
                     }
                 },
-                (dispatcher, frame)
+                (dispatcher, (Action)Stop)
             )
             : default;
+
         timer.Start();
         try
         {
-            if (!cancellationToken.IsCancellationRequested)
+            if (!effectiveToken.IsCancellationRequested)
             {
                 Dispatcher.PushFrame(frame);
             }
