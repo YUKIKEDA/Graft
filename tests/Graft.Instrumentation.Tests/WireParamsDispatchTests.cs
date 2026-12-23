@@ -35,6 +35,8 @@ public sealed class WireParamsDispatchTests : IDisposable
           "left": "l",
           "top": "t",
           "state": 1,
+          "utcTime": 1,
+          "deltaMs": "d",
           "row": "r",
           "column": "c",
           "index": "i",
@@ -99,6 +101,9 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.GetLastMessageBox] = (null, null),
         [ProtocolMethods.GetDiagnostics] = (null, null),
         [ProtocolMethods.ClearDiagnostics] = (null, null),
+        [ProtocolMethods.SetFixedTime] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.AdvanceTime] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.ResetClock] = (null, null),
     };
 
     private readonly string _pipeName = "graft-params-" + Guid.NewGuid().ToString("N");

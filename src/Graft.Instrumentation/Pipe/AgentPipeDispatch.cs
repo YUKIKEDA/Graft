@@ -538,8 +538,47 @@ internal sealed partial class AgentPipeServer
                 ),
             [ProtocolMethods.ClearDiagnostics] = (server, request) =>
                 Call(request, server.Backend?.AppDiagnostics, diagnosticsMissing, diagnostics => diagnostics.ClearDiagnostics(), MapAllFailed),
+            [ProtocolMethods.SetFixedTime] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var utcTime = RequestParamsReader.ReadSetFixedTime(request.Params);
+                        var clock = RequireRegisteredClock();
+                        clock.SetFixedTime(utcTime);
+                        return Ok(request.Id);
+                    }
+                ),
+            [ProtocolMethods.AdvanceTime] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var delta = RequestParamsReader.ReadAdvanceTime(request.Params);
+                        var clock = RequireRegisteredClock();
+                        clock.AdvanceTime(delta);
+                        return Ok(request.Id);
+                    }
+                ),
+            [ProtocolMethods.ResetClock] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var clock = RequireRegisteredClock();
+                        clock.Reset();
+                        return Ok(request.Id);
+                    }
+                ),
         };
     }
+
+    private static GraftClock RequireRegisteredClock() =>
+        GraftClock.Registered
+        ?? throw new ElementActionException(
+            GraftErrorCodes.ActionFailed,
+            "No GraftClock is registered. Inject GraftClock.Current or call GraftClock.Register() before using clock commands."
+        );
 
     private static DispatchResult Expand(AgentPipeServer server, RequestMessage request, bool expand)
     {

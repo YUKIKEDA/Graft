@@ -126,6 +126,8 @@ public sealed class RequestParamsRoundTripTests
             },
             "category"
         );
+        AssertRoundTrip(new SetFixedTimeParams { UtcTime = "2026-06-01T12:00:00Z" }, "utcTime");
+        AssertRoundTrip(new AdvanceTimeParams { DeltaMs = 250 }, "deltaMs");
 
         var cellWithoutValue = JsonMessageCodec.SerializeParams(
             new CellParams

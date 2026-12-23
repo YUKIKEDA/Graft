@@ -46,6 +46,8 @@ public sealed class McpHostSmokeTests
         Assert.Contains(tools, t => t.Name == "graft_move_window");
         Assert.Contains(tools, t => t.Name == "graft_set_window_state");
         Assert.Contains(tools, t => t.Name == "graft_get_diagnostics");
+        Assert.Contains(tools, t => t.Name == "graft_set_fixed_time");
+        Assert.Contains(tools, t => t.Name == "graft_advance_time");
 
         var result = await client.CallToolAsync("graft_ping", new Dictionary<string, object?>(), cancellationToken: CancellationToken.None);
 

@@ -101,6 +101,8 @@ public static class ScenarioJson
         [ScenarioActions.ArmOpenFolderCancel] = Props("action"),
         [ScenarioActions.ArmMessageBox] = Props("action", "result"),
         [ScenarioActions.InvokeOpeningWindow] = Props("action", "automationId", "target", "waitForNewWindow"),
+        [ScenarioActions.SetFixedTime] = Props("action", "utcTime"),
+        [ScenarioActions.AdvanceTime] = Props("action", "deltaMs"),
     };
 
     /// <summary>
@@ -307,9 +309,40 @@ public static class ScenarioJson
             ScenarioActions.WaitForWindow => CompileWaitForWindow(step, index),
             ScenarioActions.WaitForWindowClosed => CompileWaitForWindowClosed(step, index),
             ScenarioActions.InvokeOpeningWindow => CompileInvokeOpeningWindow(step, index),
+            ScenarioActions.SetFixedTime => CompileSetFixedTime(step, index),
+            ScenarioActions.AdvanceTime => CompileAdvanceTime(step, index),
             ScenarioActions.Group => CompileGroup(step, index),
             _ => throw Invalid($"steps[{index}] has unknown action '{action}'."),
         };
+    }
+
+    private static SetFixedTimeOperation CompileSetFixedTime(JsonElement step, int index)
+    {
+        var raw = RequireNonEmptyString(step, "utcTime", index);
+        if (
+            !DateTimeOffset.TryParse(
+                raw,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind | System.Globalization.DateTimeStyles.AssumeUniversal,
+                out var timestamp
+            )
+        )
+        {
+            throw Invalid($"steps[{index}].utcTime must be a valid ISO-8601 timestamp.");
+        }
+
+        return new SetFixedTimeOperation(timestamp.ToUniversalTime());
+    }
+
+    private static AdvanceTimeOperation CompileAdvanceTime(JsonElement step, int index)
+    {
+        var deltaMs = RequireFiniteNumber(step, "deltaMs", index);
+        if (deltaMs < 0)
+        {
+            throw Invalid($"steps[{index}].deltaMs must be >= 0.");
+        }
+
+        return new AdvanceTimeOperation(deltaMs);
     }
 
     private static GroupOperation CompileGroup(JsonElement step, int index)

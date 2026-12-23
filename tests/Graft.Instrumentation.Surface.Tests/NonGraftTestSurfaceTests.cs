@@ -32,6 +32,10 @@ public sealed class NonGraftTestSurfaceTests
         Assert.Null(typeof(Agent).GetMethod("Stop"));
         Assert.Null(assembly.GetType("Graft.Instrumentation.Pipe.AgentPipeServer"));
         Assert.Null(assembly.GetType("Graft.Instrumentation.Input.InputInjector"));
+        Assert.Same(TimeProvider.System, GraftClock.Current);
+        Assert.Null(typeof(GraftClock).GetMethod("SetFixedTime"));
+        Assert.Null(typeof(GraftClock).GetMethod("AdvanceTime"));
+        Assert.Null(typeof(GraftClock).GetMethod("Reset"));
     }
 
     /// <summary>

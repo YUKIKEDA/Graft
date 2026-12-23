@@ -189,4 +189,10 @@ public static class ScenarioActions
 
     /// <summary>Invoke an element that may open a window (modal-safe).</summary>
     public const string InvokeOpeningWindow = FailureSteps.InvokeOpeningWindow;
+
+    /// <summary>Pin the app's registered GraftClock to an ISO-8601 UTC timestamp.</summary>
+    public const string SetFixedTime = FailureSteps.SetFixedTime;
+
+    /// <summary>Advance the app's registered GraftClock by deltaMs milliseconds.</summary>
+    public const string AdvanceTime = FailureSteps.AdvanceTime;
 }

@@ -58,5 +58,8 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.GetLastMessageBox] = typeof(EmptyParams),
             [ProtocolMethods.GetDiagnostics] = typeof(EmptyParams),
             [ProtocolMethods.ClearDiagnostics] = typeof(EmptyParams),
+            [ProtocolMethods.SetFixedTime] = typeof(SetFixedTimeParams),
+            [ProtocolMethods.AdvanceTime] = typeof(AdvanceTimeParams),
+            [ProtocolMethods.ResetClock] = typeof(EmptyParams),
         };
 }

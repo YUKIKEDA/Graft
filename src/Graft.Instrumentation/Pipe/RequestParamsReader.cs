@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
@@ -375,6 +376,46 @@ internal static class RequestParamsReader
     {
         var parsed = Read<MessageBoxArmParams>(paramsElement);
         return RequireString(parsed.Value.Result, "result", allowEmpty: false);
+    }
+
+    public static DateTimeOffset ReadSetFixedTime(JsonElement? paramsElement)
+    {
+        var parsed = Read<SetFixedTimeParams>(paramsElement);
+        var utcTime = RequireString(parsed.Value.UtcTime, "utcTime", allowEmpty: false);
+        if (
+            !DateTimeOffset.TryParse(
+                utcTime,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind | DateTimeStyles.AssumeUniversal,
+                out var timestamp
+            )
+        )
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.utcTime must be a valid ISO-8601 timestamp.");
+        }
+
+        return timestamp.ToUniversalTime();
+    }
+
+    public static TimeSpan ReadAdvanceTime(JsonElement? paramsElement)
+    {
+        var parsed = Read<AdvanceTimeParams>(paramsElement);
+        if (!parsed.HadObject)
+        {
+            throw new InvalidParamsException("params.deltaMs is required.");
+        }
+
+        if (parsed.Value.DeltaMs is not double deltaMs)
+        {
+            throw new InvalidParamsException("params.deltaMs must be a number.");
+        }
+
+        if (!double.IsFinite(deltaMs) || deltaMs < 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.deltaMs must be a non-negative finite number.");
+        }
+
+        return TimeSpan.FromMilliseconds(deltaMs);
     }
 
     private static (ElementSelector Selector, int Row, int? Column, string? ColumnKey, CellParams Raw) ReadCellCore(JsonElement? paramsElement)
