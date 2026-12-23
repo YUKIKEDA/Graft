@@ -487,6 +487,7 @@ internal static class WpfVisualTreeWalkerTests
         }
 
         ExerciseHandleInvalidationAndMaxDepth(windows, originalId);
+        ExerciseMenuHeaderAndOverlayHandles(windows, originalId);
     }
 
     private static void ExerciseHandleInvalidationAndMaxDepth(Graft.Instrumentation.Windows.IWindowCatalog windows, int originalId)
@@ -654,6 +655,175 @@ internal static class WpfVisualTreeWalkerTests
         }
     }
 
+    private static void ExerciseMenuHeaderAndOverlayHandles(Graft.Instrumentation.Windows.IWindowCatalog windows, int originalId)
+    {
+        var menuBar = new Menu();
+
+        var headerTb = new TextBlock { Text = "RichHeader" };
+        AutomationProperties.SetAutomationId(headerTb, "MenuHeaderTb");
+        var iconBorder = new Border { Width = 12, Height = 12 };
+        AutomationProperties.SetAutomationId(iconBorder, "MenuIconBorder");
+        var richMenu = new MenuItem
+        {
+            Header = new StackPanel { Children = { headerTb } },
+            Icon = iconBorder,
+        };
+        AutomationProperties.SetAutomationId(richMenu, "RichMenu");
+        var submenuChild = new MenuItem { Header = "SubChild" };
+        AutomationProperties.SetAutomationId(submenuChild, "ClosedSubmenuChild");
+        richMenu.Items.Add(submenuChild);
+
+        var buttonHeader = new Button { Content = "HeaderAction" };
+        AutomationProperties.SetAutomationId(buttonHeader, "HeaderBtn");
+        var buttonHeaderMenu = new MenuItem { Header = buttonHeader };
+
+        var fileMenu = new MenuItem { Header = "_File" };
+        AutomationProperties.SetAutomationId(fileMenu, "FileMenu");
+        fileMenu.ItemsSource = new[] { "BoundSub" };
+
+        menuBar.Items.Add(richMenu);
+        menuBar.Items.Add(buttonHeaderMenu);
+        menuBar.Items.Add(fileMenu);
+
+        var cmHost = new Button { Content = "CmOwner" };
+        var cm = new ContextMenu();
+        var cmSubHeaderTb = new TextBlock { Text = "CmSubHeader" };
+        AutomationProperties.SetAutomationId(cmSubHeaderTb, "CmSubHeaderTb");
+        var cmItem = new MenuItem { Header = cmSubHeaderTb };
+        var cmItemTip = new ToolTip { Content = "TipInContextMenu" };
+        AutomationProperties.SetAutomationId(cmItemTip, "TipOnCmItem");
+        cmItem.ToolTip = cmItemTip;
+        var cmNestedSubItem = new MenuItem { Header = "NestedSub" };
+        var cmNestedSubTip = new ToolTip { Content = "TipInNestedSubmenu" };
+        AutomationProperties.SetAutomationId(cmNestedSubTip, "TipOnNestedCmSubItem");
+        cmNestedSubItem.ToolTip = cmNestedSubTip;
+        cmItem.Items.Add(cmNestedSubItem);
+        cm.Items.Add(cmItem);
+        cmHost.ContextMenu = cm;
+
+        var panel = new StackPanel();
+        panel.Children.Add(menuBar);
+        panel.Children.Add(cmHost);
+
+        var window = new Window
+        {
+            Title = "Graft Menu Header And Overlay Handle Test",
+            Width = 300,
+            Height = 200,
+            Content = panel,
+        };
+
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+
+            cm.IsOpen = true;
+            cmItemTip.IsOpen = true;
+            window.UpdateLayout();
+
+            var tree = WpfVisualTreeWalker.Capture(window, new GetTreeOptions());
+            var headerTbNode = FindByAutomationId(tree.Root, "MenuHeaderTb");
+            var iconBorderNode = FindByAutomationId(tree.Root, "MenuIconBorder");
+            var headerBtnNode = FindByAutomationId(tree.Root, "HeaderBtn");
+            var fileMenuNode = FindByAutomationId(tree.Root, "FileMenu");
+            var cmSubHeaderNode = FindByAutomationId(tree.Root, "CmSubHeaderTb");
+            var cmTipNode = FindByAutomationId(tree.Root, "TipOnCmItem");
+            Assert.NotNull(headerTbNode);
+            Assert.NotNull(iconBorderNode);
+            Assert.NotNull(headerBtnNode);
+            Assert.NotNull(fileMenuNode);
+            Assert.NotNull(cmSubHeaderNode);
+            Assert.NotNull(cmTipNode);
+            var accessTextNode = FindByControlType(fileMenuNode, nameof(AccessText));
+            Assert.NotNull(accessTextNode);
+
+            Assert.Same(
+                headerTb,
+                WpfVisualTreeWalker.ResolveForScreenshot(window, new ElementSelector { RuntimeId = headerTbNode.RuntimeId }).Target
+            );
+            Assert.Same(
+                iconBorder,
+                WpfVisualTreeWalker.ResolveForScreenshot(window, new ElementSelector { RuntimeId = iconBorderNode.RuntimeId }).Target
+            );
+            Assert.Same(
+                buttonHeader,
+                WpfVisualTreeWalker.ResolveForScreenshot(window, new ElementSelector { RuntimeId = headerBtnNode.RuntimeId }).Target
+            );
+            var resolvedAccessText = WpfVisualTreeWalker
+                .ResolveForScreenshot(window, new ElementSelector { RuntimeId = accessTextNode.RuntimeId })
+                .Target;
+            Assert.Equal("_File", Assert.IsType<AccessText>(resolvedAccessText).Text);
+            Assert.Same(
+                cmSubHeaderTb,
+                WpfVisualTreeWalker.ResolveForScreenshot(window, new ElementSelector { RuntimeId = cmSubHeaderNode.RuntimeId }).Target
+            );
+            Assert.Same(cmItemTip, WpfVisualTreeWalker.ResolveForScreenshot(window, new ElementSelector { RuntimeId = cmTipNode.RuntimeId }).Target);
+
+            // Open nested submenu inside ContextMenu and verify its ToolTip (PlacementTarget == null) resolves while open.
+            cmItem.IsSubmenuOpen = true;
+            cmNestedSubTip.IsOpen = true;
+            window.UpdateLayout();
+            var nestedOpenTree = WpfVisualTreeWalker.Capture(window, new GetTreeOptions());
+            var nestedTipNode = FindByAutomationId(nestedOpenTree.Root, "TipOnNestedCmSubItem");
+            Assert.NotNull(nestedTipNode);
+            Assert.Same(
+                cmNestedSubTip,
+                WpfVisualTreeWalker.ResolveForScreenshot(window, new ElementSelector { RuntimeId = nestedTipNode.RuntimeId }).Target
+            );
+            cmNestedSubTip.IsOpen = false;
+            cmItem.IsSubmenuOpen = false;
+            window.UpdateLayout();
+
+            // Closing the ContextMenu invalidates the cached ToolTip handle.
+            cm.IsOpen = false;
+            window.UpdateLayout();
+            var cmTipSelector = new ElementSelector { RuntimeId = cmTipNode.RuntimeId };
+            var cmTipEx = Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, cmTipSelector));
+            Assert.Equal(GraftErrorCodes.ElementNotFound, cmTipEx.Code);
+            cmItemTip.IsOpen = false;
+
+            // Open direct and ItemsSource-backed submenus one at a time (a Menu keeps only one open), cache handles, then close and assert rejection.
+            richMenu.IsSubmenuOpen = true;
+            window.UpdateLayout();
+            var openDirectTree = WpfVisualTreeWalker.Capture(window, new GetTreeOptions());
+            var submenuChildNode = FindByAutomationId(openDirectTree.Root, "ClosedSubmenuChild");
+            Assert.NotNull(submenuChildNode);
+
+            richMenu.IsSubmenuOpen = false;
+            window.UpdateLayout();
+            var submenuChildSelector = new ElementSelector { RuntimeId = submenuChildNode.RuntimeId };
+            var submenuChildEx = Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, submenuChildSelector));
+            Assert.Equal(GraftErrorCodes.ElementNotFound, submenuChildEx.Code);
+
+            fileMenu.IsSubmenuOpen = true;
+            window.UpdateLayout();
+            var boundContainer = fileMenu.ItemContainerGenerator.ContainerFromIndex(0) as MenuItem;
+            Assert.NotNull(boundContainer);
+            AutomationProperties.SetAutomationId(boundContainer, "BoundSubmenuContainer");
+            var openBoundTree = WpfVisualTreeWalker.Capture(window, new GetTreeOptions());
+            var boundSubmenuNode = FindByAutomationId(openBoundTree.Root, "BoundSubmenuContainer");
+            Assert.NotNull(boundSubmenuNode);
+
+            fileMenu.IsSubmenuOpen = false;
+            window.UpdateLayout();
+            var boundSubmenuSelector = new ElementSelector { RuntimeId = boundSubmenuNode.RuntimeId };
+            var boundSubmenuEx = Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, boundSubmenuSelector));
+            Assert.Equal(GraftErrorCodes.ElementNotFound, boundSubmenuEx.Code);
+        }
+        finally
+        {
+            cmNestedSubTip.IsOpen = false;
+            cmItem.IsSubmenuOpen = false;
+            cmItemTip.IsOpen = false;
+            cm.IsOpen = false;
+            richMenu.IsSubmenuOpen = false;
+            fileMenu.IsSubmenuOpen = false;
+            windows.SwitchWindow(originalId);
+            window.Close();
+        }
+    }
+
     private static TreeNode? FindByAutomationId(TreeNode node, string automationId)
     {
         if (string.Equals(node.AutomationId, automationId, StringComparison.Ordinal))
@@ -664,6 +834,25 @@ internal static class WpfVisualTreeWalkerTests
         foreach (var child in node.Children)
         {
             var match = FindByAutomationId(child, automationId);
+            if (match is not null)
+            {
+                return match;
+            }
+        }
+
+        return null;
+    }
+
+    private static TreeNode? FindByControlType(TreeNode node, string controlType)
+    {
+        if (string.Equals(node.ControlType, controlType, StringComparison.Ordinal))
+        {
+            return node;
+        }
+
+        foreach (var child in node.Children)
+        {
+            var match = FindByControlType(child, controlType);
             if (match is not null)
             {
                 return match;

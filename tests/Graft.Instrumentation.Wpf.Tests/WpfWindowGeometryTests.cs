@@ -144,8 +144,15 @@ public sealed class WpfWindowGeometryTests
         RunOnSta(() =>
         {
             var window = new Window();
-            var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyMove(window, left, top));
-            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            try
+            {
+                var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyMove(window, left, top));
+                Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 

@@ -43,7 +43,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
     /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
-    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, and screenshot window/OOM/empty-bounds guards
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, screenshot window/OOM/empty-bounds guards, and closed-MenuItem header/icon/AccessText and ContextMenu ToolTip handle resolution
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock

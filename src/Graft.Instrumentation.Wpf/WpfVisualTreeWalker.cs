@@ -291,7 +291,7 @@ internal static class WpfVisualTreeWalker
             }
 
             var parent = GetLogicalOrVisualParent(current);
-            if (parent is MenuItem parentMenu && !parentMenu.IsSubmenuOpen && !ReferenceEquals(parentMenu.Header, current))
+            if (parent is MenuItem parentMenu && !parentMenu.IsSubmenuOpen && IsMenuSubmenuChild(parentMenu, current))
             {
                 return false;
             }
@@ -318,6 +318,9 @@ internal static class WpfVisualTreeWalker
         return parent;
     }
 
+    private static bool IsMenuSubmenuChild(MenuItem menuItem, DependencyObject child) =>
+        menuItem.Items.Contains(child) || menuItem.ItemContainerGenerator.IndexFromContainer(child) >= 0;
+
     private static DependencyObject? FindOverlayOwner(DependencyObject root, DependencyObject overlay)
     {
         var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
@@ -336,9 +339,36 @@ internal static class WpfVisualTreeWalker
                 return fe;
             }
 
+            if (node is ToolTip { IsOpen: false } or ContextMenu { IsOpen: false } or Popup { IsOpen: false })
+            {
+                continue;
+            }
+
             if (node is Popup { IsOpen: true, Child: DependencyObject popupChild })
             {
                 stack.Push(popupChild);
+            }
+
+            if (node is FrameworkElement owner)
+            {
+                if (owner.ContextMenu is { IsOpen: true } openMenu)
+                {
+                    stack.Push(openMenu);
+                }
+
+                if (owner.ToolTip is ToolTip { IsOpen: true } openTip)
+                {
+                    stack.Push(openTip);
+                }
+            }
+
+            if (node is ContextMenu { IsOpen: true } menu)
+            {
+                PushMenuItemContainers(menu, stack);
+            }
+            else if (node is MenuItem { IsSubmenuOpen: true } menuItem)
+            {
+                PushMenuItemContainers(menuItem, stack);
             }
 
             if (node is Visual)
@@ -352,6 +382,18 @@ internal static class WpfVisualTreeWalker
         }
 
         return null;
+    }
+
+    private static void PushMenuItemContainers(ItemsControl menu, Stack<DependencyObject> stack)
+    {
+        foreach (var item in menu.Items)
+        {
+            var container = item as DependencyObject ?? menu.ItemContainerGenerator.ContainerFromItem(item);
+            if (container is not null)
+            {
+                stack.Push(container);
+            }
+        }
     }
 
     private static void CollectMatches(
