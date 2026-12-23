@@ -242,14 +242,14 @@ public static class TreeSelector
         ValidateFilter(selector.Has, selector.HasText);
     }
 
-    internal static void ValidateRelativeSelector(Selector selector)
+    internal static void ValidateRelativeSelector(Selector selector, int? nth = null)
     {
-        if (selector.Nth is < 0)
+        if (selector.Nth is < 0 || nth is < 0)
         {
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector.Nth must be >= 0 when specified.");
         }
 
-        if (!HasMatchCriterion(selector) && selector.Nth is null)
+        if (!HasMatchCriterion(selector) && (nth ?? selector.Nth) is null)
         {
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
         }
@@ -344,19 +344,10 @@ public static class TreeSelector
 
     private static IReadOnlyList<TreeNode> FilterAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth, IReadOnlyList<string> ancestors)
     {
-        ValidateRelativeSelector(selector);
-        if (nth is < 0)
-        {
-            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector.Nth must be >= 0 when specified.");
-        }
+        ValidateRelativeSelector(selector, nth);
 
         var index = nth ?? selector.Nth;
         var filtered = HasMatchCriterion(selector);
-        if (!filtered && index is null)
-        {
-            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
-        }
-
         var matches = filtered
             ? nodes.Where(node => Score(node, selector) > 0 && MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList()
             : nodes.Where(node => MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList();
@@ -370,19 +361,10 @@ public static class TreeSelector
 
     private static TreeNode ResolveAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth, string label, IReadOnlyList<string> ancestors)
     {
-        ValidateRelativeSelector(selector);
-        if (nth is < 0)
-        {
-            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector.Nth must be >= 0 when specified.");
-        }
+        ValidateRelativeSelector(selector, nth);
 
         var index = nth ?? selector.Nth;
         var filtered = HasMatchCriterion(selector);
-        if (!filtered && index is null)
-        {
-            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
-        }
-
         var matches = filtered
             ? nodes.Where(node => Score(node, selector) > 0 && MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList()
             : nodes.Where(node => MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList();

@@ -39,7 +39,7 @@ public sealed partial class ElementQuery
     {
         var poll = pollInterval ?? _session.WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
-        do
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (await attempt(cancellationToken).ConfigureAwait(false))
@@ -54,7 +54,11 @@ public sealed partial class ElementQuery
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        } while (Stopwatch.GetElapsedTime(started) < timeout);
+            if (Stopwatch.GetElapsedTime(started) >= timeout)
+            {
+                break;
+            }
+        }
 
         return false;
     }
