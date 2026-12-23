@@ -39,4 +39,14 @@ internal sealed class FakeElementInvoker : IElementInvoker
     public void ClickAt(ElementSelector selector, double offsetX, double offsetY) => Invoke(selector);
 
     public void Wheel(ElementSelector selector, int delta) => Invoke(selector);
+
+    public void MoveHuman(ElementSelector selector, HumanMouseMotion motion) => Invoke(selector);
+
+    public void ClickHuman(ElementSelector selector, HumanMouseMotion motion, string button, int pressMs) => Invoke(selector);
+
+    public void DoubleClickHuman(ElementSelector selector, HumanMouseMotion motion, int pressMs, int intervalMs) => Invoke(selector);
+
+    public void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs) => Invoke(from);
+
+    public void WheelHuman(ElementSelector selector, int delta, int steps, int intervalMs, int moveDurationMs) => Invoke(selector);
 }

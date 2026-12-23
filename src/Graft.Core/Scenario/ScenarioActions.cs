@@ -37,6 +37,24 @@ public static class ScenarioActions
     /// <summary>Scroll the mouse wheel over an element.</summary>
     public const string Wheel = FailureSteps.Wheel;
 
+    /// <summary>Move the cursor to an element along an eased trajectory.</summary>
+    public const string MoveHuman = FailureSteps.MoveHuman;
+
+    /// <summary>Move the cursor to an element along an eased trajectory and click.</summary>
+    public const string ClickHuman = FailureSteps.ClickHuman;
+
+    /// <summary>Move the cursor to an element along an eased trajectory and double-click.</summary>
+    public const string DoubleClickHuman = FailureSteps.DoubleClickHuman;
+
+    /// <summary>Drag from one element to another along an eased trajectory.</summary>
+    public const string DragHuman = FailureSteps.DragHuman;
+
+    /// <summary>Scroll the mouse wheel over an element in paced steps.</summary>
+    public const string WheelHuman = FailureSteps.WheelHuman;
+
+    /// <summary>Wait until an element's bounds stabilize and optionally check hit-test occlusion.</summary>
+    public const string WaitForStable = FailureSteps.WaitForStable;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 
@@ -115,6 +133,9 @@ public static class ScenarioActions
     /// <summary>Wait until an element is gone or not visible.</summary>
     public const string ExpectGone = FailureSteps.ExpectGone;
 
+    /// <summary>Expect the number of elements matching a selector.</summary>
+    public const string ExpectCount = FailureSteps.ExpectCount;
+
     /// <summary>Read a DataGrid cell display text.</summary>
     public const string GetCellText = FailureSteps.GetCellText;
 
@@ -165,6 +186,15 @@ public static class ScenarioActions
 
     /// <summary>Switch the agent target window.</summary>
     public const string SwitchWindow = FailureSteps.SwitchWindow;
+
+    /// <summary>Resize a window in device-independent pixels.</summary>
+    public const string ResizeWindow = FailureSteps.ResizeWindow;
+
+    /// <summary>Move a window in device-independent pixels.</summary>
+    public const string MoveWindow = FailureSteps.MoveWindow;
+
+    /// <summary>Set a window's state (normal, minimized, or maximized).</summary>
+    public const string SetWindowState = FailureSteps.SetWindowState;
 
     /// <summary>Wait for a window by title and/or automation id.</summary>
     public const string WaitForWindow = FailureSteps.WaitForWindow;

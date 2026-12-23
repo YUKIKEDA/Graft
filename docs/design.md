@@ -100,15 +100,15 @@ The process-injection layer (injector, bootstrap DLL) is unnecessary, so it was 
 If startup code for the agent is left in a release build, a production app exposes a named pipe that can run commands. That is a serious security hole.
 The source of truth is the following (`#if DEBUG` alone, or a run-time flag alone, is not the policy).
 
-- **Compile time:** outside the dedicated symbol `GRAFT_TEST`, the `Agent.Start` API itself is removed
-- **Analyzer:** the only check is whether the preprocessor symbol `GRAFT_TEST` is defined (no Configuration name, and no relaxation of an `#if` wrap). A reference to `Agent.Start` in a compile that lacks the symbol is a build error.
+- **Compile time:** outside the dedicated symbol `GRAFT_TEST`, `Agent.Start`, `WpfGraft.Use`, and `WpfControlActions` are removed
+- **Analyzer:** the only check is whether the preprocessor symbol `GRAFT_TEST` is defined (no Configuration name, and no relaxation of an `#if` wrap). Calling or referencing `Agent.Start`, `WpfGraft.Use`, or `WpfControlActions` (including method-group and delegate references) in a compile that lacks the symbol is a build error.
   The analyzer is imported automatically through `Graft.Instrumentation.Wpf` / `.Avalonia`
 - **Run time:** the pipe stays down unless `GRAFT_ENABLE=1`
 - **Reference:** the NuGet `Graft.props` / `Graft.targets` are the main path.
   The enablement source of truth is the property `GraftTest=true` (`/p:GraftTest=true` or the csproj).
   Samples also offer a convenience configuration named `GraftTest` (the targets set `GraftTest=true`).
   There is no automatic tie to the Debug configuration. `GRAFT_TEST` is added to `DefineConstants`.
-  The required analyzer rule is `GRAFT001` (`Agent.Start` outside `GRAFT_TEST` → error). Further rules come later.
+  The required analyzer rule is `GRAFT001` (calls and delegate references to `Agent.Start`, `WpfGraft.Use`, or `WpfControlActions` outside `GRAFT_TEST` → error). Further rules come later.
   The README carries a copy-and-paste example. A permanent reference is allowed, but the compile, analyzer, and run-time gates above are the minimum.
   `PrivateAssets` alone is not the source of truth for keeping the agent out of production
 
@@ -131,16 +131,20 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
   A shorthand API also offers the automationId-then-name equivalent
 - The in-session `runtimeId` is the ordinal from one `getTree` walk. Tests and the wire use the public selector
 - An element action sends the public selector on the existing params as optional fields: `automationId`, `name`, `controlType`, `nearAutomationId`, `nth`. A params object that sets only `automationId` stays valid. Drag's other element uses `toAutomationId`, `toName`, `toControlType`, `toNearAutomationId`, and `toNth`
-- Core polls `getTree` for the wait, the per-call heal, and the failure report, then sends that call's healed selector. The agent does not heal. It resolves the live tree once, in `getTree` order, with the same weights and hard gates, and acts on that element. An element with no automation id can be acted on. `child` and `sibling` are not sent. Screenshot uses these same fields. `ProtocolVersion.Current` stays 1
+- Core polls `getTree` for the wait, the per-call heal, and the failure report, then sends that call's healed selector. The agent does not heal. It resolves the live tree once, in `getTree` order, with the same weights and hard gates, and acts on that element. An element with no automation id can be acted on. `child`, `sibling`, `has`, and `hasText` are not sent. Screenshot uses these same fields. `ProtocolVersion.Current` stays 1
 - Scoring lives in `Graft.Protocol`. Callers keep writing `Graft.Core.Selectors.Selector`, which maps onto those wire fields. The code change is #172
-- Scenario JSON and MCP place that selector in a nested `target` (`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`). The top-level `automationId` stays the short form. The same side sets one of them. A required element step sets exactly one. Drag's other element uses `toAutomationId` or `to` with the same fields, and the two sides are independent. `expectName`'s `name` stays the expected display name. A `screenshot` with neither clips the window. `waitForWindow` and `waitForWindowClosed` keep `automationId` as a window id. No `child`/`sibling`. The scenario document `v` stays 1. The code change is #140
+- Relational filters (`Selector.Has` / `Selector.HasText` / `Selector.Filter` and `ElementQuery.Filter` / `Has` / `HasText` / `First` / `Last`) and multi-element reads/assertions (`CountAsync`, `GetAllAsync`, `GetAllNamesAsync`, `GetAllValuesAsync`, `ExpectCountAsync`) are evaluated on the Core side over `getTree`. Actions disambiguate the matched node into a plain public selector before sending it over the wire. Scenario JSON adds `expectCount` (`count` >= 0) and MCP adds `graft_expect_count`, both using the existing Q145 `target` conventions
+- Scenario JSON and MCP place that selector in a nested `target` (`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`). The top-level `automationId` stays the short form. The same side sets one of them. A required element step sets exactly one. Drag's other element uses `toAutomationId` or `to` with the same fields, and the two sides are independent. `expectName`'s `name` stays the expected display name. A `screenshot` with neither clips the window. `waitForWindow` and `waitForWindowClosed` keep `automationId` as a window id. No `child`/`sibling`/`has`/`hasText`. The scenario document `v` stays 1. The code change is #140
 - Phase 1 required nodes: `runtimeId`, `controlType`, `name`, `automationId`, `bounds`,
   `enabled`, `visible`, `focused`, `children`
   (pattern support, current value, and selector candidates were added early but were not Phase 1 exit criteria)
 - The external source of truth for `bounds` is **logical coordinates (DIP) in the target window's client area**.
   Physical and screen conversion stays inside the agent (diagnostic and Inspector extension fields may expose it)
 - GetTree has a default cap (depth 25 / 2,000 nodes). Past the cap it truncates and sets `truncated: true`.
-  depth / maxNodes / a selector origin can be specified. Diagnostics and Inspector use expanded (50 / 10,000)
+  `GraftSession.GetTreeAsync(depth, maxNodes)` accepts `depth >= 0` and `maxNodes > 0` (default 25 / 2,000).
+  MCP `graft_get_tree` enforces `depth` 0 to 25 and `maxNodes` 1 to 2,000 (default 25 / 2,000).
+  The agent clamps client-requested `getTree` limits to `GetTreeOptions.MaxAllowedDepth = 100` and `MaxAllowedNodes = 50,000`.
+  Internal live element resolution uses `ResolveMaxDepth = 512` and `ResolveMaxNodes = 100,000`
 - Descendants of an `HwndHost` (including `WebView2`) are outside the WPF visual tree, so they are not walked.
   `getTree` shows the host element only. Internal DOM and native child windows are not `GetByAutomationId` targets.
   Merging DOM into Graft's tree through CDP is deferred ([#93](https://github.com/YUKIKEDA/Graft/issues/93))
@@ -167,11 +171,16 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
   `append` is later. `typeHuman` is `TypeHumanAsync(text, delay)` (wire `typeHuman`, `delayMs`).
   It SendInputs one Unicode scalar at a time. The gap is waited on the agent's request thread so UI debounce can run between characters.
   Existing text is not cleared. `SetValueAsync` / `SendKeysAsync` stay immediate
+- Human-paced mouse actions: `moveHuman` / `clickHuman` / `doubleClickHuman` / `dragHuman` / `wheelHuman` (issue #252).
+  Target resolution and window activation run on the UI thread; the `SendInput` interpolation and sleep loop runs on the agent request thread so intermediate `MouseMove` / `DragOver` / `ToolTipService` / wheel events process in real time, followed by a `ContextIdle` flush.
+  Trajectories are deterministic (`easeInOut` default or `linear`, optional quadratic Bezier `curvature`). `dragHuman` releases `LeftUp` in a best-effort `finally` block on failure.
+  Existing immediate mouse actions (`invoke`, `rightClick`, `doubleClick`, `hover`, `drag`, `clickAt`, `wheel`) are unchanged
 - SendInput click point: the Peer's clickable point, otherwise the center of the bounds. An offset is optional
 - DPI and coordinate conversion are centralized in the agent. Callers see only logical coordinates
 - Actions that walk the tree, use a pattern, or take a screenshot are **marshalled to the UI dispatcher and waited on synchronously**.
   The action pipeline is serial
 - An action waits by default until it is actionable (visible, enabled, and hittable)
+- Opt-in stability and occlusion checks (issue #253): wire `waitForStable` samples element screen bounds across consecutive frames off the UI thread and optionally runs `VisualTreeHelper.HitTest` at the element center, failing with `element.notActionable` (`animating` or `occluded by <Type(id)>`) on timeout. Callers enable automatic pre-action checks via `WaitOptions.RequireStable` / `WaitOptions.RequireUnoccluded` or call `WaitForStableAsync` explicitly
 - Business expectations belong on an Expect step. Events first, otherwise polling
 - Default timeouts: 5s before an action / 10s for Expect / 30s for launch plus handshake (Options can override)
 - Wait / Expect live **on the Core side**. The agent sticks to atomic state reads and actions
@@ -219,7 +228,7 @@ Graft/
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia adapter (imports the analyzer)
 │   │   └── AvaloniaElementAdapter.cs
 │   │
-│   ├── Graft.Instrumentation.Analyzer/   # errors on Agent.Start outside GRAFT_TEST
+│   ├── Graft.Instrumentation.Analyzer/   # GRAFT001: errors on Agent.Start, WpfGraft.Use, and WpfControlActions outside GRAFT_TEST
 │   │
 │   ├── Graft.Protocol/                   # shared schema (wire, tree, and similar)
 │   │
@@ -260,7 +269,7 @@ Graft/
 - Scenario starts inside `Graft.Core`. Only MCP is split into `Graft.McpServer`
 - Selector self-heal is **on the Core side**. Instrumentation returns the current tree and hints
 - `Graft.TestUtilities` is for xUnit. `GraftAppFixture` launches and disposes per collection. The serializing `[CollectionDefinition(DisableParallelization = true)]` lives in the test assembly (the attribute is not inherited). SendInput across assemblies still uses `dotnet test -m:1`
-- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF pack the stripped `Release` assemblies under `lib/` (with `Lib.Harmony` kept private) and place the `GraftTest` assemblies plus `0Harmony.dll` under `grafttest/`, swapped in by `buildTransitive` targets only when `GraftTest=true`. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
+- NuGet publishes every `Graft.*` package (7 packages total in `.github/workflows/pack.yml`) at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF pack the stripped `Release` assemblies under `lib/` (with `Lib.Harmony` kept private) and place the `GraftTest` assemblies plus `0Harmony.dll` under `grafttest/`, swapped in by `buildTransitive` targets only when `GraftTest=true`. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). `Graft.McpServer` packs as the `graft-mcp` .NET tool (`PackAsTool=true`, `IncludeSymbols=false`, so no `.snupkg` is emitted). Publish is a `v*` tag and NuGet.org
 - Planned documentation packages `Graft.Docs` (zero native dependencies) and `Graft.Docs.Skia` (optional SkiaSharp renderer) stay separate from `Graft.Core` and the instrumentation packages. See section 11
 
 ## 6. Product name
@@ -452,7 +461,7 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q47  | `v` is an integer. Handshake is an exact match. Version negotiation is deferred                                                                                                                                                                                                                           |
 | Q48  | Reflect Q35 onward into the body and sections 9 and 10 immediately                                                                                                                                                                                                                                        |
 | Q49  | Selector weights: automationId=100, name=60, controlType=60, near path=20, threshold=60 (Phase 27 F02 changed the initial name=40 / controlType=15. name and controlType are hard gates)                                                                                                                  |
-| Q50  | Initial stable error-code set (handshake/protocol/element/action/window/pipe/agent/expect/selector)                                                                                                                                                                                                       |
+| Q50  | Initial stable error-code set (handshake/protocol/element/action/window/pipe/expect/selector). PR #306 removed unused `agent.notEnabled`                                                                                                                                                                                                       |
 | Q51  | setValue prefers a native replace, then clear+SendInput on failure. append/typeHuman come later                                                                                                                                                                                                           |
 | Q52  | A SendInput click uses the Peer point, then the center. An offset is optional                                                                                                                                                                                                                             |
 | Q53  | The default tree diff is diagnostic. JSON Patch is deferred                                                                                                                                                                                                                                               |
@@ -491,7 +500,7 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q86  | After Phase 9, next is the **OS common-dialog policy**. Column keys and other column kinds come later                                                                                                                                                                                                     |
 | Q87  | Phase 10: OpenFile **runtime seam** (policy+MVP). No real OS UIA.                                                                                                                                                                                                       |
 | Q88  | The app keeps a plain `OpenFileDialog`. Harmony replaces `CommonItemDialog.RunDialog`. Application code has no Graft API                                                                                                                                                                                  |
-| Q89  | Arm ahead of time (single path OK / Cancel, once). Unarmed calls use the real dialog. Open with `waitForNewWindow:false`                                                                                                                                                                                  |
+| Q89  | Arm ahead of time (single path OK / Cancel, once). Unarmed calls use the real dialog. Open with `waitForNewWindow:false`. PR #286 added `ArmOpenFileAsync(IReadOnlyList<string> paths)` (MCP `graft_arm_open_files`) for `Multiselect` dialogs                                                                                             |
 | Q90  | After Phase 10, next is the **SaveFile seam**. Avalonia / Inspector stay behind                                                                                                                                                                                                                           |
 | Q91  | Phase 11: SaveFile **runtime seam** (same shape as OpenFile).                                                                                                                                                                                                           |
 | Q92  | A plain `SaveFileDialog`. The same `CommonItemDialog.RunDialog` patch. `DialogArm.SaveFile` is independent of `DialogArm.OpenFile`                                                                                                                                                                       |
@@ -503,11 +512,11 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q98  | After Phase 12, next is the **MessageBox seam**. Avalonia / Inspector stay behind                                                                                                                                                                                                                         |
 | Q99  | Phase 13: MessageBox **runtime seam**.                                                                                                                                                                                                                                  |
 | Q100 | A plain `MessageBox.Show`. Harmony replaces the main overloads. Application code has no Graft API                                                                                                                                                                                                         |
-| Q101 | `ArmMessageBox(result)` (OK/Cancel/Yes/No/None), once, `waitForNewWindow:false`. Scenario/MCP                                                                                                                                                                                                             |
+| Q101 | `ArmMessageBox(result)` (OK/Cancel/Yes/No/None), once, `waitForNewWindow:false`. Scenario/MCP. PR #286 added `GetLastMessageBoxAsync()` returning `MessageBoxCapture` (`text`/`caption`/`button`/`icon`; wire `getLastMessageBox`, MCP `graft_get_last_message_box`)                                                                       |
 | Q102 | After Phase 13 the original next step was Avalonia, but filling the WPF competitive gap comes first (Q103)                                                                                                                                                                                                |
 | Q103 | Avalonia moves back. Phase 14 is a **key chord**. Then Screenshot → right-click/Menu → … → Avalonia                                                                                                                                                                                                       |
 | Q104 | `PressAsync` / wire `pressKeys`. `sendKeys` stays literal. One call is one chord, with focus                                                                                                                                                                                                              |
-| Q105 | DSL: `Control`/`Alt`/`Shift` + `A`–`Z`/`0`–`9`/Enter/Tab/Escape/Backspace/Delete/Space/Arrow*                                                                                                                                                                                                             |
+| Q105 | DSL: `Control`/`Alt`/`Shift` + `A`–`Z`/`0`–`9`/Enter/Tab/Escape/Backspace/Delete/Insert/Home/End/PageUp/PageDown/Space/Arrow* (navigation keys added in PR #307)                                                                                                                                                                           |
 | Q106 | Sample E2E: TextBox SetValue → Control+A → Delete → Expect empty.                                                                                                                                                                                                       |
 | Q107 | Phase 15 is a **public Screenshot**. The fluent return is a `Screenshot` of meta+bytes plus `SaveAsync`                                                                                                                                                                                                   |
 | Q108 | The target is the current target window only. Scenario requires a path. MCP makes the path optional (temp when omitted)                                                                                                                                                                                   |
@@ -553,18 +562,19 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q148 | Split documentation annotations into `Graft.Docs` (zero native dependencies, cross-platform: fluent builder on `Graft.Core.GraftSession` and `Graft.Core.Screenshot`, SVG overlay generator, sidecar `.graft.json`, `AnnotationTheme`, auto-placement) and optional `Graft.Docs.Skia` (depends on `Graft.Docs` and `SkiaSharp`: `IAnnotationRenderer` baking PNGs with CJK/Unicode font fallback and pixel-level `Solid`/`Blur`/`Pixelate` redaction). `Graft.Core` and `Graft.Docs` never reference `SkiaSharp`. Issues #211 and #212. |
 | Q149 | Sidecar `.graft.json` uses integer version `v: 1` so Sphinx, MkDocs, Docusaurus, and localization pipelines can read element bounds and regenerate localized labels without re-capturing screenshots. Additive optional fields stay on `v: 1`; breaking renames or coordinate-space changes bump `v` to `2`. Design issue #209. |
 | Q150 | Extend Scenario JSON `screenshot` (`v` stays `1`) and MCP `graft_screenshot` with optional `paddingPx`, `background`, `format` (`"png"`, `"svg"`, `"bakedPng"`), `sidecarPath`, and `annotations[]`. Existing steps stay backward-compatible. `graft_screenshot` validates both `path` and `sidecarPath` through `McpPathPolicy`. `bakedPng` uses a registered `IAnnotationRenderer` so `Graft.Core` and `Graft.McpServer` do not depend unconditionally on `SkiaSharp`. Issue #213. |
+| Q151 | Additive window geometry wire methods `resizeWindow`, `moveWindow`, and `setWindowState` (`ProtocolVersion.Current` stays `1`) accept an optional `windowId` (defaulting to the current target window). DIP resize and move restore a non-normal window to `WindowState.Normal`, call `UpdateLayout`, and flush `ContextIdle`. Invalid dimensions (`<= 0` or non-finite) and unknown states fail with `action.failed`. Exposed via `GraftSession`, Scenario JSON (`v` stays `1`), and MCP (`graft_resize_window`, `graft_move_window`, `graft_set_window_state`). Issue #256. |
 
 ## 11. Documentation screenshot and annotation architecture
 
 ### Current baseline and motivation
 
-Today, the `screenshot` wire method returns `ScreenshotResult` (`format`, `width`, `height`, and `byteLength`) followed by one raw PNG frame.
+The `screenshot` wire method returns `ScreenshotResult` (`format`, `width`, `height`, `byteLength`, plus optional `pixelWidth`, `pixelHeight`, `dpiX`, `dpiY`, and `bounds`) followed by one raw PNG frame.
 `WpfScreenshotProvider.CaptureOnUiThread` renders on the UI dispatcher with `RenderTargetBitmap`, crops element clips with `CroppedBitmap`, and composites open overlays (`ToolTip`, `ContextMenu`, and `Popup`) in `Composite`.
 
-Two limits block documentation capture on `main`:
+Both capture prerequisites now ship on `main`:
 
-- `Composite` mixes `PointToScreen` physical coordinates with a hardcoded 96 by 96 DPI `RenderTargetBitmap` destination and fills the canvas with `Brushes.White` (tracked in [#192](https://github.com/YUKIKEDA/Graft/issues/192), PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)).
-- `ScreenshotResult` carries no DPI fields and no resolved element bounds.
+- `Composite` uses `VisualTreeHelper.GetDpi(window)` with DIP-scaled `DrawImage` placements, a transparent `Pbgra32` canvas (no white background fill), and `PopupRoot` host detection (PR [#282](https://github.com/YUKIKEDA/Graft/pull/282), [#192](https://github.com/YUKIKEDA/Graft/issues/192)).
+- `ScreenshotResult` and `Graft.Core.Screenshot` carry `pixelWidth`, `pixelHeight`, `dpiX`, `dpiY`, and optional `bounds`, and requests accept optional `targets`, `paddingPx`, and `background` (PR [#313](https://github.com/YUKIKEDA/Graft/pull/313), [#210](https://github.com/YUKIKEDA/Graft/issues/210)).
 
 Graft owns the in-process WPF visual tree, `UpdateLayout` flush, and scored selector resolution.
 Reading bounds in a separate `getTree` call risks coordinate drift across DPI scales, window chrome offsets, and layout changes between dispatcher frames.
@@ -711,10 +721,10 @@ When no renderer is registered, the step returns an explicit error instead of si
 
 ### Follow-up implementation slices
 
-This section is design documentation only. No C# code for these packages lands in this change.
+Slices #192 and #210 ship on `main`. Slices #211 through #213 remain unshipped design documentation.
 
-1. [#192](https://github.com/YUKIKEDA/Graft/issues/192) (PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)): fix `Composite` origin, DPI, white background fill, and `PopupRoot` host detection.
-2. [#210](https://github.com/YUKIKEDA/Graft/issues/210): add atomic pixel-space `bounds`, `dpiX`/`dpiY`, `pixelWidth`/`pixelHeight`, `paddingPx`, and `background` to the `screenshot` protocol and `WpfScreenshotProvider`.
+1. [#192](https://github.com/YUKIKEDA/Graft/issues/192) (PR [#282](https://github.com/YUKIKEDA/Graft/pull/282), shipped): fixed `Composite` origin, DPI, white background fill, and `PopupRoot` host detection.
+2. [#210](https://github.com/YUKIKEDA/Graft/issues/210) (PR [#313](https://github.com/YUKIKEDA/Graft/pull/313), shipped): added atomic pixel-space `bounds`, `dpiX`/`dpiY`, `pixelWidth`/`pixelHeight`, `paddingPx`, and `background` to the `screenshot` protocol and `WpfScreenshotProvider`.
 3. [#211](https://github.com/YUKIKEDA/Graft/issues/211): add `Graft.Docs` with fluent builder, auto-placement, SVG overlay generator, and `v: 1` sidecar JSON.
 4. [#212](https://github.com/YUKIKEDA/Graft/issues/212): add optional `Graft.Docs.Skia` baked PNG renderer with pixel-level redaction and CJK font fallback.
 5. [#213](https://github.com/YUKIKEDA/Graft/issues/213): extend Scenario JSON `screenshot` and MCP `graft_screenshot` with annotations and sidecar outputs.

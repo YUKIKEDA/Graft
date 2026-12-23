@@ -34,20 +34,20 @@ public sealed class AnnotatedScreenshotBuilder
         for (var i = 0; i < screenshot.Bounds.Count; i++)
         {
             var entry = screenshot.Bounds[i];
-            var id = !string.IsNullOrWhiteSpace(entry.Id)
-                ? entry.Id
-                : (!string.IsNullOrWhiteSpace(entry.AutomationId) ? entry.AutomationId : $"target-{i}");
-            RegisterBounds(
-                new SidecarBounds
-                {
-                    Id = id,
-                    AutomationId = entry.AutomationId,
-                    X = entry.X,
-                    Y = entry.Y,
-                    Width = entry.Width,
-                    Height = entry.Height,
-                }
-            );
+            if (!string.IsNullOrWhiteSpace(entry.Id))
+            {
+                RegisterExplicitBounds(entry.Id, entry, nameof(screenshot));
+            }
+            else if (!string.IsNullOrWhiteSpace(entry.AutomationId))
+            {
+                var uniqueId = AllocateUniqueAutomationId(entry.AutomationId);
+                AddBounds(uniqueId, entry);
+            }
+            else
+            {
+                var uniqueId = AllocateFallbackId();
+                AddBounds(uniqueId, entry);
+            }
         }
     }
 
@@ -312,35 +312,80 @@ public sealed class AnnotatedScreenshotBuilder
 
     private string RegisterExternalBounds(ScreenshotElementBounds bounds, string? id)
     {
-        var resolvedId = !string.IsNullOrWhiteSpace(id)
-            ? id
-            : (
-                !string.IsNullOrWhiteSpace(bounds.Id)
-                    ? bounds.Id
-                    : (!string.IsNullOrWhiteSpace(bounds.AutomationId) ? bounds.AutomationId : $"target-{_bounds.Count}")
-            );
-        RegisterBounds(
-            new SidecarBounds
-            {
-                Id = resolvedId,
-                AutomationId = bounds.AutomationId,
-                X = bounds.X,
-                Y = bounds.Y,
-                Width = bounds.Width,
-                Height = bounds.Height,
-            }
-        );
-        return resolvedId;
-    }
-
-    private void RegisterBounds(SidecarBounds bounds)
-    {
-        if (_boundsById.ContainsKey(bounds.Id))
+        if (!string.IsNullOrWhiteSpace(id))
         {
-            return;
+            return RegisterExplicitBounds(id, bounds, nameof(id));
         }
 
-        _boundsById[bounds.Id] = bounds;
-        _bounds.Add(bounds);
+        if (!string.IsNullOrWhiteSpace(bounds.Id))
+        {
+            return RegisterExplicitBounds(bounds.Id, bounds, nameof(bounds));
+        }
+
+        var uniqueId = !string.IsNullOrWhiteSpace(bounds.AutomationId) ? AllocateUniqueAutomationId(bounds.AutomationId) : AllocateFallbackId();
+        AddBounds(uniqueId, bounds);
+        return uniqueId;
+    }
+
+    private string RegisterExplicitBounds(string id, ScreenshotElementBounds bounds, string paramName)
+    {
+        if (_boundsById.TryGetValue(id, out var existing))
+        {
+            if (existing.X == bounds.X && existing.Y == bounds.Y && existing.Width == bounds.Width && existing.Height == bounds.Height)
+            {
+                return id;
+            }
+
+            throw new ArgumentException($"Target id '{id}' is already registered with different bounds.", paramName);
+        }
+
+        AddBounds(id, bounds);
+        return id;
+    }
+
+    private string AllocateUniqueAutomationId(string automationId)
+    {
+        if (!_boundsById.ContainsKey(automationId))
+        {
+            return automationId;
+        }
+
+        var suffix = 2;
+        while (true)
+        {
+            var candidate = $"{automationId}-{suffix++}";
+            if (!_boundsById.ContainsKey(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    private string AllocateFallbackId()
+    {
+        var index = _bounds.Count;
+        while (true)
+        {
+            var candidate = $"target-{index++}";
+            if (!_boundsById.ContainsKey(candidate))
+            {
+                return candidate;
+            }
+        }
+    }
+
+    private void AddBounds(string id, ScreenshotElementBounds entry)
+    {
+        var sidecar = new SidecarBounds
+        {
+            Id = id,
+            AutomationId = entry.AutomationId,
+            X = entry.X,
+            Y = entry.Y,
+            Width = entry.Width,
+            Height = entry.Height,
+        };
+        _boundsById[id] = sidecar;
+        _bounds.Add(sidecar);
     }
 }

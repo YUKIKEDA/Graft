@@ -38,7 +38,26 @@ public static class Application
             throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowHeight must be positive when specified.");
         }
 
+        if ((options.InitialWindowWidth is null) != (options.InitialWindowHeight is null))
+        {
+            throw new ArgumentException("InitialWindowWidth and InitialWindowHeight must both be specified or both be null.", nameof(options));
+        }
+
+        if ((options.InitialWindowX is null) != (options.InitialWindowY is null))
+        {
+            throw new ArgumentException("InitialWindowX and InitialWindowY must both be specified or both be null.", nameof(options));
+        }
+
         var timeout = options.Timeout <= TimeSpan.Zero ? LaunchOptions.DefaultTimeout : options.Timeout;
+        if (timeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.Timeout,
+                "Timeout must be at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
         // The connect token is the handshake secret: use a CSPRNG (128 bits, hex) rather than Guid.NewGuid().
         var token = string.IsNullOrWhiteSpace(options.Token)

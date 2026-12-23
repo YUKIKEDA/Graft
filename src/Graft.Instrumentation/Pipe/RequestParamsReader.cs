@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Screenshot;
 using Graft.Instrumentation.Tree;
@@ -84,6 +85,16 @@ internal static class RequestParamsReader
         }
 
         var hasSelector = parsed.ToQuery().HasCriterion || parsed.RuntimeId is not null;
+        if (parsed.Nth is < 0)
+        {
+            throw new InvalidParamsException("params.nth must be a non-negative integer.");
+        }
+
+        if (!hasSelector && parsed.Nth is not null)
+        {
+            throw new InvalidParamsException("params.nth requires automationId, name, controlType, nearAutomationId, or runtimeId.");
+        }
+
         IReadOnlyList<ScreenshotTargetSpec>? targets = null;
         if (parsed.Targets is { Count: > 0 } rawTargets)
         {
@@ -94,6 +105,11 @@ internal static class RequestParamsReader
                 if (entry is null)
                 {
                     throw new InvalidParamsException($"params.targets[{i}] must be an object.");
+                }
+
+                if (entry.Nth is < 0)
+                {
+                    throw new InvalidParamsException($"params.targets[{i}].nth must be a non-negative integer.");
                 }
 
                 var query = entry.ToQuery();
@@ -126,9 +142,9 @@ internal static class RequestParamsReader
     {
         var parsed = Read<DragParams>(paramsElement);
         var toQuery = parsed.Value.ToTargetQuery();
-        if (!toQuery.HasCriterion && parsed.Value.ToRuntimeId is null)
+        if (!toQuery.HasCriterion)
         {
-            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, nearAutomationId, or runtimeId.");
+            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
         }
 
         var baseTo = ElementSelector.FromQuery(toQuery);
@@ -162,6 +178,16 @@ internal static class RequestParamsReader
             throw new InvalidParamsException("params.offsetY must be a number.");
         }
 
+        if (!double.IsFinite(offsetX))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.offsetX must be a finite number.");
+        }
+
+        if (!double.IsFinite(offsetY))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.offsetY must be a finite number.");
+        }
+
         return (ToSelector(parsed.Value), offsetX, offsetY);
     }
 
@@ -170,6 +196,152 @@ internal static class RequestParamsReader
         var parsed = Read<WheelParams>(paramsElement);
         var delta = RequireInt(parsed, parsed.Value.Delta, "delta");
         return (ToSelector(parsed.Value), delta);
+    }
+
+    public static (ElementSelector Selector, HumanMouseMotion Motion) ReadMoveHuman(JsonElement? paramsElement)
+    {
+        var parsed = Read<MoveHumanParams>(paramsElement);
+        var motion = BuildMotion(
+            parsed,
+            parsed.Value.DurationMs,
+            parsed.Value.Steps,
+            parsed.Value.Easing,
+            parsed.Value.Curvature,
+            parsed.Value.OffsetX,
+            parsed.Value.OffsetY
+        );
+        return (ToSelector(parsed.Value), motion);
+    }
+
+    public static (ElementSelector Selector, HumanMouseMotion Motion, string Button, int PressMs) ReadClickHuman(JsonElement? paramsElement)
+    {
+        var parsed = Read<ClickHumanParams>(paramsElement);
+        var motion = BuildMotion(
+            parsed,
+            parsed.Value.DurationMs,
+            parsed.Value.Steps,
+            parsed.Value.Easing,
+            parsed.Value.Curvature,
+            parsed.Value.OffsetX,
+            parsed.Value.OffsetY
+        );
+        var button = parsed.Value.Button ?? MouseButtons.Left;
+        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+        }
+
+        var pressMs = parsed.Value.PressMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanPressMs;
+        RequireDurationAction(pressMs, "pressMs");
+        return (ToSelector(parsed.Value), motion, button, pressMs);
+    }
+
+    public static (ElementSelector Selector, HumanMouseMotion Motion, int PressMs, int IntervalMs) ReadDoubleClickHuman(JsonElement? paramsElement)
+    {
+        var parsed = Read<DoubleClickHumanParams>(paramsElement);
+        var motion = BuildMotion(
+            parsed,
+            parsed.Value.DurationMs,
+            parsed.Value.Steps,
+            parsed.Value.Easing,
+            parsed.Value.Curvature,
+            parsed.Value.OffsetX,
+            parsed.Value.OffsetY
+        );
+        var pressMs = parsed.Value.PressMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanPressMs;
+        var intervalMs = parsed.Value.IntervalMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanDoubleClickIntervalMs;
+        RequireDurationAction(pressMs, "pressMs");
+        RequireDurationAction(intervalMs, "intervalMs");
+        return (ToSelector(parsed.Value), motion, pressMs, intervalMs);
+    }
+
+    public static (ElementSelector From, ElementSelector To, HumanMouseMotion Motion, int MoveDurationMs, int HoldMs) ReadDragHuman(
+        JsonElement? paramsElement
+    )
+    {
+        var parsed = Read<DragHumanParams>(paramsElement);
+        var toQuery = parsed.Value.ToTargetQuery();
+        if (!toQuery.HasCriterion)
+        {
+            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
+        }
+
+        var baseTo = ElementSelector.FromQuery(toQuery);
+        var to = new ElementSelector
+        {
+            AutomationId = baseTo.AutomationId,
+            Name = baseTo.Name,
+            ControlType = baseTo.ControlType,
+            NearAutomationId = baseTo.NearAutomationId,
+            Nth = baseTo.Nth,
+            RuntimeId = parsed.Value.ToRuntimeId,
+        };
+        var motion = BuildMotion(parsed, parsed.Value.DurationMs, parsed.Value.Steps, parsed.Value.Easing, parsed.Value.Curvature, 0, 0);
+        var moveDurationMs = parsed.Value.MoveDurationMs ?? 0;
+        var holdMs = parsed.Value.HoldMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanDragHoldMs;
+        RequireDurationAction(moveDurationMs, "moveDurationMs");
+        RequireDurationAction(holdMs, "holdMs");
+        return (ToSelector(parsed.Value), to, motion, moveDurationMs, holdMs);
+    }
+
+    public static (ElementSelector Selector, int Delta, int Steps, int IntervalMs, int MoveDurationMs) ReadWheelHuman(JsonElement? paramsElement)
+    {
+        var parsed = Read<WheelHumanParams>(paramsElement);
+        var delta = RequireInt(parsed, parsed.Value.Delta, "delta");
+        var steps = RequireInt(parsed, parsed.Value.Steps, "steps");
+        var intervalMs = RequireInt(parsed, parsed.Value.IntervalMs, "intervalMs");
+        var moveDurationMs = parsed.Value.MoveDurationMs ?? 0;
+        if (steps <= 0 || steps > Graft.Instrumentation.Input.InputInjector.MaxHumanSteps)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.steps must be between 1 and {Graft.Instrumentation.Input.InputInjector.MaxHumanSteps}."
+            );
+        }
+
+        RequireDurationAction(intervalMs, "intervalMs");
+        RequireDurationAction(moveDurationMs, "moveDurationMs");
+        return (ToSelector(parsed.Value), delta, steps, intervalMs, moveDurationMs);
+    }
+
+    public static (ElementSelector Selector, ActionabilityCheckOptions Options) ReadWaitForStable(JsonElement? paramsElement)
+    {
+        var parsed = Read<WaitForStableParams>(paramsElement);
+        var checkStability = parsed.Value.CheckStability ?? true;
+        var stableFrames = parsed.Value.StableFrames ?? ActionabilityCheckOptions.DefaultStableFrames;
+        if (stableFrames < 2)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.stableFrames must be an integer >= 2.");
+        }
+
+        var frameIntervalMs = parsed.Value.FrameIntervalMs ?? ActionabilityCheckOptions.DefaultFrameIntervalMs;
+        if (frameIntervalMs < 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.frameIntervalMs must be zero or positive.");
+        }
+
+        var timeoutMs = parsed.Value.TimeoutMs ?? ActionabilityCheckOptions.DefaultTimeoutMs;
+        if (timeoutMs <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.timeoutMs must be a positive integer.");
+        }
+
+        var tolerance = parsed.Value.Tolerance ?? ActionabilityCheckOptions.DefaultTolerance;
+        if (!double.IsFinite(tolerance) || tolerance < 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.tolerance must be a finite non-negative number.");
+        }
+
+        var options = new ActionabilityCheckOptions
+        {
+            StableFrames = stableFrames,
+            FrameIntervalMs = frameIntervalMs,
+            TimeoutMs = timeoutMs,
+            CheckStability = checkStability,
+            CheckOcclusion = parsed.Value.CheckOcclusion ?? false,
+            Tolerance = tolerance,
+        };
+        return (ToSelector(parsed.Value), options);
     }
 
     public static (ElementSelector Selector, string Value) ReadSetValue(JsonElement? paramsElement)
@@ -252,11 +424,6 @@ internal static class RequestParamsReader
             throw new InvalidParamsException("params.indexes is required.");
         }
 
-        if (parsed.Value.Indexes.Count == 0)
-        {
-            throw new InvalidParamsException("params.indexes must not be empty.");
-        }
-
         foreach (var index in parsed.Value.Indexes)
         {
             if (index < 0)
@@ -309,6 +476,80 @@ internal static class RequestParamsReader
         return RequireInt(parsed, parsed.Value.WindowId, "windowId");
     }
 
+    public static (int? WindowId, double Width, double Height) ReadResizeWindow(JsonElement? paramsElement)
+    {
+        var parsed = Read<ResizeWindowParams>(paramsElement);
+        if (!parsed.HadObject)
+        {
+            throw new InvalidParamsException("params.width and params.height are required.");
+        }
+
+        if (parsed.Value.Width is not double width)
+        {
+            throw new InvalidParamsException("params.width must be a number.");
+        }
+
+        if (parsed.Value.Height is not double height)
+        {
+            throw new InvalidParamsException("params.height must be a number.");
+        }
+
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.width must be a positive finite number.");
+        }
+
+        if (!double.IsFinite(height) || height <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.height must be a positive finite number.");
+        }
+
+        return (parsed.Value.WindowId, width, height);
+    }
+
+    public static (int? WindowId, double Left, double Top) ReadMoveWindow(JsonElement? paramsElement)
+    {
+        var parsed = Read<MoveWindowParams>(paramsElement);
+        if (!parsed.HadObject)
+        {
+            throw new InvalidParamsException("params.left and params.top are required.");
+        }
+
+        if (parsed.Value.Left is not double left)
+        {
+            throw new InvalidParamsException("params.left must be a number.");
+        }
+
+        if (parsed.Value.Top is not double top)
+        {
+            throw new InvalidParamsException("params.top must be a number.");
+        }
+
+        if (!double.IsFinite(left))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.left must be a finite number.");
+        }
+
+        if (!double.IsFinite(top))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.top must be a finite number.");
+        }
+
+        return (parsed.Value.WindowId, left, top);
+    }
+
+    public static (int? WindowId, string State) ReadSetWindowState(JsonElement? paramsElement)
+    {
+        var parsed = Read<SetWindowStateParams>(paramsElement);
+        var state = RequireString(parsed.Value.State, "state", allowEmpty: false);
+        if (!WindowStates.IsValid(state))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.state must be one of: {string.Join(", ", WindowStates.All)}.");
+        }
+
+        return (parsed.Value.WindowId, state);
+    }
+
     public static string ReadDialogPath(JsonElement? paramsElement)
     {
         var parsed = Read<DialogPathParams>(paramsElement);
@@ -359,18 +600,28 @@ internal static class RequestParamsReader
         }
 
         var hasColumn = parsed.Value.Column is not null;
-        var hasKey = !string.IsNullOrWhiteSpace(parsed.Value.ColumnKey);
+        var hasKey = parsed.Value.ColumnKey is not null;
         if (hasColumn == hasKey)
         {
             throw new InvalidParamsException("Exactly one of params.column or params.columnKey is required.");
         }
 
-        if (hasColumn && parsed.Value.Column < 0)
+        if (hasColumn)
         {
-            throw new InvalidParamsException("params.column must be a non-negative integer.");
+            if (parsed.Value.Column < 0)
+            {
+                throw new InvalidParamsException("params.column must be a non-negative integer.");
+            }
+
+            return (ToSelector(parsed.Value), row, parsed.Value.Column, null, parsed.Value);
         }
 
-        return (ToSelector(parsed.Value), row, hasColumn ? parsed.Value.Column : null, hasKey ? parsed.Value.ColumnKey : null, parsed.Value);
+        if (string.IsNullOrWhiteSpace(parsed.Value.ColumnKey))
+        {
+            throw new InvalidParamsException("params.columnKey must be a non-empty string.");
+        }
+
+        return (ToSelector(parsed.Value), row, null, parsed.Value.ColumnKey, parsed.Value);
     }
 
     private static ElementSelector ToSelector(ElementTargetParams target)
@@ -416,6 +667,71 @@ internal static class RequestParamsReader
         }
 
         return number;
+    }
+
+    private static HumanMouseMotion BuildMotion<T>(
+        Parsed<T> parsed,
+        int? durationMsRaw,
+        int? steps,
+        string? easingRaw,
+        double? curvatureRaw,
+        double? offsetXRaw,
+        double? offsetYRaw
+    )
+        where T : class
+    {
+        var durationMs = RequireInt(parsed, durationMsRaw, "durationMs");
+        RequireDurationAction(durationMs, "durationMs");
+        if (steps is <= 0 or > Graft.Instrumentation.Input.InputInjector.MaxHumanSteps)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.steps must be between 1 and {Graft.Instrumentation.Input.InputInjector.MaxHumanSteps}."
+            );
+        }
+
+        var easing = easingRaw ?? MouseEasings.EaseInOut;
+        if (easing is not (MouseEasings.EaseInOut or MouseEasings.Linear))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.easing must be '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'."
+            );
+        }
+
+        var curvature = curvatureRaw ?? 0.0;
+        var offsetX = offsetXRaw ?? 0.0;
+        var offsetY = offsetYRaw ?? 0.0;
+        if (!double.IsFinite(curvature) || Math.Abs(curvature) > Graft.Instrumentation.Input.InputInjector.MaxHumanCurvature)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.curvature must be a finite number between -{Graft.Instrumentation.Input.InputInjector.MaxHumanCurvature} and {Graft.Instrumentation.Input.InputInjector.MaxHumanCurvature}."
+            );
+        }
+
+        if (!double.IsFinite(offsetX))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.offsetX must be a finite number.");
+        }
+
+        if (!double.IsFinite(offsetY))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.offsetY must be a finite number.");
+        }
+
+        return new HumanMouseMotion(durationMs, steps, easing, curvature, offsetX, offsetY);
+    }
+
+    private static void RequireDurationAction(int value, string propertyName)
+    {
+        if (value < 0 || value > Graft.Instrumentation.Input.InputInjector.MaxHumanDurationMs)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.{propertyName} must be between 0 and {Graft.Instrumentation.Input.InputInjector.MaxHumanDurationMs}."
+            );
+        }
     }
 }
 

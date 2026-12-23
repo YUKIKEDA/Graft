@@ -194,6 +194,82 @@ public sealed class McpAtomicToolsTests
         Assert.Contains("No open session", text, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Verifies that all five human-paced mouse MCP tools are registered without launching a WPF app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport and call ListToolsAsync
+    ///
+    /// Expected:
+    /// - graft_move_human, graft_click_human, graft_double_click_human, graft_drag_human, and graft_wheel_human are registered
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_RegistersHumanMouseTools()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+
+        Assert.Contains(tools, t => t.Name == "graft_move_human");
+        Assert.Contains(tools, t => t.Name == "graft_click_human");
+        Assert.Contains(tools, t => t.Name == "graft_double_click_human");
+        Assert.Contains(tools, t => t.Name == "graft_drag_human");
+        Assert.Contains(tools, t => t.Name == "graft_wheel_human");
+    }
+
+    /// <summary>
+    /// Verifies that graft_wait_for_stable is registered without launching a WPF app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport and call ListToolsAsync
+    ///
+    /// Expected:
+    /// - graft_wait_for_stable is listed
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_RegistersWaitForStableTool()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+
+        Assert.Contains(tools, t => t.Name == "graft_wait_for_stable");
+    }
+
     private static async Task AssertOkAsync(McpClient client, string toolName, IReadOnlyDictionary<string, object?> args)
     {
         var result = await client.CallToolAsync(toolName, args, cancellationToken: CancellationToken.None);
