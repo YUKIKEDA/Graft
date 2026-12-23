@@ -9,6 +9,7 @@ namespace Graft.Core;
 /// <remarks>
 /// <see cref="Check"/> awaits one operation. A <see cref="GraftException"/> is stored and the
 /// next check still runs. Any other exception propagates immediately.
+/// A check that completes after <see cref="DisposeAsync"/> throws <see cref="ObjectDisposedException"/>.
 /// <see cref="DisposeAsync"/> throws one <see cref="GraftException"/> with code
 /// <see cref="GraftErrorCodes.ExpectFailed"/> when at least one failure was stored.
 /// The aggregate <see cref="FailureReport"/> uses step <see cref="FailureSteps.SoftAssert"/>
@@ -16,31 +17,60 @@ namespace Graft.Core;
 /// </remarks>
 public sealed class SoftAssertScope : IAsyncDisposable
 {
+    private readonly object _gate = new();
     private readonly List<GraftException> _failures = [];
     private bool _disposed;
 
     /// <summary>
     /// Gets the number of <see cref="GraftException"/> failures stored so far.
     /// </summary>
-    public int FailureCount => _failures.Count;
+    public int FailureCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _failures.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// Awaits <paramref name="operation"/> and stores a <see cref="GraftException"/> instead of throwing it.
     /// </summary>
     /// <param name="operation">One Expect, Wait, or action.</param>
     /// <returns>A task that completes when the operation finishes or its Graft failure is stored.</returns>
-    /// <exception cref="ObjectDisposedException">This scope was already disposed.</exception>
+    /// <exception cref="ObjectDisposedException">This scope was disposed before or during <paramref name="operation"/>.</exception>
     public async Task Check(Task operation)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+        }
+
         ArgumentNullException.ThrowIfNull(operation);
         try
         {
             await operation.ConfigureAwait(false);
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+            }
         }
         catch (GraftException ex)
         {
-            _failures.Add(ex);
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(
+                        $"SoftAssertScope was disposed before the operation completed; failure was not recorded: {ex.Message}",
+                        ex
+                    );
+                }
+
+                _failures.Add(ex);
+            }
         }
     }
 
@@ -51,31 +81,37 @@ public sealed class SoftAssertScope : IAsyncDisposable
     /// <exception cref="GraftException">One or more checks failed.</exception>
     public ValueTask DisposeAsync()
     {
-        if (_disposed)
+        List<GraftException> snapshot;
+        lock (_gate)
         {
-            return ValueTask.CompletedTask;
+            if (_disposed)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            _disposed = true;
+            if (_failures.Count == 0)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            snapshot = new List<GraftException>(_failures);
         }
 
-        _disposed = true;
-        if (_failures.Count == 0)
-        {
-            return ValueTask.CompletedTask;
-        }
-
-        throw Build();
+        throw Build(snapshot);
     }
 
-    private GraftException Build()
+    private static GraftException Build(IReadOnlyList<GraftException> failures)
     {
-        var reports = new List<FailureReport>(_failures.Count);
-        foreach (var failure in _failures)
+        var reports = new List<FailureReport>(failures.Count);
+        foreach (var failure in failures)
         {
             reports.Add(failure.Report ?? Fallback(failure));
         }
 
-        var lines = new string[_failures.Count + 1];
-        lines[0] = _failures.Count == 1 ? "1 soft assertion failed." : $"{_failures.Count} soft assertions failed.";
-        for (var index = 0; index < _failures.Count; index++)
+        var lines = new string[failures.Count + 1];
+        lines[0] = failures.Count == 1 ? "1 soft assertion failed." : $"{failures.Count} soft assertions failed.";
+        for (var index = 0; index < failures.Count; index++)
         {
             lines[index + 1] = Describe(index + 1, reports[index]);
         }
@@ -87,12 +123,12 @@ public sealed class SoftAssertScope : IAsyncDisposable
             {
                 Step = FailureSteps.SoftAssert,
                 Expected = "0 failures",
-                Actual = $"{_failures.Count} failures",
+                Actual = $"{failures.Count} failures",
                 TimedOut = reports.Exists(static report => report.TimedOut),
                 Selector = new FailureReportSelector(),
                 Failures = reports,
             },
-            _failures[0]
+            failures[0]
         );
     }
 
