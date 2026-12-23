@@ -56,7 +56,7 @@ BundleArtifacts/
 PublishOutputs/
 [Pp]ublish/
 
-## Python (skill scripts under .cursor/)
+## Python (skill scripts under .agents/)
 __pycache__/
 *.py[cod]
 *$py.class

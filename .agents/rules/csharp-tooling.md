@@ -1,7 +1,7 @@
 ---
+trigger: glob
 description: CSharpier formatting and StyleCop analyzer conventions for C# work
-globs: "**/*.{cs,csproj,props,targets}"
-alwaysApply: false
+globs: "**/*.cs, **/*.csproj, **/*.props, **/*.targets"
 ---
 
 # C# formatting and linting

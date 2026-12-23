@@ -4,7 +4,7 @@ English | [日本語](language.ja.md)
 
 People who read Graft include readers who do not read Japanese. This page decides which language each part of the repository uses, and how the Japanese translations stay in sync with the English source.
 
-The always-applied agent rule is [`.cursor/rules/language.mdc`](../.cursor/rules/language.mdc). How to write English in this repository is in [`.cursor/skills/english-writing/SKILL.md`](../.cursor/skills/english-writing/SKILL.md).
+The always-applied agent rule is [`.agents/rules/language.md`](../.agents/rules/language.md). How to write English in this repository is in [`.agents/skills/english-writing/SKILL.md`](../.agents/skills/english-writing/SKILL.md).
 
 ## Rule
 
@@ -15,7 +15,7 @@ The always-applied agent rule is [`.cursor/rules/language.mdc`](../.cursor/rules
 | Code: identifiers, XML docs, inline comments, exception messages                | English                               |
 | Tests: method names, remarks, comments, assertion and skip messages             | English                               |
 | `docs/` (except `*.ja.md`), `AGENTS.md`, `SECURITY.md`                          | English                               |
-| `.cursor/rules/`, `.cursor/skills/`, `.github/` (templates, workflows)          | English                               |
+| `.agents/rules/`, `.agents/skills/`, `.github/` (templates, workflows)          | English                               |
 | Commit messages, PR titles and bodies, Issue titles and bodies, review comments | English                               |
 | Bilingual documents (below)                                                     | English source + Japanese translation |
 
@@ -59,7 +59,7 @@ Add a document to the table above only when many readers open it. Add the row in
 - Translate the meaning, not the words. Use plain form (常体) and natural Japanese
 - Keep identifiers, API names, file paths, and code as they are in English
 - The vendored skill [`.agents/skills/natural-japanese`](../.agents/skills/natural-japanese/SKILL.md) can check the wording
-- The Japanese terminology table is at the end of [`.cursor/skills/english-writing/SKILL.md`](../.cursor/skills/english-writing/SKILL.md)
+- The Japanese terminology table is at the end of [`.agents/skills/english-writing/SKILL.md`](../.agents/skills/english-writing/SKILL.md)
 
 ## Exceptions
 

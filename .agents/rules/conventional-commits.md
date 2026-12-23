@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: Conventional Commits format for all git commits in this repo
-alwaysApply: true
 ---
 
 # Conventional Commits
@@ -29,7 +29,7 @@ Use one of: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `build`
 
 ## Subject
 
-- English. See `.cursor/rules/language.mdc`.
+- English. See `.agents/rules/language.md`.
 - Type and scope stay in English.
 - Imperative / concise; no trailing period required.
 - Focus on why when helpful; avoid dumping file lists.

@@ -4,7 +4,7 @@
 
 nuget.org から Graft を入れる人には、日本語を読まない人がいる。このページは、リポジトリのどこをどの言語で書くかと、日本語訳を英語の正本にどう揃えるかを決める。
 
-常時適用のエージェントルールは [`.cursor/rules/language.mdc`](../.cursor/rules/language.mdc)。英語の書き方は [`.cursor/skills/english-writing/SKILL.md`](../.cursor/skills/english-writing/SKILL.md)。
+常時適用のエージェントルールは [`.agents/rules/language.md`](../.agents/rules/language.md)。英語の書き方は [`.agents/skills/english-writing/SKILL.md`](../.agents/skills/english-writing/SKILL.md)。
 
 ## ルール
 
@@ -15,7 +15,7 @@ nuget.org から Graft を入れる人には、日本語を読まない人がい
 | コード: 識別子、XML ドキュメント、行コメント、例外メッセージ                      | 英語                  |
 | テスト: メソッド名、remarks、コメント、アサーションとスキップのメッセージ         | 英語                  |
 | `docs/`（`*.ja.md` を除く）、`AGENTS.md`、`SECURITY.md`                           | 英語                  |
-| `.cursor/rules/`、`.cursor/skills/`、`.github/`（テンプレート、workflow）         | 英語                  |
+| `.agents/rules/`、`.agents/skills/`、`.github/`（テンプレート、workflow）         | 英語                  |
 | コミットメッセージ、PR のタイトルと本文、Issue のタイトルと本文、レビューコメント | 英語                  |
 | 対訳文書（下）                                                                    | 英語の正本 + 日本語訳 |
 
@@ -59,7 +59,7 @@ nuget.org から Graft を入れる人には、日本語を読まない人がい
 - 語ではなく意味を訳す。常体で、自然な日本語にする
 - 識別子、API 名、ファイルパス、コードはそのまま英語で残す
 - 同梱スキル [`.agents/skills/natural-japanese`](../.agents/skills/natural-japanese/SKILL.md) で文言を確認できる
-- 用語の対応表は [`.cursor/skills/english-writing/SKILL.md`](../.cursor/skills/english-writing/SKILL.md) の末尾にある
+- 用語の対応表は [`.agents/skills/english-writing/SKILL.md`](../.agents/skills/english-writing/SKILL.md) の末尾にある
 
 ## 例外
 

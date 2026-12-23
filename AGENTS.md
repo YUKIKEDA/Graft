@@ -8,14 +8,14 @@ In-process UI testing for WPF. Design source of truth: `docs/design.md`. Open wo
 
 | Concern       | Choice                          | Details                                                                                                                                                                     |
 | ------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Commits       | Conventional Commits            | `.cursor/rules/conventional-commits.mdc` (`alwaysApply`)                                                                                                                    |
-| Pull requests | GitHub template + rules         | `.github/pull_request_template.md`, `.cursor/rules/pull-requests.mdc`                                                                                                       |
-| Shell         | PowerShell (Windows)            | `.cursor/rules/powershell-shell.mdc` (`alwaysApply`); skill: `.cursor/skills/powershell-git/`                                                                               |
+| Commits       | Conventional Commits            | `.agents/rules/conventional-commits.md` (`always_on`)                                                                                                                       |
+| Pull requests | GitHub template + rules         | `.github/pull_request_template.md`, `.agents/rules/pull-requests.md`                                                                                                        |
+| Shell         | PowerShell (Windows)            | `.agents/rules/powershell-shell.md` (`always_on`); skill: `.agents/skills/powershell-git/`                                                                                  |
 | Formatter     | CSharpier                       | `.config/dotnet-tools.json`, `.csharpierrc.json`, format on save via `.vscode/`                                                                                             |
 | CI            | GitHub Actions                  | `.github/workflows/ci.yml` (hosted: format/build/unit). Full UI: `.github/workflows/ui.yml` self-hosted interactive, opt-in via `GRAFT_ENABLE_UI_CI`. See `CONTRIBUTING.md` |
 | Linter        | StyleCop.Analyzers              | `Directory.Build.props`, `stylecop.json`, `.editorconfig` (warnings for now)                                                                                                |
 | XML docs      | Required on `src/**` public API | Warning via StyleCop; `GenerateDocumentationFile` in `src/Directory.Build.props`                                                                                            |
-| Test docs     | Required on Fact/Theory methods | `.cursor/rules/testing.mdc` — `summary` + `remarks` (Preconditions/Steps/Expected); no Analyzer yet                                                                         |
+| Test docs     | Required on Fact/Theory methods | `.agents/rules/testing.md` — `summary` + `remarks` (Preconditions/Steps/Expected); no Analyzer yet                                                                          |
 
 ## Quick commands
 
@@ -42,29 +42,29 @@ dotnet test Graft.slnx -m:1
 - Format with CSharpier only; do not hand-warp layout against it
 - StyleCop is warning-level overall
 - **Public API in `src/`** must have XML docs (`summary` / `param` / `returns` as needed) — warning for now, escalate later
-- **Tests (`tests/**`):** every Fact/Theory needs `summary` + `remarks` with `Preconditions` / `Steps` / `Expected` in English. Theory: one remarks block per method. See `.cursor/rules/testing.mdc`
+- **Tests (`tests/**`):** every Fact/Theory needs `summary` + `remarks` with `Preconditions` / `Steps` / `Expected` in English. Theory: one remarks block per method. See `.agents/rules/testing.md`
 - `tools/`, sample-apps: XML docs not required
 - Escalate StyleCop / docs to errors later after the codebase settles
 
 ## Branches
 
-- `type/<issue-number>-<slug>` after an Issue exists (`.cursor/rules/workflow.mdc`)
+- `type/<issue-number>-<slug>` after an Issue exists (`.agents/rules/workflow.md`)
 - Solution file: `Graft.slnx` (classic `Graft.sln` is gitignored)
 
 ## Issues
 
 - Open from a template; the template sets a `type:<value>` label: `bug`→`type:bug`, `feat`→`type:feat`, `refactor`→`type:refactor`, `test`→`type:test`, `design`→`type:docs`, `task`→`type:chore`
-- Labels always use `<axis>:<value>`. Refactoring uses `refactor`, not `task`. Mapping: `CONTRIBUTING.md` § Issues, `.cursor/rules/workflow.mdc`
+- Labels always use `<axis>:<value>`. Refactoring uses `refactor`, not `task`. Mapping: `CONTRIBUTING.md` § Issues, `.agents/rules/workflow.md`
 
 ## Pull requests
 
 - Title: Conventional Commits (`type(scope): subject`)
 - Body: follow `.github/pull_request_template.md` (English). `## Related` includes `Closes #N` on its own line
-- Agent rule: `.cursor/rules/pull-requests.mdc`
+- Agent rule: `.agents/rules/pull-requests.md`
 
 ## Shell (Windows / PowerShell)
 
 - Agent shell is PowerShell — **no bash heredoc** (`cat <<'EOF'`)
 - Quote git upstream as `'@{u}'` (bare `@{u}` is a PowerShell hashtable)
 - Multi-line commit/PR body: PowerShell here-string `@"..."@`
-- Details: `.cursor/rules/powershell-shell.mdc` / skill `powershell-git`
+- Details: `.agents/rules/powershell-shell.md` / skill `powershell-git`

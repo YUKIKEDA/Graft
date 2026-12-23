@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: When a problem is pointed out, check for the same kind of gap elsewhere too
-alwaysApply: true
 ---
 
 # Fix similar findings together

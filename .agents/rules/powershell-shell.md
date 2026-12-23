@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: PowerShell-safe shell usage for git/gh/dotnet on Windows (avoid bash-only syntax)
-alwaysApply: true
 ---
 
 # PowerShell shell (Windows)
@@ -51,4 +51,4 @@ Prefer repo-relative or full Windows paths. Quoting paths with spaces is require
 
 ## Reminder
 
-User-facing commit rules still follow Conventional Commits (`.cursor/rules/conventional-commits.mdc`). Only the **shell syntax** for creating the commit differs on Windows.
+User-facing commit rules still follow Conventional Commits (`.agents/rules/conventional-commits.md`). Only the **shell syntax** for creating the commit differs on Windows.

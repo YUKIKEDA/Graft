@@ -1,7 +1,7 @@
 ---
+trigger: glob
 description: Structured XML docs required on unit tests (summary + remarks template)
-globs: tests/**/*.cs
-alwaysApply: false
+globs: "**/tests/**/*.cs"
 ---
 
 # Test documentation
@@ -11,7 +11,7 @@ Analyzer enforcement is deferred; follow by convention and review.
 
 ## Template
 
-Headings and body text are **English**. See `.cursor/rules/language.mdc`.
+Headings and body text are **English**. See `.agents/rules/language.md`.
 
 ```csharp
 /// <summary>

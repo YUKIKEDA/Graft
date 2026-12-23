@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: Design doc location and change process to prevent drift
-alwaysApply: true
 ---
 
 # Design docs
