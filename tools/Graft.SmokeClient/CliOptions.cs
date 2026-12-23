@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Graft.SmokeClient;
 
 internal enum SmokeMode
@@ -103,6 +105,12 @@ internal sealed class CliOptions
                         return false;
                     }
 
+                    if (string.IsNullOrWhiteSpace(tokenValue))
+                    {
+                        error = "--token must be non-empty.";
+                        return false;
+                    }
+
                     token = tokenValue;
                     break;
                 case "--timeout-sec":
@@ -111,9 +119,13 @@ internal sealed class CliOptions
                         return false;
                     }
 
-                    if (!int.TryParse(timeoutValue, out timeoutSec) || timeoutSec <= 0)
+                    if (
+                        !int.TryParse(timeoutValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out timeoutSec)
+                        || timeoutSec <= 0
+                        || (long)timeoutSec * 1000L > uint.MaxValue - 1
+                    )
                     {
-                        error = "--timeout-sec must be a positive integer.";
+                        error = "--timeout-sec must be a positive integer between 1 and 4294967.";
                         return false;
                     }
 

@@ -100,6 +100,30 @@ internal static class WpfElementValueSetterTests
         Assert.Equal("combo-flushed", vm.ComboText);
         Assert.True(comboIdleFlushed, "Expected editable ComboBox SetValue to flush DispatcherPriority.ContextIdle.");
         Assert.False(editableComboBox.IsFocused);
+
+        var stop = false;
+        void Flood()
+        {
+            if (!stop)
+            {
+                _ = window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Flood));
+            }
+        }
+
+        _ = window.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(Flood));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            setter.SetValue(new ElementSelector { AutomationId = "ValueSetterBoundTextBox" }, "bounded");
+        }
+        finally
+        {
+            stop = true;
+        }
+
+        sw.Stop();
+        Assert.Equal("bounded", boundTextBox.Text);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(10), $"Expected bounded SetValue idle wait, took {sw.Elapsed}.");
     }
 
     private sealed class BindingViewModel : INotifyPropertyChanged

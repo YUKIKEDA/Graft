@@ -226,6 +226,60 @@ public sealed class McpSessionHubTests
         Assert.Throws<ObjectDisposedException>(() => hub.SetSession(null));
     }
 
+    /// <summary>
+    /// During concurrent DisposeAsync, SetSession throws ObjectDisposedException while ClearSession succeeds without throwing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GraftSessionHub lock held by an in-flight RunAsync delegate
+    ///
+    /// Steps:
+    /// - Start hub.DisposeAsync while the holder waits inside RunAsync
+    /// - Verify hub.IsDisposed becomes true while DisposeAsync waits on the gate
+    /// - Call hub.SetSession(null) and hub.ClearSession() inside the holder's finally block
+    /// - Release the holder and await both tasks
+    ///
+    /// Expected:
+    /// - SetSession throws ObjectDisposedException naming GraftSessionHub
+    /// - ClearSession succeeds without throwing and DisposeAsync completes cleanly
+    /// </remarks>
+    [Fact]
+    public async Task DisposeAsync_RacingInFlightRun_SetSessionThrowsAndClearSessionSucceeds()
+    {
+        var hub = new GraftSessionHub();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ObjectDisposedException? setEx = null;
+
+        var holder = hub.RunAsync(async _ =>
+        {
+            entered.SetResult();
+            await disposeStarted.Task;
+            try
+            {
+                setEx = Assert.Throws<ObjectDisposedException>(() => hub.SetSession(null));
+            }
+            finally
+            {
+                hub.ClearSession();
+            }
+
+            return true;
+        });
+
+        await entered.Task;
+        var disposeTask = hub.DisposeAsync().AsTask();
+        Assert.True(hub.IsDisposed);
+        Assert.False(disposeTask.IsCompleted);
+
+        disposeStarted.SetResult();
+        Assert.True(await holder);
+        await disposeTask;
+
+        Assert.NotNull(setEx);
+        Assert.Contains(nameof(GraftSessionHub), setEx.ObjectName, StringComparison.Ordinal);
+    }
+
     private static void UpdateMax(ref int target, int candidate)
     {
         while (true)

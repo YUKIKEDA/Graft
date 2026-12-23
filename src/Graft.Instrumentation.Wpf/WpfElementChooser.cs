@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -134,7 +133,7 @@ internal sealed class WpfElementChooser : IElementChooser
                 break;
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
     }
 
     private void SelectByKeyOnUiThread(ElementSelector selector, string key)
@@ -158,7 +157,7 @@ internal sealed class WpfElementChooser : IElementChooser
                 );
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
     }
 
     private void SelectManyOnUiThread(ElementSelector selector, IReadOnlyList<int> indexes)
@@ -220,7 +219,7 @@ internal sealed class WpfElementChooser : IElementChooser
             throw;
         }
 
-        listBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(listBox);
     }
 
     private static void SelectManyDataGrid(DataGrid dataGrid, ElementSelector selector, IReadOnlyList<int> indexes)
@@ -270,7 +269,7 @@ internal sealed class WpfElementChooser : IElementChooser
             throw;
         }
 
-        dataGrid.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(dataGrid);
     }
 
     private static void RestoreSelection(Action clear, System.Collections.IList selectedItems, List<object> previousSelection)

@@ -11,13 +11,6 @@ internal sealed class OperationTimeline
 {
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
-    private static JsonSerializerOptions CreateJsonOptions()
-    {
-        var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        options.MakeReadOnly(populateMissingResolver: true);
-        return options;
-    }
-
     private readonly TimelineOptions _options;
     private readonly Func<CancellationToken, Task<byte[]>> _capturePng;
     private readonly object _gate = new();
@@ -290,6 +283,13 @@ internal sealed class OperationTimeline
         {
             TryDeleteEmptyDirectory(_options.OutputDirectory);
         }
+    }
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
     }
 
     private static void TryDeleteFile(string path)

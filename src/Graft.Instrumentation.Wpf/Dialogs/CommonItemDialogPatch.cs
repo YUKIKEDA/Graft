@@ -20,7 +20,8 @@ namespace Graft.Instrumentation.Wpf.Dialogs;
 internal static class CommonItemDialogPatch
 {
     private const string HarmonyId = "Graft.Instrumentation.Wpf.CommonItemDialog";
-    private static int _applied;
+    private static readonly object Gate = new();
+    private static bool _applied;
 
     /// <summary>
     /// Applies the RunDialog prefix once per process, rolling back if patching throws.
@@ -29,6 +30,7 @@ internal static class CommonItemDialogPatch
     {
         Harmony? harmony = null;
         HarmonyPatchOnce.Run(
+            Gate,
             ref _applied,
             apply: () =>
             {
@@ -162,7 +164,7 @@ internal static class CommonItemDialogPatch
 
     private static bool TryApplyFolderArm(OpenFolderDialog dialog, ref bool result)
     {
-        if (!DialogArm.OpenFolder.TryConsume(out var path, out var canceled))
+        if (!DialogArm.OpenFolder.TryConsumePaths(out var paths, out var canceled))
         {
             return true;
         }
@@ -173,7 +175,17 @@ internal static class CommonItemDialogPatch
             return false;
         }
 
-        dialog.FolderName = path!;
+        dialog.FolderName = paths[0];
+        if (paths.Length > 1 && dialog.Multiselect)
+        {
+            if (ItemNamesField is null)
+            {
+                throw new InvalidOperationException("Could not locate CommonItemDialog._itemNames or FileDialog._fileNames for multiselect seam.");
+            }
+
+            ItemNamesField.SetValue(dialog, (string[])paths.Clone());
+        }
+
         result = true;
         return false;
     }

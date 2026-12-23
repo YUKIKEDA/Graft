@@ -43,7 +43,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
     /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
-    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, and screenshot window/OOM/empty-bounds guards
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, screenshot window/OOM/empty-bounds guards, and closed-MenuItem header/icon/AccessText and ContextMenu ToolTip handle resolution
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock
@@ -51,6 +51,10 @@ public sealed class WpfUiCaptureTests
     /// - Exercise invoke on ToggleButton/CheckBox/RadioButton and setValue validation for MaxLength, Slider bounds/ticks, and DatePicker range/blackout dates
     /// - Exercise TabItem visibility guards, virtualized ComboBox scrolling/key selection, and read-only ValuePattern diagnostics
     /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
+    /// - Exercise WpfWindowHost resize/move/state on shown SizeToContent windows and closed-window handling
+    /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
+    /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
+    /// - Exercise WpfActionabilityChecker stationary convergence, transform animations, timeout clamping, overlay/popup occlusion, ScrollViewer clipping, zero-size/detached/hitTestVisible guards, Hyperlink targets, occlusion-only mode, and shutdown cancellation
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -71,12 +75,18 @@ public sealed class WpfUiCaptureTests
     /// - Invoking toggle controls updates IsChecked; over-length text/password, out-of-range/off-tick slider values, and out-of-range/blackout dates throw element.actionFailed
     /// - Hidden/collapsed TabItems are rejected; virtualized ComboBox items realize and select; read-only ValuePattern errors include the automation id
     /// - Atomic screenshot returns aligned pixel-space bounds, DPI metadata, clamped paddingPx clips, and opaque white background fill
+    /// - Closed target windows throw window.notFound; Delay and RunOffUiThread keep the dispatcher responsive; TypeIntoFocused rejects unfocused elements
+    /// - Clipped elements scroll into view before click-point computation; unrecoverable clipping and out-of-viewport ClickAt offsets throw element.notActionable
+    /// - WpfActionabilityChecker converges on stationary and Hyperlink targets, flags animating/occluded/zero-size/detached/clipped/non-hit-testable controls as element.notActionable, clamps waits, detects open Popup overlays, supports Popup targets and occlusion-only mode, and cancels promptly on Agent.ShutdownToken
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         Window? window = null;
+        System.Windows.Controls.Primitives.Popup? popup = null;
+        ToolTip? tip = null;
+        ContextMenu? contextMenu = null;
         try
         {
             window = CreateSampleWindow();
@@ -140,7 +150,7 @@ public sealed class WpfUiCaptureTests
                 Height = 28,
             };
             AutomationProperties.SetAutomationId(popupButton, "PopupShotButton");
-            var popup = new System.Windows.Controls.Primitives.Popup
+            popup = new System.Windows.Controls.Primitives.Popup
             {
                 PlacementTarget = popupHost,
                 Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
@@ -186,7 +196,7 @@ public sealed class WpfUiCaptureTests
             tipSection.Children.Add(new TextBlock { Text = "Tip section" });
             var tipHost = new Button { Content = "TipHost" };
             AutomationProperties.SetAutomationId(tipHost, "TipShotHost");
-            var tip = new ToolTip { Content = "HelloTip" };
+            tip = new ToolTip { Content = "HelloTip" };
             tipHost.ToolTip = tip;
             tipSection.Children.Add(tipHost);
             ((StackPanel)window.Content).Children.Add(tipSection);
@@ -245,7 +255,7 @@ public sealed class WpfUiCaptureTests
                 Height = 32,
             };
             AutomationProperties.SetAutomationId(menuHost, "ContextMenuShotHost");
-            var contextMenu = new ContextMenu();
+            contextMenu = new ContextMenu();
             contextMenu.Items.Add(new MenuItem { Header = "ShotPing" });
             menuHost.ContextMenu = contextMenu;
             ((StackPanel)window.Content).Children.Add(menuHost);
@@ -378,12 +388,32 @@ public sealed class WpfUiCaptureTests
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
             WpfScreenshotGeometryTests.Exercise();
+            WpfWindowGeometryTests.Exercise(window);
+            WpfWindowAndInputHardeningTests.Exercise(window);
+            WpfViewportClippingTests.Exercise(window);
+            WpfActionabilityCheckerTests.Exercise(window);
+            WpfAppDiagnosticsTests.Exercise(window);
         }
         finally
         {
             WpfGraft.ResetForTests();
+            if (contextMenu is not null)
+            {
+                contextMenu.IsOpen = false;
+            }
+
+            if (tip is not null)
+            {
+                tip.IsOpen = false;
+            }
+
+            if (popup is not null)
+            {
+                popup.IsOpen = false;
+            }
+
             window?.Close();
-            app.Shutdown();
+            WpfTestDispatcher.ShutdownCurrent(() => app.Shutdown());
         }
     }
 

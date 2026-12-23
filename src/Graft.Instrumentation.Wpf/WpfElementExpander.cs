@@ -3,7 +3,6 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -89,7 +88,7 @@ internal sealed class WpfElementExpander : IElementExpander
                 );
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
     }
 
     /// <summary>
@@ -134,7 +133,7 @@ internal sealed class WpfElementExpander : IElementExpander
             provider.Collapse();
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
         return true;
     }
 }

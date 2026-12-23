@@ -34,7 +34,7 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
     }
 
     /// <summary>
-    /// McpPathPolicy rejects sidecarPath outside allowed roots with a message naming sidecarPath.
+    /// McpPathPolicy rejects sidecarPath outside allowed roots for both direct tool calls and Scenario canonicalization.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -42,9 +42,10 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
     ///
     /// Steps:
     /// - Call McpPathPolicy.EnsureAllowed on a traversal path with label "sidecarPath"
+    /// - Call McpPathPolicy.CanonicalizeScenario with a valid screenshot path and a traversal sidecarPath
     ///
     /// Expected:
-    /// - Throws GraftException action.failed referencing sidecarPath
+    /// - Both throw GraftException action.failed referencing sidecarPath
     /// </remarks>
     [Fact]
     public void SidecarPath_OutsideAllowedRoots_IsRejectedByMcpPathPolicy()
@@ -53,6 +54,15 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
         var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(escaped, "sidecarPath"));
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Contains("sidecarPath", ex.Message, StringComparison.Ordinal);
+
+        var scenario = new ScenarioDocument
+        {
+            Version = ScenarioDocument.CurrentVersion,
+            Operations = [new ScreenshotOperation(Path.Combine(_root, "ok.png"), SidecarPath: escaped)],
+        };
+        var scenarioEx = Assert.Throws<GraftException>(() => McpPathPolicy.CanonicalizeScenario(scenario, appPathOverride: null));
+        Assert.Equal(GraftErrorCodes.ActionFailed, scenarioEx.Code);
+        Assert.Contains("screenshot.sidecarPath", scenarioEx.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

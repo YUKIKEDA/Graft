@@ -27,6 +27,21 @@ public static class ProtocolMethods
     public const string SwitchWindow = "switchWindow";
 
     /// <summary>
+    /// Resizes a window in device-independent pixels via <c>params.width</c>, <c>params.height</c>, and optional <c>params.windowId</c>.
+    /// </summary>
+    public const string ResizeWindow = "resizeWindow";
+
+    /// <summary>
+    /// Moves a window in device-independent pixels via <c>params.left</c>, <c>params.top</c>, and optional <c>params.windowId</c>.
+    /// </summary>
+    public const string MoveWindow = "moveWindow";
+
+    /// <summary>
+    /// Changes a window's state via <c>params.state</c> (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>) and optional <c>params.windowId</c>.
+    /// </summary>
+    public const string SetWindowState = "setWindowState";
+
+    /// <summary>
     /// Begins an invoke that may open a window (non-blocking on the UI thread).
     /// </summary>
     public const string InvokeOpeningWindow = "invokeOpeningWindow";
@@ -71,6 +86,36 @@ public static class ProtocolMethods
     /// Scrolls the mouse wheel over <c>params.automationId</c> by <c>params.delta</c> (SendInput).
     /// </summary>
     public const string Wheel = "wheel";
+
+    /// <summary>
+    /// Moves the cursor to an element along a deterministic eased trajectory (SendInput).
+    /// </summary>
+    public const string MoveHuman = "moveHuman";
+
+    /// <summary>
+    /// Moves the cursor to an element along a deterministic eased trajectory and clicks (SendInput).
+    /// </summary>
+    public const string ClickHuman = "clickHuman";
+
+    /// <summary>
+    /// Moves the cursor to an element along a deterministic eased trajectory and double-clicks (SendInput).
+    /// </summary>
+    public const string DoubleClickHuman = "doubleClickHuman";
+
+    /// <summary>
+    /// Drags from source to drop target along a deterministic eased trajectory (SendInput).
+    /// </summary>
+    public const string DragHuman = "dragHuman";
+
+    /// <summary>
+    /// Scrolls the mouse wheel over an element in paced steps (SendInput).
+    /// </summary>
+    public const string WheelHuman = "wheelHuman";
+
+    /// <summary>
+    /// Waits until an element's bounding box stabilizes and optionally verifies hit-test occlusion.
+    /// </summary>
+    public const string WaitForStable = "waitForStable";
 
     /// <summary>
     /// Replaces an element's value (e.g. TextBox) via <c>params.automationId</c> and <c>params.value</c>.
@@ -211,4 +256,14 @@ public static class ProtocolMethods
     /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
     /// </summary>
     public const string GetLastMessageBox = "getLastMessageBox";
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    public const string GetDiagnostics = "getDiagnostics";
+
+    /// <summary>
+    /// Clears buffered application-side runtime diagnostics.
+    /// </summary>
+    public const string ClearDiagnostics = "clearDiagnostics";
 }

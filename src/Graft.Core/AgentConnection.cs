@@ -45,6 +45,11 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Maximum timeout accepted by <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> (<c>uint.MaxValue - 1</c> ms).
+    /// </summary>
+    internal static readonly TimeSpan MaxTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>
     /// Connects to the agent pipe and completes Handshake.
     /// </summary>
     /// <param name="pipeName">Named pipe name (<c>GRAFT_PIPE_NAME</c>).</param>
@@ -62,9 +67,13 @@ public sealed partial class AgentConnection : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        if (timeout <= TimeSpan.Zero)
+        if (timeout <= TimeSpan.Zero || timeout > MaxTimeout)
         {
-            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Timeout must be positive.");
+            throw new ArgumentOutOfRangeException(
+                nameof(timeout),
+                timeout,
+                "Timeout must be positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -349,6 +358,392 @@ public sealed partial class AgentConnection : IAsyncDisposable
             .ConfigureAwait(false);
 
         EnsureOk(response, "wheel failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>moveHuman</c> to move the cursor to the target element along an eased trajectory.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when moveHuman succeeds.</returns>
+    public async Task MoveHumanAsync(
+        SelectorQuery target,
+        int durationMs,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.MoveHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new MoveHumanParams
+                            {
+                                OffsetX = opts.OffsetX == 0 ? null : opts.OffsetX,
+                                OffsetY = opts.OffsetY == 0 ? null : opts.OffsetY,
+                                DurationMs = durationMs,
+                                Steps = opts.Steps,
+                                Easing = opts.Easing,
+                                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "moveHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>clickHuman</c> to move to the target element along an eased trajectory and click.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clickHuman succeeds.</returns>
+    public async Task ClickHumanAsync(
+        SelectorQuery target,
+        int durationMs,
+        string button = MouseButtons.Left,
+        int pressMs = 50,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
+        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        {
+            throw new ArgumentOutOfRangeException(nameof(button), button, $"Button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+        }
+
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClickHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new ClickHumanParams
+                            {
+                                OffsetX = opts.OffsetX == 0 ? null : opts.OffsetX,
+                                OffsetY = opts.OffsetY == 0 ? null : opts.OffsetY,
+                                DurationMs = durationMs,
+                                Steps = opts.Steps,
+                                Easing = opts.Easing,
+                                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                                Button = button,
+                                PressMs = pressMs,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clickHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>doubleClickHuman</c> to move to the target element along an eased trajectory and double-click.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
+    /// <param name="intervalMs">Pause between the two clicks in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when doubleClickHuman succeeds.</returns>
+    public async Task DoubleClickHumanAsync(
+        SelectorQuery target,
+        int durationMs,
+        int pressMs = 50,
+        int intervalMs = 80,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(intervalMs);
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.DoubleClickHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new DoubleClickHumanParams
+                            {
+                                OffsetX = opts.OffsetX == 0 ? null : opts.OffsetX,
+                                OffsetY = opts.OffsetY == 0 ? null : opts.OffsetY,
+                                DurationMs = durationMs,
+                                Steps = opts.Steps,
+                                Easing = opts.Easing,
+                                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                                PressMs = pressMs,
+                                IntervalMs = intervalMs,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "doubleClickHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>dragHuman</c> to drag from source to destination along an eased trajectory.
+    /// </summary>
+    /// <param name="target">Source selector.</param>
+    /// <param name="to">Destination selector.</param>
+    /// <param name="durationMs">Drag move duration in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional move-to-source duration in milliseconds (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after press and before release in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings (offsets are ignored for drag).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public async Task DragHumanAsync(
+        SelectorQuery target,
+        SelectorQuery to,
+        int durationMs,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(to);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var drag = ApplyTarget(
+            new DragHumanParams
+            {
+                ToAutomationId = to.AutomationId,
+                ToName = to.Name,
+                ToControlType = to.ControlType,
+                ToNearAutomationId = to.NearAutomationId,
+                ToNth = to.Nth,
+                DurationMs = durationMs,
+                MoveDurationMs = moveDurationMs,
+                HoldMs = holdMs,
+                Steps = opts.Steps,
+                Easing = opts.Easing,
+                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+            },
+            target
+        );
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.DragHuman,
+                    Params = JsonMessageCodec.SerializeParams(drag),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "dragHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>wheelHuman</c> to scroll the mouse wheel over an element in paced steps.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="delta">Total wheel delta.</param>
+    /// <param name="steps">Number of wheel steps (must be positive).</param>
+    /// <param name="intervalMs">Pause between wheel steps in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional move duration to target before scrolling (must be non-negative).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when wheelHuman succeeds.</returns>
+    public async Task WheelHumanAsync(
+        SelectorQuery target,
+        int delta,
+        int steps,
+        int intervalMs,
+        int moveDurationMs = 0,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
+        ArgumentOutOfRangeException.ThrowIfNegative(intervalMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.WheelHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new WheelHumanParams
+                            {
+                                Delta = delta,
+                                Steps = steps,
+                                IntervalMs = intervalMs,
+                                MoveDurationMs = moveDurationMs,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "wheelHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>waitForStable</c> to verify an element's bounds stabilize and optionally check hit-test occlusion.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
+    /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
+    /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
+    public async Task WaitForStableAsync(
+        SelectorQuery target,
+        int? stableFrames = null,
+        int? frameIntervalMs = null,
+        int? timeoutMs = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        bool checkStability = true,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (stableFrames is < 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stableFrames), stableFrames, "StableFrames must be at least 2.");
+        }
+
+        if (frameIntervalMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frameIntervalMs), frameIntervalMs, "FrameIntervalMs must be zero or positive.");
+        }
+
+        if (timeoutMs is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutMs), timeoutMs, "TimeoutMs must be positive.");
+        }
+
+        if (tolerance is { } tol && (!double.IsFinite(tol) || tol < 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "Tolerance must be a finite non-negative number.");
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.WaitForStable,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new WaitForStableParams
+                            {
+                                StableFrames = stableFrames,
+                                FrameIntervalMs = frameIntervalMs,
+                                TimeoutMs = timeoutMs,
+                                CheckStability = checkStability,
+                                CheckOcclusion = checkOcclusion,
+                                Tolerance = tolerance,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "waitForStable failed.");
+    }
+
+    internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
+    {
+        var opts = options ?? HumanMouseOptions.Default;
+        if (opts.Steps is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.Steps, "Steps must be positive.");
+        }
+
+        if (opts.Easing is not (MouseEasings.EaseInOut or MouseEasings.Linear))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                opts.Easing,
+                $"Easing must be '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'."
+            );
+        }
+
+        if (!double.IsFinite(opts.Curvature))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.Curvature, "Curvature must be a finite number.");
+        }
+
+        if (!double.IsFinite(opts.OffsetX))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetX, "OffsetX must be a finite number.");
+        }
+
+        if (!double.IsFinite(opts.OffsetY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetY, "OffsetY must be a finite number.");
+        }
+
+        return opts;
     }
 
     /// <summary>
@@ -974,6 +1369,129 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>resizeWindow</c> to resize a window in device-independent pixels.
+    /// </summary>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the resize finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive or finite.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ResizeWindowAsync(double width, double height, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "Width must be a positive finite number.");
+        }
+
+        if (!double.IsFinite(height) || height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), height, "Height must be a positive finite number.");
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ResizeWindow,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new ResizeWindowParams
+                        {
+                            WindowId = windowId,
+                            Width = width,
+                            Height = height,
+                        }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "resizeWindow failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>moveWindow</c> to move a window in device-independent pixels.
+    /// </summary>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the move finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is not finite.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task MoveWindowAsync(double left, double top, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(left))
+        {
+            throw new ArgumentOutOfRangeException(nameof(left), left, "Left must be a finite number.");
+        }
+
+        if (!double.IsFinite(top))
+        {
+            throw new ArgumentOutOfRangeException(nameof(top), top, "Top must be a finite number.");
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.MoveWindow,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new MoveWindowParams
+                        {
+                            WindowId = windowId,
+                            Left = left,
+                            Top = top,
+                        }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "moveWindow failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>setWindowState</c> to change a window's state.
+    /// </summary>
+    /// <param name="state">Target window state (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>).</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the state change finishes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="state"/> is not a valid window state.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task SetWindowStateAsync(string state, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(state);
+        if (!WindowStates.IsValid(state))
+        {
+            throw new ArgumentException($"State must be one of: {string.Join(", ", WindowStates.All)}.", nameof(state));
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.SetWindowState,
+                    Params = JsonMessageCodec.SerializeParams(new SetWindowStateParams { WindowId = windowId, State = state }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "setWindowState failed.");
+    }
+
+    /// <summary>
     /// Calls <c>invokeOpeningWindow</c> (non-blocking UI invoke for dialogs that may open).
     /// </summary>
     /// <param name="target">Target automation id.</param>
@@ -1255,6 +1773,63 @@ public sealed partial class AgentConnection : IAsyncDisposable
         }
 
         return resultElement.Deserialize<MessageBoxCapture>(JsonMessageCodec.Options);
+    }
+
+    /// <summary>
+    /// Calls <c>getDiagnostics</c> to retrieve buffered application-side runtime diagnostics.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured diagnostic entries in chronological order (oldest first).</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.GetDiagnostics,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "getDiagnostics failed.");
+        if (response.Result is not { } resultElement)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "getDiagnostics returned no result.");
+        }
+
+        return resultElement.Deserialize<GetDiagnosticsResult>(JsonMessageCodec.Options)
+            ?? throw new GraftException(GraftErrorCodes.ActionFailed, "getDiagnostics result deserialized to null.");
+    }
+
+    /// <summary>
+    /// Calls <c>clearDiagnostics</c> to reset the agent's buffered runtime diagnostics.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the buffer is cleared.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClearDiagnostics,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clearDiagnostics failed.");
     }
 
     /// <summary>

@@ -35,6 +35,24 @@ public static class FailureSteps
     /// <summary>wheel action failed.</summary>
     public const string Wheel = ProtocolMethods.Wheel;
 
+    /// <summary>moveHuman action failed.</summary>
+    public const string MoveHuman = ProtocolMethods.MoveHuman;
+
+    /// <summary>clickHuman action failed.</summary>
+    public const string ClickHuman = ProtocolMethods.ClickHuman;
+
+    /// <summary>doubleClickHuman action failed.</summary>
+    public const string DoubleClickHuman = ProtocolMethods.DoubleClickHuman;
+
+    /// <summary>dragHuman action failed.</summary>
+    public const string DragHuman = ProtocolMethods.DragHuman;
+
+    /// <summary>wheelHuman action failed.</summary>
+    public const string WheelHuman = ProtocolMethods.WheelHuman;
+
+    /// <summary>waitForStable actionability check timed out or failed.</summary>
+    public const string WaitForStable = ProtocolMethods.WaitForStable;
+
     /// <summary>setValue action failed.</summary>
     public const string SetValue = ProtocolMethods.SetValue;
 
@@ -113,6 +131,9 @@ public static class FailureSteps
     /// <summary>Wait until element is gone / not visible failed or timed out.</summary>
     public const string ExpectGone = "expectGone";
 
+    /// <summary>Expect on matching element count failed or timed out.</summary>
+    public const string ExpectCount = "expectCount";
+
     /// <summary>getCellText action failed.</summary>
     public const string GetCellText = ProtocolMethods.GetCellText;
 
@@ -161,11 +182,32 @@ public static class FailureSteps
     /// <summary>getLastMessageBox failed.</summary>
     public const string GetLastMessageBox = ProtocolMethods.GetLastMessageBox;
 
+    /// <summary>getDiagnostics failed.</summary>
+    public const string GetDiagnostics = ProtocolMethods.GetDiagnostics;
+
+    /// <summary>clearDiagnostics failed.</summary>
+    public const string ClearDiagnostics = ProtocolMethods.ClearDiagnostics;
+
+    /// <summary>expectNoBindingErrors failed because one or more data-binding errors were captured.</summary>
+    public const string ExpectNoBindingErrors = "expectNoBindingErrors";
+
+    /// <summary>expectNoUnhandledExceptions failed because one or more unhandled exceptions were captured.</summary>
+    public const string ExpectNoUnhandledExceptions = "expectNoUnhandledExceptions";
+
     /// <summary>listWindows failed.</summary>
     public const string ListWindows = ProtocolMethods.ListWindows;
 
     /// <summary>switchWindow failed.</summary>
     public const string SwitchWindow = ProtocolMethods.SwitchWindow;
+
+    /// <summary>resizeWindow failed.</summary>
+    public const string ResizeWindow = ProtocolMethods.ResizeWindow;
+
+    /// <summary>moveWindow failed.</summary>
+    public const string MoveWindow = ProtocolMethods.MoveWindow;
+
+    /// <summary>setWindowState failed.</summary>
+    public const string SetWindowState = ProtocolMethods.SetWindowState;
 
     /// <summary>Wait for a window timed out or failed.</summary>
     public const string WaitForWindow = "waitForWindow";

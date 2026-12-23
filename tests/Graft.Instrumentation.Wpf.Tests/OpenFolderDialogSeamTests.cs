@@ -41,6 +41,70 @@ public sealed class OpenFolderDialogSeamTests
     }
 
     /// <summary>
+    /// Armed multiselect paths populate both FolderName and FolderNames when Multiselect is true.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread; WpfGraft.Use installed the RunDialog patch
+    /// - DialogArm.OpenFolder armed with two folder paths
+    ///
+    /// Steps:
+    /// - OpenFolderDialog { Multiselect = true }.ShowDialog()
+    ///
+    /// Expected:
+    /// - Returns true, FolderName is the first path, and FolderNames matches both armed paths
+    /// </remarks>
+    [StaFact]
+    public void ArmPaths_MultiselectTrue_SetsFolderNameAndFolderNames()
+    {
+        WpfGraft.ResetForTests();
+        DialogArm.OpenFolder.Reset();
+        WpfGraft.Use();
+
+        string[] paths = [@"C:\graft-seam-folder-a", @"C:\graft-seam-folder-b"];
+        DialogArm.OpenFolder.ArmPaths(paths);
+
+        var dialog = new OpenFolderDialog { Multiselect = true };
+        var result = dialog.ShowDialog();
+
+        Assert.True(result);
+        Assert.Equal(paths[0], dialog.FolderName);
+        Assert.Equal(paths, dialog.FolderNames);
+    }
+
+    /// <summary>
+    /// Armed multiselect paths set only the first FolderName when Multiselect is false.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread; WpfGraft.Use installed the RunDialog patch
+    /// - DialogArm.OpenFolder armed with two folder paths
+    ///
+    /// Steps:
+    /// - OpenFolderDialog { Multiselect = false }.ShowDialog()
+    ///
+    /// Expected:
+    /// - Returns true and FolderNames contains only the first path
+    /// </remarks>
+    [StaFact]
+    public void ArmPaths_MultiselectFalse_SetsOnlyFirstPath()
+    {
+        WpfGraft.ResetForTests();
+        DialogArm.OpenFolder.Reset();
+        WpfGraft.Use();
+
+        string[] paths = [@"C:\graft-seam-folder-a", @"C:\graft-seam-folder-b"];
+        DialogArm.OpenFolder.ArmPaths(paths);
+
+        var dialog = new OpenFolderDialog { Multiselect = false };
+        var result = dialog.ShowDialog();
+
+        Assert.True(result);
+        Assert.Equal(paths[0], dialog.FolderName);
+        Assert.Equal([paths[0]], dialog.FolderNames);
+    }
+
+    /// <summary>
     /// Armed cancel makes <see cref="OpenFolderDialog.ShowDialog()"/> return false without UI.
     /// </summary>
     /// <remarks>

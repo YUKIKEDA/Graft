@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Graft.Instrumentation\Graft.Instrumentation.csproj" AdditionalProperties="Configuration=GraftTest" />
+    <ProjectReference Include="..\Graft.Instrumentation.TestSupport\Graft.Instrumentation.TestSupport.csproj" />
   </ItemGroup>
   <Import Project="..\..\src\Graft.Instrumentation.Wpf\build\Graft.targets" />
 </Project>

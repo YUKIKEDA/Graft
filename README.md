@@ -71,15 +71,17 @@ Published packages share **one version** (pair `Graft.Core` 0.1.0 with `Graft.In
 | `Graft.Instrumentation.Wpf`      | The app under test. Brings `Graft.Instrumentation` and `Graft.Protocol`. The GRAFT001 DLL is packed under `analyzers/dotnet/cs` |
 | `Graft.Instrumentation`          | A dependency of the WPF package. A direct reference still includes GRAFT001                                                     |
 | `Graft.Instrumentation.Analyzer` | Packed on its own. Apps get it through the packages above                                                                       |
+| `Graft.Protocol`                 | Shared wire protocol and tree schema. Referenced automatically by `Graft.Core` and `Graft.Instrumentation.Wpf`                  |
 | `Graft.Core`                     | Tests. `Graft.Protocol` comes as a dependency                                                                                   |
 | `Graft.TestUtilities`            | Tests (optional). Shared xUnit fixture                                                                                          |
+| `Graft.McpServer`                | Packed as the `graft-mcp` .NET tool (`IncludeSymbols=false`) for LLM or agent clients over stdio                                |
 
 ```powershell
 dotnet add package Graft.Instrumentation.Wpf --version 0.1.0
 dotnet add package Graft.Core --version 0.1.0
 ```
 
-NuGet `Graft.Instrumentation` and `Graft.Instrumentation.Wpf` are packed in the `GraftTest` configuration, so the DLL contains the agent and the WPF patches. The caller's `#if GRAFT_TEST` and GRAFT001 still follow the consuming project's symbol. A `ProjectReference` in this repository does not put the agent in Debug or Release output. References that need the agent use `Configuration=GraftTest`.
+NuGet `Graft.Instrumentation` and `Graft.Instrumentation.Wpf` ship stripped `Release` assemblies under `lib/` with no agent or Harmony patches (`Lib.Harmony` is `PrivateAssets="all"`). The `GraftTest` assemblies and `0Harmony.dll` are bundled under `grafttest/<tfm>/` and swapped in by `buildTransitive` targets only when `GraftTest=true`. The caller's `#if GRAFT_TEST` and GRAFT001 still follow the consuming project's symbol. A `ProjectReference` in this repository does not put the agent in Debug or Release output. References that need the agent use `Configuration=GraftTest`.
 
 ### 1. App under test (WPF)
 
@@ -142,7 +144,7 @@ dotnet build -p:GraftTest=true
 dotnet build -c GraftTest
 ```
 
-`GRAFT_TEST` is defined on the app and on `Graft.Instrumentation` / `Graft.Instrumentation.Wpf` only when `GraftTest=true` (or `-c GraftTest`). Debug and Release references do not include `Agent.Start`, the pipe server, or the WPF Harmony patches. Referencing `Agent.Start` in a compile that lacks `GRAFT_TEST` is analyzer error **GRAFT001**. There is no automatic tie to the Debug configuration.
+`GRAFT_TEST` is defined on the app and on `Graft.Instrumentation` / `Graft.Instrumentation.Wpf` only when `GraftTest=true` (or `-c GraftTest`). Debug and Release references do not include `Agent.Start`, the pipe server, or the WPF Harmony patches. Calling or referencing `Agent.Start`, `WpfGraft.Use`, or `WpfControlActions` (including delegate references) in a compile that lacks `GRAFT_TEST` is analyzer error **GRAFT001**. There is no automatic tie to the Debug configuration.
 
 At run time the pipe stays down unless `GRAFT_ENABLE=1`. `Application.LaunchAsync` sets that variable, including the pipe name and token.
 
@@ -200,16 +202,17 @@ await connection.InvokeAsync("SampleButton");
 ## Common actions
 
 ```csharp
-// Find
+// Find (including relational narrowing)
 app.GetByAutomationId("SaveButton");
 app.GetByName("OK");
 app.GetByControlType("Button");
+app.GetByControlType("ListBoxItem").HasText("Buy milk").ChildByName("Delete");
 
 // Act
 await app.GetByAutomationId("NameBox").SetValueAsync("hello");
 await app.GetByAutomationId("AgreeCheck").ToggleAsync();
 await app.GetByAutomationId("ItemList").SelectAsync(0);
-await app.GetByAutomationId("ItemList").SelectAsync("表示名");
+await app.GetByAutomationId("ItemList").SelectAsync("Display Name");
 await app.GetByAutomationId("FileMenu").SelectMenuAsync("id1/id2/leaf");
 
 // A modal. A plain InvokeAsync that calls ShowDialog can hang
@@ -222,6 +225,7 @@ _ = await app.GetByAutomationId("ImportButton")
 
 // Expect
 await app.GetByAutomationId("StatusText").ExpectNameAsync("Saved");
+await app.GetByControlType("ListBoxItem").ExpectCountAsync(3);
 await app.GetByAutomationId("Row").WaitForAsync();
 await app.WaitForWindowAsync(automationId: "Main");
 ```
@@ -245,6 +249,8 @@ await using (var soft = app.SoftAssert())
 ```csharp
 await app.GetByAutomationId("SearchBox").TypeHumanAsync("tokyo", TimeSpan.FromMilliseconds(40));
 ```
+
+For smooth cursor trajectories, dwell presses, or stepped scrolling without blocking the UI thread, use the human-paced mouse actions: `MoveHumanAsync`, `ClickHumanAsync`, `DoubleClickHumanAsync`, `DragHumanAsync`, and `WheelHumanAsync`. Immediate mouse actions (`InvokeAsync`, `RightClickAsync`, `DoubleClickAsync`, `HoverAsync`, `DragAsync`, `ClickAtAsync`, `WheelAsync`) stay unchanged.
 
 ### Action timeline (optional)
 
@@ -273,8 +279,8 @@ After dispose, Graft writes `index.html` and `frames/*.png`.
 
 Three gates keep the agent out of production:
 
-1. **Compile time:** the `Agent.Start` API does not exist outside `GRAFT_TEST`
-2. **Analyzer:** a reference without `GRAFT_TEST` is GRAFT001 (error)
+1. **Compile time:** `Agent.Start`, `WpfGraft.Use`, and `WpfControlActions` do not exist outside `GRAFT_TEST`
+2. **Analyzer:** calling or referencing `Agent.Start`, `WpfGraft.Use`, or `WpfControlActions` (including delegate references) without `GRAFT_TEST` is GRAFT001 (error)
 3. **Run time:** the pipe stays down unless `GRAFT_ENABLE=1`
 
 ### Known limits
@@ -313,12 +319,12 @@ public sealed class TodoTests
 
 The same internal action model also backs:
 
-| Entry         | Where                                                | Use                                                                                      |
-| ------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync` | Declarative scenario. Contract: [`docs/scenario.schema.json`](docs/scenario.schema.json) |
-| MCP           | `src/Graft.McpServer` (stdio)                        | For an LLM or agent. Atomic tools such as `graft_launch`                                 |
+| Entry         | Where                                                                   | Use                                                                                      |
+| ------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync`                    | Declarative scenario. Contract: [`docs/scenario.schema.json`](docs/scenario.schema.json) |
+| MCP           | `Graft.McpServer` (`graft-mcp` .NET tool, `src/Graft.McpServer`, stdio) | For an LLM or agent. Atomic tools such as `graft_launch` and `graft_get_diagnostics`     |
 
-The MCP server treats the caller (the LLM) as half-trusted. File paths it receives (the `appPath` to launch, a scenario to read, a screenshot destination, a dialog arm path) must stay **under an allowed root**. The default root is the server's working directory. Add roots with `GRAFT_MCP_ALLOWED_ROOTS` (separated by `Path.PathSeparator`). Set `GRAFT_MCP_ALLOW_ANY_PATH=1` on the server to turn the limit off.
+The MCP server treats the caller (the LLM) as half-trusted. File paths it receives (the `appPath` and `workingDirectory` to launch, `launch.workingDirectory` in a scenario, a scenario file to read, a screenshot destination, and dialog arm paths) must stay **under an allowed root**. The default root is the server's working directory. Add roots with `GRAFT_MCP_ALLOWED_ROOTS` (separated by `Path.PathSeparator`). Set `GRAFT_MCP_ALLOW_ANY_PATH=1` on the server to turn the limit off.
 
 ## Repository layout
 
@@ -330,7 +336,7 @@ src/
   Graft.Protocol/                shared wire and tree schema
   Graft.Core/                    launch, selectors, Wait/Expect, scenario
   Graft.TestUtilities/           shared xUnit app fixture
-  Graft.McpServer/               MCP host (stdio)
+  Graft.McpServer/               MCP host (stdio; graft-mcp .NET tool)
 tests/sample-apps/               SampleTodoApp / SampleWpfApp
 tools/Graft.SmokeClient/         manual Handshake + GetTree check
 ```

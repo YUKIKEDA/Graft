@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Xml.Linq;
 using Graft.Core;
 using Graft.Protocol.Messages;
@@ -22,7 +24,9 @@ public sealed class GraftDocsTests
     /// - Parse both outputs with XDocument.Parse
     ///
     /// Expected:
-    /// - Both SVG outputs parse cleanly as XML with expected namespaces, theme accent color, escaped CJK/special label text, and redaction rect
+    /// - Both SVG outputs include the UTF-8 XML declaration and parse cleanly as XML
+    /// - SVG 1.1 decomposes rgba() spotlight fill into fill and fill-opacity attributes
+    /// - Expected namespaces, theme accent color, escaped CJK/special label text, and redaction rect are present
     /// </remarks>
     [Fact]
     public void FluentBuilder_ProducesValidSvg11AndSvg20Overlays()
@@ -48,22 +52,351 @@ public sealed class GraftDocsTests
             .Build();
 
         var svg11 = annotated.ToSvg(embedPng: false, SvgVersion.Svg11);
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>", svg11, StringComparison.Ordinal);
         var doc11 = XDocument.Parse(svg11);
         XNamespace svgNs = "http://www.w3.org/2000/svg";
         XNamespace xlinkNs = "http://www.w3.org/1999/xlink";
         Assert.Equal("1.1", doc11.Root?.Attribute("version")?.Value);
         Assert.Equal("settings.png", doc11.Root?.Element(svgNs + "image")?.Attribute(xlinkNs + "href")?.Value);
         Assert.NotNull(doc11.Descendants(svgNs + "mask").SingleOrDefault());
+        var spotlightRect = doc11.Descendants(svgNs + "rect").Single(e => e.Attribute("mask")?.Value == "url(#graft-spotlight-mask)");
+        Assert.Equal("rgb(15, 23, 42)", spotlightRect.Attribute("fill")?.Value);
+        Assert.Equal("0.45", spotlightRect.Attribute("fill-opacity")?.Value);
         Assert.Contains("#E11D48", svg11, StringComparison.Ordinal);
         Assert.Contains(calloutText, doc11.Descendants(svgNs + "text").Select(e => e.Value));
         Assert.Contains(doc11.Descendants(svgNs + "rect"), e => e.Attribute("data-graft-annotation")?.Value == "redact");
 
         var svg20 = annotated.ToSvg(embedPng: true, SvgVersion.Svg20);
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>", svg20, StringComparison.Ordinal);
         var doc20 = XDocument.Parse(svg20);
         Assert.Null(doc20.Root?.Attribute("version"));
         var href20 = doc20.Root?.Element(svgNs + "image")?.Attribute("href")?.Value;
         Assert.NotNull(href20);
         Assert.StartsWith("data:image/png;base64,", href20, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ToSvg decomposes 8-digit and 4-digit hex spotlight colors into SVG 1.1 fill and fill-opacity attributes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Screenshot with a highlighted spotlight target
+    /// - Theme SpotlightColor values in #RRGGBBAA and #RGBA formats
+    ///
+    /// Steps:
+    /// - Render SVG 1.1 for each hex color format
+    ///
+    /// Expected:
+    /// - Spotlight rect emits a 6-digit hex fill and invariant fill-opacity matching the alpha channel
+    /// </remarks>
+    [Theory]
+    [InlineData("#0F172A80", "#0F172A", "0.502")]
+    [InlineData("#0F18", "#00FF11", "0.533")]
+    public void ToSvg_HexAlphaSpotlightColors_DecomposeForSvg11(string spotlightColor, string expectedFill, string expectedOpacity)
+    {
+        var shot = CreateSampleScreenshot();
+        var theme = new AnnotationTheme { SpotlightColor = spotlightColor };
+        var svg = shot.Annotate(theme).Highlight("save", spotlight: true).ToSvg(embedPng: false, SvgVersion.Svg11);
+
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var doc = XDocument.Parse(svg);
+        var spotlightRect = doc.Descendants(svgNs + "rect").Single(e => e.Attribute("mask")?.Value == "url(#graft-spotlight-mask)");
+        Assert.Equal(expectedFill, spotlightRect.Attribute("fill")?.Value);
+        Assert.Equal(expectedOpacity, spotlightRect.Attribute("fill-opacity")?.Value);
+    }
+
+    /// <summary>
+    /// ToSvg formats viewBox and floating-point attributes using invariant culture regardless of CurrentCulture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - CurrentCulture temporarily set to sv-SE or de-DE
+    /// - Theme with fractional StrokeWidth, CornerRadius, and rgba() SpotlightColor
+    ///
+    /// Steps:
+    /// - Render SVG 1.1 with spotlight, highlight, and callout
+    ///
+    /// Expected:
+    /// - viewBox, stroke-width, rx, and fill-opacity use ASCII periods and never locale commas
+    /// </remarks>
+    [Theory]
+    [InlineData("sv-SE")]
+    [InlineData("de-DE")]
+    public void ToSvg_UnderNonEnglishCulture_FormatsInvariantAttributes(string cultureName)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            var theme = new AnnotationTheme
+            {
+                StrokeWidth = 2.5,
+                CornerRadius = 4.5,
+                SpotlightColor = "rgba(15, 23, 42, 0.45)",
+            };
+
+            var svg = CreateSampleScreenshot().Annotate(theme).Highlight("save", spotlight: true).ToSvg(embedPng: false, SvgVersion.Svg11);
+
+            XNamespace svgNs = "http://www.w3.org/2000/svg";
+            var doc = XDocument.Parse(svg);
+            Assert.Equal("0 0 800 600", doc.Root?.Attribute("viewBox")?.Value);
+            var spotlightRect = doc.Descendants(svgNs + "rect").Single(e => e.Attribute("mask")?.Value == "url(#graft-spotlight-mask)");
+            Assert.Equal("0.45", spotlightRect.Attribute("fill-opacity")?.Value);
+            var highlightRect = doc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "highlight");
+            Assert.Equal("2.5", highlightRect.Attribute("stroke-width")?.Value);
+            Assert.Equal("4.5", highlightRect.Attribute("rx")?.Value);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// ToSvg rejects non-positive pixel dimensions even under non-English cultures.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Screenshots constructed with zero or negative pixelWidth or pixelHeight
+    /// - CurrentCulture set to sv-SE
+    ///
+    /// Steps:
+    /// - Call ToSvg on each invalid screenshot
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException is thrown instead of emitting a malformed viewBox
+    /// </remarks>
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(-10, 100)]
+    [InlineData(100, 0)]
+    [InlineData(100, -10)]
+    public void ToSvg_NonPositivePixelDimensions_ThrowsArgumentOutOfRangeException(int pixelWidth, int pixelHeight)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+            var shot = new Screenshot("png", 100, 100, MinimalPng, pixelWidth: pixelWidth, pixelHeight: pixelHeight, dpiX: 96, dpiY: 96);
+            Assert.Throws<ArgumentOutOfRangeException>(() => shot.Annotate().ToSvg());
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// ToSvg normalizes relative Windows image paths and rejects unsafe or unsupported URI schemes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Sample Screenshot
+    /// - Unsafe URI inputs (javascript, data, vbscript, file, protocol-relative including mixed-slash and UNC forms, drive letter, control char)
+    /// - Valid relative Windows path with spaces, #, and ? plus an https URL
+    ///
+    /// Steps:
+    /// - Render linked SVG 1.1 for valid and invalid imagePath values
+    ///
+    /// Expected:
+    /// - Unsafe image paths throw ArgumentException
+    /// - Relative Windows path normalizes backslashes and percent-encodes #, ?, and spaces
+    /// - HTTPS URL is preserved and embedPng ignores ImagePath
+    /// </remarks>
+    [Fact]
+    public void ToSvg_ImagePath_NormalizesRelativePathsAndRejectsUnsafeSchemes()
+    {
+        var shot = CreateSampleScreenshot();
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        XNamespace xlinkNs = "http://www.w3.org/1999/xlink";
+
+        string[] unsafePaths =
+        [
+            "javascript:alert(1)",
+            "data:image/svg+xml,<svg/>",
+            "vbscript:msgbox(1)",
+            "file:///C:/secret.png",
+            "//example.com/image.png",
+            @"\\evil.com\x.png",
+            @"\/evil.com/x.png",
+            @"/\evil.com/x.png",
+            "///evil.com/x.png",
+            @"C:\images\shot.png",
+            "images/shot\n.png",
+        ];
+
+        foreach (var badPath in unsafePaths)
+        {
+            Assert.Throws<ArgumentException>(() => shot.Annotate(imagePath: badPath).ToSvg(embedPng: false));
+        }
+
+        var normalizedSvg = shot.Annotate(imagePath: @"images\shot #1?.png").ToSvg(embedPng: false, SvgVersion.Svg11);
+        var normalizedDoc = XDocument.Parse(normalizedSvg);
+        Assert.Equal("images/shot%20%231%3F.png", normalizedDoc.Root?.Element(svgNs + "image")?.Attribute(xlinkNs + "href")?.Value);
+
+        var httpsSvg = shot.Annotate(imagePath: "https://example.com/docs/shot.png").ToSvg(embedPng: false, SvgVersion.Svg20);
+        var httpsDoc = XDocument.Parse(httpsSvg);
+        Assert.Equal("https://example.com/docs/shot.png", httpsDoc.Root?.Element(svgNs + "image")?.Attribute("href")?.Value);
+
+        var embeddedSvg = shot.Annotate(imagePath: "javascript:alert(1)").ToSvg(embedPng: true, SvgVersion.Svg20);
+        var embeddedDoc = XDocument.Parse(embeddedSvg);
+        Assert.StartsWith("data:image/png;base64,", embeddedDoc.Root?.Element(svgNs + "image")?.Attribute("href")?.Value, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ToSvg strips illegal XML 1.0 control characters from callout text while preserving surrogate-pair emoji.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Callout label containing null, bell, and an emoji surrogate pair
+    ///
+    /// Steps:
+    /// - Render SVG 1.1 and parse with XDocument.Parse
+    ///
+    /// Expected:
+    /// - Output parses without throwing and contains the text without control characters while preserving the emoji
+    /// </remarks>
+    [Fact]
+    public void ToSvg_ControlCharsInCalloutText_StripsIllegalCharsAndPreservesEmoji()
+    {
+        var shot = CreateSampleScreenshot();
+
+        // Deliberate non-ASCII emoji to confirm valid UTF-16 surrogate pairs survive XML sanitization.
+        var svg = shot.Annotate().Callout("save", "Hi\0\u0007 🚀").ToSvg();
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var doc = XDocument.Parse(svg);
+        Assert.Contains("Hi 🚀", doc.Descendants(svgNs + "text").Select(e => e.Value));
+    }
+
+    /// <summary>
+    /// ToSvg validates numeric and string AnnotationTheme tokens before rendering.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Themes with NaN/negative/infinite dimensions, null/empty required strings, or invalid rgba() alpha
+    ///
+    /// Steps:
+    /// - Call ToSvg with each invalid theme
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException is thrown for invalid numeric tokens and ArgumentException for invalid string/color tokens
+    /// </remarks>
+    [Fact]
+    public void ToSvg_InvalidThemeTokens_Throws()
+    {
+        var shot = CreateSampleScreenshot();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => shot.Annotate(new AnnotationTheme { StrokeWidth = double.NaN }).ToSvg());
+        Assert.Throws<ArgumentOutOfRangeException>(() => shot.Annotate(new AnnotationTheme { BadgeRadius = -5 }).ToSvg());
+        Assert.Throws<ArgumentOutOfRangeException>(() => shot.Annotate(new AnnotationTheme { CornerRadius = double.PositiveInfinity }).ToSvg());
+        Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { AccentColor = null! }).ToSvg());
+        Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { FontFamily = " " }).ToSvg());
+        Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { SpotlightColor = "rgba(15, 23, 42, 2)" }).ToSvg());
+        Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { AccentColor = "rgb(255, 0, NaN)" }).ToSvg());
+        Assert.Throws<ArgumentException>(() => shot.Annotate(new AnnotationTheme { FontFamily = "Segoe\0UI" }).ToSvg());
+    }
+
+    /// <summary>
+    /// SaveSvgAsync and SaveSidecarAsync write UTF-8 files without a byte order mark and round-trip via ReadAsync.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Temporary output directory
+    /// - AnnotatedScreenshot with DPI, bounds, and callout
+    ///
+    /// Steps:
+    /// - Save SVG and sidecar JSON with SaveSvgAsync
+    /// - Inspect raw bytes for absence of a UTF-8 BOM
+    /// - Read sidecar back via SidecarJson.ReadAsync
+    ///
+    /// Expected:
+    /// - Neither file starts with UTF-8 BOM bytes (EF BB BF)
+    /// - SVG begins with the UTF-8 XML declaration
+    /// - Sidecar round-trips version, image metadata, bounds, and annotations
+    /// </remarks>
+    [Fact]
+    public async Task SaveSvgAsyncAndReadAsync_RoundTripUtf8WithoutBom()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"graft-docs-tests-{Guid.NewGuid():N}");
+        try
+        {
+            var svgPath = Path.Combine(tempDir, "out", "dialog.svg");
+            var sidecarPath = Path.Combine(tempDir, "out", "dialog.graft.json");
+            var annotated = CreateSampleScreenshot()
+                .Annotate(imagePath: "dialog.png", background: "white")
+                .Highlight("save", spotlight: true)
+                .Callout("save", "Save changes")
+                .Build();
+
+            await annotated.SaveSvgAsync(svgPath, embedPng: false, sidecarPath: sidecarPath);
+
+            var svgBytes = await File.ReadAllBytesAsync(svgPath);
+            var sidecarBytes = await File.ReadAllBytesAsync(sidecarPath);
+            Assert.False(svgBytes.Length >= 3 && svgBytes[0] == 0xEF && svgBytes[1] == 0xBB && svgBytes[2] == 0xBF);
+            Assert.False(sidecarBytes.Length >= 3 && sidecarBytes[0] == 0xEF && sidecarBytes[1] == 0xBB && sidecarBytes[2] == 0xBF);
+            Assert.StartsWith("<?xml version=\"1.0\" encoding=\"utf-8\"?>", Encoding.UTF8.GetString(svgBytes), StringComparison.Ordinal);
+
+            var readBack = await SidecarJson.ReadAsync(sidecarPath);
+            Assert.Equal(1, readBack.V);
+            Assert.Equal("dialog.png", readBack.Image.Path);
+            Assert.Equal("white", readBack.Image.Background);
+            Assert.Equal(2, readBack.Bounds.Count);
+            Assert.Equal(2, readBack.Annotations.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// RenderBakedPng and SaveBakedPngAsync delegate rasterization to IAnnotationRenderer and write sidecar output.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Stub IAnnotationRenderer returning fixed bytes and capturing the document passed to it
+    /// - Temporary output directory
+    ///
+    /// Steps:
+    /// - Call RenderBakedPng and SaveBakedPngAsync with a sidecarPath
+    ///
+    /// Expected:
+    /// - Returned bytes and written PNG file match the stub output
+    /// - Renderer receives the same AnnotatedScreenshot instance
+    /// - Sidecar image.path uses the PNG filename
+    /// </remarks>
+    [Fact]
+    public async Task RenderAndSaveBakedPng_DelegateToRenderer()
+    {
+        var expectedBytes = new byte[] { 1, 2, 3, 4 };
+        var renderer = new StubRenderer(expectedBytes);
+        var annotated = CreateSampleScreenshot().Annotate(imagePath: "raw.png").Highlight("save").Build();
+
+        var bytes = annotated.RenderBakedPng(renderer);
+        Assert.Equal(expectedBytes, bytes);
+        Assert.Same(annotated, renderer.LastDocument);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"graft-docs-baked-{Guid.NewGuid():N}");
+        try
+        {
+            var pngPath = Path.Combine(tempDir, "baked.png");
+            var sidecarPath = Path.Combine(tempDir, "baked.graft.json");
+            await annotated.SaveBakedPngAsync(renderer, pngPath, sidecarPath);
+
+            Assert.Equal(expectedBytes, await File.ReadAllBytesAsync(pngPath));
+            var sidecar = await SidecarJson.ReadAsync(sidecarPath);
+            Assert.Equal("baked.png", sidecar.Image.Path);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     /// <summary>
@@ -104,6 +437,200 @@ public sealed class GraftDocsTests
     }
 
     /// <summary>
+    /// CalloutLayoutEngine validates inputs eagerly, stays inside sub-16px images, and never returns CalloutPlacement.Auto on overflow.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Invalid arguments (null lists, non-positive image size, NaN target, NaN font size)
+    /// - An 8x8 image and an extreme finite target that overflows score calculation
+    ///
+    /// Steps:
+    /// - Call PlaceCallout and EstimateBubbleSize with invalid inputs
+    /// - Call PlaceCallout on an 8x8 image and with extreme coordinates
+    ///
+    /// Expected:
+    /// - Invalid inputs throw ArgumentNullException or ArgumentOutOfRangeException
+    /// - On an 8x8 image, the bubble is centered at (3.5, 3.5, 1, 1) within [0, 8] x [0, 8]
+    /// - On score overflow, a concrete side is returned instead of CalloutPlacement.Auto
+    /// </remarks>
+    [Fact]
+    public void CalloutLayoutEngine_ValidatesInputsAndHandlesSmallImagesAndOverflow()
+    {
+        var target = new PixelRect(10, 10, 20, 20);
+        Assert.Throws<ArgumentNullException>(() => CalloutLayoutEngine.PlaceCallout(target, "Hi", CalloutPlacement.Auto, 100, 100, null!, []));
+        Assert.Throws<ArgumentNullException>(() => CalloutLayoutEngine.PlaceCallout(target, "Hi", CalloutPlacement.Auto, 100, 100, [], null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CalloutLayoutEngine.PlaceCallout(target, "Hi", CalloutPlacement.Auto, 0, 100, [], []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CalloutLayoutEngine.PlaceCallout(target, "Hi", CalloutPlacement.Auto, 100, -5, [], []));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            CalloutLayoutEngine.PlaceCallout(new PixelRect(double.NaN, 0, 10, 10), "Hi", CalloutPlacement.Auto, 100, 100, [], [])
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            CalloutLayoutEngine.PlaceCallout(new PixelRect(0, 0, 0, 10), "Hi", CalloutPlacement.Auto, 100, 100, [], [])
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => CalloutLayoutEngine.EstimateBubbleSize("Hi", double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CalloutLayoutEngine.EstimateBubbleSize("Hi", 0));
+
+        var small = CalloutLayoutEngine.PlaceCallout(new PixelRect(2, 2, 4, 4), "Hi", CalloutPlacement.Auto, 8, 8, [], []);
+        Assert.Equal(new PixelRect(3.5, 3.5, 1, 1), small.Bubble);
+        Assert.NotEqual(CalloutPlacement.Auto, small.Side);
+
+        var overflow = CalloutLayoutEngine.PlaceCallout(new PixelRect(1e308, 1e308, 1e308, 1e308), "Hi", CalloutPlacement.Auto, 100, 100, [], []);
+        Assert.Equal(CalloutPlacement.Top, overflow.Side);
+    }
+
+    /// <summary>
+    /// AnnotatedScreenshotBuilder allocates unique fallback and automation ids and throws on conflicting explicit ids.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Screenshot containing Id "target-1" for fallback collision testing
+    /// - Screenshot containing duplicate AutomationId-only entries
+    ///
+    /// Steps:
+    /// - Add external bounds without an id, with duplicate AutomationId, and with matching/conflicting explicit ids
+    ///
+    /// Expected:
+    /// - Fallback id does not collide with "target-1" and attaches the highlight to the new coordinates
+    /// - Duplicate AutomationId-only entries receive distinct ids
+    /// - Conflicting explicit ids throw ArgumentException while identical explicit ids are reused
+    /// </remarks>
+    [Fact]
+    public void AnnotatedScreenshotBuilder_IdCollisions_DisambiguateOrThrow()
+    {
+        var shotWithTarget1 = new Screenshot(
+            "png",
+            200,
+            200,
+            MinimalPng,
+            pixelWidth: 200,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "target-1",
+                    X = 1,
+                    Y = 2,
+                    Width = 10,
+                    Height = 10,
+                },
+            ]
+        );
+
+        var external = new ScreenshotElementBounds
+        {
+            X = 40,
+            Y = 50,
+            Width = 30,
+            Height = 20,
+        };
+        var built = shotWithTarget1.Annotate().Highlight(external).Build();
+        Assert.Equal(2, built.Bounds.Count);
+        var addedTargetId = Assert.Single(built.Annotations).TargetId!;
+        Assert.NotEqual("target-1", addedTargetId);
+        Assert.Equal(40, built.GetBounds(addedTargetId).X);
+
+        var duplicateAutoShot = new Screenshot(
+            "png",
+            200,
+            200,
+            MinimalPng,
+            pixelWidth: 200,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "Item",
+                    X = 0,
+                    Y = 0,
+                    Width = 20,
+                    Height = 20,
+                },
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "Item",
+                    X = 0,
+                    Y = 30,
+                    Width = 20,
+                    Height = 20,
+                },
+            ]
+        );
+        var duplicateBuilt = duplicateAutoShot
+            .Annotate()
+            .Highlight(
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "Item",
+                    X = 0,
+                    Y = 60,
+                    Width = 20,
+                    Height = 20,
+                }
+            )
+            .Build();
+        Assert.Equal(3, duplicateBuilt.Bounds.Count);
+        Assert.Equal(3, duplicateBuilt.Bounds.Select(b => b.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(60, duplicateBuilt.GetBounds(duplicateBuilt.Annotations[0].TargetId!).Y);
+
+        var sameExplicit = new ScreenshotElementBounds
+        {
+            Id = "target-1",
+            X = 1,
+            Y = 2,
+            Width = 10,
+            Height = 10,
+        };
+        var idempotent = shotWithTarget1.Annotate().Highlight(sameExplicit, id: "target-1").Build();
+        Assert.Single(idempotent.Bounds);
+
+        var conflictingExplicit = new ScreenshotElementBounds
+        {
+            X = 99,
+            Y = 99,
+            Width = 10,
+            Height = 10,
+        };
+        Assert.Throws<ArgumentException>(() => shotWithTarget1.Annotate().Highlight(conflictingExplicit, id: "target-1"));
+
+        var conflictingShot = new Screenshot(
+            "png",
+            200,
+            200,
+            MinimalPng,
+            pixelWidth: 200,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "dup",
+                    X = 0,
+                    Y = 0,
+                    Width = 10,
+                    Height = 10,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "dup",
+                    X = 10,
+                    Y = 10,
+                    Width = 10,
+                    Height = 10,
+                },
+            ]
+        );
+        Assert.Throws<ArgumentException>(() => conflictingShot.Annotate());
+    }
+
+    /// <summary>
     /// SidecarJson round-trips v:1 metadata, bounds, theme tokens, and annotations with frozen options.
     /// </summary>
     /// <remarks>
@@ -117,7 +644,6 @@ public sealed class GraftDocsTests
     /// Expected:
     /// - Version is 1 and all metadata, bounds, theme, and annotation entries round-trip accurately
     /// - SidecarJson.Options is read-only and throws InvalidOperationException on mutation
-    /// - Unsupported schema version throws InvalidDataException
     /// </remarks>
     [Fact]
     public void SidecarJson_RoundTripsVersion1DocumentAndOptionsAreFrozen()
@@ -145,8 +671,40 @@ public sealed class GraftDocsTests
         Assert.Equal(4, parsed.Annotations.Count);
         Assert.Equal("Pixelate", parsed.Annotations[0].Mode);
         Assert.Equal("top", parsed.Annotations[3].Placement);
+    }
 
-        Assert.Throws<InvalidDataException>(() => SidecarJson.Deserialize("""{"v":99,"image":{"path":"a.png","pixelWidth":1,"pixelHeight":1}}"""));
+    /// <summary>
+    /// SidecarJson.Deserialize throws InvalidDataException for malformed JSON, missing or invalid version, null required sections, or non-positive image dimensions.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Invalid sidecar JSON payloads covering syntax errors, missing/non-integer/unsupported v, explicit nulls, and non-positive pixel dimensions
+    ///
+    /// Steps:
+    /// - Call SidecarJson.Deserialize for each payload
+    ///
+    /// Expected:
+    /// - InvalidDataException is thrown for every invalid payload
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10}}""")]
+    [InlineData("""{"v":"1","image":{"path":"a.png","pixelWidth":10,"pixelHeight":10}}""")]
+    [InlineData("""{"v":99,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10}}""")]
+    [InlineData("""{"v":1,"image":null}""")]
+    [InlineData("""{"v":1,"image":{"path":"","pixelWidth":10,"pixelHeight":10}}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":0,"pixelHeight":10}}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":-1}}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"bounds":null}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"theme":null}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":null}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"bounds":[null]}""")]
+    [InlineData("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[null]}""")]
+    [InlineData("{")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void SidecarJson_InvalidPayloads_ThrowInvalidDataException(string json)
+    {
+        Assert.Throws<InvalidDataException>(() => SidecarJson.Deserialize(json));
     }
 
     /// <summary>
@@ -201,4 +759,15 @@ public sealed class GraftDocsTests
                 },
             ]
         );
+
+    private sealed class StubRenderer(byte[] bytes) : IAnnotationRenderer
+    {
+        public AnnotatedScreenshot? LastDocument { get; private set; }
+
+        public byte[] RenderPng(AnnotatedScreenshot document)
+        {
+            LastDocument = document;
+            return bytes;
+        }
+    }
 }

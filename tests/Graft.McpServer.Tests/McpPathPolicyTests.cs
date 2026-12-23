@@ -652,6 +652,84 @@ public sealed class McpPathPolicyTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// CanonicalizeScenario rewrites relative launch, screenshot, and dialog paths against server CWD so launch.workingDirectory cannot escape allowed roots.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Server Environment.CurrentDirectory temporarily set to temp root\a\b
+    /// - Scenario sets launch.workingDirectory to temp root and uses relative ..\..\ paths for screenshot and file/folder dialog operations
+    ///
+    /// Steps:
+    /// - Call McpPathPolicy.CanonicalizeScenario with and without appPathOverride
+    ///
+    /// Expected:
+    /// - All relative paths (including armOpenFile.paths) are rewritten to canonical full paths under temp root
+    /// - When appPathOverride is supplied, launch.AppPath is left untouched while WorkingDirectory and dialog/screenshot paths are canonicalized
+    /// </remarks>
+    [Fact]
+    public void CanonicalizeScenario_RelativeDialogPathsWithWorkingDirectory_RewritesToCanonicalPaths()
+    {
+        var nestedCwd = Path.Combine(_root, "a", "b");
+        Directory.CreateDirectory(nestedCwd);
+        var previousCwd = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = nestedCwd;
+            var document = new ScenarioDocument
+            {
+                Version = ScenarioDocument.CurrentVersion,
+                Name = "relative-escape-check",
+                Operations =
+                [
+                    new LaunchOperation(@"..\..\App.exe", WorkingDirectory: _root),
+                    new ScreenshotOperation(@"..\..\shot.png", SidecarPath: @"..\..\shot.graft.json"),
+                    new ArmOpenFileOperation(@"..\..\single.txt"),
+                    new ArmOpenFileOperation(@"..\..\m1.txt", [@"..\..\m1.txt", @"..\..\m2.txt"]),
+                    new ArmSaveFileOperation(@"..\..\escaped.txt"),
+                    new ArmOpenFolderOperation(@"..\..\folder"),
+                ],
+            };
+
+            var canonical = McpPathPolicy.CanonicalizeScenario(document, appPathOverride: null);
+            Assert.Equal("relative-escape-check", canonical.Name);
+            var launch = Assert.IsType<LaunchOperation>(canonical.Operations[0]);
+            Assert.Equal(Path.Combine(_root, "App.exe"), launch.AppPath);
+            Assert.Equal(Path.GetFullPath(_root), launch.WorkingDirectory);
+            var shot = Assert.IsType<ScreenshotOperation>(canonical.Operations[1]);
+            Assert.Equal(Path.Combine(_root, "shot.png"), shot.Path);
+            Assert.Equal(Path.Combine(_root, "shot.graft.json"), shot.SidecarPath);
+            var openSingle = Assert.IsType<ArmOpenFileOperation>(canonical.Operations[2]);
+            Assert.Equal(Path.Combine(_root, "single.txt"), openSingle.Path);
+            Assert.Null(openSingle.Paths);
+            var openMulti = Assert.IsType<ArmOpenFileOperation>(canonical.Operations[3]);
+            Assert.Equal(Path.Combine(_root, "m1.txt"), openMulti.Path);
+            Assert.Equal([Path.Combine(_root, "m1.txt"), Path.Combine(_root, "m2.txt")], openMulti.Paths);
+            var save = Assert.IsType<ArmSaveFileOperation>(canonical.Operations[4]);
+            Assert.Equal(Path.Combine(_root, "escaped.txt"), save.Path);
+            var folder = Assert.IsType<ArmOpenFolderOperation>(canonical.Operations[5]);
+            Assert.Equal(Path.Combine(_root, "folder"), folder.Path);
+
+            var overridden = McpPathPolicy.CanonicalizeScenario(
+                new ScenarioDocument
+                {
+                    Version = ScenarioDocument.CurrentVersion,
+                    Operations = [new LaunchOperation(@"C:\ignored\override.exe", WorkingDirectory: @"..\..\")],
+                },
+                appPathOverride: Path.Combine(_root, "Override.exe")
+            );
+            var overriddenLaunch = Assert.IsType<LaunchOperation>(overridden.Operations[0]);
+            Assert.Equal(@"C:\ignored\override.exe", overriddenLaunch.AppPath);
+            Assert.NotNull(overriddenLaunch.WorkingDirectory);
+            Assert.Equal(Path.GetFullPath(_root), Path.TrimEndingDirectorySeparator(overriddenLaunch.WorkingDirectory));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previousCwd;
+        }
+    }
+
     private static string CreateTempDirectory(string prefix)
     {
         var path = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));

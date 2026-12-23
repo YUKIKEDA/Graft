@@ -76,7 +76,7 @@ public sealed class GraftRunScenarioTool
                     var options = string.IsNullOrWhiteSpace(appPath)
                         ? null
                         : new ScenarioRunOptions { AppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath") };
-                    McpPathPolicy.EnsureScenarioAllowed(document, options?.AppPath);
+                    document = McpPathPolicy.CanonicalizeScenario(document, options?.AppPath);
 
                     await ScenarioRunner.RunAsync(document, options, cancellationToken).ConfigureAwait(false);
 
