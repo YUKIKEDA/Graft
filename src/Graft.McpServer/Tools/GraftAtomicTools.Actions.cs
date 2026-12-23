@@ -355,6 +355,7 @@ public sealed partial class GraftAtomicTools
                 }
 
                 var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
+                McpScreenshotAnnotationHelper.EnsureAnnotationsSupportedForFormat(resolvedFormat, annotations is { Length: > 0 });
                 if (string.Equals(resolvedFormat, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal) && _annotationRenderer is null)
                 {
                     throw new GraftException(

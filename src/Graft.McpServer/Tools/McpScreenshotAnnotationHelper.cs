@@ -29,7 +29,21 @@ internal static class McpScreenshotAnnotationHelper
 
         var targets = new List<ScreenshotTarget>();
         var idsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
         var compiled = new List<CompiledAnnotation>();
+
+        string AllocateFallbackId()
+        {
+            var index = targets.Count;
+            while (true)
+            {
+                var candidate = $"target-{index++}";
+                if (usedIds.Add(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
 
         string Register(Selector selector)
         {
@@ -39,11 +53,10 @@ internal static class McpScreenshotAnnotationHelper
                 return existing;
             }
 
-            var id = !string.IsNullOrWhiteSpace(selector.AutomationId) ? selector.AutomationId : $"target-{targets.Count}";
-            if (idsByKey.ContainsValue(id))
-            {
-                id = $"target-{targets.Count}";
-            }
+            var id =
+                !string.IsNullOrWhiteSpace(selector.AutomationId) && usedIds.Add(selector.AutomationId)
+                    ? selector.AutomationId
+                    : AllocateFallbackId();
 
             idsByKey[key] = id;
             targets.Add(
@@ -194,6 +207,8 @@ internal static class McpScreenshotAnnotationHelper
             return;
         }
 
+        EnsureAnnotationsSupportedForFormat(format, annotations is { Count: > 0 });
+
         await shot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(sidecarPath))
         {
@@ -235,7 +250,22 @@ internal static class McpScreenshotAnnotationHelper
         return builder.Build();
     }
 
-    private static CalloutPlacement ParsePlacement(string? value, int index) =>
+    internal static void EnsureAnnotationsSupportedForFormat(string format, bool hasAnnotations)
+    {
+        if (
+            hasAnnotations
+            && !string.Equals(format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal)
+            && !string.Equals(format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal)
+        )
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                "Annotations cannot be rendered when format is 'png'. Use format='svg' or format='bakedPng'."
+            );
+        }
+    }
+
+    internal static CalloutPlacement ParsePlacement(string? value, int index) =>
         value switch
         {
             null or "" or "auto" => CalloutPlacement.Auto,
@@ -249,7 +279,7 @@ internal static class McpScreenshotAnnotationHelper
             ),
         };
 
-    private static RedactionMode ParseRedactionMode(string? value, int index) =>
+    internal static RedactionMode ParseRedactionMode(string? value, int index) =>
         value switch
         {
             null or "" or "Solid" => RedactionMode.Solid,

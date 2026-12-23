@@ -817,6 +817,11 @@ public static class ScenarioJson
             annotations = list;
         }
 
+        if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
+        {
+            throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
+        }
+
         return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations);
     }
 

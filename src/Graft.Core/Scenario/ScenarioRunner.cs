@@ -20,9 +20,18 @@ public static class ScenarioRunner
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the scenario finishes successfully.</returns>
     /// <exception cref="GraftException">Validation, launch, or step execution failed.</exception>
-    public static async Task RunAsync(ScenarioDocument scenario, ScenarioRunOptions? options = null, CancellationToken cancellationToken = default)
+    public static Task RunAsync(ScenarioDocument scenario, ScenarioRunOptions? options = null, CancellationToken cancellationToken = default) =>
+        RunAsync(scenario, options, Application.LaunchAsync, cancellationToken);
+
+    internal static async Task RunAsync(
+        ScenarioDocument scenario,
+        ScenarioRunOptions? options,
+        Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(launcher);
         ValidateOperations(scenario.Operations);
 
         GraftSession? session = null;
@@ -40,7 +49,7 @@ public static class ScenarioRunner
                             throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
                         }
 
-                        session = await Application.LaunchAsync(ToLaunchOptions(launch, options), cancellationToken).ConfigureAwait(false);
+                        session = await launcher(ToLaunchOptions(launch, options), cancellationToken).ConfigureAwait(false);
                         break;
 
                     case InvokeOperation invoke:
@@ -618,6 +627,66 @@ public static class ScenarioRunner
         }
     }
 
+    internal static (
+        ScreenshotCaptureOptions Options,
+        Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
+    ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
+    {
+        var targets = new List<ScreenshotTarget>();
+        var idsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
+
+        string AllocateFallbackId()
+        {
+            var index = targets.Count;
+            while (true)
+            {
+                var candidate = $"target-{index++}";
+                if (usedIds.Add(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        string Register(Selectors.Selector selector)
+        {
+            var query = selector.ToQuery();
+            var key = $"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}";
+            if (idsByKey.TryGetValue(key, out var existing))
+            {
+                return existing;
+            }
+
+            var id = !string.IsNullOrWhiteSpace(query.AutomationId) && usedIds.Add(query.AutomationId) ? query.AutomationId : AllocateFallbackId();
+
+            idsByKey[key] = id;
+            targets.Add(new ScreenshotTarget { Id = id, Selector = query });
+            return id;
+        }
+
+        if (screenshot.Annotations is { Count: > 0 } annotations)
+        {
+            for (var i = 0; i < annotations.Count; i++)
+            {
+                var entry = annotations[i];
+                var targetId = entry.Target is not null ? Register(entry.Target) : null;
+                var fromId = entry.From is not null ? Register(entry.From) : null;
+                var toId = entry.To is not null ? Register(entry.To) : null;
+                map[i] = (targetId, fromId, toId);
+            }
+        }
+
+        var options = new ScreenshotCaptureOptions
+        {
+            PaddingPx = screenshot.PaddingPx,
+            Background = screenshot.Background,
+            Targets = targets.Count > 0 ? targets : null,
+        };
+        return (options, map);
+    }
+
     private static void ValidateOperations(IReadOnlyList<ScenarioOperation> operations)
     {
         if (operations.Count == 0)
@@ -666,6 +735,17 @@ public static class ScenarioRunner
 
                     break;
 
+                case ScreenshotOperation screenshot
+                    when screenshot.Annotations is { Count: > 0 }
+                        && (
+                            string.IsNullOrWhiteSpace(screenshot.Format)
+                            || string.Equals(screenshot.Format, ScreenshotOutputFormat.Png, StringComparison.OrdinalIgnoreCase)
+                        ):
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        $"steps[{i}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'."
+                    );
+
                 case SelectOperation select when select.Key is null && select.Index is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");
 
@@ -682,56 +762,6 @@ public static class ScenarioRunner
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] expectCellText requires either 'columnKey' or 'column'.");
             }
         }
-    }
-
-    private static (
-        ScreenshotCaptureOptions Options,
-        Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
-    ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
-    {
-        var targets = new List<ScreenshotTarget>();
-        var idsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
-
-        string Register(Selectors.Selector selector)
-        {
-            var query = selector.ToQuery();
-            var key = $"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}";
-            if (idsByKey.TryGetValue(key, out var existing))
-            {
-                return existing;
-            }
-
-            var id = !string.IsNullOrWhiteSpace(query.AutomationId) ? query.AutomationId : $"target-{targets.Count}";
-            if (idsByKey.ContainsValue(id))
-            {
-                id = $"target-{targets.Count}";
-            }
-
-            idsByKey[key] = id;
-            targets.Add(new ScreenshotTarget { Id = id, Selector = query });
-            return id;
-        }
-
-        if (screenshot.Annotations is { Count: > 0 } annotations)
-        {
-            for (var i = 0; i < annotations.Count; i++)
-            {
-                var entry = annotations[i];
-                var targetId = entry.Target is not null ? Register(entry.Target) : null;
-                var fromId = entry.From is not null ? Register(entry.From) : null;
-                var toId = entry.To is not null ? Register(entry.To) : null;
-                map[i] = (targetId, fromId, toId);
-            }
-        }
-
-        var options = new ScreenshotCaptureOptions
-        {
-            PaddingPx = screenshot.PaddingPx,
-            Background = screenshot.Background,
-            Targets = targets.Count > 0 ? targets : null,
-        };
-        return (options, map);
     }
 
     private static string ResolveScreenshotPath(string path, ScenarioRunOptions? options)
