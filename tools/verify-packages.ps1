@@ -215,6 +215,47 @@ foreach ($packageId in $allPackages) {
     Assert-PackagePresentation -ArtifactsPath $resolvedArtifacts -PackageId $packageId
 }
 
+$libraryTfms = @("net8.0", "net10.0")
+$wpfTargets = @(
+    @{ Lib = "net8.0-windows7.0"; GraftTest = "net8.0-windows" },
+    @{ Lib = "net10.0-windows7.0"; GraftTest = "net10.0-windows" }
+)
+
+function Get-BytesSha256 {
+    param(
+        [Parameter(Mandatory = $true)]
+        [byte[]]$Bytes
+    )
+
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return [System.BitConverter]::ToString($sha.ComputeHash($Bytes))
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+# Multi-targeted libraries (lib/net8.0 and lib/net10.0)
+foreach ($packageId in @("Graft.Protocol", "Graft.Core", "Graft.TestUtilities")) {
+    $libPkg = Get-ChildItem $resolvedArtifacts -Filter "*.nupkg" |
+        Where-Object { $_.Name -match "^$([regex]::Escape($packageId))\.\d" } |
+        Select-Object -First 1
+    if ($null -eq $libPkg) {
+        throw "$packageId nupkg was not produced in $resolvedArtifacts"
+    }
+
+    $libZip = [System.IO.Compression.ZipFile]::OpenRead($libPkg.FullName)
+    try {
+        foreach ($tfm in $libraryTfms) {
+            [void](Assert-EntryExists -Zip $libZip -FullName "lib/$tfm/$packageId.dll" -PackageLabel $packageId)
+        }
+    }
+    finally {
+        $libZip.Dispose()
+    }
+}
+
 # Graft.Instrumentation
 $instrumentation = Get-ChildItem $resolvedArtifacts -Filter "*.nupkg" |
     Where-Object { $_.Name -match '^Graft\.Instrumentation\.\d' } |
@@ -225,28 +266,25 @@ if ($null -eq $instrumentation) {
 
 $zip = [System.IO.Compression.ZipFile]::OpenRead($instrumentation.FullName)
 try {
-    $libDll = $zip.Entries |
-        Where-Object { $_.Name -eq "Graft.Instrumentation.dll" -and $_.FullName -like "lib/*" } |
-        Select-Object -First 1
-    if ($null -eq $libDll) {
-        throw "Graft.Instrumentation package is missing lib/**/Graft.Instrumentation.dll"
+    foreach ($tfm in $libraryTfms) {
+        $libDll = Assert-EntryExists -Zip $zip -FullName "lib/$tfm/Graft.Instrumentation.dll" -PackageLabel "Graft.Instrumentation"
+        $testDll = Assert-EntryExists -Zip $zip -FullName "grafttest/$tfm/Graft.Instrumentation.dll" -PackageLabel "Graft.Instrumentation"
+
+        if (Test-ZipEntryContainsAscii -Entry $libDll -Needle "AgentPipeServer") {
+            throw "Packed lib/$tfm/Graft.Instrumentation.dll must not contain AgentPipeServer"
+        }
+
+        if (-not (Test-ZipEntryContainsAscii -Entry $testDll -Needle "AgentPipeServer")) {
+            throw "Packed grafttest/$tfm/Graft.Instrumentation.dll was built without the agent"
+        }
     }
 
-    $testDll = Assert-EntryExists -Zip $zip -FullName "grafttest/net8.0/Graft.Instrumentation.dll" -PackageLabel "Graft.Instrumentation"
     [void](Assert-EntryExists -Zip $zip -FullName "analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" -PackageLabel "Graft.Instrumentation")
     [void](Assert-EntryExists -Zip $zip -FullName "buildTransitive/Graft.Instrumentation.props" -PackageLabel "Graft.Instrumentation")
     [void](Assert-EntryExists -Zip $zip -FullName "buildTransitive/Graft.Instrumentation.targets" -PackageLabel "Graft.Instrumentation")
 
     $nuspec = Read-NuspecXml -Zip $zip -PackageLabel "Graft.Instrumentation"
     Assert-NoDependency -Nuspec $nuspec -PackageLabel "Graft.Instrumentation" -DependencyId "Graft.Instrumentation.Analyzer"
-
-    if (Test-ZipEntryContainsAscii -Entry $libDll -Needle "AgentPipeServer") {
-        throw "Packed lib/ Graft.Instrumentation.dll must not contain AgentPipeServer"
-    }
-
-    if (-not (Test-ZipEntryContainsAscii -Entry $testDll -Needle "AgentPipeServer")) {
-        throw "Packed grafttest/ Graft.Instrumentation.dll was built without the agent"
-    }
 }
 finally {
     $zip.Dispose()
@@ -262,15 +300,28 @@ if ($null -eq $wpf) {
 
 $wpfZip = [System.IO.Compression.ZipFile]::OpenRead($wpf.FullName)
 try {
-    $wpfLibDll = $wpfZip.Entries |
-        Where-Object { $_.Name -eq "Graft.Instrumentation.Wpf.dll" -and $_.FullName -like "lib/*" } |
-        Select-Object -First 1
-    if ($null -eq $wpfLibDll) {
-        throw "Graft.Instrumentation.Wpf package is missing lib/**/Graft.Instrumentation.Wpf.dll"
+    $harmonyHashes = @{}
+    foreach ($target in $wpfTargets) {
+        $libTfm = $target.Lib
+        $testTfm = $target.GraftTest
+        $wpfLibDll = Assert-EntryExists -Zip $wpfZip -FullName "lib/$libTfm/Graft.Instrumentation.Wpf.dll" -PackageLabel "Graft.Instrumentation.Wpf"
+        $wpfTestDll = Assert-EntryExists -Zip $wpfZip -FullName "grafttest/$testTfm/Graft.Instrumentation.Wpf.dll" -PackageLabel "Graft.Instrumentation.Wpf"
+        $harmonyEntry = Assert-EntryExists -Zip $wpfZip -FullName "grafttest/$testTfm/0Harmony.dll" -PackageLabel "Graft.Instrumentation.Wpf"
+        $harmonyHashes[$testTfm] = Get-BytesSha256 -Bytes (Read-ZipEntryBytes -Entry $harmonyEntry)
+
+        if (Test-ZipEntryContainsAscii -Entry $wpfLibDll -Needle "MessageBoxPatch") {
+            throw "Packed lib/$libTfm/Graft.Instrumentation.Wpf.dll must not contain MessageBoxPatch"
+        }
+
+        if (-not (Test-ZipEntryContainsAscii -Entry $wpfTestDll -Needle "MessageBoxPatch")) {
+            throw "Packed grafttest/$testTfm/Graft.Instrumentation.Wpf.dll was built without MessageBoxPatch"
+        }
     }
 
-    $wpfTestDll = Assert-EntryExists -Zip $wpfZip -FullName "grafttest/net8.0-windows/Graft.Instrumentation.Wpf.dll" -PackageLabel "Graft.Instrumentation.Wpf"
-    [void](Assert-EntryExists -Zip $wpfZip -FullName "grafttest/net8.0-windows/0Harmony.dll" -PackageLabel "Graft.Instrumentation.Wpf")
+    if ($harmonyHashes["net8.0-windows"] -eq $harmonyHashes["net10.0-windows"]) {
+        throw "Packed grafttest/net8.0-windows/0Harmony.dll and grafttest/net10.0-windows/0Harmony.dll must come from their matching Lib.Harmony TFMs"
+    }
+
     [void](Assert-EntryExists -Zip $wpfZip -FullName "analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" -PackageLabel "Graft.Instrumentation.Wpf")
     [void](Assert-EntryExists -Zip $wpfZip -FullName "buildTransitive/Graft.Instrumentation.Wpf.props" -PackageLabel "Graft.Instrumentation.Wpf")
     [void](Assert-EntryExists -Zip $wpfZip -FullName "buildTransitive/Graft.Instrumentation.Wpf.targets" -PackageLabel "Graft.Instrumentation.Wpf")
@@ -278,14 +329,6 @@ try {
     $wpfNuspec = Read-NuspecXml -Zip $wpfZip -PackageLabel "Graft.Instrumentation.Wpf"
     Assert-NoDependency -Nuspec $wpfNuspec -PackageLabel "Graft.Instrumentation.Wpf" -DependencyId "Graft.Instrumentation.Analyzer"
     Assert-NoDependency -Nuspec $wpfNuspec -PackageLabel "Graft.Instrumentation.Wpf" -DependencyId "Lib.Harmony"
-
-    if (Test-ZipEntryContainsAscii -Entry $wpfLibDll -Needle "MessageBoxPatch") {
-        throw "Packed lib/ Graft.Instrumentation.Wpf.dll must not contain MessageBoxPatch"
-    }
-
-    if (-not (Test-ZipEntryContainsAscii -Entry $wpfTestDll -Needle "MessageBoxPatch")) {
-        throw "Packed grafttest/ Graft.Instrumentation.Wpf.dll was built without MessageBoxPatch"
-    }
 }
 finally {
     $wpfZip.Dispose()
@@ -301,7 +344,9 @@ if ($null -eq $docs) {
 
 $docsZip = [System.IO.Compression.ZipFile]::OpenRead($docs.FullName)
 try {
-    [void](Assert-EntryExists -Zip $docsZip -FullName "lib/net8.0/Graft.Docs.dll" -PackageLabel "Graft.Docs")
+    foreach ($tfm in $libraryTfms) {
+        [void](Assert-EntryExists -Zip $docsZip -FullName "lib/$tfm/Graft.Docs.dll" -PackageLabel "Graft.Docs")
+    }
     $docsNuspec = Read-NuspecXml -Zip $docsZip -PackageLabel "Graft.Docs"
     Assert-NoDependency -Nuspec $docsNuspec -PackageLabel "Graft.Docs" -DependencyId "SkiaSharp"
     $skiaDeps = @($docsNuspec.SelectNodes("//*[local-name()='dependency']") | Where-Object { $_.GetAttribute("id") -match '^SkiaSharp(\.|$)' })
@@ -324,7 +369,9 @@ if ($null -eq $docsSkia) {
 
 $docsSkiaZip = [System.IO.Compression.ZipFile]::OpenRead($docsSkia.FullName)
 try {
-    [void](Assert-EntryExists -Zip $docsSkiaZip -FullName "lib/net8.0/Graft.Docs.Skia.dll" -PackageLabel "Graft.Docs.Skia")
+    foreach ($tfm in $libraryTfms) {
+        [void](Assert-EntryExists -Zip $docsSkiaZip -FullName "lib/$tfm/Graft.Docs.Skia.dll" -PackageLabel "Graft.Docs.Skia")
+    }
     $docsSkiaNuspec = Read-NuspecXml -Zip $docsSkiaZip -PackageLabel "Graft.Docs.Skia"
     Assert-Dependency -Nuspec $docsSkiaNuspec -PackageLabel "Graft.Docs.Skia" -DependencyId "Graft.Docs"
     Assert-Dependency -Nuspec $docsSkiaNuspec -PackageLabel "Graft.Docs.Skia" -DependencyId "SkiaSharp"
@@ -346,6 +393,11 @@ if ($null -eq $mcp) {
 $mcpZip = [System.IO.Compression.ZipFile]::OpenRead($mcp.FullName)
 try {
     [void](Assert-EntryExists -Zip $mcpZip -FullName "tools/net8.0/any/DotnetToolSettings.xml" -PackageLabel "Graft.McpServer")
+    $runtimeConfigEntry = Assert-EntryExists -Zip $mcpZip -FullName "tools/net8.0/any/Graft.McpServer.runtimeconfig.json" -PackageLabel "Graft.McpServer"
+    $runtimeConfig = [System.Text.Encoding]::UTF8.GetString((Read-ZipEntryBytes -Entry $runtimeConfigEntry))
+    if ($runtimeConfig -notmatch '"rollForward"\s*:\s*"Major"') {
+        throw "Graft.McpServer.runtimeconfig.json must specify rollForward=Major so graft-mcp runs on .NET 10-only runtimes"
+    }
 }
 finally {
     $mcpZip.Dispose()

@@ -13,14 +13,14 @@ In-process UI testing for WPF. Design source of truth: `docs/design.md`. Open wo
 | Shell         | PowerShell (Windows)            | `.agents/rules/powershell-shell.md` (`always_on`); skill: `.agents/skills/powershell-git/`                                                                                  |
 | Formatter     | CSharpier                       | `.config/dotnet-tools.json`, `.csharpierrc.json`, format on save via `.vscode/`                                                                                             |
 | CI            | GitHub Actions                  | `.github/workflows/ci.yml` (hosted: format/build/unit). Full UI: `.github/workflows/ui.yml` self-hosted interactive, opt-in via `GRAFT_ENABLE_UI_CI`. See `CONTRIBUTING.md` |
-| Linter        | StyleCop.Analyzers              | `Directory.Build.props`, `stylecop.json`, `.editorconfig` (warnings for now)                                                                                                |
-| XML docs      | Required on `src/**` public API | Warning via StyleCop; `GenerateDocumentationFile` in `src/Directory.Build.props`                                                                                            |
+| Linter        | StyleCop.Analyzers              | `Directory.Build.props`, `stylecop.json`, `.editorconfig` (warning severity; failed via `TreatWarningsAsErrors=true`)                                                        |
+| XML docs      | Required on `src/**` public API | Enforced via StyleCop and `TreatWarningsAsErrors=true`; `GenerateDocumentationFile` in `src/Directory.Build.props`                                                          |
 | Test docs     | Required on Fact/Theory methods | `.agents/rules/testing.md` — `summary` + `remarks` (Preconditions/Steps/Expected); no Analyzer yet                                                                          |
 
 ## Quick commands
 
 ```bash
-# Hosted CI equivalent (no launched-app E2E, no pack):
+# Hosted CI equivalent (includes Release pack and package verification; no launched-app E2E):
 ./build.ps1
 
 dotnet test tests/sample-apps/SampleWpfApp.Tests
@@ -40,11 +40,11 @@ dotnet test Graft.slnx -m:1
 ## C# style (summary)
 
 - Format with CSharpier only; do not hand-warp layout against it
-- StyleCop is warning-level overall
-- **Public API in `src/`** must have XML docs (`summary` / `param` / `returns` as needed) — warning for now, escalate later
+- StyleCop rules are warning-severity in `.editorconfig` and fail builds via `TreatWarningsAsErrors=true` in `Directory.Build.props`
+- **Public API in `src/`** must have XML docs (`summary` / `param` / `returns` as needed) — enforced by `TreatWarningsAsErrors=true`
 - **Tests (`tests/**`):** every Fact/Theory needs `summary` + `remarks` with `Preconditions` / `Steps` / `Expected` in English. Theory: one remarks block per method. See `.agents/rules/testing.md`
 - `tools/`, sample-apps: XML docs not required
-- Escalate StyleCop / docs to errors later after the codebase settles
+- Library packages multi-target `net8.0;net10.0` (`net8.0-windows;net10.0-windows` for `Graft.Instrumentation.Wpf`); `Graft.Instrumentation.Analyzer` stays `netstandard2.0`; `Graft.McpServer` stays `net8.0` with `RollForward=Major`
 
 ## Branches
 

@@ -2,7 +2,7 @@
   <!-- Import repo-root Directory.Build.props (this file shadows the upward search). -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
-    <!-- Public API docs: warning-level via StyleCop; escalate to error later. -->
+    <!-- Public API docs: required via StyleCop and enforced by TreatWarningsAsErrors. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!--
       Lockstep version. Core and Instrumentation must be the same release:

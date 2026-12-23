@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="..\Graft.Instrumentation\build\GraftAgent.props" />
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFrameworks>net8.0-windows;net10.0-windows</TargetFrameworks>
     <UseWPF>true</UseWPF>
     <RootNamespace>Graft.Instrumentation.Wpf</RootNamespace>
     <AssemblyName>Graft.Instrumentation.Wpf</AssemblyName>
@@ -9,6 +9,10 @@
     <GraftEmbedAnalyzer>true</GraftEmbedAnalyzer>
     <!-- grafttest/ DLLs are intentionally delivered via buildTransitive targets only when GraftTest=true. -->
     <NoWarn>$(NoWarn);NU5100</NoWarn>
+    <_HarmonyTfm Condition="'$(TargetFramework)' == 'net10.0-windows'">net10.0</_HarmonyTfm>
+    <_HarmonyTfm Condition="'$(TargetFramework)' == 'net8.0-windows'">net8.0</_HarmonyTfm>
+    <TargetsForTfmSpecificContentInPackage Condition="'$(Configuration)' != 'GraftTest'"
+      >$(TargetsForTfmSpecificContentInPackage);IncludeGraftTestPayloadInPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Graft.Instrumentation.Wpf.Tests" />
@@ -45,9 +49,9 @@
     -->
     <PackageReference Include="Lib.Harmony" PrivateAssets="all" GeneratePathProperty="true" />
   </ItemGroup>
-  <ItemGroup Condition="'$(GraftTest)' == 'true'">
+  <ItemGroup Condition="'$(GraftTest)' == 'true' AND '$(_HarmonyTfm)' != ''">
     <Content
-      Include="$(PkgLib_Harmony)\lib\net8.0\0Harmony.dll"
+      Include="$(PkgLib_Harmony)\lib\$(_HarmonyTfm)\0Harmony.dll"
       Link="0Harmony.dll"
       CopyToOutputDirectory="PreserveNewest"
       CopyToPublishDirectory="PreserveNewest"
@@ -55,19 +59,20 @@
       Visible="false"
     />
   </ItemGroup>
-  <Target Name="IncludeGraftTestPayloadInPackage" BeforeTargets="_GetPackageFiles" Condition="'$(Configuration)' != 'GraftTest'">
+  <Target Name="IncludeGraftTestPayloadInPackage">
+    <Error Condition="'$(_HarmonyTfm)' == ''" Text="Unsupported TargetFramework '$(TargetFramework)' for selecting 0Harmony.dll." />
     <PropertyGroup>
       <_GraftTestDll>$(MSBuildProjectDirectory)\bin\GraftTest\$(TargetFramework)\$(AssemblyName).dll</_GraftTestDll>
-      <_HarmonyDll>$(PkgLib_Harmony)\lib\net8.0\0Harmony.dll</_HarmonyDll>
+      <_HarmonyDll>$(PkgLib_Harmony)\lib\$(_HarmonyTfm)\0Harmony.dll</_HarmonyDll>
     </PropertyGroup>
     <Error
       Condition="!Exists('$(_GraftTestDll)')"
-      Text="$(AssemblyName).dll is missing for GraftTest. Run 'dotnet build $(MSBuildProjectFile) -c GraftTest' before packing $(Configuration)."
+      Text="$(AssemblyName).dll is missing for GraftTest ($(TargetFramework)). Run 'dotnet build $(MSBuildProjectFile) -c GraftTest' before packing $(Configuration)."
     />
     <Error Condition="!Exists('$(_HarmonyDll)')" Text="0Harmony.dll is missing from Lib.Harmony package cache at '$(_HarmonyDll)'." />
     <ItemGroup>
-      <None Include="$(_GraftTestDll)" Pack="true" PackagePath="grafttest\$(TargetFramework)\$(AssemblyName).dll" Visible="false" />
-      <None Include="$(_HarmonyDll)" Pack="true" PackagePath="grafttest\$(TargetFramework)\0Harmony.dll" Visible="false" />
+      <TfmSpecificPackageFile Include="$(_GraftTestDll)" PackagePath="grafttest/$(TargetFramework)/" Visible="false" />
+      <TfmSpecificPackageFile Include="$(_HarmonyDll)" PackagePath="grafttest/$(TargetFramework)/" Visible="false" />
     </ItemGroup>
   </Target>
 </Project>

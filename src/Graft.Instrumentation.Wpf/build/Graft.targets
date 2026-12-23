@@ -6,8 +6,11 @@
   -->
   <PropertyGroup Condition="'$(GraftTest)' == 'true'">
     <DefineConstants>$(DefineConstants);GRAFT_TEST</DefineConstants>
-    <_GraftWpfTestDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\net8.0-windows\Graft.Instrumentation.Wpf.dll'))</_GraftWpfTestDll>
-    <_GraftHarmonyDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\net8.0-windows\0Harmony.dll'))</_GraftHarmonyDll>
+    <_GraftTestTfm Condition="'$(TargetFrameworkVersion)' != '' AND $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '10.0'))"
+      >net10.0-windows</_GraftTestTfm>
+    <_GraftTestTfm Condition="'$(_GraftTestTfm)' == ''">net8.0-windows</_GraftTestTfm>
+    <_GraftWpfTestDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\$(_GraftTestTfm)\Graft.Instrumentation.Wpf.dll'))</_GraftWpfTestDll>
+    <_GraftHarmonyDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\$(_GraftTestTfm)\0Harmony.dll'))</_GraftHarmonyDll>
   </PropertyGroup>
   <!--
     When consuming Graft.Instrumentation.Wpf as a NuGet package, lib/ holds the stripped

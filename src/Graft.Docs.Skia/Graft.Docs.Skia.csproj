@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <Description>Optional SkiaSharp baked PNG renderer with pixel-level redaction and CJK font fallback for Graft.Docs.</Description>
     <PackageTags>graft;wpf;documentation;screenshots;skiasharp;png</PackageTags>
   </PropertyGroup>

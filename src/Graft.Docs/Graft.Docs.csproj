@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <Description>Pure-managed documentation screenshot annotations (fluent builder, SVG overlay, and sidecar JSON) for Graft.</Description>
     <PackageTags>graft;wpf;documentation;screenshots;svg</PackageTags>
   </PropertyGroup>

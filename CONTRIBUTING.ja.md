@@ -7,7 +7,7 @@ Graft への貢献ありがとうございます。設計の正本は [`docs/des
 ## 必要なもの
 
 - Windows（インタラクティブなデスクトップセッション）
-- [.NET 8 SDK](https://dotnet.microsoft.com/download)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download) と [.NET 10 SDK](https://dotnet.microsoft.com/download)（ライブラリは `net8.0;net10.0` をマルチターゲット）
 - UI / SendInput テストは画面ロックしないこと
 
 ## ビルドとテスト
@@ -17,7 +17,7 @@ dotnet tool restore
 dotnet csharpier format .
 dotnet build Graft.slnx
 
-# ホスト CI 相当（アプリ起動なし。pack は含まない）
+# ホスト CI 相当（Release pack とパッケージ検証を含む。アプリ起動なし）
 ./build.ps1
 
 # 全解。SendInput 系は並列起動でフレークするため -m:1 必須
