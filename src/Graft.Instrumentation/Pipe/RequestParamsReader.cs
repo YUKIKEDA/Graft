@@ -85,6 +85,16 @@ internal static class RequestParamsReader
         }
 
         var hasSelector = parsed.ToQuery().HasCriterion || parsed.RuntimeId is not null;
+        if (parsed.Nth is < 0)
+        {
+            throw new InvalidParamsException("params.nth must be a non-negative integer.");
+        }
+
+        if (!hasSelector && parsed.Nth is not null)
+        {
+            throw new InvalidParamsException("params.nth requires automationId, name, controlType, nearAutomationId, or runtimeId.");
+        }
+
         IReadOnlyList<ScreenshotTargetSpec>? targets = null;
         if (parsed.Targets is { Count: > 0 } rawTargets)
         {
@@ -95,6 +105,11 @@ internal static class RequestParamsReader
                 if (entry is null)
                 {
                     throw new InvalidParamsException($"params.targets[{i}] must be an object.");
+                }
+
+                if (entry.Nth is < 0)
+                {
+                    throw new InvalidParamsException($"params.targets[{i}].nth must be a non-negative integer.");
                 }
 
                 var query = entry.ToQuery();
@@ -127,9 +142,9 @@ internal static class RequestParamsReader
     {
         var parsed = Read<DragParams>(paramsElement);
         var toQuery = parsed.Value.ToTargetQuery();
-        if (!toQuery.HasCriterion && parsed.Value.ToRuntimeId is null)
+        if (!toQuery.HasCriterion)
         {
-            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, nearAutomationId, or runtimeId.");
+            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
         }
 
         var baseTo = ElementSelector.FromQuery(toQuery);
@@ -161,6 +176,16 @@ internal static class RequestParamsReader
         if (parsed.Value.OffsetY is not double offsetY)
         {
             throw new InvalidParamsException("params.offsetY must be a number.");
+        }
+
+        if (!double.IsFinite(offsetX))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.offsetX must be a finite number.");
+        }
+
+        if (!double.IsFinite(offsetY))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.offsetY must be a finite number.");
         }
 
         return (ToSelector(parsed.Value), offsetX, offsetY);
@@ -236,9 +261,9 @@ internal static class RequestParamsReader
     {
         var parsed = Read<DragHumanParams>(paramsElement);
         var toQuery = parsed.Value.ToTargetQuery();
-        if (!toQuery.HasCriterion && parsed.Value.ToRuntimeId is null)
+        if (!toQuery.HasCriterion)
         {
-            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, nearAutomationId, or runtimeId.");
+            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
         }
 
         var baseTo = ElementSelector.FromQuery(toQuery);
@@ -354,11 +379,6 @@ internal static class RequestParamsReader
         if (parsed.Value.Indexes is null)
         {
             throw new InvalidParamsException("params.indexes is required.");
-        }
-
-        if (parsed.Value.Indexes.Count == 0)
-        {
-            throw new InvalidParamsException("params.indexes must not be empty.");
         }
 
         foreach (var index in parsed.Value.Indexes)
@@ -537,18 +557,28 @@ internal static class RequestParamsReader
         }
 
         var hasColumn = parsed.Value.Column is not null;
-        var hasKey = !string.IsNullOrWhiteSpace(parsed.Value.ColumnKey);
+        var hasKey = parsed.Value.ColumnKey is not null;
         if (hasColumn == hasKey)
         {
             throw new InvalidParamsException("Exactly one of params.column or params.columnKey is required.");
         }
 
-        if (hasColumn && parsed.Value.Column < 0)
+        if (hasColumn)
         {
-            throw new InvalidParamsException("params.column must be a non-negative integer.");
+            if (parsed.Value.Column < 0)
+            {
+                throw new InvalidParamsException("params.column must be a non-negative integer.");
+            }
+
+            return (ToSelector(parsed.Value), row, parsed.Value.Column, null, parsed.Value);
         }
 
-        return (ToSelector(parsed.Value), row, hasColumn ? parsed.Value.Column : null, hasKey ? parsed.Value.ColumnKey : null, parsed.Value);
+        if (string.IsNullOrWhiteSpace(parsed.Value.ColumnKey))
+        {
+            throw new InvalidParamsException("params.columnKey must be a non-empty string.");
+        }
+
+        return (ToSelector(parsed.Value), row, null, parsed.Value.ColumnKey, parsed.Value);
     }
 
     private static ElementSelector ToSelector(ElementTargetParams target)
