@@ -59,24 +59,21 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "appPath must be non-empty.");
                 }
 
-                try
-                {
-                    var fullAppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath");
-                    var options = new LaunchOptions
+                return await InvokeGuardedAsync(async () =>
                     {
-                        AppPath = fullAppPath,
-                        Configuration = LaunchOptions.NormalizeConfiguration(configuration),
-                        Timeout = timeoutSeconds is > 0 ? TimeSpan.FromSeconds(timeoutSeconds.Value) : LaunchOptions.DefaultTimeout,
-                    };
+                        var fullAppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath");
+                        var options = new LaunchOptions
+                        {
+                            AppPath = fullAppPath,
+                            Configuration = LaunchOptions.NormalizeConfiguration(configuration),
+                            Timeout = timeoutSeconds is > 0 ? TimeSpan.FromSeconds(timeoutSeconds.Value) : LaunchOptions.DefaultTimeout,
+                        };
 
-                    var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);
-                    _hub.SetSession(launched);
-                    return ToolResults.Ok(new JsonObject { ["processId"] = launched.ProcessId, ["appPath"] = fullAppPath });
-                }
-                catch (GraftException ex)
-                {
-                    return ToolResults.FromException(ex);
-                }
+                        var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);
+                        _hub.SetSession(launched);
+                        return ToolResults.Ok(new JsonObject { ["processId"] = launched.ProcessId, ["appPath"] = fullAppPath });
+                    })
+                    .ConfigureAwait(false);
             },
             cancellationToken
         );
@@ -1610,12 +1607,38 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "No open session to dispose.");
                 }
 
-                await session.DisposeAsync().ConfigureAwait(false);
-                _hub.SetSession(null);
-                return ToolResults.Ok(new JsonObject { ["disposed"] = true });
+                try
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                    return ToolResults.Ok(new JsonObject { ["disposed"] = true });
+                }
+                catch (GraftException ex)
+                {
+                    return ToolResults.FromException(ex);
+                }
+                finally
+                {
+                    _hub.SetSession(null);
+                }
             },
             cancellationToken
         );
+
+    internal static async Task<CallToolResult> InvokeGuardedAsync(Func<Task<CallToolResult>> action)
+    {
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        catch (GraftException ex)
+        {
+            return ToolResults.FromException(ex);
+        }
+        catch (ArgumentException ex)
+        {
+            return ToolResults.Error(GraftErrorCodes.ActionFailed, ex.Message);
+        }
+    }
 
     private static void EnsureColumnXor(int? column, string? columnKey)
     {
@@ -1636,14 +1659,7 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "No open session. Call graft_launch first.");
                 }
 
-                try
-                {
-                    return await action(session).ConfigureAwait(false);
-                }
-                catch (GraftException ex)
-                {
-                    return ToolResults.FromException(ex);
-                }
+                return await InvokeGuardedAsync(() => action(session)).ConfigureAwait(false);
             },
             cancellationToken
         );
