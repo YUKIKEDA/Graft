@@ -188,13 +188,33 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             );
         }
 
+        var view =
+            (dataGrid.ItemsSource is null ? dataGrid.Items : CollectionViewSource.GetDefaultView(dataGrid.ItemsSource))
+            ?? throw new ElementActionException(GraftErrorCodes.ActionFailed, "DataGrid has no ICollectionView for sorting.");
+
+        // Read existing direction from the column or its SortDescription so we never double-toggle.
+        var currentDirection = column.SortDirection;
+        if (currentDirection is null)
+        {
+            foreach (var description in view.SortDescriptions)
+            {
+                if (string.Equals(description.PropertyName, column.SortMemberPath, StringComparison.Ordinal))
+                {
+                    currentDirection = description.Direction;
+                    break;
+                }
+            }
+        }
+
         // Emulate column-header click sort cycle: none → Asc → Desc → none.
-        column.SortDirection = column.SortDirection switch
+        ListSortDirection? nextDirection = currentDirection switch
         {
             ListSortDirection.Ascending => ListSortDirection.Descending,
             ListSortDirection.Descending => null,
             _ => ListSortDirection.Ascending,
         };
+
+        column.SortDirection = nextDirection;
 
         foreach (var other in dataGrid.Columns)
         {
@@ -204,26 +224,16 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             }
         }
 
-        var view =
-            CollectionViewSource.GetDefaultView(dataGrid.ItemsSource)
-            ?? throw new ElementActionException(GraftErrorCodes.ActionFailed, "DataGrid has no ICollectionView for sorting.");
-
         using (view.DeferRefresh())
         {
             view.SortDescriptions.Clear();
-            if (column.SortDirection is { } direction)
+            if (nextDirection is { } direction)
             {
                 view.SortDescriptions.Add(new SortDescription(column.SortMemberPath, direction));
             }
         }
 
-        // Best-effort visual click for header chrome (does not replace the sort above).
-        var header = FindColumnHeader(dataGrid, column);
-        if (header is not null)
-        {
-            header.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent) { Source = header });
-        }
-
+        // Do not raise DataGridColumnHeader ClickEvent here: WPF DataGrid.PerformSort would toggle SortDirection a second time.
         WpfDispatch.Idle(dataGrid);
     }
 
@@ -293,19 +303,68 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "deleteSelectedRows requires at least one selected row.");
         }
 
-        if (dataGrid.ItemsSource is not IList list || list.IsFixedSize || list.IsReadOnly)
+        RemoveSelectedItems(dataGrid.ItemsSource, selected);
+
+        ClearDataGridSelection(dataGrid);
+        dataGrid.SelectedItem = null;
+        WpfDispatch.Idle(dataGrid);
+    }
+
+    private static void RemoveSelectedItems(IEnumerable? itemsSource, List<object> selected)
+    {
+        if (itemsSource is IEditableCollectionView editable)
+        {
+            if (!editable.CanRemove)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    "deleteSelectedRows requires a removable IEditableCollectionView or mutable IList ItemsSource."
+                );
+            }
+
+            foreach (var item in selected)
+            {
+                if (!ReferenceEquals(item, CollectionView.NewItemPlaceholder))
+                {
+                    editable.Remove(item);
+                }
+            }
+
+            return;
+        }
+
+        if (itemsSource is ICollectionView collectionView && collectionView.SourceCollection is IList sourceList)
+        {
+            RemoveFromMutableList(sourceList, selected);
+            return;
+        }
+
+        if (itemsSource is IList list)
+        {
+            RemoveFromMutableList(list, selected);
+            return;
+        }
+
+        throw new ElementActionException(
+            GraftErrorCodes.ActionFailed,
+            "deleteSelectedRows requires an IEditableCollectionView, ICollectionView over a mutable IList, or mutable IList ItemsSource."
+        );
+    }
+
+    private static void RemoveFromMutableList(IList list, List<object> selected)
+    {
+        if (list.IsFixedSize || list.IsReadOnly)
         {
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "deleteSelectedRows requires a mutable IList ItemsSource.");
         }
 
         foreach (var item in selected)
         {
-            list.Remove(item);
+            if (!ReferenceEquals(item, CollectionView.NewItemPlaceholder))
+            {
+                list.Remove(item);
+            }
         }
-
-        ClearDataGridSelection(dataGrid);
-        dataGrid.SelectedItem = null;
-        WpfDispatch.Idle(dataGrid);
     }
 
     /// <summary>
@@ -338,11 +397,6 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             DataGridTemplateColumn => WpfDataGridCells.ReadTemplateText(content),
             _ => WpfDataGridCells.ReadDisplayText(content),
         };
-
-    private static DataGridColumnHeader? FindColumnHeader(DataGrid dataGrid, DataGridColumn column)
-    {
-        return WpfVisualTree.FindVisualChildren<DataGridColumnHeader>(dataGrid).FirstOrDefault(header => ReferenceEquals(header.Column, column));
-    }
 
     private static T InvokeOnUi<T>(Func<T> action) =>
         WpfDispatch.InvokeOnUi(action, "WPF Application.Current is not available; cannot operate DataGrid.");

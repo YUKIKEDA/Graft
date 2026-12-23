@@ -105,4 +105,97 @@ public sealed class FrameIOTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await FrameIO.ReadAsync(stream, maxPayloadBytes: 8));
     }
+
+    /// <summary>
+    /// WriteAsync throws ArgumentOutOfRangeException when maxPayloadBytes is negative.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Empty MemoryStream
+    /// - Negative maxPayloadBytes (-1)
+    ///
+    /// Steps:
+    /// - Call FrameIO.WriteAsync with maxPayloadBytes = -1
+    ///
+    /// Expected:
+    /// - Throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public async Task Write_WhenMaxPayloadBytesIsNegative_ThrowsArgumentOutOfRange()
+    {
+        await using var stream = new MemoryStream();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await FrameIO.WriteAsync(stream, ReadOnlyMemory<byte>.Empty, maxPayloadBytes: -1)
+        );
+    }
+
+    /// <summary>
+    /// ReadAsync throws ArgumentOutOfRangeException when maxPayloadBytes is negative.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Empty MemoryStream
+    /// - Negative maxPayloadBytes (-1)
+    ///
+    /// Steps:
+    /// - Call FrameIO.ReadAsync with maxPayloadBytes = -1
+    ///
+    /// Expected:
+    /// - Throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public async Task Read_WhenMaxPayloadBytesIsNegative_ThrowsArgumentOutOfRange()
+    {
+        await using var stream = new MemoryStream();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await FrameIO.ReadAsync(stream, maxPayloadBytes: -1));
+    }
+
+    /// <summary>
+    /// WriteAsync and ReadAsync still allow empty payloads when maxPayloadBytes is zero.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Empty MemoryStream
+    /// - Empty payload and maxPayloadBytes = 0
+    ///
+    /// Steps:
+    /// - Call FrameIO.WriteAsync, seek to 0, then call FrameIO.ReadAsync
+    ///
+    /// Expected:
+    /// - Returns an empty byte array without throwing
+    /// </remarks>
+    [Fact]
+    public async Task WriteThenRead_ZeroMaxPayloadBytesWithEmptyPayload_Succeeds()
+    {
+        await using var stream = new MemoryStream();
+
+        await FrameIO.WriteAsync(stream, ReadOnlyMemory<byte>.Empty, maxPayloadBytes: 0);
+        stream.Position = 0;
+
+        var read = await FrameIO.ReadAsync(stream, maxPayloadBytes: 0);
+        Assert.Empty(read);
+    }
+
+    /// <summary>
+    /// ReadAsync throws EndOfStreamException when the stream ends mid-frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - MemoryStream containing only 2 bytes of a 4-byte length prefix
+    ///
+    /// Steps:
+    /// - Call FrameIO.ReadAsync on the truncated stream
+    ///
+    /// Expected:
+    /// - Throws EndOfStreamException
+    /// </remarks>
+    [Fact]
+    public async Task Read_WhenStreamEndsMidPrefix_ThrowsEndOfStream()
+    {
+        await using var stream = new MemoryStream([1, 0]);
+
+        await Assert.ThrowsAsync<EndOfStreamException>(async () => await FrameIO.ReadAsync(stream));
+    }
 }

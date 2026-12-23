@@ -231,6 +231,36 @@ public sealed class PipeHandshakeTests : IDisposable
     }
 
     /// <summary>
+    /// An idle client that never sends a handshake is dropped after the timeout so another client can connect.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - AgentPipeServer started with a 200ms pre-handshake read timeout
+    ///
+    /// Steps:
+    /// - Connect a client and send nothing, awaiting EOF from the server
+    /// - Connect a second client and perform a valid handshake
+    ///
+    /// Expected:
+    /// - First client sees EndOfStreamException when dropped by the server
+    /// - Second client completes handshake with ok=true
+    /// </remarks>
+    [Fact]
+    public async Task IdleClient_BeforeHandshake_TimesOutAndAllowsNextClient()
+    {
+        using var server = new Graft.Instrumentation.Pipe.AgentPipeServer(_pipeName, "secret", backend: null, TimeSpan.FromMilliseconds(200));
+
+        await using (var idle = await PipeTestClient.ConnectAsync(_pipeName))
+        {
+            await Assert.ThrowsAsync<EndOfStreamException>(() => FrameIO.ReadAsync(idle).WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+
+        var (good, response) = await ReconnectAndHandshakeAsync(_pipeName, token: "secret");
+        await using var _ = good;
+        Assert.True(response.Ok);
+    }
+
+    /// <summary>
     /// Connects and handshakes after a previous connection was dropped.
     /// </summary>
     /// <remarks>

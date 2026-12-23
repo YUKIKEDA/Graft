@@ -28,7 +28,7 @@
     </PropertyGroup>
     <Error
       Condition="!Exists('$(_GraftAnalyzerDll)')"
-      Text="Graft.Instrumentation.Analyzer.dll is missing for $(Configuration). Pack with -c GraftTest."
+      Text="Graft.Instrumentation.Analyzer.dll is missing for $(Configuration). Build Graft.Instrumentation.Analyzer for $(Configuration) before packing."
     />
     <ItemGroup>
       <None Include="$(_GraftAnalyzerDll)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />

@@ -40,6 +40,8 @@ public sealed class McpHostSmokeTests
 
         var tools = await client.ListToolsAsync();
         Assert.Contains(tools, t => t.Name == "graft_ping");
+        Assert.Contains(tools, t => t.Name == "graft_get_tree");
+        Assert.Contains(tools, t => t.Name == "graft_run_scenario");
 
         var result = await client.CallToolAsync("graft_ping", new Dictionary<string, object?>(), cancellationToken: CancellationToken.None);
 

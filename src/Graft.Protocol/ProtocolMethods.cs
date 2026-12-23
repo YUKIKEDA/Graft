@@ -206,4 +206,9 @@ public static class ProtocolMethods
     /// Arms the next Graft MessageBox seam with <c>params.result</c> (MessageBoxResult name).
     /// </summary>
     public const string ArmMessageBox = "armMessageBox";
+
+    /// <summary>
+    /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
+    /// </summary>
+    public const string GetLastMessageBox = "getLastMessageBox";
 }
