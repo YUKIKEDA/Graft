@@ -974,6 +974,129 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>resizeWindow</c> to resize a window in device-independent pixels.
+    /// </summary>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the resize finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive or finite.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ResizeWindowAsync(double width, double height, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "Width must be a positive finite number.");
+        }
+
+        if (!double.IsFinite(height) || height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), height, "Height must be a positive finite number.");
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ResizeWindow,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new ResizeWindowParams
+                        {
+                            WindowId = windowId,
+                            Width = width,
+                            Height = height,
+                        }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "resizeWindow failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>moveWindow</c> to move a window in device-independent pixels.
+    /// </summary>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the move finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is not finite.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task MoveWindowAsync(double left, double top, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(left))
+        {
+            throw new ArgumentOutOfRangeException(nameof(left), left, "Left must be a finite number.");
+        }
+
+        if (!double.IsFinite(top))
+        {
+            throw new ArgumentOutOfRangeException(nameof(top), top, "Top must be a finite number.");
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.MoveWindow,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new MoveWindowParams
+                        {
+                            WindowId = windowId,
+                            Left = left,
+                            Top = top,
+                        }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "moveWindow failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>setWindowState</c> to change a window's state.
+    /// </summary>
+    /// <param name="state">Target window state (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>).</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the state change finishes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="state"/> is not a valid window state.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task SetWindowStateAsync(string state, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(state);
+        if (!WindowStates.IsValid(state))
+        {
+            throw new ArgumentException($"State must be one of: {string.Join(", ", WindowStates.All)}.", nameof(state));
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.SetWindowState,
+                    Params = JsonMessageCodec.SerializeParams(new SetWindowStateParams { WindowId = windowId, State = state }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "setWindowState failed.");
+    }
+
+    /// <summary>
     /// Calls <c>invokeOpeningWindow</c> (non-blocking UI invoke for dialogs that may open).
     /// </summary>
     /// <param name="target">Target automation id.</param>

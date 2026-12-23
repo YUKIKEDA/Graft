@@ -391,6 +391,23 @@ public static class ScenarioRunner
                         await session!.SwitchToWindowAsync(switchWindow.WindowId, cancellationToken).ConfigureAwait(false);
                         break;
 
+                    case ResizeWindowOperation resizeWindow:
+                        EnsureSession(session);
+                        await session!
+                            .ResizeWindowAsync(resizeWindow.Width, resizeWindow.Height, resizeWindow.WindowId, cancellationToken)
+                            .ConfigureAwait(false);
+                        break;
+
+                    case MoveWindowOperation moveWindow:
+                        EnsureSession(session);
+                        await session!.MoveWindowAsync(moveWindow.Left, moveWindow.Top, moveWindow.WindowId, cancellationToken).ConfigureAwait(false);
+                        break;
+
+                    case SetWindowStateOperation setWindowState:
+                        EnsureSession(session);
+                        await session!.SetWindowStateAsync(setWindowState.State, setWindowState.WindowId, cancellationToken).ConfigureAwait(false);
+                        break;
+
                     case WaitForWindowOperation waitForWindow:
                         EnsureSession(session);
                         _ = await session!

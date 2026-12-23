@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Screenshot;
 using Graft.Instrumentation.Tree;
@@ -264,6 +265,80 @@ internal static class RequestParamsReader
     {
         var parsed = Read<WindowIdParams>(paramsElement);
         return RequireInt(parsed, parsed.Value.WindowId, "windowId");
+    }
+
+    public static (int? WindowId, double Width, double Height) ReadResizeWindow(JsonElement? paramsElement)
+    {
+        var parsed = Read<ResizeWindowParams>(paramsElement);
+        if (!parsed.HadObject)
+        {
+            throw new InvalidParamsException("params.width and params.height are required.");
+        }
+
+        if (parsed.Value.Width is not double width)
+        {
+            throw new InvalidParamsException("params.width must be a number.");
+        }
+
+        if (parsed.Value.Height is not double height)
+        {
+            throw new InvalidParamsException("params.height must be a number.");
+        }
+
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.width must be a positive finite number.");
+        }
+
+        if (!double.IsFinite(height) || height <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.height must be a positive finite number.");
+        }
+
+        return (parsed.Value.WindowId, width, height);
+    }
+
+    public static (int? WindowId, double Left, double Top) ReadMoveWindow(JsonElement? paramsElement)
+    {
+        var parsed = Read<MoveWindowParams>(paramsElement);
+        if (!parsed.HadObject)
+        {
+            throw new InvalidParamsException("params.left and params.top are required.");
+        }
+
+        if (parsed.Value.Left is not double left)
+        {
+            throw new InvalidParamsException("params.left must be a number.");
+        }
+
+        if (parsed.Value.Top is not double top)
+        {
+            throw new InvalidParamsException("params.top must be a number.");
+        }
+
+        if (!double.IsFinite(left))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.left must be a finite number.");
+        }
+
+        if (!double.IsFinite(top))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.top must be a finite number.");
+        }
+
+        return (parsed.Value.WindowId, left, top);
+    }
+
+    public static (int? WindowId, string State) ReadSetWindowState(JsonElement? paramsElement)
+    {
+        var parsed = Read<SetWindowStateParams>(paramsElement);
+        var state = RequireString(parsed.Value.State, "state", allowEmpty: false);
+        if (!WindowStates.IsValid(state))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.state must be one of: {string.Join(", ", WindowStates.All)}.");
+        }
+
+        return (parsed.Value.WindowId, state);
     }
 
     public static string ReadDialogPath(JsonElement? paramsElement)

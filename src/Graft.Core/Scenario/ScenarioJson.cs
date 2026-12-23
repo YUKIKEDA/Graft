@@ -86,6 +86,9 @@ public static class ScenarioJson
         [ScenarioActions.ExpectCellText] = Props("action", "automationId", "column", "columnKey", "row", "target", "text"),
         [ScenarioActions.ListWindows] = Props("action"),
         [ScenarioActions.SwitchWindow] = Props("action", "windowId"),
+        [ScenarioActions.ResizeWindow] = Props("action", "height", "width", "windowId"),
+        [ScenarioActions.MoveWindow] = Props("action", "left", "top", "windowId"),
+        [ScenarioActions.SetWindowState] = Props("action", "state", "windowId"),
         [ScenarioActions.WaitForWindow] = Props("action", "automationId", "switchTo", "title"),
         [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "title"),
         [ScenarioActions.ArmOpenFile] = Props("action", "path"),
@@ -295,6 +298,9 @@ public static class ScenarioJson
             ScenarioActions.ArmMessageBox => CompileArmMessageBox(step, index),
             ScenarioActions.ListWindows => new ListWindowsOperation(),
             ScenarioActions.SwitchWindow => CompileSwitchWindow(step, index),
+            ScenarioActions.ResizeWindow => CompileResizeWindow(step, index),
+            ScenarioActions.MoveWindow => CompileMoveWindow(step, index),
+            ScenarioActions.SetWindowState => CompileSetWindowState(step, index),
             ScenarioActions.WaitForWindow => CompileWaitForWindow(step, index),
             ScenarioActions.WaitForWindowClosed => CompileWaitForWindowClosed(step, index),
             ScenarioActions.InvokeOpeningWindow => CompileInvokeOpeningWindow(step, index),
@@ -837,6 +843,74 @@ public static class ScenarioJson
         }
 
         return new SwitchWindowOperation(windowId);
+    }
+
+    private static ResizeWindowOperation CompileResizeWindow(JsonElement step, int index)
+    {
+        var width = RequireFiniteNumber(step, "width", index);
+        var height = RequireFiniteNumber(step, "height", index);
+        if (width <= 0)
+        {
+            throw Invalid($"steps[{index}].width must be > 0.");
+        }
+
+        if (height <= 0)
+        {
+            throw Invalid($"steps[{index}].height must be > 0.");
+        }
+
+        var windowId = OptionalWindowId(step, index);
+        return new ResizeWindowOperation(width, height, windowId);
+    }
+
+    private static MoveWindowOperation CompileMoveWindow(JsonElement step, int index)
+    {
+        var left = RequireFiniteNumber(step, "left", index);
+        var top = RequireFiniteNumber(step, "top", index);
+        var windowId = OptionalWindowId(step, index);
+        return new MoveWindowOperation(left, top, windowId);
+    }
+
+    private static SetWindowStateOperation CompileSetWindowState(JsonElement step, int index)
+    {
+        var state = RequireNonEmptyString(step, "state", index);
+        if (!Graft.Protocol.Messages.WindowStates.IsValid(state))
+        {
+            throw Invalid($"steps[{index}].state must be one of: {string.Join(", ", Graft.Protocol.Messages.WindowStates.All)}.");
+        }
+
+        var windowId = OptionalWindowId(step, index);
+        return new SetWindowStateOperation(state, windowId);
+    }
+
+    private static double RequireFiniteNumber(JsonElement step, string propertyName, int index)
+    {
+        if (
+            !step.TryGetProperty(propertyName, out var element)
+            || element.ValueKind != JsonValueKind.Number
+            || !element.TryGetDouble(out var value)
+            || !double.IsFinite(value)
+        )
+        {
+            throw Invalid($"steps[{index}] requires finite numeric property '{propertyName}'.");
+        }
+
+        return value;
+    }
+
+    private static int? OptionalWindowId(JsonElement step, int index)
+    {
+        if (!step.TryGetProperty("windowId", out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var windowId))
+        {
+            throw Invalid($"steps[{index}].windowId must be an integer.");
+        }
+
+        return windowId;
     }
 
     private static WaitForWindowOperation CompileWaitForWindow(JsonElement step, int index)

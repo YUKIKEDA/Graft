@@ -185,6 +185,15 @@
           "$ref": "#/$defs/switchWindow"
         },
         {
+          "$ref": "#/$defs/resizeWindow"
+        },
+        {
+          "$ref": "#/$defs/moveWindow"
+        },
+        {
+          "$ref": "#/$defs/setWindowState"
+        },
+        {
           "$ref": "#/$defs/waitForWindow"
         },
         {
@@ -2297,6 +2306,78 @@
         },
         "windowId": {
           "type": "integer"
+        }
+      }
+    },
+    "resizeWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "action": {
+          "const": "resizeWindow"
+        },
+        "windowId": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "moveWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "left",
+        "top"
+      ],
+      "properties": {
+        "action": {
+          "const": "moveWindow"
+        },
+        "windowId": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "number"
+        },
+        "top": {
+          "type": "number"
+        }
+      }
+    },
+    "setWindowState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "state"
+      ],
+      "properties": {
+        "action": {
+          "const": "setWindowState"
+        },
+        "windowId": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "minimized",
+            "maximized"
+          ]
         }
       }
     },
