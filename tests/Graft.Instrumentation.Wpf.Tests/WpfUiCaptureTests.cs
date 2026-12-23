@@ -43,6 +43,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
+    /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -55,6 +56,7 @@ public sealed class WpfUiCaptureTests
     /// - VendorGrid handlers run; a declining Button handler still clicks; an accepting one does not
     /// - Failed menu navigation closes opened submenus; duplicate sibling AutomationIds throw element.ambiguous; virtualized tree item is selected
     /// - DataGrid sort transitions deterministically without double-toggle; ICollectionView delete removes row; templated headers resolve; ListView reads exact column; ComboBox opens dropdown once
+    /// - ComboBox/Hyperlink columns read and write; validation errors surface on CommitEdit failure; ReadOnly/SelectionUnit/placeholder/template guards throw element.notActionable; tri-state null round-trips as Indeterminate
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -354,6 +356,7 @@ public sealed class WpfUiCaptureTests
             WpfControlActionsTests.Exercise(window);
             WpfMenuAndTreeSelectorTests.Exercise(window);
             WpfDataGridListViewComboBoxTests.Exercise(window);
+            WpfDataGridColumnsAndGuardsTests.Exercise(window);
         }
         finally
         {
