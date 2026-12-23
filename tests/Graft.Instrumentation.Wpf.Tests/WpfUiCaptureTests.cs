@@ -50,6 +50,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise BeginInvoke synchronous validation, async exception guard, and re-validation before callback
     /// - Exercise invoke on ToggleButton/CheckBox/RadioButton and setValue validation for MaxLength, Slider bounds/ticks, and DatePicker range/blackout dates
     /// - Exercise TabItem visibility guards, virtualized ComboBox scrolling/key selection, and read-only ValuePattern diagnostics
+    /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -69,6 +70,7 @@ public sealed class WpfUiCaptureTests
     /// - BeginInvoke throws synchronously on missing/disabled targets and logs async callback failures without raising DispatcherUnhandledException
     /// - Invoking toggle controls updates IsChecked; over-length text/password, out-of-range/off-tick slider values, and out-of-range/blackout dates throw element.actionFailed
     /// - Hidden/collapsed TabItems are rejected; virtualized ComboBox items realize and select; read-only ValuePattern errors include the automation id
+    /// - Atomic screenshot returns aligned pixel-space bounds, DPI metadata, clamped paddingPx clips, and opaque white background fill
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -375,6 +377,7 @@ public sealed class WpfUiCaptureTests
             WpfBeginInvokeGuardTests.Exercise(window);
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
+            WpfScreenshotGeometryTests.Exercise();
         }
         finally
         {

@@ -1112,19 +1112,39 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Screenshot meta and PNG bytes.</returns>
     /// <exception cref="GraftException">Wait, resolve, or screenshot failed (may include <see cref="GraftException.Report"/>).</exception>
-    public async Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)
+    public Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default) => ScreenshotAsync(options: null, cancellationToken);
+
+    /// <summary>
+    /// Waits until the element is present (<see cref="WaitForAsync"/> / ExpectTimeout), then captures a PNG clip of it with optional padding, background, and atomic target bounds.
+    /// Open ToolTips and Popup overlays of this element or its descendants are composited in screen space.
+    /// </summary>
+    /// <param name="options">Optional capture options (targets, padding, background).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Screenshot meta, DPI, optional bounds, and PNG bytes.</returns>
+    /// <exception cref="GraftException">Wait, resolve, or screenshot failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions? options, CancellationToken cancellationToken = default)
     {
         if (_call.Value is null)
         {
-            return await InCallAsync(() => ScreenshotAsync(cancellationToken)).ConfigureAwait(false);
+            return await InCallAsync(() => ScreenshotAsync(options, cancellationToken)).ConfigureAwait(false);
         }
 
         var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
         var target = TargetFor(node);
         try
         {
-            var (meta, pngBytes) = await _session.Connection.ScreenshotAsync(target, cancellationToken).ConfigureAwait(false);
-            var shot = new Screenshot(meta.Format, meta.Width, meta.Height, pngBytes);
+            var (meta, pngBytes) = await _session.Connection.ScreenshotAsync(target, options, cancellationToken).ConfigureAwait(false);
+            var shot = new Screenshot(
+                meta.Format,
+                meta.Width,
+                meta.Height,
+                pngBytes,
+                meta.PixelWidth,
+                meta.PixelHeight,
+                meta.DpiX,
+                meta.DpiY,
+                meta.Bounds
+            );
             await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{shot.PngBytes.Length}", cancellationToken, shot.PngBytes)
                 .ConfigureAwait(false);
             return shot;
