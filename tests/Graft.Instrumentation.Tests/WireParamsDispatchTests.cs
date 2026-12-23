@@ -46,6 +46,7 @@ public sealed class WireParamsDispatchTests : IDisposable
           "tolerance": "t",
           "label": 1,
           "color": 1,
+          "paths": "not-an-array",
           "windowId": "w",
           "width": "w",
           "height": "h",
@@ -95,6 +96,7 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.WaitForStable] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Highlight] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ClearHighlight] = (null, null),
+        [ProtocolMethods.DropFiles] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SetValue] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Toggle] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SendKeys] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
@@ -589,6 +591,35 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         using var doc = JsonDocument.Parse(json);
         var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.Highlight, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// Invalid dropFiles semantic parameters return action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe
+    /// - Recording fakes registered for all services
+    ///
+    /// Steps:
+    /// - Send dropFiles with an empty paths array or a whitespace entry
+    ///
+    /// Expected:
+    /// - Response has ok=false and Error.Code equal to action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"DropZone","paths":[]}""")]
+    [InlineData("""{"automationId":"DropZone","paths":["   "]}""")]
+    public async Task DropFiles_InvalidSemanticParams_ReturnsActionFailed(string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.DropFiles, doc.RootElement.Clone(), "2"));
 
         Assert.False(response.Ok);
         Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);

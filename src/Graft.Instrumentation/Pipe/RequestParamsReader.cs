@@ -355,6 +355,30 @@ internal static class RequestParamsReader
         return (ToSelector(parsed.Value), parsed.Value.DurationMs, parsed.Value.Label, parsed.Value.Color);
     }
 
+    public static (ElementSelector Selector, string[] Paths) ReadDropFiles(JsonElement? paramsElement)
+    {
+        var parsed = Read<DropFilesParams>(paramsElement);
+        if (parsed.Value.Paths is null)
+        {
+            throw new InvalidParamsException("params.paths is required.");
+        }
+
+        if (parsed.Value.Paths.Length == 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.paths must contain at least one file path.");
+        }
+
+        for (var i = 0; i < parsed.Value.Paths.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(parsed.Value.Paths[i]))
+            {
+                throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.paths[{i}] must be a non-empty file path.");
+            }
+        }
+
+        return (ToSelector(parsed.Value), parsed.Value.Paths);
+    }
+
     public static (ElementSelector Selector, string Value) ReadSetValue(JsonElement? paramsElement)
     {
         var parsed = Read<SetValueParams>(paramsElement);

@@ -279,6 +279,28 @@ public sealed partial class ElementQuery
     }
 
     /// <summary>
+    /// Waits until the element is actionable, then simulates dropping file paths onto it (<c>DataFormats.FileDrop</c>).
+    /// </summary>
+    /// <param name="paths">Non-empty list of file paths.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dropFiles succeeds.</returns>
+    public Task DropFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            throw new ArgumentException("paths must contain at least one file path.", nameof(paths));
+        }
+
+        return RunActionAsync(
+            FailureSteps.DropFiles,
+            id => _session.Connection.DropFilesAsync(id, paths, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id};count={paths.Count}"
+        );
+    }
+
+    /// <summary>
     /// Invokes the element via <c>invokeOpeningWindow</c> (BeginInvoke), optionally waiting for a new window.
     /// </summary>
     /// <remarks>

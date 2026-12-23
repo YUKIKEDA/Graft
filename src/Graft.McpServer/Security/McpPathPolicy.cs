@@ -164,6 +164,7 @@ public static class McpPathPolicy
                     ArmOpenFileOperation armOpenFile => CanonicalizeArmOpenFile(armOpenFile),
                     ArmSaveFileOperation armSaveFile => armSaveFile with { Path = EnsureAllowed(armSaveFile.Path, "armSaveFile.path") },
                     ArmOpenFolderOperation armOpenFolder => armOpenFolder with { Path = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path") },
+                    DropFilesOperation dropFiles => CanonicalizeDropFiles(dropFiles),
                     _ => operation,
                 }
             );
@@ -192,6 +193,20 @@ public static class McpPathPolicy
         return armOpenFile with
         {
             Path = EnsureAllowed(armOpenFile.Path, "armOpenFile.path"),
+        };
+    }
+
+    private static DropFilesOperation CanonicalizeDropFiles(DropFilesOperation dropFiles)
+    {
+        var canonicalPaths = new string[dropFiles.Paths.Count];
+        for (var i = 0; i < dropFiles.Paths.Count; i++)
+        {
+            canonicalPaths[i] = EnsureAllowed(dropFiles.Paths[i], "dropFiles.paths");
+        }
+
+        return dropFiles with
+        {
+            Paths = canonicalPaths,
         };
     }
 

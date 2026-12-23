@@ -307,6 +307,42 @@ public sealed class McpAtomicToolsTests
         Assert.Contains(tools, t => t.Name == "graft_clear_highlight");
     }
 
+    /// <summary>
+    /// Verifies that graft_drop_files is registered without launching a WPF app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport and call ListToolsAsync
+    ///
+    /// Expected:
+    /// - graft_drop_files is listed
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_RegistersDropFilesTool()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+
+        Assert.Contains(tools, t => t.Name == "graft_drop_files");
+    }
+
     private static async Task AssertOkAsync(McpClient client, string toolName, IReadOnlyDictionary<string, object?> args)
     {
         var result = await client.CallToolAsync(toolName, args, cancellationToken: CancellationToken.None);

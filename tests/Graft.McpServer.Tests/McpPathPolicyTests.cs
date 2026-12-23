@@ -689,6 +689,7 @@ public sealed class McpPathPolicyTests : IDisposable
                     new ArmOpenFileOperation(@"..\..\m1.txt", [@"..\..\m1.txt", @"..\..\m2.txt"]),
                     new ArmSaveFileOperation(@"..\..\escaped.txt"),
                     new ArmOpenFolderOperation(@"..\..\folder"),
+                    new DropFilesOperation(Graft.Core.Selectors.Selector.ByAutomationId("DropZone"), [@"..\..\drop1.txt", @"..\..\drop2.png"]),
                 ],
             };
 
@@ -710,6 +711,8 @@ public sealed class McpPathPolicyTests : IDisposable
             Assert.Equal(Path.Combine(_root, "escaped.txt"), save.Path);
             var folder = Assert.IsType<ArmOpenFolderOperation>(canonical.Operations[5]);
             Assert.Equal(Path.Combine(_root, "folder"), folder.Path);
+            var dropFiles = Assert.IsType<DropFilesOperation>(canonical.Operations[6]);
+            Assert.Equal([Path.Combine(_root, "drop1.txt"), Path.Combine(_root, "drop2.png")], dropFiles.Paths);
 
             var overridden = McpPathPolicy.CanonicalizeScenario(
                 new ScenarioDocument
@@ -731,20 +734,55 @@ public sealed class McpPathPolicyTests : IDisposable
     }
 
     /// <summary>
+    /// EnsureScenarioAllowed rejects dropFiles paths outside the allowed roots.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Scenario document containing a dropFiles step with a path outside the temp root
+    ///
+    /// Steps:
+    /// - Call McpPathPolicy.EnsureScenarioAllowed
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed naming dropFiles.paths
+    /// </remarks>
+    [Fact]
+    public void EnsureScenarioAllowed_DropFilesOutsideRoot_Throws()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "graft-outside-" + Guid.NewGuid().ToString("N"), "secret.txt");
+        var appPath = Path.Combine(_root, "App.csproj");
+        var json = $$"""
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": {{System.Text.Json.JsonSerializer.Serialize(appPath)}} },
+                { "action": "dropFiles", "automationId": "DropZone", "paths": [{{System.Text.Json.JsonSerializer.Serialize(outside)}}] }
+              ]
+            }
+            """;
+        var doc = Graft.Core.Scenario.ScenarioJson.Parse(json);
+
+        var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureScenarioAllowed(doc, appPathOverride: null));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("dropFiles.paths", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// CanonicalizeScenario recursively rewrites relative paths inside single and nested GroupOperation blocks.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
     /// - Server Environment.CurrentDirectory temporarily set to temp root\a\b
-    /// - Scenario wraps relative ..\..\ screenshot and dialog operations inside single and nested GroupOperation blocks
+    /// - Scenario wraps relative ..\..\ screenshot, dialog, and dropFiles operations inside single and nested GroupOperation blocks
     ///
     /// Steps:
     /// - Call McpPathPolicy.CanonicalizeScenario without appPathOverride
     /// - Call McpPathPolicy.CanonicalizeScenario with appPathOverride for a nested LaunchOperation
     ///
     /// Expected:
-    /// - Every nested screenshot, armOpenFile (single and paths), armSaveFile, armOpenFolder, and launch path is rewritten to a canonical full path under temp root
+    /// - Every nested screenshot, armOpenFile (single and paths), armSaveFile, armOpenFolder, dropFiles, and launch path is rewritten to a canonical full path under temp root
     /// - When appPathOverride is supplied, the nested launch.AppPath is left untouched while WorkingDirectory is canonicalized
     /// </remarks>
     [Fact]
@@ -773,6 +811,10 @@ public sealed class McpPathPolicyTests : IDisposable
                                     new ArmOpenFileOperation(@"..\..\m1.txt", [@"..\..\m1.txt", @"..\..\m2.txt"]),
                                     new ArmSaveFileOperation(@"..\..\save.txt"),
                                     new ArmOpenFolderOperation(@"..\..\folder"),
+                                    new DropFilesOperation(
+                                        Graft.Core.Selectors.Selector.ByAutomationId("DropZone"),
+                                        [@"..\..\drop1.txt", @"..\..\drop2.png"]
+                                    ),
                                 ]
                             ),
                         ]
@@ -795,6 +837,8 @@ public sealed class McpPathPolicyTests : IDisposable
             Assert.Equal(Path.Combine(_root, "save.txt"), save.Path);
             var folder = Assert.IsType<ArmOpenFolderOperation>(inner.Steps[3]);
             Assert.Equal(Path.Combine(_root, "folder"), folder.Path);
+            var dropFiles = Assert.IsType<DropFilesOperation>(inner.Steps[4]);
+            Assert.Equal([Path.Combine(_root, "drop1.txt"), Path.Combine(_root, "drop2.png")], dropFiles.Paths);
 
             var overridden = McpPathPolicy.CanonicalizeScenario(
                 new ScenarioDocument
@@ -825,7 +869,7 @@ public sealed class McpPathPolicyTests : IDisposable
     /// - Outside temp directory path
     ///
     /// Steps:
-    /// - Wrap screenshot, armOpenFile (path and paths), armSaveFile, armOpenFolder, and launch (appPath and workingDirectory) inside two levels of GroupOperation
+    /// - Wrap screenshot, armOpenFile (path and paths), armSaveFile, armOpenFolder, dropFiles, and launch (appPath and workingDirectory) inside two levels of GroupOperation
     /// - Call McpPathPolicy.CanonicalizeScenario on each document
     ///
     /// Expected:
@@ -846,6 +890,7 @@ public sealed class McpPathPolicyTests : IDisposable
                 ("armOpenFile.paths", new ArmOpenFileOperation(insideFile, [insideFile, outsideFile])),
                 ("armSaveFile.path", new ArmSaveFileOperation(outsideFile)),
                 ("armOpenFolder.path", new ArmOpenFolderOperation(outside)),
+                ("dropFiles.paths", new DropFilesOperation(Graft.Core.Selectors.Selector.ByAutomationId("DropZone"), [insideFile, outsideFile])),
                 ("launch.appPath", new LaunchOperation(Path.Combine(outside, "App.exe"))),
                 ("launch.workingDirectory", new LaunchOperation(Path.Combine(_root, "App.exe"), WorkingDirectory: outside)),
             };
@@ -939,7 +984,7 @@ public sealed class McpPathPolicyTests : IDisposable
     /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
     ///
     /// Steps:
-    /// - Wrap screenshot, armOpenFile (path and paths), armSaveFile, and armOpenFolder with ADS paths inside nested GroupOperation blocks
+    /// - Wrap screenshot, armOpenFile (path and paths), armSaveFile, armOpenFolder, and dropFiles with ADS paths inside nested GroupOperation blocks
     /// - Call McpPathPolicy.CanonicalizeScenario on each document
     ///
     /// Expected:
@@ -962,6 +1007,7 @@ public sealed class McpPathPolicyTests : IDisposable
             new ArmOpenFileOperation(insideFile, [insideFile, adsPath]),
             new ArmSaveFileOperation(adsPath),
             new ArmOpenFolderOperation(adsPath),
+            new DropFilesOperation(Graft.Core.Selectors.Selector.ByAutomationId("DropZone"), [insideFile, adsPath]),
         ];
 
         foreach (var operation in operations)

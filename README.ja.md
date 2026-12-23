@@ -252,6 +252,8 @@ await app.GetByAutomationId("SearchBox").TypeHumanAsync("tokyo", TimeSpan.FromMi
 
 UI スレッドを止めずに滑らかなカーソル移動・長押しクリック・段階的ホイール操作を行いたいときは、`MoveHumanAsync` / `ClickHumanAsync` / `DoubleClickHumanAsync` / `DragHumanAsync` / `WheelHumanAsync` を使います。既存の即時操作（`InvokeAsync` / `RightClickAsync` / `DoubleClickAsync` / `HoverAsync` / `DragAsync` / `ClickAtAsync` / `WheelAsync`）は変更しません。
 
+Windows Explorer を操作せずに WPF の `AllowDrop="True"` ターゲット（`DataFormats.FileDrop`）をテストしたいときは、`DropFilesAsync(paths)`（Scenario `dropFiles`、MCP `graft_drop_files` — `McpPathPolicy` によるパス制限あり）を使います。
+
 ### 操作タイムライン（任意）
 
 ```csharp

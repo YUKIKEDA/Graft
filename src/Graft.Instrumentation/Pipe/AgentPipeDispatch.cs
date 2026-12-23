@@ -139,6 +139,7 @@ internal sealed partial class AgentPipeServer
         const string diagnosticsMissing = "No app diagnostics collector is registered. " + use;
         const string actionabilityMissing = "No actionability checker is registered. " + use;
         const string highlighterMissing = "No element highlighter is registered. " + use;
+        const string fileDropperMissing = "No file dropper is registered. " + use;
 
         return new Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>>(StringComparer.Ordinal)
         {
@@ -352,6 +353,17 @@ internal sealed partial class AgentPipeServer
                 ),
             [ProtocolMethods.ClearHighlight] = (server, request) =>
                 Call(request, server.Backend?.ElementHighlighter, highlighterMissing, highlighter => highlighter.ClearHighlight()),
+            [ProtocolMethods.DropFiles] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.FileDropper,
+                    fileDropperMissing,
+                    dropper =>
+                    {
+                        var (selector, paths) = RequestParamsReader.ReadDropFiles(request.Params);
+                        dropper.DropFiles(selector, paths);
+                    }
+                ),
             [ProtocolMethods.SetValue] = (server, request) =>
                 Call(
                     request,

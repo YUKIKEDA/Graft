@@ -1661,6 +1661,38 @@ public sealed class ScenarioParserTests
     }
 
     /// <summary>
+    /// dropFiles scenario action compiles with target selector and non-empty paths array.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid JSON scenario containing a dropFiles step with two paths
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - Compiles to DropFilesOperation with matching target and paths
+    /// </remarks>
+    [Fact]
+    public void Parse_DropFiles_CompilesOperation()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.csproj" },
+                { "action": "dropFiles", "target": { "automationId": "DropZone" }, "paths": ["a.txt", "b.txt"] }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var drop = Assert.IsType<DropFilesOperation>(scenario.Operations[1]);
+        Assert.Equal("DropZone", drop.Target.AutomationId);
+        Assert.Equal(["a.txt", "b.txt"], drop.Paths);
+    }
+
+    /// <summary>
     /// setValue, sendKeys, typeHuman, and setCellValue accept optional boolean redact and reject non-boolean values.
     /// </summary>
     /// <remarks>

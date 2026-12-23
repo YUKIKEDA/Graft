@@ -795,6 +795,50 @@ public sealed partial class AgentConnection : IAsyncDisposable
         EnsureOk(response, "clearHighlight failed.");
     }
 
+    /// <summary>
+    /// Calls <c>dropFiles</c> to simulate dropping files onto a WPF <c>AllowDrop</c> element.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="paths">Non-empty list of file paths.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dropFiles succeeds.</returns>
+    public async Task DropFilesAsync(SelectorQuery target, IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            throw new ArgumentException("paths must contain at least one file path.", nameof(paths));
+        }
+
+        var pathArray = new string[paths.Count];
+        for (var i = 0; i < paths.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(paths[i]))
+            {
+                throw new ArgumentException($"paths[{i}] must be a non-empty file path.", nameof(paths));
+            }
+
+            pathArray[i] = paths[i];
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.DropFiles,
+                    Params = JsonMessageCodec.SerializeParams(ApplyTarget(new DropFilesParams { Paths = pathArray }, target)),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "dropFiles failed.");
+    }
+
     internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
     {
         var opts = options ?? HumanMouseOptions.Default;
