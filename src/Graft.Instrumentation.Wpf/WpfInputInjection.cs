@@ -50,7 +50,7 @@ internal static class WpfInputInjection
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.LeftClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
     }
 
     public static void RightClickElement(FrameworkElement element)
@@ -123,16 +123,16 @@ internal static class WpfInputInjection
 
         element.Focus();
         Keyboard.Focus(element);
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
 
         if (clearFirst)
         {
             InputInjector.SelectAllAndDelete();
-            element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            FlushIdle(element);
         }
 
         InputInjector.TypeText(text);
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ internal static class WpfInputInjection
 
         element.Focus();
         Keyboard.Focus(element);
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
 
         KeyChord chord;
         try
