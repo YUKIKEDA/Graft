@@ -226,7 +226,8 @@ Graft/
 │   │   └── Agent.cs
 │   │
 │   ├── Graft.Instrumentation.Wpf/        # WPF アダプタ（Analyzer を自動導入）
-│   │   └── WpfElementAdapter.cs
+│   │   ├── WpfGraft.cs
+│   │   └── WpfElement*.cs
 │   │
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia アダプタ（Analyzer を自動導入）
 │   │   └── AvaloniaElementAdapter.cs

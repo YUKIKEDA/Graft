@@ -131,6 +131,29 @@ public sealed class RequestParamsRoundTripTests
     }
 
     /// <summary>
+    /// Non-string, non-null tokens throw JsonException naming the unexpected token type.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - JSON payloads for <see cref="SetValueParams"/> with numeric, boolean, and object values
+    ///
+    /// Steps:
+    /// - Deserialize each payload with <see cref="JsonMessageCodec.Options"/>
+    ///
+    /// Expected:
+    /// - Throws <see cref="JsonException"/> whose message includes the unexpected <see cref="JsonTokenType"/>
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Box","value":123}""", "Number")]
+    [InlineData("""{"automationId":"Box","value":true}""", "True")]
+    [InlineData("""{"automationId":"Box","value":{}}""", "StartObject")]
+    public void SetValue_UnexpectedTokenType_ThrowsJsonExceptionWithTokenType(string json, string expectedTokenName)
+    {
+        var ex = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SetValueParams>(json, JsonMessageCodec.Options));
+        Assert.Contains(expectedTokenName, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Every <see cref="ProtocolMethods"/> constant has exactly one params type.
     /// </summary>
     /// <remarks>
