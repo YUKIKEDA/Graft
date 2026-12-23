@@ -15,6 +15,7 @@ public static class Agent
 {
 #if GRAFT_TEST
     private static readonly object Sync = new();
+    private static readonly AsyncLocal<CancellationToken> CurrentShutdownToken = new();
 
     private static AgentBackend? _backend;
 
@@ -22,6 +23,11 @@ public static class Agent
     /// Gets the active session when the agent has started; otherwise <see langword="null"/>.
     /// </summary>
     public static AgentSession? Current { get; private set; }
+
+    /// <summary>
+    /// Gets the cancellation token signaled when the active pipe server begins shutting down during a dispatched request.
+    /// </summary>
+    public static CancellationToken ShutdownToken => CurrentShutdownToken.Value;
 
     /// <summary>
     /// Gets the backend passed to <see cref="Use"/>, or <see langword="null"/> when none is registered.
@@ -115,6 +121,18 @@ public static class Agent
             Current?.Dispose();
             Current = null;
         }
+    }
+
+    internal static IDisposable PushShutdownToken(CancellationToken token)
+    {
+        var previous = CurrentShutdownToken.Value;
+        CurrentShutdownToken.Value = token;
+        return new ShutdownTokenScope(previous);
+    }
+
+    private sealed class ShutdownTokenScope(CancellationToken previous) : IDisposable
+    {
+        public void Dispose() => CurrentShutdownToken.Value = previous;
     }
 #endif
 }

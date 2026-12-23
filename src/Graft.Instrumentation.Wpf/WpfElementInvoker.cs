@@ -201,7 +201,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
         if (menuItem.HasItems)
         {
             menuItem.IsSubmenuOpen = true;
-            menuItem.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(menuItem);
             return;
         }
 
@@ -211,7 +211,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
         }
 
         menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));
-        menuItem.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(menuItem);
     }
 
     private void RightClickOnUiThread(ElementSelector selector)
@@ -236,7 +236,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
             invokeProvider.Invoke();
 
             // ButtonAutomationPeer queues OnClick via BeginInvoke; flush so Graft invoke stays sync.
-            element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(element);
             return true;
         }
 
