@@ -23,6 +23,7 @@ public sealed class ElementQuery
     private readonly SessionContext _session;
     private readonly Selector _selector;
     private readonly IReadOnlyList<RelativeStep> _relativeSteps;
+    private bool _lastInputRedacted;
 
     internal ElementQuery(SessionContext session, Selector selector, IReadOnlyList<RelativeStep>? relativeSteps = null)
     {
@@ -348,15 +349,27 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when setValue succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or setValue failed (may include <see cref="GraftException.Report"/>).</exception>
-    public Task SetValueAsync(string value, CancellationToken cancellationToken = default)
+    public Task SetValueAsync(string value, CancellationToken cancellationToken = default) => SetValueAsync(value, redact: false, cancellationToken);
+
+    /// <summary>
+    /// Waits until the element is present and actionable, then replaces its value.
+    /// For <c>Slider</c>, <paramref name="value"/> is parsed as an invariant-culture double.
+    /// </summary>
+    /// <param name="value">Replacement text (empty string clears TextBox). Slider: invariant number string.</param>
+    /// <param name="redact">When <see langword="true"/>, mask <paramref name="value"/> in logs, timelines, and failure reports. <c>PasswordBox</c> targets are always redacted.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setValue succeeds.</returns>
+    /// <exception cref="GraftException">Wait, resolve, or setValue failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task SetValueAsync(string value, bool redact, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return RunActionAsync(
+        return RunTextInputAsync(
             FailureSteps.SetValue,
             id => _session.Connection.SetValueAsync(id, value, cancellationToken),
-            cancellationToken,
-            expected: value,
-            detail: id => $"{id}={value}"
+            value,
+            redact,
+            static (id, displayed) => $"{id}={displayed}",
+            cancellationToken
         );
     }
 
@@ -376,15 +389,26 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when sendKeys succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or sendKeys failed (may include <see cref="GraftException.Report"/>).</exception>
-    public Task SendKeysAsync(string text, CancellationToken cancellationToken = default)
+    public Task SendKeysAsync(string text, CancellationToken cancellationToken = default) => SendKeysAsync(text, redact: false, cancellationToken);
+
+    /// <summary>
+    /// Waits until the element is present and actionable, then types literal text.
+    /// </summary>
+    /// <param name="text">Literal text (no chord DSL).</param>
+    /// <param name="redact">When <see langword="true"/>, mask <paramref name="text"/> in logs, timelines, and failure reports. <c>PasswordBox</c> targets are always redacted.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when sendKeys succeeds.</returns>
+    /// <exception cref="GraftException">Wait, resolve, or sendKeys failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task SendKeysAsync(string text, bool redact, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return RunActionAsync(
+        return RunTextInputAsync(
             FailureSteps.SendKeys,
             id => _session.Connection.SendKeysAsync(id, text, cancellationToken),
-            cancellationToken,
-            expected: text,
-            detail: id => $"{id}={text}"
+            text,
+            redact,
+            static (id, displayed) => $"{id}={displayed}",
+            cancellationToken
         );
     }
 
@@ -399,9 +423,26 @@ public sealed class ElementQuery
     /// <exception cref="GraftException">Wait, resolve, or typeHuman failed (may include <see cref="GraftException.Report"/>).</exception>
     /// <remarks>
     /// The agent waits on its request thread, so the UI dispatcher can run debounce between characters.
-    /// <see cref="SetValueAsync"/> and <see cref="SendKeysAsync"/> stay immediate.
+    /// <see cref="SetValueAsync(string, CancellationToken)"/> and <see cref="SendKeysAsync(string, CancellationToken)"/> stay immediate.
     /// </remarks>
-    public Task TypeHumanAsync(string text, TimeSpan delay, CancellationToken cancellationToken = default)
+    public Task TypeHumanAsync(string text, TimeSpan delay, CancellationToken cancellationToken = default) =>
+        TypeHumanAsync(text, delay, redact: false, cancellationToken);
+
+    /// <summary>
+    /// Waits until the element is present and actionable, then types text one character at a time.
+    /// </summary>
+    /// <param name="text">Literal text (no chord DSL). Existing text is left in place.</param>
+    /// <param name="delay">Wait between Unicode scalars. Zero still types one scalar per input.</param>
+    /// <param name="redact">When <see langword="true"/>, mask <paramref name="text"/> in logs, timelines, and failure reports. <c>PasswordBox</c> targets are always redacted.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when typeHuman succeeds.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delay"/> is negative or longer than <see cref="int.MaxValue"/> milliseconds.</exception>
+    /// <exception cref="GraftException">Wait, resolve, or typeHuman failed (may include <see cref="GraftException.Report"/>).</exception>
+    /// <remarks>
+    /// The agent waits on its request thread, so the UI dispatcher can run debounce between characters.
+    /// <see cref="SetValueAsync(string, CancellationToken)"/> and <see cref="SendKeysAsync(string, CancellationToken)"/> stay immediate.
+    /// </remarks>
+    public Task TypeHumanAsync(string text, TimeSpan delay, bool redact, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
         if (delay < TimeSpan.Zero || delay.TotalMilliseconds > int.MaxValue)
@@ -410,12 +451,13 @@ public sealed class ElementQuery
         }
 
         var delayMs = (int)delay.TotalMilliseconds;
-        return RunActionAsync(
+        return RunTextInputAsync(
             FailureSteps.TypeHuman,
             id => _session.Connection.TypeHumanAsync(id, text, delayMs, cancellationToken),
-            cancellationToken,
-            expected: text,
-            detail: id => $"{id}={text};delayMs={delayMs}"
+            text,
+            redact,
+            (id, displayed) => $"{id}={displayed};delayMs={delayMs}",
+            cancellationToken
         );
     }
 
@@ -1380,6 +1422,46 @@ public sealed class ElementQuery
             .ConfigureAwait(false);
     }
 
+    internal bool LastInputRedacted => _lastInputRedacted;
+
+    private async Task RunTextInputAsync(
+        string step,
+        Func<SelectorQuery, Task> send,
+        string input,
+        bool redact,
+        Func<string, string, string> detail,
+        CancellationToken cancellationToken
+    )
+    {
+        if (_call.Value is null)
+        {
+            await InCallAsync(async () =>
+                {
+                    await RunTextInputAsync(step, send, input, redact, detail, cancellationToken).ConfigureAwait(false);
+                    return true;
+                })
+                .ConfigureAwait(false);
+            return;
+        }
+
+        _lastInputRedacted = redact;
+        var (target, node) = await RequireTargetNodeAsync(cancellationToken).ConfigureAwait(false);
+        var shouldRedact = redact || string.Equals(node.ControlType, "PasswordBox", StringComparison.Ordinal);
+        _lastInputRedacted = shouldRedact;
+        var recorded = shouldRedact ? OperationLog.RedactedValue : input;
+        var label = DescribeQuery(target);
+        try
+        {
+            await send(target).ConfigureAwait(false);
+            await RecordSuccessAsync(step, detail(label, recorded), cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await CreateFailureAsync(ex.Code, ex.Message, step, expected: recorded, cancellationToken: cancellationToken, innerException: ex)
+                .ConfigureAwait(false);
+        }
+    }
+
     private Task RunActionAsync(
         string step,
         Func<SelectorQuery, Task> send,
@@ -1446,8 +1528,14 @@ public sealed class ElementQuery
 
     private async Task<SelectorQuery> RequireTargetAsync(CancellationToken cancellationToken)
     {
+        var (target, _) = await RequireTargetNodeAsync(cancellationToken).ConfigureAwait(false);
+        return target;
+    }
+
+    private async Task<(SelectorQuery Target, TreeNode Node)> RequireTargetNodeAsync(CancellationToken cancellationToken)
+    {
         var node = await WaitForActionableAsync(cancellationToken).ConfigureAwait(false);
-        return TargetFor(node);
+        return (TargetFor(node), node);
     }
 
     private SelectorQuery TargetFor(TreeNode node)

@@ -10,6 +10,11 @@ public sealed class OperationLog
     /// </summary>
     public const int DefaultCapacity = 32;
 
+    /// <summary>
+    /// Placeholder written to logs, timelines, failure reports, and MCP payloads when input is redacted.
+    /// </summary>
+    public const string RedactedValue = "[redacted]";
+
     private readonly object _gate = new();
     private readonly Queue<OperationLogEntry> _entries;
     private readonly int _capacity;
