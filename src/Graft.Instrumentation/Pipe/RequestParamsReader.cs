@@ -232,7 +232,7 @@ internal static class RequestParamsReader
         }
 
         var pressMs = parsed.Value.PressMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanPressMs;
-        RequireNonNegativeAction(pressMs, "pressMs");
+        RequireDurationAction(pressMs, "pressMs");
         return (ToSelector(parsed.Value), motion, button, pressMs);
     }
 
@@ -250,8 +250,8 @@ internal static class RequestParamsReader
         );
         var pressMs = parsed.Value.PressMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanPressMs;
         var intervalMs = parsed.Value.IntervalMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanDoubleClickIntervalMs;
-        RequireNonNegativeAction(pressMs, "pressMs");
-        RequireNonNegativeAction(intervalMs, "intervalMs");
+        RequireDurationAction(pressMs, "pressMs");
+        RequireDurationAction(intervalMs, "intervalMs");
         return (ToSelector(parsed.Value), motion, pressMs, intervalMs);
     }
 
@@ -279,8 +279,8 @@ internal static class RequestParamsReader
         var motion = BuildMotion(parsed, parsed.Value.DurationMs, parsed.Value.Steps, parsed.Value.Easing, parsed.Value.Curvature, 0, 0);
         var moveDurationMs = parsed.Value.MoveDurationMs ?? 0;
         var holdMs = parsed.Value.HoldMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanDragHoldMs;
-        RequireNonNegativeAction(moveDurationMs, "moveDurationMs");
-        RequireNonNegativeAction(holdMs, "holdMs");
+        RequireDurationAction(moveDurationMs, "moveDurationMs");
+        RequireDurationAction(holdMs, "holdMs");
         return (ToSelector(parsed.Value), to, motion, moveDurationMs, holdMs);
     }
 
@@ -291,13 +291,16 @@ internal static class RequestParamsReader
         var steps = RequireInt(parsed, parsed.Value.Steps, "steps");
         var intervalMs = RequireInt(parsed, parsed.Value.IntervalMs, "intervalMs");
         var moveDurationMs = parsed.Value.MoveDurationMs ?? 0;
-        if (steps <= 0)
+        if (steps <= 0 || steps > Graft.Instrumentation.Input.InputInjector.MaxHumanSteps)
         {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.steps must be a positive integer.");
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.steps must be between 1 and {Graft.Instrumentation.Input.InputInjector.MaxHumanSteps}."
+            );
         }
 
-        RequireNonNegativeAction(intervalMs, "intervalMs");
-        RequireNonNegativeAction(moveDurationMs, "moveDurationMs");
+        RequireDurationAction(intervalMs, "intervalMs");
+        RequireDurationAction(moveDurationMs, "moveDurationMs");
         return (ToSelector(parsed.Value), delta, steps, intervalMs, moveDurationMs);
     }
 
@@ -638,10 +641,13 @@ internal static class RequestParamsReader
         where T : class
     {
         var durationMs = RequireInt(parsed, durationMsRaw, "durationMs");
-        RequireNonNegativeAction(durationMs, "durationMs");
-        if (steps is <= 0)
+        RequireDurationAction(durationMs, "durationMs");
+        if (steps is <= 0 or > Graft.Instrumentation.Input.InputInjector.MaxHumanSteps)
         {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.steps must be a positive integer.");
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.steps must be between 1 and {Graft.Instrumentation.Input.InputInjector.MaxHumanSteps}."
+            );
         }
 
         var easing = easingRaw ?? MouseEasings.EaseInOut;
@@ -656,9 +662,12 @@ internal static class RequestParamsReader
         var curvature = curvatureRaw ?? 0.0;
         var offsetX = offsetXRaw ?? 0.0;
         var offsetY = offsetYRaw ?? 0.0;
-        if (!double.IsFinite(curvature))
+        if (!double.IsFinite(curvature) || Math.Abs(curvature) > Graft.Instrumentation.Input.InputInjector.MaxHumanCurvature)
         {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.curvature must be a finite number.");
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.curvature must be a finite number between -{Graft.Instrumentation.Input.InputInjector.MaxHumanCurvature} and {Graft.Instrumentation.Input.InputInjector.MaxHumanCurvature}."
+            );
         }
 
         if (!double.IsFinite(offsetX))
@@ -674,11 +683,14 @@ internal static class RequestParamsReader
         return new HumanMouseMotion(durationMs, steps, easing, curvature, offsetX, offsetY);
     }
 
-    private static void RequireNonNegativeAction(int value, string propertyName)
+    private static void RequireDurationAction(int value, string propertyName)
     {
-        if (value < 0)
+        if (value < 0 || value > Graft.Instrumentation.Input.InputInjector.MaxHumanDurationMs)
         {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.{propertyName} must be zero or positive.");
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.{propertyName} must be between 0 and {Graft.Instrumentation.Input.InputInjector.MaxHumanDurationMs}."
+            );
         }
     }
 }
