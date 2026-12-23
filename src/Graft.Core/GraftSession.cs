@@ -847,6 +847,71 @@ public sealed class GraftSession : IAsyncDisposable
         await RecordSuccessAsync(FailureSteps.ExpectNoUnhandledExceptions, "0 unhandled exceptions", cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Pins the app's registered <c>GraftClock</c> to the given UTC timestamp.
+    /// </summary>
+    /// <param name="utcTime">Target timestamp (normalized to UTC).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the clock is updated.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task SetFixedTimeAsync(DateTimeOffset utcTime, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.SetFixedTimeAsync(utcTime, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.SetFixedTime,
+                    utcTime.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.SetFixedTime, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Advances the app's registered <c>GraftClock</c> by <paramref name="delta"/>, firing due timers deterministically in order.
+    /// </summary>
+    /// <param name="delta">Non-negative duration to advance.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the advance finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delta"/> is negative.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task AdvanceTimeAsync(TimeSpan delta, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.AdvanceTimeAsync(delta, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.AdvanceTime, $"{delta.TotalMilliseconds:0.###}ms", cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.AdvanceTime, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Resets the app's registered <c>GraftClock</c> back to live system time.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the clock is reset.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task ResetClockAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.ResetClockAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.ResetClock, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ResetClock, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
     private async Task<ListWindowsResult> ListForStepAsync(string step, CancellationToken cancellationToken)
     {
         try

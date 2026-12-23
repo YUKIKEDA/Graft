@@ -193,6 +193,7 @@ public static class Agent
         DialogArm.SaveFile.Reset();
         DialogArm.OpenFolder.Reset();
         MessageBoxArm.Reset();
+        GraftClock.Registered?.Reset();
     }
 
     internal static void ClearHighlightsBestEffort(AgentBackend? backend)

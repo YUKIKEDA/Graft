@@ -1975,6 +1975,91 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>setFixedTime</c> to pin the app's registered <c>GraftClock</c> to a UTC timestamp.
+    /// </summary>
+    /// <param name="utcTime">Target timestamp (converted to UTC ISO-8601 round-trip format).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the clock is updated.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task SetFixedTimeAsync(DateTimeOffset utcTime, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.SetFixedTime,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new SetFixedTimeParams { UtcTime = utcTime.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "setFixedTime failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>advanceTime</c> to advance the app's registered <c>GraftClock</c> by <paramref name="delta"/>.
+    /// </summary>
+    /// <param name="delta">Non-negative duration to advance.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when due timers have fired.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="delta"/> is negative.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task AdvanceTimeAsync(TimeSpan delta, CancellationToken cancellationToken = default)
+    {
+        if (delta < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(delta), delta, "Time advance delta must be non-negative.");
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.AdvanceTime,
+                    Params = JsonMessageCodec.SerializeParams(new AdvanceTimeParams { DeltaMs = delta.TotalMilliseconds }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "advanceTime failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>resetClock</c> to restore the app's registered <c>GraftClock</c> to live system time.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the clock is reset.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ResetClockAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ResetClock,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "resetClock failed.");
+    }
+
+    /// <summary>
     /// Calls <c>screenshot</c> and reads the following raw PNG frame.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>

@@ -197,6 +197,15 @@ public static class FailureSteps
     /// <summary>clearDiagnostics failed.</summary>
     public const string ClearDiagnostics = ProtocolMethods.ClearDiagnostics;
 
+    /// <summary>setFixedTime failed.</summary>
+    public const string SetFixedTime = ProtocolMethods.SetFixedTime;
+
+    /// <summary>advanceTime failed.</summary>
+    public const string AdvanceTime = ProtocolMethods.AdvanceTime;
+
+    /// <summary>resetClock failed.</summary>
+    public const string ResetClock = ProtocolMethods.ResetClock;
+
     /// <summary>expectNoBindingErrors failed because one or more data-binding errors were captured.</summary>
     public const string ExpectNoBindingErrors = "expectNoBindingErrors";
 

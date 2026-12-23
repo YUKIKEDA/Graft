@@ -726,6 +726,16 @@ public static class ScenarioRunner
                         .ConfigureAwait(false);
                     break;
 
+                case SetFixedTimeOperation setFixedTime:
+                    EnsureSession(session);
+                    await session!.SetFixedTimeAsync(setFixedTime.UtcTime, cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case AdvanceTimeOperation advanceTime:
+                    EnsureSession(session);
+                    await session!.AdvanceTimeAsync(TimeSpan.FromMilliseconds(advanceTime.DeltaMs), cancellationToken).ConfigureAwait(false);
+                    break;
+
                 default:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"Unsupported Scenario operation '{operation.Action}'.");
             }

@@ -237,8 +237,48 @@
         },
         {
           "$ref": "#/$defs/invokeOpeningWindow"
+        },
+        {
+          "$ref": "#/$defs/setFixedTime"
+        },
+        {
+          "$ref": "#/$defs/advanceTime"
         }
       ]
+    },
+    "setFixedTime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "utcTime"
+      ],
+      "properties": {
+        "action": {
+          "const": "setFixedTime"
+        },
+        "utcTime": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "advanceTime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "deltaMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "advanceTime"
+        },
+        "deltaMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
     },
     "group": {
       "type": "object",

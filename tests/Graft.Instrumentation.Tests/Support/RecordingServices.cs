@@ -19,6 +19,7 @@ internal static class RecordingServices
 
     internal static void RegisterAll()
     {
+        GraftClock.Register();
         Agent.Use(
             new AgentBackend
             {

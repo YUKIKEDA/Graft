@@ -238,6 +238,8 @@ public sealed class RequestParamsRoundTripTests
             "category",
             covered
         );
+        AssertRoundTrip(new SetFixedTimeParams { UtcTime = "2026-06-01T12:00:00Z" }, "utcTime", covered);
+        AssertRoundTrip(new AdvanceTimeParams { DeltaMs = 250 }, "deltaMs", covered);
 
         var catalogTypes = ProtocolMethodCatalog.ParamTypes.Values.ToHashSet();
         Assert.Subset(covered, catalogTypes);

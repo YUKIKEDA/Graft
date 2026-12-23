@@ -281,4 +281,19 @@ public static class ProtocolMethods
     /// Clears buffered application-side runtime diagnostics.
     /// </summary>
     public const string ClearDiagnostics = "clearDiagnostics";
+
+    /// <summary>
+    /// Pins the app's registered <c>GraftClock</c> to an ISO-8601 UTC timestamp via <c>params.utcTime</c>.
+    /// </summary>
+    public const string SetFixedTime = "setFixedTime";
+
+    /// <summary>
+    /// Advances the app's registered <c>GraftClock</c> by <c>params.deltaMs</c> milliseconds, firing due timers in order.
+    /// </summary>
+    public const string AdvanceTime = "advanceTime";
+
+    /// <summary>
+    /// Resets the app's registered <c>GraftClock</c> back to live system time.
+    /// </summary>
+    public const string ResetClock = "resetClock";
 }
