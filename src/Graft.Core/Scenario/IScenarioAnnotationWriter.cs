@@ -1,0 +1,27 @@
+namespace Graft.Core.Scenario;
+
+/// <summary>
+/// Optional plug-in writer invoked by <see cref="ScenarioRunner"/> when a <c>screenshot</c> step
+/// requests <c>svg</c>, <c>bakedPng</c>, <c>sidecarPath</c>, or <c>annotations</c>.
+/// </summary>
+public interface IScenarioAnnotationWriter
+{
+    /// <summary>
+    /// Writes the requested annotated output and optional sidecar JSON file.
+    /// </summary>
+    /// <param name="screenshot">Captured screenshot containing atomic pixel-space bounds.</param>
+    /// <param name="operation">Scenario screenshot operation metadata.</param>
+    /// <param name="outputPath">Resolved destination image/SVG path.</param>
+    /// <param name="sidecarPath">Optional resolved sidecar JSON path.</param>
+    /// <param name="targetIds">Mapping from annotation index to capture target id(s).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when all outputs are written.</returns>
+    Task WriteAsync(
+        Screenshot screenshot,
+        ScreenshotOperation operation,
+        string outputPath,
+        string? sidecarPath,
+        IReadOnlyDictionary<int, (string? TargetId, string? FromId, string? ToId)> targetIds,
+        CancellationToken cancellationToken = default
+    );
+}
