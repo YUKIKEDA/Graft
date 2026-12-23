@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
@@ -210,7 +211,7 @@ public sealed class GraftSession : IAsyncDisposable
         var poll = WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
 
-        while (Stopwatch.GetElapsedTime(started) < timeout)
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
@@ -263,7 +264,7 @@ public sealed class GraftSession : IAsyncDisposable
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        }
+        } while (Stopwatch.GetElapsedTime(started) < timeout);
 
         var criteria =
             hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
@@ -302,7 +303,7 @@ public sealed class GraftSession : IAsyncDisposable
         var poll = WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
 
-        while (Stopwatch.GetElapsedTime(started) < timeout)
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
@@ -328,7 +329,7 @@ public sealed class GraftSession : IAsyncDisposable
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        }
+        } while (Stopwatch.GetElapsedTime(started) < timeout);
 
         var criteria =
             hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
@@ -511,19 +512,39 @@ public sealed class GraftSession : IAsyncDisposable
             return;
         }
 
+        Exception? primary = null;
         try
         {
             if (_timeline is not null)
             {
-                _ = await _timeline.FinalizeArtifactsAsync().ConfigureAwait(false);
+                try
+                {
+                    _ = await _timeline.FinalizeArtifactsAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    primary = ex;
+                }
             }
 
-            await _connection.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await _connection.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                primary ??= ex;
+            }
         }
         finally
         {
             TryKill(_process);
             _process.Dispose();
+        }
+
+        if (primary is not null)
+        {
+            ExceptionDispatchInfo.Capture(primary).Throw();
         }
     }
 

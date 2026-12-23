@@ -336,6 +336,178 @@ public sealed class PollingEdgeCaseTests
         }
     }
 
+    /// <summary>
+    /// WaitForWindowAsync and WaitForWindowClosedAsync execute at least one poll when ExpectTimeout is zero.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent lists a matching window "Now" for WaitForWindowAsync and no matching window for WaitForWindowClosedAsync
+    /// - WaitOptions.ExpectTimeout is TimeSpan.Zero
+    ///
+    /// Steps:
+    /// - Call WaitForWindowAsync(title: "Now", switchTo: false)
+    /// - Call WaitForWindowClosedAsync(title: "Gone")
+    ///
+    /// Expected:
+    /// - Both succeed on the initial poll instead of exiting before polling
+    /// </remarks>
+    [Fact]
+    public async Task WindowWaits_WithZeroTimeout_PerformAtLeastOnePoll()
+    {
+        var (session, server) = await CreateSessionAsync(request =>
+        {
+            if (request.Method == ProtocolMethods.ListWindows)
+            {
+                return OkResponse(
+                    request.Id,
+                    new ListWindowsResult
+                    {
+                        Windows =
+                        [
+                            new WindowInfo
+                            {
+                                WindowId = 7,
+                                Title = "Now",
+                                AutomationId = "Now",
+                            },
+                        ],
+                    }
+                );
+            }
+
+            return ErrorResponse(request.Id, GraftErrorCodes.ActionFailed, $"Unexpected {request.Method}");
+        });
+
+        session.WaitOptions = new WaitOptions { ExpectTimeout = TimeSpan.Zero, PollInterval = TimeSpan.FromMilliseconds(20) };
+        try
+        {
+            var found = await session.WaitForWindowAsync(title: "Now", switchTo: false);
+            Assert.Equal(7, found.WindowId);
+            await session.WaitForWindowClosedAsync(title: "Gone");
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// GraftSession.DisposeAsync still disposes the connection when timeline finalization throws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Session configured with TimelineRetention.Always whose OutputDirectory is an existing file (causing finalization to throw)
+    /// - One frame captured so FinalizeArtifactsAsync attempts to write into OutputDirectory
+    ///
+    /// Steps:
+    /// - Call session.DisposeAsync()
+    ///
+    /// Expected:
+    /// - Throws IOException from timeline finalization
+    /// - Connection is already disposed afterwards (sending fails with ObjectDisposedException)
+    /// </remarks>
+    [Fact]
+    public async Task DisposeAsync_WhenTimelineFinalizeThrows_StillDisposesConnection()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"graft-timeline-dir-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var pipeName = "graft-disp-" + Guid.NewGuid().ToString("N");
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+        var server = Task.Run(async () =>
+        {
+            await using var pipe = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await pipe.WaitForConnectionAsync();
+            try
+            {
+                var handshake = await JsonMessageCodec.ReadRequestAsync(pipe);
+                await JsonMessageCodec.WriteResponseAsync(
+                    pipe,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = handshake.Id,
+                        Ok = true,
+                    }
+                );
+                while (true)
+                {
+                    var req = await JsonMessageCodec.ReadRequestAsync(pipe);
+                    if (req.Method == ProtocolMethods.Screenshot)
+                    {
+                        await JsonMessageCodec.WriteResponseAsync(
+                            pipe,
+                            OkResponse(
+                                req.Id,
+                                new ScreenshotResult
+                                {
+                                    Format = "png",
+                                    Width = 1,
+                                    Height = 1,
+                                    ByteLength = png.Length,
+                                }
+                            )
+                        );
+                        await FrameIO.WriteAsync(pipe, png);
+                        continue;
+                    }
+
+                    await JsonMessageCodec.WriteResponseAsync(pipe, ErrorResponse(req.Id, GraftErrorCodes.ActionFailed, $"Unexpected {req.Method}"));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            {
+                // Client disconnected.
+            }
+        });
+
+        try
+        {
+            var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+            var process =
+                Process.Start(
+                    new ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = "/c ping -n 60 127.0.0.1 >NUL",
+                        CreateNoWindow = true,
+                        UseShellExecute = false,
+                    }
+                ) ?? throw new InvalidOperationException("Failed to start placeholder process.");
+
+            var session = new GraftSession(
+                process,
+                connection,
+                new TimelineOptions { OutputDirectory = tempDir, Retention = TimelineRetention.Always }
+            );
+
+            _ = await session.ScreenshotAsync();
+            Directory.Delete(tempDir, recursive: true);
+            await File.WriteAllTextAsync(tempDir, "blocker");
+
+            await Assert.ThrowsAnyAsync<IOException>(() => session.DisposeAsync().AsTask());
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => connection.ListWindowsAsync());
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            if (File.Exists(tempDir))
+            {
+                File.Delete(tempDir);
+            }
+            else if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static async Task<(GraftSession Session, Task Server)> CreateSessionAsync(Func<RequestMessage, ResponseMessage> handler)
     {
         var pipeName = "graft-poll-" + Guid.NewGuid().ToString("N");
