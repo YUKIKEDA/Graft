@@ -11,12 +11,7 @@ public static class FailureReportJson
     /// <summary>
     /// Shared serializer options (camelCase property names via attributes, omit nulls).
     /// </summary>
-    public static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = null,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false,
-    };
+    public static readonly JsonSerializerOptions Options = CreateOptions();
 
     /// <summary>
     /// Serializes a failure report to UTF-8 JSON text.
@@ -39,5 +34,17 @@ public static class FailureReportJson
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
         return JsonSerializer.Deserialize<FailureReport>(json, Options) ?? throw new JsonException("FailureReport JSON deserialized to null.");
+    }
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = null,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = false,
+        };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
     }
 }

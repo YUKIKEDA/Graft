@@ -79,7 +79,8 @@ internal sealed class WpfWindowHost : IWindowCatalog
                 );
             }
 
-            var main = Application.Current?.MainWindow ?? throw new InvalidOperationException("Main window was not found.");
+            var main =
+                Application.Current?.MainWindow ?? throw new ElementResolveException(GraftErrorCodes.WindowNotFound, "Main window was not found.");
             EnsureId_NoLock(main);
             _target = main;
             return main;

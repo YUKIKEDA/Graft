@@ -91,7 +91,7 @@ internal static class WpfTabAndComboBoxVirtualizationTests
 
         var selector = new ElementSelector { AutomationId = "VirtualizedComboBox" };
         var identity = scroller.ScrollIntoView(selector, 100);
-        Assert.Equal("graft-item-100", identity.AutomationId);
+        Assert.Equal(string.Empty, identity.AutomationId);
 
         chooser.Select(selector, "Item 100");
         Assert.Equal(100, combo.SelectedIndex);

@@ -68,9 +68,13 @@ public sealed class ShellE2ETests
         GalleryNav.ApplyDefaultWaits(app);
         await app.WaitForWindowAsync(automationId: "MainWindow");
 
+        var before = await app.ScreenshotAsync();
         await (await GalleryNav.BringAsync(app, "TitleBarMaximizeButton")).InvokeAsync();
-        await Task.Delay(400);
-        await GalleryNav.ShotAsync(app);
+        var after = await GalleryNav.WaitForVisualChangeAsync(app, before, TimeSpan.FromSeconds(2));
+        Assert.NotNull(after.PngBytes);
+        Assert.NotEmpty(after.PngBytes);
+        Assert.True(after.Width > 0);
+        Assert.True(after.Height > 0);
     }
 
     /// <summary>

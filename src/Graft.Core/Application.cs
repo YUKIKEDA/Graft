@@ -28,6 +28,16 @@ public static class Application
             ArgumentException.ThrowIfNullOrWhiteSpace(options.Timeline.OutputDirectory);
         }
 
+        if (options.InitialWindowWidth is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowWidth must be positive when specified.");
+        }
+
+        if (options.InitialWindowHeight is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowHeight must be positive when specified.");
+        }
+
         var timeout = options.Timeout <= TimeSpan.Zero ? LaunchOptions.DefaultTimeout : options.Timeout;
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
         // The connect token is the handshake secret: use a CSPRNG (128 bits, hex) rather than Guid.NewGuid().
@@ -36,11 +46,22 @@ public static class Application
             : options.Token!;
         var configuration = LaunchOptions.NormalizeConfiguration(options.Configuration);
 
-        var process = AppProcessLauncher.Start(options.AppPath, pipeName, token, configuration, options.Environment, out var outputTail);
+        var process = AppProcessLauncher.Start(
+            options.AppPath,
+            pipeName,
+            token,
+            configuration,
+            options.Environment,
+            out var outputTail,
+            options.WorkingDirectory,
+            options.Arguments,
+            options.NoBuild
+        );
         try
         {
             var connection = await ConnectWhileAliveAsync(process, outputTail, options.AppPath, pipeName, token, timeout, cancellationToken)
                 .ConfigureAwait(false);
+            _ = WindowPlacement.TryApplyInitialBounds(process, options);
             return new GraftSession(process, connection, options.Timeline);
         }
         catch
@@ -84,6 +105,12 @@ public static class Application
         if (first == connectTask)
         {
             raceCts.Cancel();
+            _ = exitTask.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted,
+                TaskScheduler.Default
+            );
             return await connectTask.ConfigureAwait(false);
         }
 

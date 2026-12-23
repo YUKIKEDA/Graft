@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
@@ -59,7 +60,10 @@ internal static class WpfDispatch
             _ = operation.Abort();
             throw new ElementActionException(
                 GraftErrorCodes.ActionTimeout,
-                $"The WPF UI thread did not respond within {Timeout.TotalSeconds:0}s (blocked by a modal dialog or a deadlock?)."
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The WPF UI thread did not respond within {Timeout.TotalSeconds:0}s (blocked by a modal dialog or a deadlock?)."
+                )
             );
         }
 

@@ -68,4 +68,93 @@ public sealed class OpenFolderDialogSeamTests
 
         Assert.False(result);
     }
+
+    /// <summary>
+    /// OpenFolder arm is one-shot: a second TryConsume reports unarmed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - OpenFolder arm reset
+    ///
+    /// Steps:
+    /// - Arm OpenFolder with a path and consume twice
+    /// - Arm OpenFolder for cancel and consume twice
+    ///
+    /// Expected:
+    /// - First TryConsume returns true with the armed state
+    /// - Second TryConsume returns false with null path and canceled=false
+    /// </remarks>
+    [StaFact]
+    public void TryConsume_OneShot_SecondCallReturnsUnarmed()
+    {
+        DialogArm.OpenFolder.Reset();
+        try
+        {
+            DialogArm.OpenFolder.ArmPath(@"C:\graft-oneshot-folder");
+            Assert.True(DialogArm.OpenFolder.TryConsume(out var firstPath, out var firstCanceled));
+            Assert.Equal(@"C:\graft-oneshot-folder", firstPath);
+            Assert.False(firstCanceled);
+
+            Assert.False(DialogArm.OpenFolder.TryConsume(out var secondPath, out var secondCanceled));
+            Assert.Null(secondPath);
+            Assert.False(secondCanceled);
+
+            DialogArm.OpenFolder.ArmCancel();
+            Assert.True(DialogArm.OpenFolder.TryConsume(out var cancelPath, out var canceled));
+            Assert.Null(cancelPath);
+            Assert.True(canceled);
+
+            Assert.False(DialogArm.OpenFolder.TryConsume(out var afterCancelPath, out var afterCancel));
+            Assert.Null(afterCancelPath);
+            Assert.False(afterCancel);
+        }
+        finally
+        {
+            DialogArm.OpenFolder.Reset();
+        }
+    }
+
+    /// <summary>
+    /// Arming OpenFolder does not arm OpenFile, SaveFile, or MessageBox.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - All dialog and MessageBox arms reset
+    ///
+    /// Steps:
+    /// - Arm DialogArm.OpenFolder
+    /// - TryConsume on OpenFile, SaveFile, and MessageBoxArm
+    /// - TryConsume on OpenFolder
+    ///
+    /// Expected:
+    /// - Other arms report false (unarmed)
+    /// - OpenFolder arm remains intact until consumed
+    /// </remarks>
+    [StaFact]
+    public void ArmOpenFolder_DoesNotAffectOtherArms()
+    {
+        DialogArm.OpenFile.Reset();
+        DialogArm.SaveFile.Reset();
+        DialogArm.OpenFolder.Reset();
+        MessageBoxArm.Reset();
+        try
+        {
+            DialogArm.OpenFolder.ArmPath(@"C:\graft-isolated-folder");
+
+            Assert.False(DialogArm.OpenFile.TryConsume(out _, out _));
+            Assert.False(DialogArm.SaveFile.TryConsume(out _, out _));
+            Assert.False(MessageBoxArm.TryConsume(out _));
+
+            Assert.True(DialogArm.OpenFolder.TryConsume(out var path, out var canceled));
+            Assert.Equal(@"C:\graft-isolated-folder", path);
+            Assert.False(canceled);
+        }
+        finally
+        {
+            DialogArm.OpenFile.Reset();
+            DialogArm.SaveFile.Reset();
+            DialogArm.OpenFolder.Reset();
+            MessageBoxArm.Reset();
+        }
+    }
 }

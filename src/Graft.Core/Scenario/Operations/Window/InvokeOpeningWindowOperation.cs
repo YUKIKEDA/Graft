@@ -8,7 +8,7 @@ namespace Graft.Core.Scenario;
 /// <param name="Target">Target automation id.</param>
 /// <param name="WaitForNewWindow">
 /// When true (default), waits for a new WPF window and switches to it.
-/// When false, only queues BeginInvoke (OpenFile seam).
+/// When false, only queues BeginInvoke (for OpenFile, SaveFile, OpenFolder, or MessageBox seams).
 /// </param>
 public sealed record InvokeOpeningWindowOperation(Selector Target, bool WaitForNewWindow = true)
     : ScenarioOperation(ScenarioActions.InvokeOpeningWindow);

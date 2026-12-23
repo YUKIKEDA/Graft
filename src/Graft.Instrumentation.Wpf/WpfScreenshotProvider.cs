@@ -16,8 +16,16 @@ namespace Graft.Instrumentation.Wpf;
 /// <summary>
 /// Captures the current target WPF window (including open overlays) or an element clip as PNG on the UI dispatcher.
 /// </summary>
+/// <remarks>
+/// Window captures render the <see cref="Window"/> visual origin so screenshot pixel coordinates match
+/// <c>getTree</c> element bounds scaled by <see cref="VisualTreeHelper.GetDpi(Visual)"/>.
+/// </remarks>
 internal sealed class WpfScreenshotProvider : IScreenshotProvider
 {
+    private const int MaxBitmapDimensionPx = 16_384;
+    private const long MaxBitmapBufferBytes = 256L * 1024 * 1024;
+    private const int BytesPerPixelPbgra32 = 4;
+
     private readonly WpfWindowHost _windows;
 
     /// <summary>
@@ -48,19 +56,42 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         return dispatcher.InvokeWithTimeout(() => CaptureOnUiThread(options));
     }
 
-    private ScreenshotCapture CaptureOnUiThread(ScreenshotOptions options)
+    internal static (int Width, int Height) ValidateBitmapSize(double rawWidthPx, double rawHeightPx, string subject)
     {
-        Window window;
-        try
+        if (!double.IsFinite(rawWidthPx) || !double.IsFinite(rawHeightPx))
         {
-            window = _windows.GetTargetWindow();
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new InvalidOperationException(ex.Message, ex);
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"{subject} pixel dimensions are not finite.");
         }
 
+        var widthDouble = Math.Ceiling(Math.Max(rawWidthPx, 1));
+        var heightDouble = Math.Ceiling(Math.Max(rawHeightPx, 1));
+        if (widthDouble > MaxBitmapDimensionPx || heightDouble > MaxBitmapDimensionPx)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"{subject} pixel size ({widthDouble:0}x{heightDouble:0}) exceeds the maximum dimension of {MaxBitmapDimensionPx}px."
+            );
+        }
+
+        var width = (int)widthDouble;
+        var height = (int)heightDouble;
+        var bufferBytes = (long)width * height * BytesPerPixelPbgra32;
+        if (bufferBytes > MaxBitmapBufferBytes)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"{subject} bitmap buffer ({width}x{height}, {bufferBytes} bytes) exceeds the {MaxBitmapBufferBytes}-byte budget."
+            );
+        }
+
+        return (width, height);
+    }
+
+    private ScreenshotCapture CaptureOnUiThread(ScreenshotOptions options)
+    {
+        var window = _windows.GetTargetWindow();
         window.UpdateLayout();
+        EnsureCapturableWindow(window);
 
         if (!options.HasElementSelector)
         {
@@ -73,6 +104,14 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             throw new ElementActionException(
                 GraftErrorCodes.ElementNotActionable,
                 $"Element '{Describe(resolved)}' is not a visual; cannot screenshot."
+            );
+        }
+
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"Element '{Describe(resolved)}' has empty bounds; cannot screenshot."
             );
         }
 
@@ -92,7 +131,15 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             layers.Add((visual, cropped));
         }
 
-        return layers.Count == 1 ? Encode(layers[0].Bitmap) : Composite(layers);
+        if (layers.Count == 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"Element '{Describe(resolved)}' has no capturable visual layers."
+            );
+        }
+
+        return layers.Count == 1 ? Encode(layers[0].Bitmap) : Composite(layers, window);
     }
 
     private static ScreenshotCapture CaptureWindowWithOverlays(Window window)
@@ -114,7 +161,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             }
         }
 
-        return layers.Count == 1 ? Encode(windowBitmap) : Composite(layers);
+        return layers.Count == 1 ? Encode(windowBitmap) : Composite(layers, window);
     }
 
     private static bool TryCaptureVisual(Window window, FrameworkElement visual, string describe, out BitmapSource bitmap)
@@ -256,15 +303,16 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static bool IsSelfOrAncestor(FrameworkElement ancestor, DependencyObject node)
     {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
         DependencyObject? current = node;
-        while (current is not null)
+        while (current is not null && visited.Add(current))
         {
             if (ReferenceEquals(current, ancestor))
             {
                 return true;
             }
 
-            current = LogicalTreeHelper.GetParent(current) ?? VisualTreeHelper.GetParent(current);
+            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
         }
 
         return false;
@@ -276,7 +324,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         var overlays = new List<FrameworkElement>();
         foreach (var visual in related)
         {
-            if (visual is ToolTip or ContextMenu || FindHostingPopup(visual) is not null)
+            if (visual is ToolTip or ContextMenu || FindHostingPopup(visual) is not null || IsUnderPopupRoot(visual))
             {
                 overlays.Add(visual);
             }
@@ -299,7 +347,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static void AddUnique(List<FrameworkElement> list, FrameworkElement element)
     {
-        if (element.ActualWidth <= 0 && element.ActualHeight <= 0)
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
         {
             return;
         }
@@ -317,19 +365,54 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static Popup? FindHostingPopup(DependencyObject element)
     {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
         DependencyObject? current = element;
-        while (current is not null)
+        while (current is not null && visited.Add(current))
         {
             if (current is Popup popup)
             {
                 return popup;
             }
 
-            current = LogicalTreeHelper.GetParent(current) ?? VisualTreeHelper.GetParent(current);
+            if (LogicalTreeHelper.GetParent(current) is Popup logicalPopup)
+            {
+                return logicalPopup;
+            }
+
+            if (current is FrameworkElement { Parent: Popup parentPopup })
+            {
+                return parentPopup;
+            }
+
+            if (IsPopupRoot(current) && current is FrameworkElement popupRoot)
+            {
+                return popupRoot.Parent as Popup ?? LogicalTreeHelper.GetParent(popupRoot) as Popup;
+            }
+
+            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
         }
 
         return null;
     }
+
+    private static bool IsUnderPopupRoot(DependencyObject element)
+    {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        DependencyObject? current = element;
+        while (current is not null && visited.Add(current))
+        {
+            if (IsPopupRoot(current))
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
+    private static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
 
     private static Visual FindCaptureRoot(Visual element, Window window)
     {
@@ -353,15 +436,31 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         return lastVisual;
     }
 
+    private static void EnsureCapturableWindow(Window window)
+    {
+        if (window.WindowState == WindowState.Minimized)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "Cannot capture a screenshot of a minimized window.");
+        }
+
+        if (PresentationSource.FromVisual(window) is null)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "Cannot capture a screenshot of an unshown or detached window.");
+        }
+
+        if (window.ActualWidth <= 0 || window.ActualHeight <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "Cannot capture a screenshot of a window with empty bounds.");
+        }
+    }
+
     private static RenderTargetBitmap RenderVisual(Visual visual)
     {
         var dpi = VisualTreeHelper.GetDpi(visual);
         var dipWidth = visual is FrameworkElement framework ? framework.ActualWidth : (visual as UIElement)?.RenderSize.Width ?? 0;
         var dipHeight = visual is FrameworkElement frameworkHeight ? frameworkHeight.ActualHeight : (visual as UIElement)?.RenderSize.Height ?? 0;
 
-        var width = Math.Max(1, (int)Math.Ceiling(Math.Max(dipWidth, 0) * dpi.DpiScaleX));
-        var height = Math.Max(1, (int)Math.Ceiling(Math.Max(dipHeight, 0) * dpi.DpiScaleY));
-
+        var (width, height) = ValidateBitmapSize(Math.Max(dipWidth, 0) * dpi.DpiScaleX, Math.Max(dipHeight, 0) * dpi.DpiScaleY, "Screenshot");
         var bitmap = new RenderTargetBitmap(width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         return bitmap;
@@ -369,7 +468,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static BitmapSource CropToBitmap(RenderTargetBitmap source, Visual captureRoot, FrameworkElement element, string describe)
     {
-        if (element.ActualWidth <= 0 && element.ActualHeight <= 0)
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
         {
             throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Element '{describe}' has empty bounds; cannot screenshot.");
         }
@@ -448,8 +547,9 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         return cropped;
     }
 
-    private static ScreenshotCapture Composite(IReadOnlyList<(FrameworkElement Element, BitmapSource Bitmap)> layers)
+    private static ScreenshotCapture Composite(IReadOnlyList<(FrameworkElement Element, BitmapSource Bitmap)> layers, Window window)
     {
+        var dpi = VisualTreeHelper.GetDpi(window);
         var union = Rect.Empty;
         var placements = new List<(BitmapSource Bitmap, Point Screen)>(layers.Count);
         foreach (var (element, bitmap) in layers)
@@ -479,21 +579,22 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             return Encode(placements[0].Bitmap);
         }
 
-        var destW = Math.Max(1, (int)Math.Ceiling(union.Width));
-        var destH = Math.Max(1, (int)Math.Ceiling(union.Height));
+        var (destW, destH) = ValidateBitmapSize(union.Width, union.Height, "Composite screenshot");
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            context.DrawRectangle(Brushes.White, null, new Rect(0, 0, destW, destH));
             foreach (var (bitmap, screen) in placements)
             {
-                var x = screen.X - union.X;
-                var y = screen.Y - union.Y;
-                context.DrawImage(bitmap, new Rect(x, y, bitmap.PixelWidth, bitmap.PixelHeight));
+                // DrawImage takes DIPs relative to dest's DPI; placements and bitmap sizes are physical pixels.
+                var xDip = (screen.X - union.X) / dpi.DpiScaleX;
+                var yDip = (screen.Y - union.Y) / dpi.DpiScaleY;
+                var wDip = bitmap.PixelWidth / dpi.DpiScaleX;
+                var hDip = bitmap.PixelHeight / dpi.DpiScaleY;
+                context.DrawImage(bitmap, new Rect(xDip, yDip, wDip, hDip));
             }
         }
 
-        var dest = new RenderTargetBitmap(destW, destH, 96, 96, PixelFormats.Pbgra32);
+        var dest = new RenderTargetBitmap(destW, destH, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         dest.Render(visual);
         return Encode(dest, destW, destH);
     }
