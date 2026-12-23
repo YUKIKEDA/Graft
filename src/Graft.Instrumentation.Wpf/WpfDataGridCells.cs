@@ -1,6 +1,10 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
 using Graft.Instrumentation.Actions;
 using Graft.Protocol;
 
@@ -51,7 +55,7 @@ internal static class WpfDataGridCells
         var matches = new List<int>();
         for (var i = 0; i < dataGrid.Columns.Count; i++)
         {
-            if (string.Equals(FormatHeader(dataGrid.Columns[i].Header), key, StringComparison.Ordinal))
+            if (string.Equals(GetColumnHeaderText(dataGrid, dataGrid.Columns[i]), key, StringComparison.Ordinal))
             {
                 matches.Add(i);
             }
@@ -90,6 +94,11 @@ internal static class WpfDataGridCells
         {
             throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Row index {row} is out of range (count={dataGrid.Items.Count}).");
         }
+
+        if (ReferenceEquals(dataGrid.Items[row], CollectionView.NewItemPlaceholder))
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Row index {row} targets CollectionView.NewItemPlaceholder.");
+        }
     }
 
     /// <summary>
@@ -110,6 +119,68 @@ internal static class WpfDataGridCells
     }
 
     /// <summary>
+    /// Returns the header text for a <see cref="DataGridColumn"/>, inspecting its realized header element when templated.
+    /// </summary>
+    /// <param name="dataGrid">Owning grid.</param>
+    /// <param name="column">Target column.</param>
+    /// <returns>The resolved header text.</returns>
+    internal static string GetColumnHeaderText(DataGrid dataGrid, DataGridColumn column)
+    {
+        if (column.Header is string text)
+        {
+            return text;
+        }
+
+        if (column.HeaderTemplate is not null || (column.Header is not null and not FrameworkElement))
+        {
+            var headerElement = WpfVisualTree
+                .FindVisualChildren<DataGridColumnHeader>(dataGrid)
+                .FirstOrDefault(h => ReferenceEquals(h.Column, column));
+            if (headerElement is not null)
+            {
+                var rendered = ReadHeaderElementText(headerElement);
+                if (!string.IsNullOrEmpty(rendered))
+                {
+                    return rendered;
+                }
+            }
+        }
+
+        return FormatHeader(column.Header);
+    }
+
+    /// <summary>
+    /// Returns the header text for a <see cref="GridViewColumn"/>, inspecting its realized header element when templated.
+    /// </summary>
+    /// <param name="listView">Owning list view.</param>
+    /// <param name="column">Target column.</param>
+    /// <returns>The resolved header text.</returns>
+    internal static string GetGridViewColumnHeaderText(ListView listView, GridViewColumn column)
+    {
+        if (column.Header is string text)
+        {
+            return text;
+        }
+
+        if (column.HeaderTemplate is not null || (column.Header is not null and not FrameworkElement))
+        {
+            var headerElement = WpfVisualTree
+                .FindVisualChildren<GridViewColumnHeader>(listView)
+                .FirstOrDefault(h => ReferenceEquals(h.Column, column));
+            if (headerElement is not null)
+            {
+                var rendered = ReadHeaderElementText(headerElement);
+                if (!string.IsNullOrEmpty(rendered))
+                {
+                    return rendered;
+                }
+            }
+        }
+
+        return FormatHeader(column.Header);
+    }
+
+    /// <summary>
     /// Returns the header text used to match a column key.
     /// </summary>
     /// <param name="header">Column header value.</param>
@@ -119,6 +190,11 @@ internal static class WpfDataGridCells
         {
             null => string.Empty,
             string text => text,
+            TextBlock textBlock => textBlock.Text ?? string.Empty,
+            TextBox textBox => textBox.Text ?? string.Empty,
+            ContentControl contentControl => ReadHeaderElementText(contentControl),
+            Panel panel => ReadPanelHeaderText(panel),
+            FrameworkElement element => ReadDisplayText(element),
             _ => Convert.ToString(header, CultureInfo.InvariantCulture) ?? string.Empty,
         };
 
@@ -139,10 +215,10 @@ internal static class WpfDataGridCells
         };
 
     /// <summary>
-    /// Returns <c>True</c> or <c>False</c> for a check-box cell.
+    /// Returns <c>True</c>, <c>False</c>, or <c>Indeterminate</c> for a check-box cell.
     /// </summary>
     /// <param name="content">Cell content element.</param>
-    /// <returns><c>True</c> when the check box is checked. Otherwise <c>False</c>.</returns>
+    /// <returns><c>True</c> when checked, <c>False</c> when unchecked, or <c>Indeterminate</c> when <see langword="null"/>.</returns>
     /// <exception cref="ElementActionException">The cell has no check box.</exception>
     internal static string ReadCheckBoxText(FrameworkElement content)
     {
@@ -152,11 +228,130 @@ internal static class WpfDataGridCells
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "Failed to read CheckBox cell content.");
         }
 
-        return checkBox.IsChecked == true ? "True" : "False";
+        return FormatCheckBoxState(checkBox.IsChecked);
     }
 
     /// <summary>
-    /// Returns the text of a template cell, using the check box when the template has no text block.
+    /// Formats a nullable check-box state for the Graft protocol.
+    /// </summary>
+    /// <param name="isChecked">Check-box state.</param>
+    /// <returns><c>True</c>, <c>False</c>, or <c>Indeterminate</c>.</returns>
+    internal static string FormatCheckBoxState(bool? isChecked) =>
+        isChecked switch
+        {
+            true => "True",
+            false => "False",
+            null => "Indeterminate",
+        };
+
+    /// <summary>
+    /// Returns the display text of a combo-box cell.
+    /// </summary>
+    /// <param name="content">Cell content element.</param>
+    /// <returns>The selected display text, or an empty string when unset.</returns>
+    internal static string ReadComboBoxText(FrameworkElement content)
+    {
+        var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
+        if (comboBox is null)
+        {
+            return ReadDisplayText(content);
+        }
+
+        if (!string.IsNullOrEmpty(comboBox.Text))
+        {
+            return comboBox.Text;
+        }
+
+        if (comboBox.SelectedItem is null)
+        {
+            return string.Empty;
+        }
+
+        return FormatComboItem(comboBox.SelectedItem, comboBox.DisplayMemberPath);
+    }
+
+    /// <summary>
+    /// Formats a combo-box item using <paramref name="displayMemberPath"/> when provided.
+    /// </summary>
+    /// <param name="item">Combo-box item.</param>
+    /// <param name="displayMemberPath">Optional property path.</param>
+    /// <returns>The display text.</returns>
+    internal static string FormatComboItem(object? item, string? displayMemberPath)
+    {
+        if (item is null)
+        {
+            return string.Empty;
+        }
+
+        if (item is DependencyObject dep)
+        {
+            var automationName = AutomationProperties.GetName(dep);
+            if (!string.IsNullOrEmpty(automationName))
+            {
+                return automationName;
+            }
+        }
+
+        if (item is ContentControl contentControl)
+        {
+            return FormatHeader(contentControl.Content);
+        }
+
+        if (item is TextBlock textBlock)
+        {
+            return textBlock.Text ?? string.Empty;
+        }
+
+        if (!string.IsNullOrEmpty(displayMemberPath))
+        {
+            object? current = item;
+            foreach (var segment in displayMemberPath.Split('.'))
+            {
+                if (current is null)
+                {
+                    return string.Empty;
+                }
+
+                var property = current.GetType().GetProperty(segment);
+                if (property is null)
+                {
+                    break;
+                }
+
+                current = property.GetValue(current);
+            }
+
+            return Convert.ToString(current, CultureInfo.InvariantCulture) ?? string.Empty;
+        }
+
+        return Convert.ToString(item, CultureInfo.InvariantCulture) ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Returns the display text of a hyperlink cell, reading inline <see cref="Hyperlink"/> runs.
+    /// </summary>
+    /// <param name="content">Cell content element.</param>
+    /// <returns>The hyperlink text.</returns>
+    internal static string ReadHyperlinkText(FrameworkElement content)
+    {
+        var textBlock = content as TextBlock ?? WpfVisualTree.FindVisualChild<TextBlock>(content);
+        if (textBlock is null)
+        {
+            return ReadDisplayText(content);
+        }
+
+        var parts = new List<string>();
+        CollectInlineText(textBlock.Inlines, parts);
+        if (parts.Count > 0)
+        {
+            return string.Concat(parts);
+        }
+
+        return textBlock.Text ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Returns the text of a template cell, using the check box or combo box when the template has no text block.
     /// </summary>
     /// <param name="content">Cell content element.</param>
     /// <returns>The display text.</returns>
@@ -165,9 +360,86 @@ internal static class WpfDataGridCells
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
         if (checkBox is not null && WpfVisualTree.FindVisualChild<TextBlock>(content) is null)
         {
-            return checkBox.IsChecked == true ? "True" : "False";
+            return FormatCheckBoxState(checkBox.IsChecked);
+        }
+
+        var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
+        if (comboBox is not null && WpfVisualTree.FindVisualChild<TextBlock>(content) is null)
+        {
+            return ReadComboBoxText(comboBox);
         }
 
         return ReadDisplayText(content);
+    }
+
+    private static void CollectInlineText(InlineCollection inlines, List<string> parts)
+    {
+        foreach (var inline in inlines)
+        {
+            switch (inline)
+            {
+                case Run run when !string.IsNullOrEmpty(run.Text):
+                    parts.Add(run.Text);
+                    break;
+                case InlineUIContainer container when container.Child is FrameworkElement child:
+                    var childText = ReadDisplayText(child);
+                    if (!string.IsNullOrEmpty(childText))
+                    {
+                        parts.Add(childText);
+                    }
+
+                    break;
+                case Span span:
+                    var beforeCount = parts.Count;
+                    CollectInlineText(span.Inlines, parts);
+                    if (parts.Count == beforeCount && span is Hyperlink { NavigateUri: { } uri })
+                    {
+                        parts.Add(uri.OriginalString);
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private static string ReadHeaderElementText(ContentControl headerElement)
+    {
+        if (headerElement.Content is string text)
+        {
+            return text;
+        }
+
+        if (headerElement.Content is FrameworkElement contentElement)
+        {
+            var contentText = FormatHeader(contentElement);
+            if (!string.IsNullOrEmpty(contentText))
+            {
+                return contentText;
+            }
+        }
+
+        return WpfVisualTree.FindVisualChild<TextBlock>(headerElement)?.Text
+            ?? WpfVisualTree.FindVisualChild<TextBox>(headerElement)?.Text
+            ?? FormatHeader(headerElement.Content);
+    }
+
+    private static string ReadPanelHeaderText(Panel panel)
+    {
+        var visualText = WpfVisualTree.FindVisualChild<TextBlock>(panel)?.Text ?? WpfVisualTree.FindVisualChild<TextBox>(panel)?.Text;
+        if (!string.IsNullOrEmpty(visualText))
+        {
+            return visualText;
+        }
+
+        foreach (var child in panel.Children)
+        {
+            var text = FormatHeader(child);
+            if (!string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+        }
+
+        return string.Empty;
     }
 }

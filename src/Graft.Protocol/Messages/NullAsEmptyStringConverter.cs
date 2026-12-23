@@ -21,7 +21,7 @@ public sealed class NullAsEmptyStringConverter : JsonConverter<string?>
         {
             JsonTokenType.Null => string.Empty,
             JsonTokenType.String => reader.GetString() ?? string.Empty,
-            _ => throw new JsonException(),
+            _ => throw new JsonException($"Expected null or string token, got {reader.TokenType}."),
         };
     }
 
