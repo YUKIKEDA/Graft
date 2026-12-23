@@ -576,6 +576,35 @@ public static class ScenarioRunner
                 case LaunchOperation when i > 0:
                     throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
 
+                case LaunchOperation launch:
+                    if (launch.InitialWindowWidth is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowWidth must be positive.");
+                    }
+
+                    if (launch.InitialWindowHeight is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowHeight must be positive.");
+                    }
+
+                    if ((launch.InitialWindowWidth is null) != (launch.InitialWindowHeight is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size."
+                        );
+                    }
+
+                    if ((launch.InitialWindowX is null) != (launch.InitialWindowY is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position."
+                        );
+                    }
+
+                    break;
+
                 case SelectOperation select when select.Key is null && select.Index is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");
 

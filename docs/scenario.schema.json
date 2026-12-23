@@ -272,6 +272,20 @@
         "initialWindowY": {
           "type": "integer"
         }
+      },
+      "dependentRequired": {
+        "initialWindowWidth": [
+          "initialWindowHeight"
+        ],
+        "initialWindowHeight": [
+          "initialWindowWidth"
+        ],
+        "initialWindowX": [
+          "initialWindowY"
+        ],
+        "initialWindowY": [
+          "initialWindowX"
+        ]
       }
     },
     "invoke": {
