@@ -90,13 +90,45 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Default maximum depth requested by <see cref="GetTreeAsync(CancellationToken)"/>.
+    /// </summary>
+    public const int DefaultTreeDepth = 25;
+
+    /// <summary>
+    /// Default maximum node count requested by <see cref="GetTreeAsync(CancellationToken)"/>.
+    /// </summary>
+    public const int DefaultTreeMaxNodes = 2000;
+
+    /// <summary>
     /// Calls <c>getTree</c> with default depth / maxNodes limits.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Tree result from the agent.</returns>
     /// <exception cref="GraftException">RPC failed or result missing.</exception>
-    public async Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default)
+    public Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default) =>
+        GetTreeAsync(DefaultTreeDepth, DefaultTreeMaxNodes, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>getTree</c> with optional depth and maxNodes limits.
+    /// </summary>
+    /// <param name="depth">Optional maximum tree depth (&gt;= 0). Uses <see cref="DefaultTreeDepth"/> when <see langword="null"/>.</param>
+    /// <param name="maxNodes">Optional maximum node count (&gt; 0). Uses <see cref="DefaultTreeMaxNodes"/> when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Tree result from the agent.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is negative or <paramref name="maxNodes"/> is not positive.</exception>
+    /// <exception cref="GraftException">RPC failed or result missing.</exception>
+    public async Task<GetTreeResult> GetTreeAsync(int? depth, int? maxNodes, CancellationToken cancellationToken = default)
     {
+        if (depth is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(depth), depth, "Depth must be zero or positive.");
+        }
+
+        if (maxNodes is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxNodes), maxNodes, "MaxNodes must be positive.");
+        }
+
         ThrowIfDisposed();
         var response = await SendAsync(
                 new RequestMessage
@@ -104,7 +136,9 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     V = ProtocolVersion.Current,
                     Id = NextId(),
                     Method = ProtocolMethods.GetTree,
-                    Params = JsonMessageCodec.SerializeParams(new GetTreeParams { Depth = 25, MaxNodes = 2000 }),
+                    Params = JsonMessageCodec.SerializeParams(
+                        new GetTreeParams { Depth = depth ?? DefaultTreeDepth, MaxNodes = maxNodes ?? DefaultTreeMaxNodes }
+                    ),
                 },
                 cancellationToken
             )

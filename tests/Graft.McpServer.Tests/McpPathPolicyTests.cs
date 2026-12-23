@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Graft.Core;
 using Graft.McpServer.Security;
+using Graft.McpServer.Session;
 using Graft.McpServer.Tools;
 using Graft.Protocol;
 using ModelContextProtocol.Client;
@@ -142,7 +143,7 @@ public sealed class McpPathPolicyTests : IDisposable
             }
             """;
 
-        var result = await GraftRunScenarioTool.RunScenario(scenarioJson: json);
+        var result = await new GraftRunScenarioTool(new GraftSessionHub()).RunScenario(scenarioJson: json);
 
         Assert.True(result.IsError);
         using var doc = JsonDocument.Parse(GetText(result));
@@ -470,7 +471,7 @@ public sealed class McpPathPolicyTests : IDisposable
                 }
                 """;
 
-            var result = await GraftRunScenarioTool.RunScenario(scenarioJson: json);
+            var result = await new GraftRunScenarioTool(new GraftSessionHub()).RunScenario(scenarioJson: json);
 
             Assert.True(result.IsError);
             using var doc = JsonDocument.Parse(GetText(result));
@@ -588,6 +589,30 @@ public sealed class McpPathPolicyTests : IDisposable
         Environment.SetEnvironmentVariable(McpPathPolicy.AllowedRootsEnvironmentVariable, @"\\?\" + _root);
         var devEx = Assert.Throws<GraftException>(() => McpPathPolicy.GetAllowedRoots());
         Assert.Equal(GraftErrorCodes.ActionFailed, devEx.Code);
+    }
+
+    /// <summary>
+    /// GRAFT_MCP_ALLOWED_ROOTS containing only separators and whitespace throws a clear configuration error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS set to separator characters and whitespace (e.g. ";; ")
+    ///
+    /// Steps:
+    /// - Call GetAllowedRoots
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed stating no valid root directories were configured
+    /// </remarks>
+    [Fact]
+    public void GetAllowedRoots_SeparatorsOnly_ThrowsConfigurationError()
+    {
+        var sep = Path.PathSeparator;
+        Environment.SetEnvironmentVariable(McpPathPolicy.AllowedRootsEnvironmentVariable, $"{sep} {sep}{sep}");
+
+        var ex = Assert.Throws<GraftException>(() => McpPathPolicy.GetAllowedRoots());
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("no valid root directories", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string CreateTempDirectory(string prefix)
