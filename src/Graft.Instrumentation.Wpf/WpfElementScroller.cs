@@ -166,7 +166,7 @@ internal sealed class WpfElementScroller : IElementScroller
     private static ElementIdentity ScrollGenericItemsControl(ItemsControl itemsControl, int index)
     {
         EnsureIndexInRange(itemsControl, index);
-        if (itemsControl.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement existing)
+        if (WpfItemContainers.RealizeContainer(itemsControl, index) is FrameworkElement existing)
         {
             existing.BringIntoView();
             existing.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);

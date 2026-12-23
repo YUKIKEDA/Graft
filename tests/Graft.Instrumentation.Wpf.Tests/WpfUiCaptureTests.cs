@@ -44,6 +44,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
+    /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -57,6 +58,7 @@ public sealed class WpfUiCaptureTests
     /// - Failed menu navigation closes opened submenus; duplicate sibling AutomationIds throw element.ambiguous; virtualized tree item is selected
     /// - DataGrid sort transitions deterministically without double-toggle; ICollectionView delete removes row; templated headers resolve; ListView reads exact column; ComboBox opens dropdown once
     /// - ComboBox/Hyperlink columns read and write; validation errors surface on CommitEdit failure; ReadOnly/SelectionUnit/placeholder/template guards throw element.notActionable; tri-state null round-trips as Indeterminate
+    /// - Chooser rejects disabled/Cell-unit and rolls back SelectMany; toggler runs Click/Command and tri-state; hidden Hyperlink rejected; leaf expand rejected; visual walk preserves pre-order; concurrent WpfGraft.Use stays initialized
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -357,6 +359,7 @@ public sealed class WpfUiCaptureTests
             WpfMenuAndTreeSelectorTests.Exercise(window);
             WpfDataGridListViewComboBoxTests.Exercise(window);
             WpfDataGridColumnsAndGuardsTests.Exercise(window);
+            WpfControlsHardeningTests.Exercise(window);
         }
         finally
         {

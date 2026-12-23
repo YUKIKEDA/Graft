@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -63,6 +64,11 @@ internal sealed class WpfElementExpander : IElementExpander
         switch (element)
         {
             case TreeViewItem treeItem:
+                if (expanded && !treeItem.HasItems)
+                {
+                    throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "TreeViewItem has no child items; cannot expand.");
+                }
+
                 treeItem.IsExpanded = expanded;
                 break;
             case Expander expander:
@@ -112,6 +118,11 @@ internal sealed class WpfElementExpander : IElementExpander
         if (peer?.GetPattern(PatternInterface.ExpandCollapse) is not IExpandCollapseProvider provider)
         {
             return false;
+        }
+
+        if (expanded && provider.ExpandCollapseState == ExpandCollapseState.LeafNode)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "Element is a leaf node and cannot be expanded.");
         }
 
         if (expanded)
