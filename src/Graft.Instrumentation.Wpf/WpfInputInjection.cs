@@ -171,6 +171,8 @@ internal static class WpfInputInjection
 
     private static Point ResolveBaseClickScreenPoint(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
+
         AutomationPeer? peer = UIElementAutomationPeer.FromElement(element);
         if (peer is null && element is UIElement uiElement)
         {

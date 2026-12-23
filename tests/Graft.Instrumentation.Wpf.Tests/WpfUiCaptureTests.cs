@@ -41,7 +41,7 @@ public sealed class WpfUiCaptureTests
     /// - Invoke a disabled button
     /// - setCellValue on a disabled DataGrid and on a collapsed DataGrid
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
-    /// - Exercise WpfVisualTreeWalkerTests traversal limits and deep/large scored resolution
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, and non-default runtimeId lookup
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -52,7 +52,7 @@ public sealed class WpfUiCaptureTests
     /// - SampleMouseTarget resolves as Border
     /// - Disabled button, disabled DataGrid, and collapsed DataGrid → element.notActionable
     /// - VendorGrid handlers run; a declining Button handler still clicks; an accepting one does not
-    /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, and honor custom MaxDepth/MaxNodes
+    /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, honor custom MaxDepth/MaxNodes, reject invalid options, strip AccessText mnemonics, enforce opacity/hit-test actionability, walk adorners once, and resolve non-default runtimeIds
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
