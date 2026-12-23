@@ -6,7 +6,7 @@ namespace Graft.Instrumentation.Analyzer.Diagnostics;
 internal static class GraftDiagnosticIds
 {
     /// <summary>
-    /// <c>Agent.Start</c> used without the <c>GRAFT_TEST</c> preprocessor symbol.
+    /// <c>Agent.Start</c>, <c>WpfGraft.Use</c>, or <c>WpfControlActions</c> used without the <c>GRAFT_TEST</c> preprocessor symbol.
     /// </summary>
     public const string Graft001 = "GRAFT001";
 }
