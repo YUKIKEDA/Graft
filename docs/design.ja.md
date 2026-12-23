@@ -197,7 +197,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - `error`: `{ code, message, details? }`。初期文書化コード:
   `handshake.rejected`, `protocol.versionMismatch`, `element.notFound`, `element.ambiguous`,
   `element.notActionable`, `action.timeout`, `action.failed`, `window.notFound`,
-  `pipe.disconnected`, `agent.notEnabled`, `expect.failed`, `selector.invalid`
+  `pipe.disconnected`, `expect.failed`, `selector.invalid`
   （Expect 系は Core 発行でも同じ語彙）。診断レポートの常時添付はしない
 - 初期は同期・直列・単一クライアント。サーバープッシュ通知は後回し
 - スクショ等のバイナリ: JSON メタフレームの直後に raw バイナリフレーム

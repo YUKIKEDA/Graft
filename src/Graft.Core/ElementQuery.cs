@@ -233,7 +233,7 @@ public sealed class ElementQuery
     /// <remarks>
     /// Use this when the click opens a modal (<c>ShowDialog</c>). A plain <see cref="InvokeAsync"/>
     /// may hang until the dialog closes because the agent UI thread is blocked.
-    /// For Graft OpenFile seam (no new WPF window), call the overload with
+    /// For Graft dialog seams (OpenFile, SaveFile, OpenFolder, or MessageBox; no new WPF window), call the overload with
     /// <c>waitForNewWindow: false</c>.
     /// </remarks>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -247,7 +247,7 @@ public sealed class ElementQuery
     /// </summary>
     /// <param name="waitForNewWindow">
     /// When true, waits for a new WPF window and switches to it.
-    /// When false, only queues BeginInvoke (OpenFile seam / no new window) and returns null.
+    /// When false, only queues BeginInvoke (OpenFile, SaveFile, OpenFolder, or MessageBox seam / no new window) and returns null.
     /// </param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>

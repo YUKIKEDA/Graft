@@ -168,6 +168,32 @@ public sealed class WireParamsDispatchTests : IDisposable
     }
 
     /// <summary>
+    /// armMessageBox maps an unknown result name ArgumentException to action.failed rather than selector.invalid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe
+    ///
+    /// Steps:
+    /// - Send armMessageBox with params {"result":"Maybe"}
+    ///
+    /// Expected:
+    /// - Response is not ok and Error.Code equals action.failed
+    /// </remarks>
+    [Fact]
+    public async Task ArmMessageBox_InvalidResultName_ReturnsActionFailed()
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        var parameters = JsonSerializer.SerializeToElement(new { result = "Maybe" });
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.ArmMessageBox, parameters, "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+    }
+
+    /// <summary>
     /// Requests with null or whitespace id or method are rejected with selector.invalid instead of throwing.
     /// </summary>
     /// <remarks>

@@ -184,7 +184,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - `error`: `{ code, message, details? }`. Initially documented codes:
   `handshake.rejected`, `protocol.versionMismatch`, `element.notFound`, `element.ambiguous`,
   `element.notActionable`, `action.timeout`, `action.failed`, `window.notFound`,
-  `pipe.disconnected`, `agent.notEnabled`, `expect.failed`, `selector.invalid`
+  `pipe.disconnected`, `expect.failed`, `selector.invalid`
   (Expect codes issued by Core use the same vocabulary). A diagnostic report is not attached on every call
 - Initially synchronous, serial, and single-client. Server push notifications are deferred
 - Binary such as a screenshot: a raw binary frame immediately after the JSON meta frame

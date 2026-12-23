@@ -116,7 +116,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_invoke")]
-    [Description("Invoke (click) an element by automationId in the open session.")]
+    [Description("Invoke (click) an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> Invoke(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -140,7 +140,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_right_click")]
-    [Description("rightClick an element by automationId in the open session.")]
+    [Description("rightClick an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> RightClick(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -164,7 +164,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_double_click")]
-    [Description("doubleClick an element by automationId in the open session.")]
+    [Description("doubleClick an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> DoubleClick(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -188,7 +188,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_hover")]
-    [Description("hover over an element by automationId in the open session.")]
+    [Description("hover over an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> Hover(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -214,7 +214,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_drag")]
-    [Description("drag from automationId to toAutomationId in the open session.")]
+    [Description("drag from automationId or target selector to toAutomationId or to selector in the open session.")]
     public partial Task<CallToolResult> Drag(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -273,7 +273,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_wheel")]
-    [Description("wheel over an element by automationId in the open session.")]
+    [Description("wheel over an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> Wheel(
         [Description("Wheel delta (typically multiples of 120).")] int delta,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
@@ -300,7 +300,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_set_value")]
-    [Description("setValue on an element by automationId in the open session.")]
+    [Description("setValue on an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> SetValue(
         [Description("Replacement text.")] string value,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
@@ -329,7 +329,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_toggle")]
-    [Description("Toggle an element by automationId in the open session.")]
+    [Description("Toggle an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> Toggle(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -355,7 +355,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_send_keys")]
-    [Description("sendKeys (literal text) to an element by automationId in the open session.")]
+    [Description("sendKeys (literal text) to an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> SendKeys(
         [Description("Literal text to type.")] string text,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
@@ -387,7 +387,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_type_human")]
-    [Description("typeHuman (literal text with a delay between characters) on an element by automationId in the open session.")]
+    [Description("typeHuman (literal text with a delay between characters) on an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> TypeHuman(
         [Description("Literal text to type.")] string text,
         [Description("Milliseconds to wait between characters. Zero types one character at a time with no extra pause.")] int delayMs,
@@ -418,7 +418,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_press_keys")]
-    [Description("pressKeys: one keyboard chord (e.g. Control+A, Delete) on an element by automationId.")]
+    [Description("pressKeys: one keyboard chord (e.g. Control+A, Delete) on an element by automationId or target selector.")]
     public partial Task<CallToolResult> PressKeys(
         [Description("Chord DSL (one chord per call).")] string keys,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
@@ -459,7 +459,7 @@ public sealed partial class GraftAtomicTools
                 var identity = index is null
                     ? await query.ScrollIntoViewAsync(cancellationToken).ConfigureAwait(false)
                     : await query.ScrollIntoViewAsync(index.Value, cancellationToken).ConfigureAwait(false);
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["automationId"] = identity.AutomationId }, selector, "listAutomationId");
+                var payload = new JsonObject { ["automationId"] = identity.AutomationId };
                 if (identity.RuntimeId is { } runtimeId)
                 {
                     payload["runtimeId"] = runtimeId;
@@ -467,7 +467,12 @@ public sealed partial class GraftAtomicTools
 
                 if (index is { } itemIndex)
                 {
+                    McpSelectors.ApplyTarget(payload, selector, "listAutomationId");
                     payload["index"] = itemIndex;
+                }
+                else
+                {
+                    payload["target"] = McpSelectors.ToSummary(selector);
                 }
 
                 return ToolResults.Ok(payload);
@@ -916,7 +921,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_expand")]
-    [Description("Expand an element by automationId in the open session.")]
+    [Description("Expand an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> Expand(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -940,7 +945,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_collapse")]
-    [Description("Collapse an element by automationId in the open session.")]
+    [Description("Collapse an element by automationId or target selector in the open session.")]
     public partial Task<CallToolResult> Collapse(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
@@ -1497,7 +1502,7 @@ public sealed partial class GraftAtomicTools
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_invoke_opening_window")]
     [Description(
-        "Invoke an element that may open a window (BeginInvoke). By default waits for a new WPF window. Set waitForNewWindow=false for Graft OpenFile seam."
+        "Invoke an element that may open a window (BeginInvoke). By default waits for a new WPF window. Set waitForNewWindow=false for OpenFile, SaveFile, OpenFolder, or MessageBox seams."
     )]
     public partial Task<CallToolResult> InvokeOpeningWindow(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
