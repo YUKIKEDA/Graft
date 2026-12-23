@@ -113,6 +113,31 @@ public sealed class GetTreeDispatchTests : IDisposable
         Assert.Equal(GraftErrorCodes.WindowNotFound, response.Error?.Code);
     }
 
+    /// <summary>
+    /// ReadGetTreeOptions clamps oversized depth and maxNodes values to hard ceilings.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Client supplies depth=9999 and maxNodes=999999
+    ///
+    /// Steps:
+    /// - Call RequestParamsReader.ReadGetTreeOptions with the oversized payload
+    ///
+    /// Expected:
+    /// - MaxDepth equals GetTreeOptions.MaxAllowedDepth
+    /// - MaxNodes equals GetTreeOptions.MaxAllowedNodes
+    /// </remarks>
+    [Fact]
+    public void ReadGetTreeOptions_ClampsDepthAndMaxNodesToHardCeilings()
+    {
+        var element = JsonSerializer.SerializeToElement(new { depth = 9999, maxNodes = 999_999 });
+
+        var options = Graft.Instrumentation.Pipe.RequestParamsReader.ReadGetTreeOptions(element);
+
+        Assert.Equal(GetTreeOptions.MaxAllowedDepth, options.MaxDepth);
+        Assert.Equal(GetTreeOptions.MaxAllowedNodes, options.MaxNodes);
+    }
+
     private static RequestMessage GetTreeRequest() =>
         new()
         {

@@ -81,7 +81,7 @@ The first idea was process injection (start the target exe suspended and inject 
 5. By default the target process exits when the test finishes (session reuse is opt-in)
 
 ```
-[controller: Graft.Core / future Graft.McpServer]
+[controller: Graft.Core / Graft.McpServer]
    │ named pipe
    │  4-byte length prefix + JSON envelope
    │  (binary is a following frame)
@@ -117,7 +117,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - The runner generates the pipe name and passes it as `GRAFT_PIPE_NAME` (avoids collisions when tests run in parallel)
 - The pipe ACL is the same user only. After connect, the handshake is the protocol version plus `GRAFT_CONNECT_TOKEN`
 - **One client at a time.** Extra connections are refused. Reconnect plus handshake after a disconnect is allowed
-- The public main path is **Launch** (Core sets the environment variables and starts the process). `Connect(pipeName, token)` exists as a low-level API and is not a first-class documented step
+- The public main path is **Launch** (Core sets the environment variables and starts the process). `Application.ConnectAsync(pipeName, token, timeout)` is documented for already-running processes as the low-level `AgentConnection` API
 - The default is launch then exit. Session reuse is an opt-in tied to the fixture lifetime
 
 ### Semantic tree and selectors (decided)
@@ -184,7 +184,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - `error`: `{ code, message, details? }`. Initially documented codes:
   `handshake.rejected`, `protocol.versionMismatch`, `element.notFound`, `element.ambiguous`,
   `element.notActionable`, `action.timeout`, `action.failed`, `window.notFound`,
-  `pipe.disconnected`, `agent.notEnabled`, `expect.failed`, `selector.invalid`
+  `pipe.disconnected`, `expect.failed`, `selector.invalid`
   (Expect codes issued by Core use the same vocabulary). A diagnostic report is not attached on every call
 - Initially synchronous, serial, and single-client. Server push notifications are deferred
 - Binary such as a screenshot: a raw binary frame immediately after the JSON meta frame
@@ -213,7 +213,8 @@ Graft/
 │   │   └── Agent.cs
 │   │
 │   ├── Graft.Instrumentation.Wpf/        # WPF adapter (imports the analyzer)
-│   │   └── WpfElementAdapter.cs
+│   │   ├── WpfGraft.cs
+│   │   └── WpfElement*.cs
 │   │
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia adapter (imports the analyzer)
 │   │   └── AvaloniaElementAdapter.cs
@@ -259,7 +260,8 @@ Graft/
 - Scenario starts inside `Graft.Core`. Only MCP is split into `Graft.McpServer`
 - Selector self-heal is **on the Core side**. Instrumentation returns the current tree and hints
 - `Graft.TestUtilities` is for xUnit. `GraftAppFixture` launches and disposes per collection. The serializing `[CollectionDefinition(DisableParallelization = true)]` lives in the test assembly (the attribute is not inherited). SendInput across assemblies still uses `dotnet test -m:1`
-- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF are packed with `Configuration=GraftTest` so the DLL contains the agent. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
+- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF pack the stripped `Release` assemblies under `lib/` (with `Lib.Harmony` kept private) and place the `GraftTest` assemblies plus `0Harmony.dll` under `grafttest/`, swapped in by `buildTransitive` targets only when `GraftTest=true`. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
+- Planned documentation packages `Graft.Docs` (zero native dependencies) and `Graft.Docs.Skia` (optional SkiaSharp renderer) stay separate from `Graft.Core` and the instrumentation packages. See section 11
 
 ## 6. Product name
 
@@ -546,3 +548,173 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q143 | P02 is promoted to Must (Phase 35). Avalonia is blocked again. `element.ScreenshotAsync`. Window RTB intersection clip + popup root RTB. An open ToolTip is a child node. An open overlay is composited onto element and window screenshots. Wire optional automationId/runtimeId. |
 | Q144 | Wire element target is the public selector on the existing params (`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`; drag also `toName`, `toControlType`, `toNearAutomationId`, `toNth`). Core polls getTree for the wait, the per-call heal, and the failure report, then sends the healed selector. The agent does not heal: one live walk, getTree order, same weights. No `child`/`sibling`. Screenshot uses the same fields. `runtimeId` stays a walk ordinal, not a wire target. `ProtocolVersion.Current` stays 1. Scoring moves to Protocol; `Selector` stays in Core. Supersedes the screenshot wire target in Q143. Code is #172. |
 | Q145 | Scenario JSON and MCP nest the public selector in `target` (`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`). Top-level `automationId` stays the short form. The same side sets one of them. A required element step sets exactly one. Drag's other side is `toAutomationId` or `to`, and the sides are independent. `expectName.name` stays the expected display name. A screenshot with neither clips the window. `waitForWindow` / `waitForWindowClosed` keep window `automationId` and do not gain `target`. No `child`/`sibling`. Scenario `v` stays 1. Code is #140. |
+| Q146 | Documentation screenshot capture uses an atomic pixel-space contract on `screenshot` (`ProtocolVersion.Current` stays `1`). The agent measures optional `targets` in the same UI dispatcher frame as `RenderTargetBitmap.Render` and returns `dpiX`, `dpiY`, `pixelWidth`, `pixelHeight`, and `bounds` in exact output PNG pixels. The agent never draws annotations inside the app under test. Design issue #209, implementation #210. |
+| Q147 | Screenshot options add optional `paddingPx` (element clips only, clamped to rendered bitmap bounds, shifting returned `bounds` by the crop origin) and `background` (`"transparent"`, `"theme"`, or `"white"`). `"transparent"` is the recommended default for documentation and composite captures so dark themes and rounded corners have no white halo. Prerequisite Composite fix is #192; implementation is #210. |
+| Q148 | Split documentation annotations into `Graft.Docs` (zero native dependencies, cross-platform: fluent builder on `Graft.Core.GraftSession` and `Graft.Core.Screenshot`, SVG overlay generator, sidecar `.graft.json`, `AnnotationTheme`, auto-placement) and optional `Graft.Docs.Skia` (depends on `Graft.Docs` and `SkiaSharp`: `IAnnotationRenderer` baking PNGs with CJK/Unicode font fallback and pixel-level `Solid`/`Blur`/`Pixelate` redaction). `Graft.Core` and `Graft.Docs` never reference `SkiaSharp`. Issues #211 and #212. |
+| Q149 | Sidecar `.graft.json` uses integer version `v: 1` so Sphinx, MkDocs, Docusaurus, and localization pipelines can read element bounds and regenerate localized labels without re-capturing screenshots. Additive optional fields stay on `v: 1`; breaking renames or coordinate-space changes bump `v` to `2`. Design issue #209. |
+| Q150 | Extend Scenario JSON `screenshot` (`v` stays `1`) and MCP `graft_screenshot` with optional `paddingPx`, `background`, `format` (`"png"`, `"svg"`, `"bakedPng"`), `sidecarPath`, and `annotations[]`. Existing steps stay backward-compatible. `graft_screenshot` validates both `path` and `sidecarPath` through `McpPathPolicy`. `bakedPng` uses a registered `IAnnotationRenderer` so `Graft.Core` and `Graft.McpServer` do not depend unconditionally on `SkiaSharp`. Issue #213. |
+
+## 11. Documentation screenshot and annotation architecture
+
+### Current baseline and motivation
+
+Today, the `screenshot` wire method returns `ScreenshotResult` (`format`, `width`, `height`, and `byteLength`) followed by one raw PNG frame.
+`WpfScreenshotProvider.CaptureOnUiThread` renders on the UI dispatcher with `RenderTargetBitmap`, crops element clips with `CroppedBitmap`, and composites open overlays (`ToolTip`, `ContextMenu`, and `Popup`) in `Composite`.
+
+Two limits block documentation capture on `main`:
+
+- `Composite` mixes `PointToScreen` physical coordinates with a hardcoded 96 by 96 DPI `RenderTargetBitmap` destination and fills the canvas with `Brushes.White` (tracked in [#192](https://github.com/YUKIKEDA/Graft/issues/192), PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)).
+- `ScreenshotResult` carries no DPI fields and no resolved element bounds.
+
+Graft owns the in-process WPF visual tree, `UpdateLayout` flush, and scored selector resolution.
+Reading bounds in a separate `getTree` call risks coordinate drift across DPI scales, window chrome offsets, and layout changes between dispatcher frames.
+Measuring element bounds inside the same capture pass removes that drift.
+
+### Atomic pixel-space coordinate contract
+
+All new request and response fields are optional.
+Existing callers keep working unchanged, and `ProtocolVersion.Current` stays `1`.
+
+**Wire request (`screenshot` params)**
+
+- Existing optional selector fields (`automationId`, `name`, `controlType`, `nearAutomationId`, and `nth`) still select an element clip. When omitted, Graft captures the target window and its open overlays.
+- `targets` (optional array): selectors to measure in the same UI dispatcher pass as `RenderTargetBitmap.Render`. Each entry accepts an optional caller `id` and the same public selector fields. `child`, `sibling`, and `runtimeId` are not sent.
+- `paddingPx` (optional non-negative integer): expands an element clip outward in rendered bitmap pixels. The crop rectangle clamps to `[0, bitmapPixelWidth]` and `[0, bitmapPixelHeight]`. For window captures, `paddingPx` is ignored because the bitmap already ends at the window bounds.
+- `background` (optional string): `"transparent"`, `"theme"`, or `"white"`.
+  - `"transparent"` leaves the destination bitmap alpha-clear so rounded corners and drop shadows work on light and dark pages.
+  - `"theme"` fills with the target window's resolved `Background` brush when available, or leaves the canvas transparent otherwise.
+  - `"white"` fills with solid white for print or legacy output.
+  - For documentation and composite captures, `"transparent"` is the recommended default.
+
+**Wire response (`ScreenshotResult`)**
+
+Existing fields remain: `format` (`"png"`), `width`, `height`, and `byteLength`.
+The atomic contract adds optional fields:
+
+- `pixelWidth` and `pixelHeight`: exact integer pixel dimensions of the encoded PNG. They remove any DIP-versus-pixel ambiguity.
+- `dpiX` and `dpiY`: actual horizontal and vertical DPI from `VisualTreeHelper.GetDpi`. `Composite` preserves this DPI instead of hardcoding `96`.
+- `bounds` (optional array): resolved bounding boxes for `targets` (and, when set, the clipped element itself), each with `{ id?, automationId?, x, y, width, height }` in exact PNG pixel coordinates.
+
+**Alignment and boundary rules**
+
+1. Run `UpdateLayout`, `RenderTargetBitmap.Render`, `TransformToVisual`, DPI scaling (`dip * dpiScale`), crop subtraction, and `paddingPx` clamping synchronously in the same UI dispatcher frame.
+2. When compositing multiple layers (window plus open `Popup`, `ToolTip`, or `ContextMenu`), transform every layer into one shared DPI coordinate space before computing the union rectangle and creating `RenderTargetBitmap(destW, destH, dpiX, dpiY, PixelFormats.Pbgra32)`.
+3. Shift every returned target box by the final crop origin `(-cropX, -cropY)` and clamp it to `[0, pixelWidth]` and `[0, pixelHeight]`. Origin `(0, 0)` is always the top-left pixel of the output PNG.
+4. Return `element.notFound` or `element.ambiguous` if an explicitly requested target selector fails to resolve. If a target resolves but does not intersect the cropped output PNG, omit it from `bounds`.
+5. Target alignment tolerance is `<= 1 px` at 100%, 125%, 150%, and 200% DPI scales for both single-layer and `Composite` captures.
+6. The agent never draws documentation annotations inside the app under test. `Graft.Core` stays free of image-encoding and native graphics dependencies. It only adds `DpiX`, `DpiY`, `PixelWidth`, `PixelHeight`, and `Bounds` to `Graft.Core.Screenshot` while keeping the existing 4-argument constructor compatible.
+
+### Package separation
+
+| Package                   | Native dependencies | Responsibility                                                                                                                          |
+| ------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `Graft.Instrumentation.Wpf` | WPF only (Windows) | Captures PNG bytes, preserves DPI, applies `paddingPx` and `background`, and measures `bounds` in one UI dispatcher frame.              |
+| `Graft.Core`              | None                | Sends screenshot options and carries metadata (`PixelWidth`, `PixelHeight`, `DpiX`, `DpiY`, `Bounds`) on `Graft.Core.Screenshot`.       |
+| `Graft.Docs` (planned)    | None (cross-platform) | Fluent annotation builder, auto-placement heuristic, `AnnotationTheme`, standalone SVG overlay generator, and sidecar `.graft.json`. |
+| `Graft.Docs.Skia` (planned) | `SkiaSharp` (optional) | Implements `IAnnotationRenderer` to bake annotations, CJK/Unicode text, and pixel-level redaction into self-contained PNG files. |
+
+**`Graft.Docs` (zero native dependencies)**
+
+- References `Graft.Core` and runs on both Windows and Linux with no native binaries.
+- Exposes fluent extension methods on `Graft.Core.GraftSession` and `Graft.Core.Screenshot` (note: `Graft.Instrumentation.Screenshot.ScreenshotCapture` is an internal `#if GRAFT_TEST` agent type, so the public builder attaches to Core types).
+- Supports five annotation types: `highlight`, `callout`, `badge` (numbered step), `arrow`, and `redact`.
+- Uses a heuristic auto-placement pass so callout labels avoid overlapping highlighted elements and clipping outside image edges.
+- Accepts `AnnotationTheme` tokens (accent color, stroke width, font family, badge radius, and spotlight dim color) so teams match their brand docs.
+- Writes two pure-managed outputs:
+  - Standalone SVG (1.1 or 2.0) that links or embeds the PNG and adds vector highlights, badges, arrows, callouts, and opaque redaction boxes.
+  - Versioned sidecar `.graft.json` (see below).
+
+**`Graft.Docs.Skia` (optional baked PNG renderer)**
+
+- References `Graft.Docs` and `SkiaSharp`. Neither `Graft.Core` nor `Graft.Docs` ever references `SkiaSharp`.
+- Scopes `SkiaSharp.NativeAssets.Win32` and `SkiaSharp.NativeAssets.Linux` strictly to `Graft.Docs.Skia` so CI runs cleanly on Windows and Linux.
+- Produces self-contained PNG files for destinations that reject or strip SVG overlays (GitHub README, Word, PDF, Confluence, and Zendesk).
+- Renders rounded highlight boxes, dim-spotlight masks, numbered badges, arrows, and callout bubbles with CJK and Unicode font fallback.
+- Implements pixel-level redaction modes: `Solid`, `Blur`, and `Pixelate`. Each mode overwrites the underlying PNG pixels inside the redacted rectangle so secrets cannot be recovered from the output image.
+
+**Redaction security boundary**
+
+An SVG overlay `redact` box hides pixels only visually in the SVG layer.
+If the PNG is linked externally or embedded unmodified inside the SVG, the original pixels remain recoverable.
+Use `Graft.Docs.Skia` baked PNG output whenever screenshots contain secrets or personal data that must not be recoverable.
+
+### Sidecar JSON schema (v: 1)
+
+Graft writes an optional sidecar file (`<image>.graft.json`, or an explicit `sidecarPath`) next to the screenshot.
+The top-level integer field `v` is `1`, matching the integer versioning used by the wire protocol and `docs/scenario.schema.json`.
+
+Doc toolchains (Sphinx, MkDocs, Docusaurus) and localization scripts can read element bounding boxes and annotation definitions from this file and render localized callout labels without re-launching the app under test or re-capturing PNGs.
+
+```json
+{
+  "v": 1,
+  "image": {
+    "path": "settings-dialog.png",
+    "format": "png",
+    "pixelWidth": 1200,
+    "pixelHeight": 800,
+    "dpiX": 144,
+    "dpiY": 144,
+    "background": "transparent"
+  },
+  "bounds": [
+    { "id": "save", "automationId": "SaveButton", "x": 960, "y": 710, "width": 180, "height": 54 },
+    { "id": "token", "automationId": "ApiTokenBox", "x": 320, "y": 240, "width": 640, "height": 48 }
+  ],
+  "theme": {
+    "accentColor": "#2563EB",
+    "strokeWidth": 3,
+    "fontFamily": "Segoe UI",
+    "badgeRadius": 14
+  },
+  "annotations": [
+    { "type": "redact", "targetId": "token", "mode": "Pixelate" },
+    { "type": "highlight", "targetId": "save" },
+    { "type": "badge", "targetId": "save", "step": 1 },
+    { "type": "callout", "targetId": "save", "label": "Save changes", "placement": "top" }
+  ]
+}
+```
+
+Versioning rules:
+
+- Optional additive fields remain on `v: 1`.
+- Breaking field renames, removals, or coordinate-space changes bump `v` to `2`.
+- All coordinates in `bounds` are integers in the output PNG's pixel space with origin `(0, 0)` at the top-left corner.
+
+### Scenario JSON and MCP integration
+
+**Scenario JSON (`docs/scenario.schema.json`)**
+
+The scenario document version `v` stays `1`.
+The `screenshot` step gains optional fields while keeping existing steps (`action`, `path`, and optional `automationId` XOR `target`) unchanged:
+
+- `paddingPx`: non-negative integer for element clips.
+- `background`: `"transparent"`, `"theme"`, or `"white"`.
+- `format`: `"png"` (default), `"svg"`, or `"bakedPng"`.
+- `sidecarPath`: optional path for the `v: 1` sidecar JSON.
+- `annotations`: optional array of annotation entries (`highlight`, `callout`, `badge`, `arrow`, and `redact`). Each entry selects its target with `automationId` XOR `target` (matching Q145). `arrow` specifies both source and destination selectors.
+
+`ScenarioSchemaSyncTests` verifies parity between `docs/scenario.schema.json` and the parser and runner.
+
+**MCP (`Graft.McpServer`)**
+
+`graft_screenshot` exposes the same optional parameters (`paddingPx`, `background`, `format`, `sidecarPath`, and `annotations`).
+It validates both `path` and `sidecarPath` through `McpPathPolicy` so writes stay inside the allowed roots.
+The JSON tool result returns `pixelWidth`, `pixelHeight`, `dpiX`, `dpiY`, `bounds`, and the written output paths.
+
+**Renderer registration**
+
+`Graft.Core` and `Graft.McpServer` must not take an unconditional dependency on `SkiaSharp`.
+Requesting `format: "bakedPng"` invokes a registered `IAnnotationRenderer` (provided by `Graft.Docs.Skia`).
+When no renderer is registered, the step returns an explicit error instead of silently writing an unannotated PNG.
+
+### Follow-up implementation slices
+
+This section is design documentation only. No C# code for these packages lands in this change.
+
+1. [#192](https://github.com/YUKIKEDA/Graft/issues/192) (PR [#282](https://github.com/YUKIKEDA/Graft/pull/282)): fix `Composite` origin, DPI, white background fill, and `PopupRoot` host detection.
+2. [#210](https://github.com/YUKIKEDA/Graft/issues/210): add atomic pixel-space `bounds`, `dpiX`/`dpiY`, `pixelWidth`/`pixelHeight`, `paddingPx`, and `background` to the `screenshot` protocol and `WpfScreenshotProvider`.
+3. [#211](https://github.com/YUKIKEDA/Graft/issues/211): add `Graft.Docs` with fluent builder, auto-placement, SVG overlay generator, and `v: 1` sidecar JSON.
+4. [#212](https://github.com/YUKIKEDA/Graft/issues/212): add optional `Graft.Docs.Skia` baked PNG renderer with pixel-level redaction and CJK font fallback.
+5. [#213](https://github.com/YUKIKEDA/Graft/issues/213): extend Scenario JSON `screenshot` and MCP `graft_screenshot` with annotations and sidecar outputs.

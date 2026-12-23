@@ -20,7 +20,7 @@ internal static class ChildProcessJob
     private const int JobObjectExtendedLimitInformation = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x2000;
 
-    private static readonly Lazy<IntPtr> Job = new(CreateJob, LazyThreadSafetyMode.ExecutionAndPublication);
+    private static readonly Lazy<IntPtr> Job = new(CreateKillOnCloseJob, LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>
     /// Gets the job handle, or <see cref="IntPtr.Zero"/> when unavailable (non-Windows or creation failed).
@@ -61,7 +61,10 @@ internal static class ChildProcessJob
         return false;
     }
 
-    private static IntPtr CreateJob()
+    /// <summary>
+    /// Creates a new Job Object configured with <c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c>.
+    /// </summary>
+    internal static IntPtr CreateKillOnCloseJob()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -99,20 +102,20 @@ internal static class ChildProcessJob
         return job;
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CloseHandle(IntPtr handle);
+
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern IntPtr CreateJobObjectW(IntPtr jobAttributes, string? name);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint infoLength);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr handle);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct JobObjectBasicLimitInformation

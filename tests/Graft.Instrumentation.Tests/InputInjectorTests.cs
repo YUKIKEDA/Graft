@@ -330,6 +330,534 @@ public sealed class InputInjectorTests
         Assert.Equal(1, callCount);
     }
 
+    /// <summary>
+    /// PressChord rejects null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None
+    ///
+    /// Steps:
+    /// - Call InputInjector.PressChord(null!)
+    ///
+    /// Expected:
+    /// - Throws ArgumentNullException
+    /// </remarks>
+    [Fact]
+    public void PressChord_Null_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => InputInjector.PressChord(null!));
+    }
+
+    /// <summary>
+    /// BuildPressChordInputs emits modifier-down, key-down, key-up, and modifier-up in reverse order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Parsed chord Control+A and deterministic scan-code mapper (vk + 0x100)
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildPressChordInputs
+    ///
+    /// Expected:
+    /// - Emits 4 keyboard events: Control down, A down, A up, Control up with mapped scan codes
+    /// </remarks>
+    [Fact]
+    public void BuildPressChordInputs_SingleModifierAndKey_OrdersDownThenUp()
+    {
+        var chord = KeyChordParser.Parse("Control+A");
+
+        var inputs = InputInjector.BuildPressChordInputs(chord, static vk => vk + 0x100u);
+
+        Assert.Equal(4, inputs.Length);
+        AssertVkKey(inputs[0], NativeMethods.VkControl, (ushort)(NativeMethods.VkControl + 0x100u), keyUp: false, extended: false);
+        AssertVkKey(inputs[1], NativeMethods.VkA, (ushort)(NativeMethods.VkA + 0x100u), keyUp: false, extended: false);
+        AssertVkKey(inputs[2], NativeMethods.VkA, (ushort)(NativeMethods.VkA + 0x100u), keyUp: true, extended: false);
+        AssertVkKey(inputs[3], NativeMethods.VkControl, (ushort)(NativeMethods.VkControl + 0x100u), keyUp: true, extended: false);
+    }
+
+    /// <summary>
+    /// BuildPressChordInputs reverses multiple modifier releases and marks extended keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Parsed chord Control+Shift+Delete (Delete is an extended key)
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildPressChordInputs with deterministic scan-code mapper
+    ///
+    /// Expected:
+    /// - Emits 6 events: Control down, Shift down, Delete(ext) down, Delete(ext) up, Shift up, Control up
+    /// </remarks>
+    [Fact]
+    public void BuildPressChordInputs_MultipleModifiersAndExtendedKey_ReversesModifierReleaseAndSetsExtendedFlag()
+    {
+        var chord = KeyChordParser.Parse("Control+Shift+Delete");
+
+        var inputs = InputInjector.BuildPressChordInputs(chord, static vk => vk);
+
+        Assert.Equal(6, inputs.Length);
+        AssertVkKey(inputs[0], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: false, extended: false);
+        AssertVkKey(inputs[1], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: false, extended: false);
+        AssertVkKey(inputs[2], NativeMethods.VkDelete, NativeMethods.VkDelete, keyUp: false, extended: true);
+        AssertVkKey(inputs[3], NativeMethods.VkDelete, NativeMethods.VkDelete, keyUp: true, extended: true);
+        AssertVkKey(inputs[4], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: true, extended: false);
+        AssertVkKey(inputs[5], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+    }
+
+    /// <summary>
+    /// SelectAllAndDeleteCore sends Control+A followed by Delete.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Recording chord delegate
+    ///
+    /// Steps:
+    /// - Call InputInjector.SelectAllAndDeleteCore
+    ///
+    /// Expected:
+    /// - First chord is Control+A
+    /// - Second chord is Delete with no modifiers
+    /// </remarks>
+    [Fact]
+    public void SelectAllAndDeleteCore_SendsControlAThenDelete()
+    {
+        var sent = new List<KeyChord>();
+
+        InputInjector.SelectAllAndDeleteCore(sent.Add);
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(["Control"], sent[0].Modifiers);
+        Assert.Equal("A", sent[0].Key);
+        Assert.Empty(sent[1].Modifiers);
+        Assert.Equal("Delete", sent[1].Key);
+    }
+
+    /// <summary>
+    /// BuildClickInputs emits button-down then button-up at the specified absolute coordinates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Left and right mouse button flag pairs
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildClickInputs for each button pair
+    ///
+    /// Expected:
+    /// - Returns two mouse events at (1000, 2000): down flag followed by up flag
+    /// </remarks>
+    [Theory]
+    [InlineData(NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp)]
+    [InlineData(NativeMethods.MouseEventFRightDown, NativeMethods.MouseEventFRightUp)]
+    public void BuildClickInputs_LeftAndRight_EmitsDownThenUp(uint downFlag, uint upFlag)
+    {
+        var inputs = InputInjector.BuildClickInputs(1000, 2000, downFlag, upFlag);
+
+        Assert.Equal(2, inputs.Length);
+        AssertMouseEvent(inputs[0], 1000, 2000, downFlag);
+        AssertMouseEvent(inputs[1], 1000, 2000, upFlag);
+    }
+
+    /// <summary>
+    /// BuildDoubleClickInputs emits two consecutive left-button down/up pairs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Normalized absolute coordinates (1234, 5678)
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildDoubleClickInputs
+    ///
+    /// Expected:
+    /// - Returns four mouse events: LeftDown, LeftUp, LeftDown, LeftUp at (1234, 5678)
+    /// </remarks>
+    [Fact]
+    public void BuildDoubleClickInputs_EmitsTwoDownUpPairs()
+    {
+        var inputs = InputInjector.BuildDoubleClickInputs(1234, 5678);
+
+        Assert.Equal(4, inputs.Length);
+        AssertMouseEvent(inputs[0], 1234, 5678, NativeMethods.MouseEventFLeftDown);
+        AssertMouseEvent(inputs[1], 1234, 5678, NativeMethods.MouseEventFLeftUp);
+        AssertMouseEvent(inputs[2], 1234, 5678, NativeMethods.MouseEventFLeftDown);
+        AssertMouseEvent(inputs[3], 1234, 5678, NativeMethods.MouseEventFLeftUp);
+    }
+
+    /// <summary>
+    /// BuildWheelInputs emits a move followed by a wheel event carrying the signed delta.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Positive (120) and negative (-120) wheel notch deltas
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildWheelInputs for each delta
+    ///
+    /// Expected:
+    /// - First event moves to (500, 600)
+    /// - Second event has MouseEventFWheel and unchecked uint representation of delta
+    /// </remarks>
+    [Theory]
+    [InlineData(120)]
+    [InlineData(-120)]
+    public void BuildWheelInputs_PositiveAndNegativeDelta_EmitsMoveThenWheel(int delta)
+    {
+        var inputs = InputInjector.BuildWheelInputs(500, 600, delta);
+
+        Assert.Equal(2, inputs.Length);
+        AssertMouseEvent(inputs[0], 500, 600, expectedButtonFlag: 0u);
+        AssertMouseEvent(inputs[1], 500, 600, NativeMethods.MouseEventFWheel);
+        Assert.Equal(unchecked((uint)delta), inputs[1].Data.Mouse.MouseData);
+    }
+
+    /// <summary>
+    /// PressChordCore emits LIFO key-up cleanup for keys still down after a partial SendInput and preserves the original Win32 error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Symmetric chord array for Ctrl+Shift+A ([CtrlD, ShiftD, AD, AU, ShiftU, CtrlU]).
+    /// - Partial sent counts from 1 through 5.
+    ///
+    /// Steps:
+    /// - Call InputInjector.PressChordCore with a fake send delegate returning each partial sent count.
+    ///
+    /// Expected:
+    /// - Throws ElementActionException with GraftErrorCodes.ActionFailed referencing the original Win32 error code.
+    /// - Sends a second compensating batch containing only the key-up events for still-pressed keys in LIFO order.
+    /// </remarks>
+    [Theory]
+    [InlineData(1u, new ushort[] { NativeMethods.VkControl })]
+    [InlineData(2u, new ushort[] { NativeMethods.VkShift, NativeMethods.VkControl })]
+    [InlineData(3u, new ushort[] { NativeMethods.VkA, NativeMethods.VkShift, NativeMethods.VkControl })]
+    [InlineData(4u, new ushort[] { NativeMethods.VkShift, NativeMethods.VkControl })]
+    [InlineData(5u, new ushort[] { NativeMethods.VkControl })]
+    public void PressChordCore_PartialSend_ReleasesPressedKeysInLifoOrder(uint sentCount, ushort[] expectedKeyUps)
+    {
+        var chord = CreateCtrlShiftAChord();
+        var calls = new List<NativeMethods.INPUT[]>();
+        var errorCalls = 0;
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.PressChordCore(
+                chord,
+                batch =>
+                {
+                    calls.Add(batch);
+                    return calls.Count == 1 ? sentCount : (uint)batch.Length;
+                },
+                () =>
+                {
+                    errorCalls++;
+                    return 5;
+                }
+            )
+        );
+
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains($"{sentCount}/{chord.Length}", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Win32=5", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(1, errorCalls);
+        Assert.Equal(2, calls.Count);
+        Assert.Equal(expectedKeyUps.Length, calls[1].Length);
+        for (var i = 0; i < expectedKeyUps.Length; i++)
+        {
+            Assert.Equal(expectedKeyUps[i], calls[1][i].Data.Keyboard.WVk);
+            Assert.Equal(NativeMethods.KeyEventFKeyUp, calls[1][i].Data.Keyboard.DwFlags & NativeMethods.KeyEventFKeyUp);
+        }
+    }
+
+    /// <summary>
+    /// PressChordCore does not emit cleanup events when zero or all events are injected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Symmetric chord array for Ctrl+Shift+A.
+    ///
+    /// Steps:
+    /// - Call InputInjector.PressChordCore with sent=0 and sent=6.
+    ///
+    /// Expected:
+    /// - When sent=0, throws ElementActionException after a single send call with no cleanup batch.
+    /// - When sent=6, returns normally after a single send call.
+    /// </remarks>
+    [Fact]
+    public void PressChordCore_ZeroOrCompleteSend_SkipsCleanup()
+    {
+        var chord = CreateCtrlShiftAChord();
+        var zeroCalls = 0;
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.PressChordCore(
+                chord,
+                _ =>
+                {
+                    zeroCalls++;
+                    return 0;
+                },
+                () => 5
+            )
+        );
+
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Equal(1, zeroCalls);
+
+        var okCalls = 0;
+        InputInjector.PressChordCore(
+            chord,
+            batch =>
+            {
+                okCalls++;
+                return (uint)batch.Length;
+            },
+            () => 0
+        );
+
+        Assert.Equal(1, okCalls);
+    }
+
+    /// <summary>
+    /// PressChordCore preserves the original ElementActionException if the best-effort cleanup send throws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Symmetric chord array for Ctrl+Shift+A.
+    /// - Fake send returns 2 on the first call and throws IOException on the cleanup call.
+    ///
+    /// Steps:
+    /// - Call InputInjector.PressChordCore.
+    ///
+    /// Expected:
+    /// - ElementActionException with Win32=87 propagates instead of IOException.
+    /// </remarks>
+    [Fact]
+    public void PressChordCore_CleanupThrows_DoesNotMaskOriginalFailure()
+    {
+        var chord = CreateCtrlShiftAChord();
+        var call = 0;
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.PressChordCore(
+                chord,
+                _ =>
+                {
+                    call++;
+                    if (call == 1)
+                    {
+                        return 2;
+                    }
+
+                    throw new IOException("cleanup failed");
+                },
+                () => 87
+            )
+        );
+
+        Assert.Equal(2, call);
+        Assert.Contains("Win32=87", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// PressChordCore preserves extended-key flags on compensating key-up events.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Symmetric chord array for Ctrl+Delete where Delete carries KeyEventFExtendedKey.
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildChordKeyUpCleanup with sent=2 (Ctrl down and Delete down injected).
+    ///
+    /// Expected:
+    /// - Returns Delete key-up with KeyEventFExtendedKey followed by Ctrl key-up without KeyEventFExtendedKey.
+    /// </remarks>
+    [Fact]
+    public void BuildChordKeyUpCleanup_ExtendedKey_PreservesExtendedFlag()
+    {
+        var chord = new[]
+        {
+            CreateTestVk(NativeMethods.VkControl, keyUp: false, extended: false),
+            CreateTestVk(NativeMethods.VkDelete, keyUp: false, extended: true),
+            CreateTestVk(NativeMethods.VkDelete, keyUp: true, extended: true),
+            CreateTestVk(NativeMethods.VkControl, keyUp: true, extended: false),
+        };
+
+        var cleanup = InputInjector.BuildChordKeyUpCleanup(chord, sent: 2);
+
+        Assert.Equal(2, cleanup.Length);
+        Assert.Equal(NativeMethods.VkDelete, cleanup[0].Data.Keyboard.WVk);
+        Assert.Equal(NativeMethods.KeyEventFKeyUp | NativeMethods.KeyEventFExtendedKey, cleanup[0].Data.Keyboard.DwFlags);
+        Assert.Equal(NativeMethods.VkControl, cleanup[1].Data.Keyboard.WVk);
+        Assert.Equal(NativeMethods.KeyEventFKeyUp, cleanup[1].Data.Keyboard.DwFlags);
+    }
+
+    /// <summary>
+    /// SetForegroundWindowCore returns false for IntPtr.Zero without invoking Win32 delegates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - IntPtr.Zero handle and delegates that fail if called.
+    ///
+    /// Steps:
+    /// - Call InputInjector.SetForegroundWindowCore with IntPtr.Zero.
+    ///
+    /// Expected:
+    /// - Returns false and invokes no Win32 delegate.
+    /// </remarks>
+    [Fact]
+    public void SetForegroundWindowCore_ZeroHandle_ReturnsFalseWithoutCalls()
+    {
+        var called = false;
+
+        var result = InputInjector.SetForegroundWindowCore(
+            IntPtr.Zero,
+            _ =>
+            {
+                called = true;
+                return false;
+            },
+            (_, _) =>
+            {
+                called = true;
+                return false;
+            },
+            _ =>
+            {
+                called = true;
+                return false;
+            },
+            () =>
+            {
+                called = true;
+                return IntPtr.Zero;
+            },
+            _ => called = true
+        );
+
+        Assert.False(result);
+        Assert.False(called);
+    }
+
+    /// <summary>
+    /// SetForegroundWindowCore restores a minimized window, retries until foreground matches, and returns true.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Non-zero target handle initially reported as iconic and not in foreground.
+    /// - Foreground check matches target on the second attempt.
+    ///
+    /// Steps:
+    /// - Call InputInjector.SetForegroundWindowCore.
+    ///
+    /// Expected:
+    /// - Calls showWindow with SwRestore once, retries setForeground twice, sleeps once between attempts, and returns true.
+    /// </remarks>
+    [Fact]
+    public void SetForegroundWindowCore_MinimizedAndDelayedForeground_RestoresRetriesAndReturnsTrue()
+    {
+        var target = new IntPtr(0x1234);
+        var showCalls = new List<(IntPtr Handle, int Cmd)>();
+        var setCalls = 0;
+        var sleeps = 0;
+
+        var result = InputInjector.SetForegroundWindowCore(
+            target,
+            _ => true,
+            (h, cmd) =>
+            {
+                showCalls.Add((h, cmd));
+                return true;
+            },
+            _ =>
+            {
+                setCalls++;
+                return true;
+            },
+            () => setCalls >= 2 ? target : new IntPtr(0x9999),
+            _ => sleeps++,
+            maxAttempts: 3,
+            retryDelayMs: 10
+        );
+
+        Assert.True(result);
+        Assert.Single(showCalls);
+        Assert.Equal((target, NativeMethods.SwRestore), showCalls[0]);
+        Assert.Equal(2, setCalls);
+        Assert.Equal(1, sleeps);
+    }
+
+    /// <summary>
+    /// SetForegroundWindowCore returns false after maxAttempts when foreground remains another window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Non-zero target handle not iconic; getForeground always returns a different HWND even though setForeground returns true.
+    ///
+    /// Steps:
+    /// - Call InputInjector.SetForegroundWindowCore with maxAttempts=3.
+    ///
+    /// Expected:
+    /// - Invokes setForeground 3 times, sleeps 2 times, and returns false.
+    /// </remarks>
+    [Fact]
+    public void SetForegroundWindowCore_ForegroundBlocked_ReturnsFalseAfterRetries()
+    {
+        var target = new IntPtr(0x1234);
+        var other = new IntPtr(0x5678);
+        var setCalls = 0;
+        var sleeps = 0;
+
+        var result = InputInjector.SetForegroundWindowCore(
+            target,
+            _ => false,
+            (_, _) => true,
+            _ =>
+            {
+                setCalls++;
+                return true;
+            },
+            () => other,
+            _ => sleeps++,
+            maxAttempts: 3,
+            retryDelayMs: 5
+        );
+
+        Assert.False(result);
+        Assert.Equal(3, setCalls);
+        Assert.Equal(2, sleeps);
+    }
+
+    private static NativeMethods.INPUT[] CreateCtrlShiftAChord() =>
+        [
+            CreateTestVk(NativeMethods.VkControl, keyUp: false, extended: false),
+            CreateTestVk(NativeMethods.VkShift, keyUp: false, extended: false),
+            CreateTestVk(NativeMethods.VkA, keyUp: false, extended: false),
+            CreateTestVk(NativeMethods.VkA, keyUp: true, extended: false),
+            CreateTestVk(NativeMethods.VkShift, keyUp: true, extended: false),
+            CreateTestVk(NativeMethods.VkControl, keyUp: true, extended: false),
+        ];
+
+    private static NativeMethods.INPUT CreateTestVk(ushort vk, bool keyUp, bool extended) =>
+        new()
+        {
+            Type = NativeMethods.InputKeyboard,
+            Data = new NativeMethods.InputUnion
+            {
+                Keyboard = new NativeMethods.KEYBDINPUT
+                {
+                    WVk = vk,
+                    DwFlags = (keyUp ? NativeMethods.KeyEventFKeyUp : 0u) | (extended ? NativeMethods.KeyEventFExtendedKey : 0u),
+                },
+            },
+        };
+
+    private static void AssertVkKey(NativeMethods.INPUT input, byte expectedVk, ushort expectedScan, bool keyUp, bool extended)
+    {
+        Assert.Equal(NativeMethods.InputKeyboard, input.Type);
+        Assert.Equal(expectedVk, input.Data.Keyboard.WVk);
+        Assert.Equal(expectedScan, input.Data.Keyboard.WScan);
+        var expectedFlags = (keyUp ? NativeMethods.KeyEventFKeyUp : 0u) | (extended ? NativeMethods.KeyEventFExtendedKey : 0u);
+        Assert.Equal(expectedFlags, input.Data.Keyboard.DwFlags);
+    }
+
     private static void AssertUnicodeKey(NativeMethods.INPUT input, char expectedChar, bool keyUp)
     {
         Assert.Equal(NativeMethods.InputKeyboard, input.Type);

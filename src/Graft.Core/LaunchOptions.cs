@@ -47,6 +47,44 @@ public sealed class LaunchOptions
     public string Configuration { get; init; } = DefaultConfiguration;
 
     /// <summary>
+    /// Gets an optional working directory for the launched process.
+    /// </summary>
+    public string? WorkingDirectory { get; init; }
+
+    /// <summary>
+    /// Gets optional command-line arguments passed via <c>ProcessStartInfo.ArgumentList</c>.
+    /// </summary>
+    /// <remarks>
+    /// When <see cref="AppPath"/> is a <c>.csproj</c>, arguments are passed after <c>--</c> to <c>dotnet run</c>.
+    /// </remarks>
+    public IReadOnlyList<string>? Arguments { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether to pass <c>--no-build</c> when launching a <c>.csproj</c>.
+    /// </summary>
+    public bool NoBuild { get; init; }
+
+    /// <summary>
+    /// Gets an optional initial window width in pixels applied after connect on Windows.
+    /// </summary>
+    public int? InitialWindowWidth { get; init; }
+
+    /// <summary>
+    /// Gets an optional initial window height in pixels applied after connect on Windows.
+    /// </summary>
+    public int? InitialWindowHeight { get; init; }
+
+    /// <summary>
+    /// Gets an optional initial window left (X) coordinate in pixels applied after connect on Windows.
+    /// </summary>
+    public int? InitialWindowX { get; init; }
+
+    /// <summary>
+    /// Gets an optional initial window top (Y) coordinate in pixels applied after connect on Windows.
+    /// </summary>
+    public int? InitialWindowY { get; init; }
+
+    /// <summary>
     /// Gets optional operation timeline recording (PNG sequence + HTML viewer).
     /// </summary>
     /// <remarks>

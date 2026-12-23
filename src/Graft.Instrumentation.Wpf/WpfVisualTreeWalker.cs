@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation;
@@ -18,21 +19,47 @@ namespace Graft.Instrumentation.Wpf;
 /// </summary>
 internal static class WpfVisualTreeWalker
 {
+    private const int ResolveMaxDepth = 512;
+    private const int ResolveMaxNodes = 100_000;
+
+    private static readonly GetTreeOptions ResolveWalkOptions = new() { MaxDepth = ResolveMaxDepth, MaxNodes = ResolveMaxNodes };
+
+    private static readonly ConditionalWeakTable<Window, CaptureState> LastCaptures = new();
+
     /// <summary>
     /// Captures <paramref name="root"/> and descendants with depth/node limits.
     /// </summary>
+    /// <remarks>
+    /// Element bounds are reported in DIP relative to <paramref name="root"/>'s visual origin, matching <see cref="WpfScreenshotProvider"/>.
+    /// </remarks>
     /// <param name="root">Window used as tree root and bounds origin.</param>
     /// <param name="options">Capture limits.</param>
     /// <returns>Tree result including truncation flag.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="GetTreeOptions.MaxDepth"/> is negative or <see cref="GetTreeOptions.MaxNodes"/> is not positive.</exception>
     public static GetTreeResult Capture(Window root, GetTreeOptions options)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(options);
+        if (options.MaxDepth < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxDepth, "MaxDepth must be zero or positive.");
+        }
 
-        var state = new WalkState(options);
-        var boundsOrigin = root.Content as Visual ?? root;
-        var treeRoot = BuildNode(root, root, boundsOrigin, depth: 0, state);
+        if (options.MaxNodes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxNodes, "MaxNodes must be positive.");
+        }
 
+        var state = new WalkState(options) { LiveByRuntimeId = new Dictionary<int, object>() };
+        var treeRoot = BuildNode(root, root, boundsOrigin: root, depth: 0, state);
+
+        var handles = new Dictionary<int, WeakReference<object>>(state.LiveByRuntimeId.Count);
+        foreach (var (id, obj) in state.LiveByRuntimeId)
+        {
+            handles[id] = new WeakReference<object>(obj);
+        }
+
+        LastCaptures.AddOrUpdate(root, new CaptureState(options, handles));
         return new GetTreeResult { Root = treeRoot, Truncated = state.Truncated };
     }
 
@@ -83,7 +110,8 @@ internal static class WpfVisualTreeWalker
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(target);
 
-        var state = new WalkState(new GetTreeOptions());
+        var walkOptions = LastCaptures.TryGetValue(root, out var lastCapture) ? lastCapture.Options : new GetTreeOptions();
+        var state = new WalkState(walkOptions);
         var matches = new List<(object Target, int RuntimeId, string ControlType)>();
         CollectMatches(root, depth: 0, state, automationId: null, runtimeIdFilter: null, matches);
         foreach (var (candidate, runtimeId, _) in matches)
@@ -100,9 +128,8 @@ internal static class WpfVisualTreeWalker
     private static ResolvedElement ResolveScored(Window root, ElementSelector selector)
     {
         ArgumentNullException.ThrowIfNull(root);
-        var state = new WalkState(new GetTreeOptions()) { LiveByRuntimeId = new Dictionary<int, object>() };
-        var boundsOrigin = root.Content as Visual ?? root;
-        var tree = BuildNode(root, root, boundsOrigin, depth: 0, state);
+        var state = new WalkState(ResolveWalkOptions) { LiveByRuntimeId = new Dictionary<int, object>() };
+        var tree = BuildNode(root, root, boundsOrigin: root, depth: 0, state);
         TreeNode node;
         try
         {
@@ -120,12 +147,16 @@ internal static class WpfVisualTreeWalker
         }
         catch (SelectorMatchException ex)
         {
-            throw new ElementResolveException(ex.Code, ex.Message);
+            var message = state.Truncated ? $"{ex.Message} {FormatTruncationSuffix(state.Options)}" : ex.Message;
+            throw new ElementResolveException(ex.Code, message);
         }
 
         if (state.LiveByRuntimeId is null || !state.LiveByRuntimeId.TryGetValue(node.RuntimeId, out var target))
         {
-            throw new ElementResolveException(GraftErrorCodes.ElementNotFound, "No element scored at or above the selector threshold.");
+            var message = state.Truncated
+                ? $"No element scored at or above the selector threshold. {FormatTruncationSuffix(state.Options)}"
+                : "No element scored at or above the selector threshold.";
+            throw new ElementResolveException(GraftErrorCodes.ElementNotFound, message);
         }
 
         return new ResolvedElement
@@ -154,11 +185,35 @@ internal static class WpfVisualTreeWalker
             throw new ElementResolveException(GraftErrorCodes.SelectorInvalid, "params.automationId or params.runtimeId is required.");
         }
 
-        // runtimeId is assigned by getTree (default depth/maxNodes). An untruncated
-        // walk renumbers later nodes and would screenshot the wrong visual.
+        if (selector.RuntimeId is int requestedRuntimeId && LastCaptures.TryGetValue(root, out var lastCapture))
+        {
+            if (
+                lastCapture.Handles.TryGetValue(requestedRuntimeId, out var weakTarget)
+                && weakTarget.TryGetTarget(out var cachedTarget)
+                && cachedTarget is not FrameworkElement { IsLoaded: false }
+            )
+            {
+                var cachedAutomationId = cachedTarget is DependencyObject dep
+                    ? AutomationProperties.GetAutomationId(dep) ?? string.Empty
+                    : string.Empty;
+                if (automationId is null || string.Equals(cachedAutomationId, automationId, StringComparison.Ordinal))
+                {
+                    return new ResolvedElement
+                    {
+                        Target = cachedTarget,
+                        AutomationId = automationId ?? cachedAutomationId,
+                        RuntimeId = requestedRuntimeId,
+                        ControlType = cachedTarget.GetType().Name,
+                    };
+                }
+            }
+        }
+
+        // runtimeId is assigned by the latest getTree walk for this window (default limits when none ran yet).
+        // Walking with ResolveWalkOptions would renumber nodes and could target the wrong element.
         var walkOptions = selector.RuntimeId is not null
-            ? new GetTreeOptions()
-            : new GetTreeOptions { MaxDepth = int.MaxValue / 4, MaxNodes = int.MaxValue / 4 };
+            ? (LastCaptures.TryGetValue(root, out var captureForWalk) ? captureForWalk.Options : new GetTreeOptions())
+            : ResolveWalkOptions;
         var state = new WalkState(walkOptions);
         var matches = new List<(object Target, int RuntimeId, string ControlType)>();
         CollectMatches(root, depth: 0, state, automationId, selector.RuntimeId, matches);
@@ -166,7 +221,8 @@ internal static class WpfVisualTreeWalker
         if (matches.Count == 0)
         {
             var detail = automationId is not null ? $"automationId '{automationId}'" : $"runtimeId {selector.RuntimeId}";
-            throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No element matched {detail}.");
+            var message = state.Truncated ? $"No element matched {detail}. {FormatTruncationSuffix(state.Options)}" : $"No element matched {detail}.";
+            throw new ElementResolveException(GraftErrorCodes.ElementNotFound, message);
         }
 
         if (matches.Count > 1)
@@ -194,6 +250,11 @@ internal static class WpfVisualTreeWalker
         List<(object Target, int RuntimeId, string ControlType)> matches
     )
     {
+        if (!state.Visited.Add(element))
+        {
+            return;
+        }
+
         state.NodeCount++;
         var runtimeId = state.NextRuntimeId++;
         var elementAutomationId = AutomationProperties.GetAutomationId(element) ?? string.Empty;
@@ -248,7 +309,7 @@ internal static class WpfVisualTreeWalker
         List<(object Target, int RuntimeId, string ControlType)> matches
     )
     {
-        if (element.ToolTip is not ToolTip { IsOpen: true } toolTip)
+        if (element.ToolTip is not ToolTip { IsOpen: true } toolTip || state.Visited.Contains(toolTip))
         {
             return;
         }
@@ -272,6 +333,7 @@ internal static class WpfVisualTreeWalker
 
     private static TreeNode BuildNode(FrameworkElement element, Window window, Visual boundsOrigin, int depth, WalkState state)
     {
+        state.Visited.Add(element);
         state.NodeCount++;
         var runtimeId = state.NextRuntimeId++;
         state.LiveByRuntimeId?.Add(runtimeId, element);
@@ -289,7 +351,7 @@ internal static class WpfVisualTreeWalker
             AutomationId = AutomationProperties.GetAutomationId(element) ?? string.Empty,
             Bounds = ResolveBounds(element, window, boundsOrigin),
             Enabled = element.IsEnabled,
-            Visible = element.IsVisible,
+            Visible = WpfElementResolve.IsEffectivelyVisible(element),
             Focused = element.IsFocused,
             Selected = ResolveSelected(element),
             Expanded = ResolveExpanded(element),
@@ -334,7 +396,7 @@ internal static class WpfVisualTreeWalker
                     AutomationId = AutomationProperties.GetAutomationId(hyperlink) ?? string.Empty,
                     Bounds = parentBounds,
                     Enabled = hyperlink.IsEnabled,
-                    Visible = textBlock.IsVisible,
+                    Visible = WpfElementResolve.IsEffectivelyVisible(textBlock),
                     Focused = false,
                     Children = Array.Empty<TreeNode>(),
                 }
@@ -351,7 +413,7 @@ internal static class WpfVisualTreeWalker
         int depth
     )
     {
-        if (element.ToolTip is not ToolTip { IsOpen: true } toolTip)
+        if (element.ToolTip is not ToolTip { IsOpen: true } toolTip || state.Visited.Contains(toolTip))
         {
             return;
         }
@@ -523,9 +585,12 @@ internal static class WpfVisualTreeWalker
 
             if (child is FrameworkElement frameworkChild)
             {
-                onFrameworkChild(frameworkChild);
+                if (!state.Visited.Contains(frameworkChild))
+                {
+                    onFrameworkChild(frameworkChild);
+                }
             }
-            else
+            else if (state.Visited.Add(child))
             {
                 // Non-FrameworkElement visuals are skipped as nodes but children are flattened.
                 CollectFrameworkChildren(child, childDepth, state, onFrameworkChild);
@@ -533,13 +598,44 @@ internal static class WpfVisualTreeWalker
         }
 
         // Open ContextMenu lives in a Popup (not under the owner's visual children).
-        if (parent is FrameworkElement { ContextMenu: { IsOpen: true } menu } && state.NodeCount < state.Options.MaxNodes)
+        if (
+            parent is FrameworkElement { ContextMenu: { IsOpen: true } menu }
+            && !state.Visited.Contains(menu)
+            && state.NodeCount < state.Options.MaxNodes
+        )
         {
             onFrameworkChild(menu);
         }
-        else if (parent is FrameworkElement { ContextMenu: { IsOpen: true } } && state.NodeCount >= state.Options.MaxNodes)
+        else if (
+            parent is FrameworkElement { ContextMenu: { IsOpen: true } pendingMenu }
+            && !state.Visited.Contains(pendingMenu)
+            && state.NodeCount >= state.Options.MaxNodes
+        )
         {
             state.Truncated = true;
+        }
+
+        // Walk adorners attached to this element (e.g. Validation.ErrorTemplate visuals).
+        if (parent is FrameworkElement adornedElement && (VisualTreeHelper.GetParent(adornedElement) is not null || adornedElement is Window))
+        {
+            var adornerLayer = AdornerLayer.GetAdornerLayer(adornedElement);
+            var adorners = adornerLayer?.GetAdorners(adornedElement);
+            if (adorners is not null)
+            {
+                foreach (var adorner in adorners)
+                {
+                    if (state.NodeCount >= state.Options.MaxNodes)
+                    {
+                        state.Truncated = true;
+                        return;
+                    }
+
+                    if (adorner is not null && !state.Visited.Contains(adorner))
+                    {
+                        onFrameworkChild(adorner);
+                    }
+                }
+            }
         }
     }
 
@@ -554,7 +650,7 @@ internal static class WpfVisualTreeWalker
             }
 
             var container = item as FrameworkElement ?? menu.ItemContainerGenerator.ContainerFromItem(item) as FrameworkElement;
-            if (container is not null)
+            if (container is not null && !state.Visited.Contains(container))
             {
                 onFrameworkChild(container);
             }
@@ -572,15 +668,55 @@ internal static class WpfVisualTreeWalker
         return element switch
         {
             Window window => window.Title ?? string.Empty,
-            Button button when button.Content is string text => text,
+            AccessText accessText => StripAccessKey(accessText.Text),
+            Button { Content: string text } => StripAccessKey(text),
+            Button { Content: AccessText accessText } => StripAccessKey(accessText.Text),
             TextBlock textBlock => textBlock.Text ?? string.Empty,
             TextBox textBox => textBox.Text ?? string.Empty,
-            MenuItem { Header: string menuHeader } => menuHeader,
-            HeaderedItemsControl { Header: string itemsHeader } => itemsHeader,
-            HeaderedContentControl { Header: string header } => header,
-            ContentControl { Content: string content } => content,
+            MenuItem { Header: string menuHeader } => StripAccessKey(menuHeader),
+            MenuItem { Header: AccessText accessText } => StripAccessKey(accessText.Text),
+            HeaderedItemsControl { Header: string itemsHeader } => StripAccessKey(itemsHeader),
+            HeaderedItemsControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
+            HeaderedContentControl { Header: string header } => StripAccessKey(header),
+            HeaderedContentControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
+            ContentControl { Content: string content } => StripAccessKey(content),
+            ContentControl { Content: AccessText accessText } => StripAccessKey(accessText.Text),
             _ => element.Name ?? string.Empty,
         };
+    }
+
+    private static string StripAccessKey(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains('_', StringComparison.Ordinal))
+        {
+            return text ?? string.Empty;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        var accessKeyConsumed = false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == '_' && i + 1 < text.Length)
+            {
+                if (text[i + 1] == '_')
+                {
+                    builder.Append('_');
+                    i++;
+                    continue;
+                }
+
+                if (!accessKeyConsumed)
+                {
+                    accessKeyConsumed = true;
+                    continue;
+                }
+            }
+
+            builder.Append(ch);
+        }
+
+        return builder.ToString();
     }
 
     private static ElementBounds ResolveBounds(FrameworkElement element, Window window, Visual boundsOrigin)
@@ -619,9 +755,21 @@ internal static class WpfVisualTreeWalker
         }
     }
 
+    private static string FormatTruncationSuffix(GetTreeOptions options) =>
+        $"(visual tree walk truncated at maxDepth={options.MaxDepth}, maxNodes={options.MaxNodes}).";
+
+    private sealed class CaptureState(GetTreeOptions options, Dictionary<int, WeakReference<object>> handles)
+    {
+        public GetTreeOptions Options { get; } = options;
+
+        public Dictionary<int, WeakReference<object>> Handles { get; } = handles;
+    }
+
     private sealed class WalkState(GetTreeOptions options)
     {
         public GetTreeOptions Options { get; } = options;
+
+        public HashSet<DependencyObject> Visited { get; } = new(ReferenceEqualityComparer.Instance);
 
         public int NextRuntimeId { get; set; } = 1;
 

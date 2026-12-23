@@ -51,11 +51,6 @@ public static class GraftErrorCodes
     public const string PipeDisconnected = "pipe.disconnected";
 
     /// <summary>
-    /// Agent is not enabled (e.g. <c>GRAFT_ENABLE</c> missing).
-    /// </summary>
-    public const string AgentNotEnabled = "agent.notEnabled";
-
-    /// <summary>
     /// An expectation / assert step failed (Core-side).
     /// </summary>
     public const string ExpectFailed = "expect.failed";

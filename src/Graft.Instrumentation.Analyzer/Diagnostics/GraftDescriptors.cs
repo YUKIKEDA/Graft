@@ -17,6 +17,7 @@ internal static class GraftDescriptors
         category: "Graft.Safety",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Calling or referencing Agent.Start, WpfGraft.Use, or WpfControlActions outside a GRAFT_TEST compilation is not allowed. The instrumentation packages ship this analyzer so accidental production enablement fails at build time."
+        description: "Calling or referencing Agent.Start, WpfGraft.Use, or WpfControlActions outside a GRAFT_TEST compilation is not allowed. The instrumentation packages ship this analyzer so accidental production enablement fails at build time.",
+        helpLinkUri: "https://github.com/YUKIKEDA/Graft/blob/main/docs/graft-msbuild.md"
     );
 }

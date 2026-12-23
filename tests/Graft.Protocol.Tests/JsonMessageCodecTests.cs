@@ -140,4 +140,45 @@ public sealed class JsonMessageCodecTests
     {
         Assert.Equal(1, ProtocolVersion.Current);
     }
+
+    /// <summary>
+    /// JsonMessageCodec.Options is frozen so callers cannot mutate shared serializer state.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Static <see cref="JsonMessageCodec.Options"/> instance
+    ///
+    /// Steps:
+    /// - Check IsReadOnly and attempt to mutate WriteIndented
+    ///
+    /// Expected:
+    /// - IsReadOnly is true and mutation throws <see cref="InvalidOperationException"/>
+    /// </remarks>
+    [Fact]
+    public void Options_IsReadOnly_ThrowsOnMutation()
+    {
+        Assert.True(JsonMessageCodec.Options.IsReadOnly);
+        Assert.Throws<InvalidOperationException>(() => JsonMessageCodec.Options.WriteIndented = true);
+    }
+
+    /// <summary>
+    /// NullAsEmptyStringConverter is internal rather than part of the public protocol API.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Load Graft.Protocol assembly containing JsonMessageCodec
+    ///
+    /// Steps:
+    /// - Look up Graft.Protocol.Messages.NullAsEmptyStringConverter by reflection
+    ///
+    /// Expected:
+    /// - Type exists and is not public
+    /// </remarks>
+    [Fact]
+    public void NullAsEmptyStringConverter_IsNotPublic()
+    {
+        var type = typeof(JsonMessageCodec).Assembly.GetType("Graft.Protocol.Messages.NullAsEmptyStringConverter", throwOnError: true);
+        Assert.NotNull(type);
+        Assert.False(type.IsPublic);
+    }
 }

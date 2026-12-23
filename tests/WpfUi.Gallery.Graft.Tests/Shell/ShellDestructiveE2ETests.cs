@@ -52,24 +52,20 @@ public sealed class ShellDestructiveE2ETests
             }
 
             var exited = false;
-            for (var i = 0; i < 40; i++)
+            try
             {
-                try
-                {
-                    using var p = Process.GetProcessById(pid);
-                    if (p.HasExited)
-                    {
-                        exited = true;
-                        break;
-                    }
-                }
-                catch (ArgumentException)
-                {
-                    exited = true;
-                    break;
-                }
-
-                await Task.Delay(250);
+                using var p = Process.GetProcessById(pid);
+                using var exitCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await p.WaitForExitAsync(exitCts.Token);
+                exited = p.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                exited = true;
+            }
+            catch (OperationCanceledException)
+            {
+                exited = false;
             }
 
             Assert.True(exited, $"Gallery process {pid} did not exit after TitleBarCloseButton.");

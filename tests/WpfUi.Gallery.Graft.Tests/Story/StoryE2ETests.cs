@@ -95,10 +95,8 @@ public sealed class StoryE2ETests
         try
         {
             await app.GetByName("Editor").Nth(0).InvokeAsync();
-            await Task.Delay(800);
+            var extra = await GalleryNav.WaitForExtraWindowAsync(app, TimeSpan.FromSeconds(5));
             await GalleryNav.ShotAsync(app);
-            var windows = await app.ListWindowsAsync();
-            var extra = windows.Windows.FirstOrDefault(w => !string.Equals(w.AutomationId, "MainWindow", StringComparison.Ordinal));
             if (extra is not null)
             {
                 await app.SwitchToWindowAsync(extra.WindowId);
