@@ -8,6 +8,7 @@ using System.Windows.Documents;
 using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
+using Graft.Instrumentation.Input;
 using Graft.Protocol;
 
 namespace Graft.Instrumentation.Wpf;
@@ -106,8 +107,39 @@ internal sealed class WpfElementInvoker : IElementInvoker
         RunOnUiThread(selector, s => WpfInputInjection.DoubleClickElement(ResolveActionableFrameworkElement(s)), ProtocolMethods.DoubleClick);
 
     /// <inheritdoc />
-    public void Hover(ElementSelector selector) =>
-        RunOnUiThread(selector, s => WpfInputInjection.HoverElement(ResolveActionableFrameworkElement(s)), ProtocolMethods.Hover);
+    public void Hover(ElementSelector selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"WPF Application.Current is not available; cannot {ProtocolMethods.Hover}."
+            );
+        }
+
+        var (element, point) = InvokeOnUi(
+            dispatcher,
+            () =>
+            {
+                var target = ResolveActionableFrameworkElement(selector);
+                return (target, WpfInputInjection.PrepareHover(target));
+            }
+        );
+
+        WpfDispatch.RunOffUiThread(
+            dispatcher,
+            () =>
+            {
+                InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
+                Thread.Sleep(100);
+            }
+        );
+
+        InvokeOnUi(dispatcher, () => WpfInputInjection.CompleteHover(element));
+    }
 
     /// <inheritdoc />
     public void Drag(ElementSelector from, ElementSelector to)
@@ -121,20 +153,24 @@ internal sealed class WpfElementInvoker : IElementInvoker
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "WPF Application.Current is not available; cannot drag.");
         }
 
-        void Action()
-        {
-            var fromElement = ResolveActionableFrameworkElement(from);
-            var toElement = ResolveActionableFrameworkElement(to);
-            WpfInputInjection.DragElement(fromElement, toElement);
-        }
+        var (toElement, fromPoint, toPoint) = InvokeOnUi(
+            dispatcher,
+            () =>
+            {
+                var fromElement = ResolveActionableFrameworkElement(from);
+                var target = ResolveActionableFrameworkElement(to);
+                var (start, end) = WpfInputInjection.PrepareDrag(fromElement, target);
+                return (target, start, end);
+            }
+        );
 
-        if (dispatcher.CheckAccess())
-        {
-            Action();
-            return;
-        }
+        WpfDispatch.RunOffUiThread(
+            dispatcher,
+            () =>
+                InputInjector.Drag((int)Math.Round(fromPoint.X), (int)Math.Round(fromPoint.Y), (int)Math.Round(toPoint.X), (int)Math.Round(toPoint.Y))
+        );
 
-        dispatcher.InvokeWithTimeout(Action);
+        InvokeOnUi(dispatcher, () => WpfInputInjection.CompleteDrag(toElement));
     }
 
     /// <inheritdoc />
@@ -148,6 +184,20 @@ internal sealed class WpfElementInvoker : IElementInvoker
     /// <inheritdoc />
     public void Wheel(ElementSelector selector, int delta) =>
         RunOnUiThread(selector, s => WpfInputInjection.WheelElement(ResolveActionableFrameworkElement(s), delta), ProtocolMethods.Wheel);
+
+    private static T InvokeOnUi<T>(Dispatcher dispatcher, Func<T> action) =>
+        dispatcher.CheckAccess() ? action() : dispatcher.InvokeWithTimeout(action);
+
+    private static void InvokeOnUi(Dispatcher dispatcher, Action action)
+    {
+        if (dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        dispatcher.InvokeWithTimeout(action);
+    }
 
     private static void RunOnUiThread(ElementSelector selector, Action<ElementSelector> action, string operationName)
     {
@@ -276,7 +326,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
         if (menuItem.HasItems)
         {
             menuItem.IsSubmenuOpen = true;
-            menuItem.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(menuItem);
             return;
         }
 
@@ -286,7 +336,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
         }
 
         menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, menuItem));
-        menuItem.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(menuItem);
     }
 
     private void RightClickOnUiThread(ElementSelector selector)
@@ -327,7 +377,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
             invokeProvider.Invoke();
 
             // ButtonAutomationPeer queues OnClick via BeginInvoke; flush so Graft invoke stays sync.
-            element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(element);
             return true;
         }
 

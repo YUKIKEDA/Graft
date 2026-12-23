@@ -70,6 +70,12 @@ public static class SelectorHealer
         ArgumentNullException.ThrowIfNull(failedSelector);
 
         healed = null!;
+        // Filtered selectors express relational intent that cannot be safely relaxed by dropping criteria.
+        if (failedSelector.HasFilter)
+        {
+            return false;
+        }
+
         // Only relaxed (criterion-subset) candidates are related to the failed selector by
         // construction; stable-identity suggestions are report-only.
         var pool = CollectSuccessful(root, failedSelector).Where(c => c.Reason == ReasonRelaxed).ToList();
