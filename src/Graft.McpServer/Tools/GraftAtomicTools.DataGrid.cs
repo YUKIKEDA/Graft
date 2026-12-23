@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using Graft.Core;
+using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
 using ModelContextProtocol.Protocol;
@@ -65,6 +66,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
     /// <param name="column">Zero-based column index (xor columnKey).</param>
     /// <param name="columnKey">Column Header string (xor column).</param>
+    /// <param name="redact">When true, mask the value in logs, timelines, failure reports, and tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_set_cell_value")]
@@ -76,6 +78,7 @@ public sealed partial class GraftAtomicTools
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
         [Description("Column index (xor columnKey).")] int? column = null,
         [Description("Column Header (xor column).")] string? columnKey = null,
+        [Description("When true, mask the value in logs, timelines, failure reports, and tool output.")] bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -85,14 +88,15 @@ public sealed partial class GraftAtomicTools
                 var selector = McpSelectors.Require(automationId, target);
                 if (normalizedKey is null)
                 {
-                    await session.GetBy(selector).SetCellValueAsync(row, column!.Value, value, cancellationToken).ConfigureAwait(false);
+                    await session.GetBy(selector).SetCellValueAsync(row, column!.Value, value, redact, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).SetCellValueAsync(row, normalizedKey, value, cancellationToken).ConfigureAwait(false);
+                    await session.GetBy(selector).SetCellValueAsync(row, normalizedKey, value, redact, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["value"] = value }, selector);
+                var displayed = redact ? OperationLog.RedactedValue : value;
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["value"] = displayed }, selector);
                 if (normalizedKey is null)
                 {
                     payload["column"] = column;
@@ -104,7 +108,8 @@ public sealed partial class GraftAtomicTools
 
                 return ToolResults.Ok(payload);
             },
-            cancellationToken
+            cancellationToken,
+            secretToScrub: redact ? value : null
         );
 
     /// <summary>
