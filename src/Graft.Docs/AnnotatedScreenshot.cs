@@ -1,3 +1,4 @@
+using System.Text;
 using Graft.Core;
 
 namespace Graft.Docs;
@@ -7,6 +8,7 @@ namespace Graft.Docs;
 /// </summary>
 public sealed class AnnotatedScreenshot
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly Dictionary<string, SidecarBounds> _boundsById;
 
     /// <summary>
@@ -159,7 +161,7 @@ public sealed class AnnotatedScreenshot
         ArgumentException.ThrowIfNullOrWhiteSpace(svgPath);
         var fullSvg = Path.GetFullPath(svgPath);
         EnsureDirectory(fullSvg);
-        await File.WriteAllTextAsync(fullSvg, ToSvg(embedPng, version), cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(fullSvg, ToSvg(embedPng, version), Utf8NoBom, cancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(sidecarPath))
         {

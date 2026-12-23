@@ -1,216 +1,15 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Graft.Docs;
 
 /// <summary>
-/// Versioned (<c>v: 1</c>) sidecar JSON document emitted next to documentation screenshots.
-/// </summary>
-public sealed class SidecarDocument
-{
-    /// <summary>
-    /// Current sidecar schema version.
-    /// </summary>
-    public const int CurrentVersion = 1;
-
-    /// <summary>
-    /// Gets the schema version integer (always <see cref="CurrentVersion"/>).
-    /// </summary>
-    [JsonPropertyName("v")]
-    public int V { get; init; } = CurrentVersion;
-
-    /// <summary>
-    /// Gets the image dimensions, DPI, and background metadata.
-    /// </summary>
-    [JsonPropertyName("image")]
-    public required SidecarImage Image { get; init; }
-
-    /// <summary>
-    /// Gets the resolved element bounds in output PNG pixel coordinates.
-    /// </summary>
-    [JsonPropertyName("bounds")]
-    public IReadOnlyList<SidecarBounds> Bounds { get; init; } = [];
-
-    /// <summary>
-    /// Gets the annotation theme tokens.
-    /// </summary>
-    [JsonPropertyName("theme")]
-    public AnnotationTheme Theme { get; init; } = AnnotationTheme.Default;
-
-    /// <summary>
-    /// Gets the ordered annotation specifications.
-    /// </summary>
-    [JsonPropertyName("annotations")]
-    public IReadOnlyList<SidecarAnnotation> Annotations { get; init; } = [];
-}
-
-/// <summary>
-/// Image metadata section of <see cref="SidecarDocument"/>.
-/// </summary>
-public sealed class SidecarImage
-{
-    /// <summary>
-    /// Gets the relative or display image path.
-    /// </summary>
-    [JsonPropertyName("path")]
-    public required string Path { get; init; }
-
-    /// <summary>
-    /// Gets the image format (for example <c>png</c>).
-    /// </summary>
-    [JsonPropertyName("format")]
-    public string Format { get; init; } = "png";
-
-    /// <summary>
-    /// Gets the exact integer pixel width of the image.
-    /// </summary>
-    [JsonPropertyName("pixelWidth")]
-    public int PixelWidth { get; init; }
-
-    /// <summary>
-    /// Gets the exact integer pixel height of the image.
-    /// </summary>
-    [JsonPropertyName("pixelHeight")]
-    public int PixelHeight { get; init; }
-
-    /// <summary>
-    /// Gets the horizontal DPI of the captured visual, when known.
-    /// </summary>
-    [JsonPropertyName("dpiX")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double? DpiX { get; init; }
-
-    /// <summary>
-    /// Gets the vertical DPI of the captured visual, when known.
-    /// </summary>
-    [JsonPropertyName("dpiY")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public double? DpiY { get; init; }
-
-    /// <summary>
-    /// Gets the background mode used during capture, when specified.
-    /// </summary>
-    [JsonPropertyName("background")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Background { get; init; }
-}
-
-/// <summary>
-/// Element bounding box entry inside <see cref="SidecarDocument.Bounds"/>.
-/// </summary>
-public sealed class SidecarBounds
-{
-    /// <summary>
-    /// Gets the stable target identifier referenced by annotations.
-    /// </summary>
-    [JsonPropertyName("id")]
-    public required string Id { get; init; }
-
-    /// <summary>
-    /// Gets the element automation id when available.
-    /// </summary>
-    [JsonPropertyName("automationId")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? AutomationId { get; init; }
-
-    /// <summary>
-    /// Gets the left edge in output PNG pixels.
-    /// </summary>
-    [JsonPropertyName("x")]
-    public int X { get; init; }
-
-    /// <summary>
-    /// Gets the top edge in output PNG pixels.
-    /// </summary>
-    [JsonPropertyName("y")]
-    public int Y { get; init; }
-
-    /// <summary>
-    /// Gets the width in output PNG pixels.
-    /// </summary>
-    [JsonPropertyName("width")]
-    public int Width { get; init; }
-
-    /// <summary>
-    /// Gets the height in output PNG pixels.
-    /// </summary>
-    [JsonPropertyName("height")]
-    public int Height { get; init; }
-}
-
-/// <summary>
-/// Serialized annotation entry inside <see cref="SidecarDocument.Annotations"/>.
-/// </summary>
-public sealed class SidecarAnnotation
-{
-    /// <summary>
-    /// Gets the annotation type (<c>highlight</c>, <c>callout</c>, <c>badge</c>, <c>arrow</c>, or <c>redact</c>).
-    /// </summary>
-    [JsonPropertyName("type")]
-    public required string Type { get; init; }
-
-    /// <summary>
-    /// Gets the primary target id when applicable.
-    /// </summary>
-    [JsonPropertyName("targetId")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? TargetId { get; init; }
-
-    /// <summary>
-    /// Gets the source target id for <c>arrow</c>.
-    /// </summary>
-    [JsonPropertyName("fromTargetId")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? FromTargetId { get; init; }
-
-    /// <summary>
-    /// Gets the destination target id for <c>arrow</c>.
-    /// </summary>
-    [JsonPropertyName("toTargetId")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? ToTargetId { get; init; }
-
-    /// <summary>
-    /// Gets the optional text label for <c>callout</c> or <c>arrow</c>.
-    /// </summary>
-    [JsonPropertyName("label")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Label { get; init; }
-
-    /// <summary>
-    /// Gets the placement string for <c>callout</c> (<c>auto</c>, <c>top</c>, <c>bottom</c>, <c>left</c>, or <c>right</c>).
-    /// </summary>
-    [JsonPropertyName("placement")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Placement { get; init; }
-
-    /// <summary>
-    /// Gets the positive step numeral for <c>badge</c>.
-    /// </summary>
-    [JsonPropertyName("step")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? Step { get; init; }
-
-    /// <summary>
-    /// Gets whether spotlight dimming is enabled for <c>highlight</c>.
-    /// </summary>
-    [JsonPropertyName("spotlight")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? Spotlight { get; init; }
-
-    /// <summary>
-    /// Gets the redaction mode (<c>Solid</c>, <c>Blur</c>, or <c>Pixelate</c>).
-    /// </summary>
-    [JsonPropertyName("mode")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Mode { get; init; }
-}
-
-/// <summary>
 /// Serialization helpers for <see cref="SidecarDocument"/> (<c>.graft.json</c>).
 /// </summary>
 public static class SidecarJson
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions FrozenOptions = CreateOptions();
 
     /// <summary>
@@ -234,15 +33,71 @@ public static class SidecarJson
     /// </summary>
     /// <param name="json">Raw sidecar JSON text.</param>
     /// <returns>Parsed sidecar document.</returns>
-    /// <exception cref="InvalidDataException">JSON is null, malformed, or uses an unsupported schema version.</exception>
+    /// <exception cref="InvalidDataException">JSON is malformed, uses an unsupported schema version, or is missing required fields.</exception>
     public static SidecarDocument Deserialize(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        var document =
-            JsonSerializer.Deserialize<SidecarDocument>(json, FrozenOptions) ?? throw new InvalidDataException("Sidecar JSON deserialized to null.");
+
+        SidecarDocument? document;
+        try
+        {
+            document = JsonSerializer.Deserialize<SidecarDocument>(json, FrozenOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"Invalid sidecar JSON: {ex.Message}", ex);
+        }
+
+        if (document is null)
+        {
+            throw new InvalidDataException("Sidecar JSON deserialized to null.");
+        }
+
         if (document.V != SidecarDocument.CurrentVersion)
         {
             throw new InvalidDataException($"Unsupported sidecar schema version {document.V}; expected {SidecarDocument.CurrentVersion}.");
+        }
+
+        if (document.Image is null)
+        {
+            throw new InvalidDataException("Sidecar JSON field 'image' must not be null.");
+        }
+
+        if (string.IsNullOrWhiteSpace(document.Image.Path))
+        {
+            throw new InvalidDataException("Sidecar JSON field 'image.path' must not be empty.");
+        }
+
+        if (document.Image.PixelWidth <= 0 || document.Image.PixelHeight <= 0)
+        {
+            throw new InvalidDataException(
+                $"Sidecar JSON image dimensions must be positive (got {document.Image.PixelWidth}x{document.Image.PixelHeight})."
+            );
+        }
+
+        if (document.Bounds is null)
+        {
+            throw new InvalidDataException("Sidecar JSON field 'bounds' must not be null.");
+        }
+
+        if (document.Bounds.Any(b => b is null))
+        {
+            throw new InvalidDataException("Sidecar JSON field 'bounds' must not contain null entries.");
+        }
+
+        if (document.Theme is null)
+        {
+            throw new InvalidDataException("Sidecar JSON field 'theme' must not be null.");
+        }
+
+        if (document.Annotations is null)
+        {
+            throw new InvalidDataException("Sidecar JSON field 'annotations' must not be null.");
+        }
+
+        if (document.Annotations.Any(a => a is null))
+        {
+            throw new InvalidDataException("Sidecar JSON field 'annotations' must not contain null entries.");
         }
 
         return document;
@@ -266,7 +121,7 @@ public static class SidecarJson
             Directory.CreateDirectory(directory);
         }
 
-        await File.WriteAllTextAsync(full, Serialize(document), cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(full, Serialize(document), Utf8NoBom, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -278,7 +133,7 @@ public static class SidecarJson
     public static async Task<SidecarDocument> ReadAsync(string path, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var json = await File.ReadAllTextAsync(Path.GetFullPath(path), cancellationToken).ConfigureAwait(false);
+        var json = await File.ReadAllTextAsync(Path.GetFullPath(path), Utf8NoBom, cancellationToken).ConfigureAwait(false);
         return Deserialize(json);
     }
 

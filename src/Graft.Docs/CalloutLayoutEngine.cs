@@ -77,6 +77,11 @@ public static class CalloutLayoutEngine
     /// <returns>Estimated width and height in pixels.</returns>
     public static (double Width, double Height) EstimateBubbleSize(string label, double fontSize = 14.0)
     {
+        if (!double.IsFinite(fontSize) || fontSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "Font size must be finite and positive.");
+        }
+
         var safeLabel = label ?? string.Empty;
         var units = 0.0;
         foreach (var ch in safeLabel)
@@ -111,17 +116,47 @@ public static class CalloutLayoutEngine
         IReadOnlyList<PixelRect> existingBubbles
     )
     {
+        ArgumentNullException.ThrowIfNull(obstacles);
+        ArgumentNullException.ThrowIfNull(existingBubbles);
+
+        if (imageWidth <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(imageWidth), imageWidth, "Image width must be positive.");
+        }
+
+        if (imageHeight <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(imageHeight), imageHeight, "Image height must be positive.");
+        }
+
+        ValidateRect(target, requirePositiveSize: true, nameof(target));
+
+        if (!Enum.IsDefined(preferredPlacement))
+        {
+            throw new ArgumentOutOfRangeException(nameof(preferredPlacement), preferredPlacement, "Unsupported callout placement.");
+        }
+
+        for (var i = 0; i < obstacles.Count; i++)
+        {
+            ValidateRect(obstacles[i], requirePositiveSize: false, nameof(obstacles));
+        }
+
+        for (var i = 0; i < existingBubbles.Count; i++)
+        {
+            ValidateRect(existingBubbles[i], requirePositiveSize: false, nameof(existingBubbles));
+        }
+
         var (bubbleW, bubbleH) = EstimateBubbleSize(label);
-        bubbleW = Math.Min(bubbleW, Math.Max(1.0, imageWidth - (2 * MarginPx)));
-        bubbleH = Math.Min(bubbleH, Math.Max(1.0, imageHeight - (2 * MarginPx)));
+        bubbleW = Math.Min(bubbleW, Math.Min(imageWidth, Math.Max(1.0, imageWidth - (2 * MarginPx))));
+        bubbleH = Math.Min(bubbleH, Math.Min(imageHeight, Math.Max(1.0, imageHeight - (2 * MarginPx))));
 
         CalloutPlacement[] sides =
             preferredPlacement == CalloutPlacement.Auto
                 ? [CalloutPlacement.Top, CalloutPlacement.Bottom, CalloutPlacement.Right, CalloutPlacement.Left]
                 : [preferredPlacement];
 
-        ResolvedCalloutLayout best = default;
-        var bestScore = double.MaxValue;
+        ResolvedCalloutLayout? best = null;
+        var bestScore = double.PositiveInfinity;
 
         foreach (var side in sides)
         {
@@ -141,7 +176,7 @@ public static class CalloutLayoutEngine
             }
 
             var score = (clipPenalty * 10.0) + overlapPenalty;
-            if (score < bestScore)
+            if (best is null || score < bestScore)
             {
                 bestScore = score;
                 var (anchorX, anchorY) = AnchorPoint(target, side);
@@ -149,7 +184,7 @@ public static class CalloutLayoutEngine
             }
         }
 
-        return best;
+        return best!.Value;
     }
 
     private static PixelRect CandidateBubble(PixelRect target, double bubbleW, double bubbleH, CalloutPlacement side) =>
@@ -172,21 +207,41 @@ public static class CalloutLayoutEngine
             _ => (target.CenterX, target.Y),
         };
 
+    private static void ValidateRect(PixelRect rect, bool requirePositiveSize, string paramName)
+    {
+        if (!double.IsFinite(rect.X) || !double.IsFinite(rect.Y) || !double.IsFinite(rect.Width) || !double.IsFinite(rect.Height))
+        {
+            throw new ArgumentOutOfRangeException(paramName, rect, "Rectangle coordinates and dimensions must be finite.");
+        }
+
+        if (requirePositiveSize ? (rect.Width <= 0 || rect.Height <= 0) : (rect.Width < 0 || rect.Height < 0))
+        {
+            var requirement = requirePositiveSize ? "positive" : "non-negative";
+            throw new ArgumentOutOfRangeException(paramName, rect, $"Rectangle width and height must be {requirement}.");
+        }
+    }
+
+    private static double EffectiveMargin(double imageSize, double rectSize) => Math.Min(MarginPx, Math.Max(0.0, (imageSize - rectSize) / 2.0));
+
     private static double ComputeClipPenalty(PixelRect rect, int imageWidth, int imageHeight)
     {
-        var overflowLeft = Math.Max(0, MarginPx - rect.X);
-        var overflowTop = Math.Max(0, MarginPx - rect.Y);
-        var overflowRight = Math.Max(0, rect.Right - (imageWidth - MarginPx));
-        var overflowBottom = Math.Max(0, rect.Bottom - (imageHeight - MarginPx));
-        return (overflowLeft + overflowRight) * rect.Height + (overflowTop + overflowBottom) * rect.Width;
+        var marginX = EffectiveMargin(imageWidth, rect.Width);
+        var marginY = EffectiveMargin(imageHeight, rect.Height);
+        var overflowLeft = Math.Max(0, marginX - rect.X);
+        var overflowTop = Math.Max(0, marginY - rect.Y);
+        var overflowRight = Math.Max(0, rect.Right - (imageWidth - marginX));
+        var overflowBottom = Math.Max(0, rect.Bottom - (imageHeight - marginY));
+        return ((overflowLeft + overflowRight) * rect.Height) + ((overflowTop + overflowBottom) * rect.Width);
     }
 
     private static PixelRect Clamp(PixelRect rect, int imageWidth, int imageHeight)
     {
-        var maxX = Math.Max(MarginPx, imageWidth - MarginPx - rect.Width);
-        var maxY = Math.Max(MarginPx, imageHeight - MarginPx - rect.Height);
-        var x = Math.Clamp(rect.X, MarginPx, maxX);
-        var y = Math.Clamp(rect.Y, MarginPx, maxY);
+        var marginX = EffectiveMargin(imageWidth, rect.Width);
+        var marginY = EffectiveMargin(imageHeight, rect.Height);
+        var maxX = Math.Max(marginX, imageWidth - marginX - rect.Width);
+        var maxY = Math.Max(marginY, imageHeight - marginY - rect.Height);
+        var x = Math.Clamp(rect.X, marginX, maxX);
+        var y = Math.Clamp(rect.Y, marginY, maxY);
         return new PixelRect(x, y, rect.Width, rect.Height);
     }
 }
