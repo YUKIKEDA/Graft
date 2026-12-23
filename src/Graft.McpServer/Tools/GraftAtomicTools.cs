@@ -1294,6 +1294,32 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Waits until the number of elements matching the selector equals <paramref name="count"/>.
+    /// </summary>
+    /// <param name="count">Expected matching element count (&gt;= 0).</param>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_expect_count")]
+    [Description("Wait until the number of elements matching automationId or target selector equals count in the open session.")]
+    public Task<CallToolResult> ExpectCount(
+        [Description("Expected matching element count (>= 0).")] int count,
+        [Description("Target automation id. Omit when target is set.")] string? automationId = null,
+        [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectCountAsync(count, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["count"] = count }, selector));
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Captures a PNG screenshot of the current target window (or an element clip) and writes it to a path.
     /// </summary>
     /// <param name="path">Destination PNG path (optional; temp file when omitted).</param>

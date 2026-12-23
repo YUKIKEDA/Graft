@@ -76,6 +76,7 @@ public static class ScenarioJson
         [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "target", "toolTip"),
         [ScenarioActions.WaitFor] = Props("action", "automationId", "target"),
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
+        [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "target"),
         [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
         [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "row", "target", "value"),
         [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "row", "target"),
@@ -278,6 +279,7 @@ public static class ScenarioJson
             ScenarioActions.ExpectToolTip => CompileExpectToolTip(step, index),
             ScenarioActions.WaitFor => CompileWaitFor(step, index),
             ScenarioActions.ExpectGone => CompileExpectGone(step, index),
+            ScenarioActions.ExpectCount => CompileExpectCount(step, index),
             ScenarioActions.GetCellText => CompileGetCellText(step, index),
             ScenarioActions.SetCellValue => CompileSetCellValue(step, index),
             ScenarioActions.SelectCell => CompileSelectCell(step, index),
@@ -702,6 +704,9 @@ public static class ScenarioJson
     private static WaitForOperation CompileWaitFor(JsonElement step, int index) => new(RequireTarget(step, index));
 
     private static ExpectGoneOperation CompileExpectGone(JsonElement step, int index) => new(RequireTarget(step, index));
+
+    private static ExpectCountOperation CompileExpectCount(JsonElement step, int index) =>
+        new(RequireTarget(step, index), RequireNonNegativeInt(step, "count", index));
 
     private static GetCellTextOperation CompileGetCellText(JsonElement step, int index)
     {
