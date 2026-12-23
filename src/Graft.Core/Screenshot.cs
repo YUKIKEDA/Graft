@@ -8,7 +8,7 @@ namespace Graft.Core;
 public sealed class Screenshot
 {
     private readonly byte[] _pngBytes;
-    private readonly ScreenshotElementBounds[] _bounds;
+    private readonly IReadOnlyList<ScreenshotElementBounds> _bounds;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Screenshot"/> class.
@@ -56,6 +56,26 @@ public sealed class Screenshot
             throw new ArgumentOutOfRangeException(nameof(height), height, "Height must be positive.");
         }
 
+        if (pixelWidth is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pixelWidth), pixelWidth, "PixelWidth must be positive.");
+        }
+
+        if (pixelHeight is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pixelHeight), pixelHeight, "PixelHeight must be positive.");
+        }
+
+        if (dpiX is { } dx && (!double.IsFinite(dx) || dx <= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(dpiX), dpiX, "DpiX must be a positive finite number.");
+        }
+
+        if (dpiY is { } dy && (!double.IsFinite(dy) || dy <= 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(dpiY), dpiY, "DpiY must be a positive finite number.");
+        }
+
         Format = format;
         Width = width;
         Height = height;
@@ -64,7 +84,7 @@ public sealed class Screenshot
         PixelHeight = pixelHeight ?? height;
         DpiX = dpiX;
         DpiY = dpiY;
-        _bounds = bounds is null ? [] : bounds.ToArray();
+        _bounds = Array.AsReadOnly(bounds is null ? [] : bounds.ToArray());
     }
 
     /// <summary>

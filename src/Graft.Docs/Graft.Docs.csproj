@@ -5,6 +5,9 @@
     <PackageTags>graft;wpf;documentation;screenshots;svg</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Docs.Skia" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Graft.Core\Graft.Core.csproj" />
   </ItemGroup>
 </Project>

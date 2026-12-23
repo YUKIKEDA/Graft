@@ -70,27 +70,23 @@ internal static class WpfItemContainers
             return null;
         }
 
-        if (itemsControl.Items[index] is FrameworkElement directElement)
-        {
-            return directElement;
-        }
-
         WaitForContainersGenerated(itemsControl, timeout);
-        if (itemsControl.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement existing)
+        var container = itemsControl.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        if (container is not null && VisualTreeHelper.GetParent(container) is not null)
         {
-            return existing;
+            return container;
         }
 
         var virtualPanel = FindItemsHostVirtualizingPanel(itemsControl);
-        if (virtualPanel is null)
+        if (virtualPanel is not null)
         {
-            return null;
+            virtualPanel.BringIndexIntoViewPublic(index);
+            itemsControl.UpdateLayout();
+            WpfDispatch.Idle(itemsControl);
+            container = itemsControl.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
         }
 
-        virtualPanel.BringIndexIntoViewPublic(index);
-        itemsControl.UpdateLayout();
-        WpfDispatch.Idle(itemsControl);
-        return itemsControl.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        return container;
     }
 
     /// <summary>

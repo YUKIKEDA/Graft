@@ -49,11 +49,24 @@ public sealed partial class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when setCellValue succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or setCellValue failed.</exception>
-    public Task SetCellValueAsync(int row, int column, string value, CancellationToken cancellationToken = default)
+    public Task SetCellValueAsync(int row, int column, string value, CancellationToken cancellationToken = default) =>
+        SetCellValueAsync(row, column, value, redact: false, cancellationToken);
+
+    /// <summary>
+    /// Waits until the DataGrid is actionable, then sets a cell by column index.
+    /// </summary>
+    /// <param name="row">Zero-based row index.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="value">Replacement text (CheckBox: <c>True</c>/<c>False</c>).</param>
+    /// <param name="redact">When <see langword="true"/>, mask <paramref name="value"/> in logs, timelines, failure reports, and error messages.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setCellValue succeeds.</returns>
+    /// <exception cref="GraftException">Wait, resolve, or setCellValue failed.</exception>
+    public Task SetCellValueAsync(int row, int column, string value, bool redact, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfNegative(column);
-        return SetCellValueCoreAsync(row, column, columnKey: null, value, cancellationToken);
+        return SetCellValueCoreAsync(row, column, columnKey: null, value, redact, cancellationToken);
     }
 
     /// <summary>
@@ -65,11 +78,24 @@ public sealed partial class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when setCellValue succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or setCellValue failed.</exception>
-    public Task SetCellValueAsync(int row, string columnKey, string value, CancellationToken cancellationToken = default)
+    public Task SetCellValueAsync(int row, string columnKey, string value, CancellationToken cancellationToken = default) =>
+        SetCellValueAsync(row, columnKey, value, redact: false, cancellationToken);
+
+    /// <summary>
+    /// Waits until the DataGrid is actionable, then sets a cell by column Header.
+    /// </summary>
+    /// <param name="row">Zero-based row index.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="value">Replacement text (CheckBox: <c>True</c>/<c>False</c>).</param>
+    /// <param name="redact">When <see langword="true"/>, mask <paramref name="value"/> in logs, timelines, failure reports, and error messages.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setCellValue succeeds.</returns>
+    /// <exception cref="GraftException">Wait, resolve, or setCellValue failed.</exception>
+    public Task SetCellValueAsync(int row, string columnKey, string value, bool redact, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
-        return SetCellValueCoreAsync(row, column: null, columnKey, value, cancellationToken);
+        return SetCellValueCoreAsync(row, column: null, columnKey, value, redact, cancellationToken);
     }
 
     /// <summary>
@@ -202,9 +228,10 @@ public sealed partial class ElementQuery
             detail: (id, _) => columnKey is null ? $"{id}[{row},{column}]" : $"{id}[{row},{columnKey}]"
         );
 
-    private Task SetCellValueCoreAsync(int row, int? column, string? columnKey, string value, CancellationToken cancellationToken)
+    private Task SetCellValueCoreAsync(int row, int? column, string? columnKey, string value, bool redact, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(value);
+        var recorded = redact ? OperationLog.RedactedValue : value;
         return RunActionAsync(
             FailureSteps.SetCellValue,
             id =>
@@ -212,8 +239,9 @@ public sealed partial class ElementQuery
                     ? _session.Connection.SetCellValueAsync(id, row, column!.Value, value, cancellationToken)
                     : _session.Connection.SetCellValueAsync(id, row, columnKey, value, cancellationToken),
             cancellationToken,
-            expected: value,
-            detail: id => columnKey is null ? $"{id}[{row},{column}]={value}" : $"{id}[{row},{columnKey}]={value}"
+            expected: recorded,
+            detail: id => columnKey is null ? $"{id}[{row},{column}]={recorded}" : $"{id}[{row},{columnKey}]={recorded}",
+            secretToScrub: redact ? value : null
         );
     }
 

@@ -91,10 +91,10 @@ public static class ScenarioJson
             "toAutomationId"
         ),
         [ScenarioActions.WheelHuman] = Props("action", "automationId", "delta", "intervalMs", "moveDurationMs", "steps", "target"),
-        [ScenarioActions.SetValue] = Props("action", "automationId", "target", "value"),
+        [ScenarioActions.SetValue] = Props("action", "automationId", "redact", "target", "value"),
         [ScenarioActions.Toggle] = Props("action", "automationId", "target"),
-        [ScenarioActions.SendKeys] = Props("action", "automationId", "target", "text"),
-        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "target", "text"),
+        [ScenarioActions.SendKeys] = Props("action", "automationId", "redact", "target", "text"),
+        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "redact", "target", "text"),
         [ScenarioActions.PressKeys] = Props("action", "automationId", "keys", "target"),
         [ScenarioActions.Screenshot] = Props("action", "automationId", "path", "target"),
         [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "index", "target"),
@@ -132,7 +132,7 @@ public static class ScenarioJson
         [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "target"),
         [ScenarioActions.ExpectNoBindingErrors] = Props("action"),
         [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
-        [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "row", "target", "value"),
+        [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "redact", "row", "target", "value"),
         [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "row", "target"),
         [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "target", "value"),
         [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "target"),
@@ -716,7 +716,7 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] setValue requires string property 'value'.");
         }
 
-        return new SetValueOperation(automationId, valueElement.GetString() ?? string.Empty);
+        return new SetValueOperation(automationId, valueElement.GetString() ?? string.Empty, TryReadOptionalBoolean(step, "redact", index));
     }
 
     private static ToggleOperation CompileToggle(JsonElement step, int index) => new(RequireTarget(step, index));
@@ -729,7 +729,7 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] sendKeys requires string property 'text'.");
         }
 
-        return new SendKeysOperation(automationId, textElement.GetString() ?? string.Empty);
+        return new SendKeysOperation(automationId, textElement.GetString() ?? string.Empty, TryReadOptionalBoolean(step, "redact", index));
     }
 
     private static TypeHumanOperation CompileTypeHuman(JsonElement step, int index)
@@ -750,7 +750,7 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] typeHuman requires non-negative integer property 'delayMs'.");
         }
 
-        return new TypeHumanOperation(automationId, textElement.GetString() ?? string.Empty, delayMs);
+        return new TypeHumanOperation(automationId, textElement.GetString() ?? string.Empty, delayMs, TryReadOptionalBoolean(step, "redact", index));
     }
 
     private static PressKeysOperation CompilePressKeys(JsonElement step, int index)
@@ -997,7 +997,8 @@ public static class ScenarioJson
             RequireNonNegativeInt(step, "row", index),
             column,
             columnKey,
-            valueElement.GetString() ?? string.Empty
+            valueElement.GetString() ?? string.Empty,
+            TryReadOptionalBoolean(step, "redact", index)
         );
     }
 
@@ -1292,6 +1293,21 @@ public static class ScenarioJson
         }
 
         return new InvokeOpeningWindowOperation(automationId, waitForNewWindow);
+    }
+
+    private static bool TryReadOptionalBoolean(JsonElement step, string propertyName, int index)
+    {
+        if (!step.TryGetProperty(propertyName, out var element))
+        {
+            return false;
+        }
+
+        if (element.ValueKind != JsonValueKind.True && element.ValueKind != JsonValueKind.False)
+        {
+            throw Invalid($"steps[{index}].{propertyName} must be a boolean.");
+        }
+
+        return element.GetBoolean();
     }
 
     private static bool RequireBoolean(JsonElement step, string propertyName, int index)

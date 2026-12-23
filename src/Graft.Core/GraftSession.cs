@@ -220,7 +220,12 @@ public sealed class GraftSession : IAsyncDisposable
         try
         {
             await _connection.ResizeWindowAsync(width, height, windowId, cancellationToken).ConfigureAwait(false);
-            await RecordSuccessAsync(FailureSteps.ResizeWindow, $"width={width}, height={height}", cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.ResizeWindow,
+                    string.Create(CultureInfo.InvariantCulture, $"width={width}, height={height}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
         catch (GraftException ex) when (ex.Report is null)
         {
@@ -243,7 +248,12 @@ public sealed class GraftSession : IAsyncDisposable
         try
         {
             await _connection.MoveWindowAsync(left, top, windowId, cancellationToken).ConfigureAwait(false);
-            await RecordSuccessAsync(FailureSteps.MoveWindow, $"left={left}, top={top}", cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.MoveWindow,
+                    string.Create(CultureInfo.InvariantCulture, $"left={left}, top={top}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
         catch (GraftException ex) when (ex.Report is null)
         {
@@ -589,7 +599,12 @@ public sealed class GraftSession : IAsyncDisposable
                 meta.DpiY,
                 meta.Bounds
             );
-            await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{shot.PngBytes.Length}", cancellationToken, shot.PngBytes)
+            await RecordSuccessAsync(
+                    FailureSteps.Screenshot,
+                    $"{shot.Width}x{shot.Height}:{pngBytes.Length}",
+                    cancellationToken,
+                    _timeline is null ? null : pngBytes
+                )
                 .ConfigureAwait(false);
             return shot;
         }

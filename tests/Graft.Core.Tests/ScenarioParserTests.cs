@@ -1622,4 +1622,57 @@ public sealed class ScenarioParserTests
         Assert.Equal("#FF3B30", highlight.Color);
         Assert.IsType<ClearHighlightOperation>(scenario.Operations[2]);
     }
+
+    /// <summary>
+    /// setValue, sendKeys, typeHuman, and setCellValue accept optional boolean redact and reject non-boolean values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid Scenario JSON with redact=true and omitted redact on all four text-input operations
+    /// - Invalid Scenario JSON with string "true" for redact on each operation
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for the valid and invalid payloads
+    ///
+    /// Expected:
+    /// - Valid operations set Redact=true when specified and default to false when omitted
+    /// - Invalid non-boolean redact values throw GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void Parse_TextInputAndCellRedactFlag_CompilesAndValidatesBoolean()
+    {
+        const string validJson = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "setValue", "automationId": "Box", "value": "s1", "redact": true },
+                { "action": "setValue", "automationId": "Box", "value": "p1" },
+                { "action": "sendKeys", "automationId": "Box", "text": "s2", "redact": true },
+                { "action": "typeHuman", "automationId": "Box", "text": "s3", "delayMs": 0, "redact": true },
+                { "action": "setCellValue", "automationId": "Grid", "row": 0, "column": 1, "value": "s4", "redact": true }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(validJson);
+        Assert.True(Assert.IsType<SetValueOperation>(scenario.Operations[0]).Redact);
+        Assert.False(Assert.IsType<SetValueOperation>(scenario.Operations[1]).Redact);
+        Assert.True(Assert.IsType<SendKeysOperation>(scenario.Operations[2]).Redact);
+        Assert.True(Assert.IsType<TypeHumanOperation>(scenario.Operations[3]).Redact);
+        Assert.True(Assert.IsType<SetCellValueOperation>(scenario.Operations[4]).Redact);
+
+        string[] invalidSteps =
+        [
+            """{"action":"setValue","automationId":"Box","value":"x","redact":"true"}""",
+            """{"action":"sendKeys","automationId":"Box","text":"x","redact":1}""",
+            """{"action":"typeHuman","automationId":"Box","text":"x","delayMs":0,"redact":null}""",
+            """{"action":"setCellValue","automationId":"Grid","row":0,"column":0,"value":"x","redact":"yes"}""",
+        ];
+
+        foreach (var step in invalidSteps)
+        {
+            var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse($$"""{ "v": 1, "steps": [ {{step}} ] }"""));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
 }

@@ -53,6 +53,7 @@ internal sealed class FailureReportFactory
     /// <param name="proposeHealingCandidates">Optional candidate lookup from the captured tree.</param>
     /// <param name="innerException">Optional inner exception.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="redactDiagnostics">When <see langword="true"/>, omit tree, tree diff, healing candidates, screenshot captures, and app diagnostics so partially typed or written secrets cannot leak.</param>
     /// <param name="appDiagnostics">Optional pre-captured app diagnostics to attach without issuing another RPC.</param>
     /// <returns>The exception to throw.</returns>
     internal async Task<GraftException> CreateAsync(
@@ -67,81 +68,87 @@ internal sealed class FailureReportFactory
         Func<TreeNode?, IReadOnlyList<HealingCandidate>?>? proposeHealingCandidates = null,
         Exception? innerException = null,
         CancellationToken cancellationToken = default,
+        bool redactDiagnostics = false,
         IReadOnlyList<AppDiagnosticEntry>? appDiagnostics = null
     )
     {
         _timeline?.MarkFailed();
-        var tree = treeRoot;
-        if (tree is null)
+        TreeNode? tree = null;
+        string? screenshotPath = null;
+        IReadOnlyList<HealingCandidate>? healingCandidates = null;
+        TreeDiff? treeDiff = null;
+
+        if (!redactDiagnostics)
         {
+            tree = treeRoot;
+            if (tree is null)
+            {
+                try
+                {
+                    using var treeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    treeCts.CancelAfter(DiagnosticTimeout);
+                    tree = (await _connection.GetTreeAsync(treeCts.Token).ConfigureAwait(false)).Root;
+                }
+                catch (Exception)
+                {
+                    // Best-effort: GraftException, OperationCanceledException, IO, etc.
+                    // Must not replace the original failure being reported.
+                }
+            }
+
+            string? pendingPath = null;
             try
             {
-                using var treeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                treeCts.CancelAfter(DiagnosticTimeout);
-                tree = (await _connection.GetTreeAsync(treeCts.Token).ConfigureAwait(false)).Root;
+                using var shotCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                shotCts.CancelAfter(DiagnosticTimeout);
+                var (_, pngBytes) = await _connection.ScreenshotAsync(shotCts.Token).ConfigureAwait(false);
+                if (pngBytes is { Length: > 0 })
+                {
+                    pendingPath = Path.Combine(Path.GetTempPath(), $"graft-fail-{Guid.NewGuid():N}.png");
+                    await File.WriteAllBytesAsync(pendingPath, pngBytes, shotCts.Token).ConfigureAwait(false);
+                    screenshotPath = pendingPath;
+                }
             }
             catch (Exception)
             {
-                // Best-effort: GraftException, OperationCanceledException, IO, etc.
-                // Must not replace the original failure being reported.
-            }
-        }
+                if (pendingPath is not null)
+                {
+                    TryDeleteFile(pendingPath);
+                }
 
-        string? screenshotPath = null;
-        string? pendingPath = null;
-        try
-        {
-            using var shotCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            shotCts.CancelAfter(DiagnosticTimeout);
-            var (_, pngBytes) = await _connection.ScreenshotAsync(shotCts.Token).ConfigureAwait(false);
-            if (pngBytes is { Length: > 0 })
-            {
-                pendingPath = Path.Combine(Path.GetTempPath(), $"graft-fail-{Guid.NewGuid():N}.png");
-                await File.WriteAllBytesAsync(pendingPath, pngBytes, shotCts.Token).ConfigureAwait(false);
-                screenshotPath = pendingPath;
-            }
-        }
-        catch (Exception)
-        {
-            if (pendingPath is not null)
-            {
-                TryDeleteFile(pendingPath);
+                // Best-effort attachment; keep the original failure.
             }
 
-            // Best-effort attachment; keep the original failure.
-        }
-
-        IReadOnlyList<HealingCandidate>? healingCandidates = null;
-        try
-        {
-            healingCandidates = proposeHealingCandidates?.Invoke(tree);
-            if (healingCandidates is { Count: 0 })
-            {
-                healingCandidates = null;
-            }
-        }
-        catch (Exception)
-        {
-            // Best-effort attachment; keep the original failure.
-            healingCandidates = null;
-        }
-
-        TreeDiff? treeDiff = null;
-        if (tree is not null)
-        {
             try
             {
-                treeDiff = _treeBaseline.Diff(tree);
+                healingCandidates = proposeHealingCandidates?.Invoke(tree);
+                if (healingCandidates is { Count: 0 })
+                {
+                    healingCandidates = null;
+                }
             }
             catch (Exception)
             {
                 // Best-effort attachment; keep the original failure.
+                healingCandidates = null;
+            }
+
+            if (tree is not null)
+            {
+                try
+                {
+                    treeDiff = _treeBaseline.Diff(tree);
+                }
+                catch (Exception)
+                {
+                    // Best-effort attachment; keep the original failure.
+                }
             }
         }
 
         var hasPreCaptured = appDiagnostics is not null;
-        IReadOnlyList<AppDiagnosticEntry>? diagnostics = appDiagnostics is { Count: > 0 } ? appDiagnostics : null;
-        if (!hasPreCaptured && IncludeAppDiagnostics)
+        IReadOnlyList<AppDiagnosticEntry>? diagnostics = !redactDiagnostics && appDiagnostics is { Count: > 0 } ? appDiagnostics : null;
+        if (!redactDiagnostics && !hasPreCaptured && IncludeAppDiagnostics)
         {
             try
             {
