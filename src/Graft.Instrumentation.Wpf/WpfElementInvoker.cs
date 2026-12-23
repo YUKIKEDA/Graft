@@ -251,6 +251,14 @@ internal sealed class WpfElementInvoker : IElementInvoker
             return;
         }
 
+        // CheckBox, RadioButton, and ToggleButton implement IToggleProvider rather than IInvokeProvider;
+        // raising ButtonBase.ClickEvent alone skips OnToggle()/IsChecked updates.
+        if (element is ToggleButton toggleButton)
+        {
+            WpfElementToggler.ToggleControl(toggleButton);
+            return;
+        }
+
         if (element is ButtonBase buttonBase)
         {
             buttonBase.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, buttonBase));

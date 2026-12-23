@@ -47,17 +47,16 @@ internal sealed class WpfElementToggler : IElementToggler
         dispatcher.InvokeWithTimeout(() => ToggleOnUiThread(selector));
     }
 
-    private void ToggleOnUiThread(ElementSelector selector)
+    /// <summary>
+    /// Toggles a <see cref="ToggleButton"/> (or selects a <see cref="RadioButton"/>) and fires <c>Click</c> and <c>Command</c>.
+    /// </summary>
+    /// <param name="toggleButton">Target toggle control.</param>
+    internal static void ToggleControl(ToggleButton toggleButton)
     {
-        var (element, _) = WpfElementResolve.ResolveActionable(_resolver, selector);
-
-        if (WpfControlActions.TryToggle(element))
-        {
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(toggleButton);
 
         // Radio: select (do not flip off). Fire Click and Command so MVVM bindings run.
-        if (element is RadioButton radioButton)
+        if (toggleButton is RadioButton radioButton)
         {
             if (radioButton.IsChecked != true)
             {
@@ -71,18 +70,31 @@ internal sealed class WpfElementToggler : IElementToggler
 
         // ToggleButton (including CheckBox): IToggleProvider.Toggle() calls OnToggle() without
         // OnClick(), bypassing Click handlers and Command bindings. Update IsChecked and fire both.
+        toggleButton.IsChecked = toggleButton.IsThreeState
+            ? toggleButton.IsChecked switch
+            {
+                false => true,
+                true => null,
+                null => false,
+            }
+            : toggleButton.IsChecked != true;
+        FireClickAndCommand(toggleButton);
+        WpfDispatch.Idle(toggleButton);
+    }
+
+    private void ToggleOnUiThread(ElementSelector selector)
+    {
+        var (element, _) = WpfElementResolve.ResolveActionable(_resolver, selector);
+
+        if (WpfControlActions.TryToggle(element))
+        {
+            return;
+        }
+
+        // ToggleButton subclasses (RadioButton, CheckBox, ToggleButton).
         if (element is ToggleButton toggleButton)
         {
-            toggleButton.IsChecked = toggleButton.IsThreeState
-                ? toggleButton.IsChecked switch
-                {
-                    false => true,
-                    true => null,
-                    null => false,
-                }
-                : toggleButton.IsChecked != true;
-            FireClickAndCommand(toggleButton);
-            WpfDispatch.Idle(toggleButton);
+            ToggleControl(toggleButton);
             return;
         }
 
