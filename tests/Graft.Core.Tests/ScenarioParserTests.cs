@@ -1258,6 +1258,67 @@ public sealed class ScenarioParserTests
     }
 
     /// <summary>
+    /// All five human-paced mouse scenario actions compile into their typed operations with Q145 target/to support.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid JSON scenario containing moveHuman, clickHuman, doubleClickHuman, dragHuman, and wheelHuman steps
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - Each step compiles to its matching operation record with preserved numeric, easing, button, and selector values
+    /// </remarks>
+    [Fact]
+    public void Parse_HumanMouseActions_CompileTypedOperations()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.csproj" },
+                { "action": "moveHuman", "target": { "name": "HoverTarget" }, "durationMs": 200, "offsetX": 2.5, "offsetY": -1, "steps": 8, "easing": "linear", "curvature": 0.1 },
+                { "action": "clickHuman", "automationId": "Btn", "durationMs": 150, "button": "right", "pressMs": 60 },
+                { "action": "doubleClickHuman", "automationId": "Item", "durationMs": 120, "pressMs": 40, "intervalMs": 90 },
+                { "action": "dragHuman", "target": { "automationId": "Src" }, "to": { "automationId": "Dst" }, "durationMs": 300, "moveDurationMs": 100, "holdMs": 25 },
+                { "action": "wheelHuman", "automationId": "List", "delta": -360, "steps": 3, "intervalMs": 30, "moveDurationMs": 50 }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var move = Assert.IsType<MoveHumanOperation>(scenario.Operations[1]);
+        Assert.Equal("HoverTarget", move.Target.Name);
+        Assert.Equal(200, move.DurationMs);
+        Assert.Equal(2.5, move.OffsetX);
+        Assert.Equal(-1, move.OffsetY);
+        Assert.Equal(8, move.Steps);
+        Assert.Equal("linear", move.Easing);
+        Assert.Equal(0.1, move.Curvature);
+
+        var click = Assert.IsType<ClickHumanOperation>(scenario.Operations[2]);
+        Assert.Equal("right", click.Button);
+        Assert.Equal(60, click.PressMs);
+
+        var dbl = Assert.IsType<DoubleClickHumanOperation>(scenario.Operations[3]);
+        Assert.Equal(40, dbl.PressMs);
+        Assert.Equal(90, dbl.IntervalMs);
+
+        var drag = Assert.IsType<DragHumanOperation>(scenario.Operations[4]);
+        Assert.Equal("Src", drag.Target.AutomationId);
+        Assert.Equal("Dst", drag.To.AutomationId);
+        Assert.Equal(100, drag.MoveDurationMs);
+        Assert.Equal(25, drag.HoldMs);
+
+        var wheel = Assert.IsType<WheelHumanOperation>(scenario.Operations[5]);
+        Assert.Equal(-360, wheel.Delta);
+        Assert.Equal(3, wheel.Steps);
+        Assert.Equal(30, wheel.IntervalMs);
+        Assert.Equal(50, wheel.MoveDurationMs);
+    }
+
+    /// <summary>
     /// expectCount steps compile with automationId or nested target and a non-negative integer count.
     /// </summary>
     /// <remarks>

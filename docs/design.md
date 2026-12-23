@@ -168,6 +168,10 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
   `append` is later. `typeHuman` is `TypeHumanAsync(text, delay)` (wire `typeHuman`, `delayMs`).
   It SendInputs one Unicode scalar at a time. The gap is waited on the agent's request thread so UI debounce can run between characters.
   Existing text is not cleared. `SetValueAsync` / `SendKeysAsync` stay immediate
+- Human-paced mouse actions: `moveHuman` / `clickHuman` / `doubleClickHuman` / `dragHuman` / `wheelHuman` (issue #252).
+  Target resolution and window activation run on the UI thread; the `SendInput` interpolation and sleep loop runs on the agent request thread so intermediate `MouseMove` / `DragOver` / `ToolTipService` / wheel events process in real time, followed by a `ContextIdle` flush.
+  Trajectories are deterministic (`easeInOut` default or `linear`, optional quadratic Bezier `curvature`). `dragHuman` releases `LeftUp` in a best-effort `finally` block on failure.
+  Existing immediate mouse actions (`invoke`, `rightClick`, `doubleClick`, `hover`, `drag`, `clickAt`, `wheel`) are unchanged
 - SendInput click point: the Peer's clickable point, otherwise the center of the bounds. An offset is optional
 - DPI and coordinate conversion are centralized in the agent. Callers see only logical coordinates
 - Actions that walk the tree, use a pattern, or take a screenshot are **marshalled to the UI dispatcher and waited on synchronously**.

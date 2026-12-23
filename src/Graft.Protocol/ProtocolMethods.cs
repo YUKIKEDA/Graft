@@ -73,6 +73,31 @@ public static class ProtocolMethods
     public const string Wheel = "wheel";
 
     /// <summary>
+    /// Moves the cursor to an element along a deterministic eased trajectory (SendInput).
+    /// </summary>
+    public const string MoveHuman = "moveHuman";
+
+    /// <summary>
+    /// Moves the cursor to an element along a deterministic eased trajectory and clicks (SendInput).
+    /// </summary>
+    public const string ClickHuman = "clickHuman";
+
+    /// <summary>
+    /// Moves the cursor to an element along a deterministic eased trajectory and double-clicks (SendInput).
+    /// </summary>
+    public const string DoubleClickHuman = "doubleClickHuman";
+
+    /// <summary>
+    /// Drags from source to drop target along a deterministic eased trajectory (SendInput).
+    /// </summary>
+    public const string DragHuman = "dragHuman";
+
+    /// <summary>
+    /// Scrolls the mouse wheel over an element in paced steps (SendInput).
+    /// </summary>
+    public const string WheelHuman = "wheelHuman";
+
+    /// <summary>
     /// Replaces an element's value (e.g. TextBox) via <c>params.automationId</c> and <c>params.value</c>.
     /// </summary>
     public const string SetValue = "setValue";

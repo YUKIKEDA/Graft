@@ -185,6 +185,136 @@ internal sealed class WpfElementInvoker : IElementInvoker
     public void Wheel(ElementSelector selector, int delta) =>
         RunOnUiThread(selector, s => WpfInputInjection.WheelElement(ResolveActionableFrameworkElement(s), delta), ProtocolMethods.Wheel);
 
+    /// <inheritdoc />
+    public void MoveHuman(ElementSelector selector, HumanMouseMotion motion)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(motion);
+        InputInjector.ValidateMotion(motion);
+        var (element, point) = PrepareSinglePoint(selector, motion.OffsetX, motion.OffsetY, ProtocolMethods.MoveHuman);
+        InputInjector.MoveHuman(point.X, point.Y, motion);
+        FlushOnUiThread(element, ProtocolMethods.MoveHuman);
+    }
+
+    /// <inheritdoc />
+    public void ClickHuman(ElementSelector selector, HumanMouseMotion motion, string button, int pressMs)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(motion);
+        InputInjector.ValidateMotion(motion);
+        InputInjector.ValidateButton(button);
+        InputInjector.ValidateNonNegative(pressMs, "pressMs");
+        var (element, point) = PrepareSinglePoint(selector, motion.OffsetX, motion.OffsetY, ProtocolMethods.ClickHuman);
+        InputInjector.ClickHuman(point.X, point.Y, motion, button, pressMs);
+        FlushOnUiThread(element, ProtocolMethods.ClickHuman);
+    }
+
+    /// <inheritdoc />
+    public void DoubleClickHuman(ElementSelector selector, HumanMouseMotion motion, int pressMs, int intervalMs)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(motion);
+        InputInjector.ValidateMotion(motion);
+        InputInjector.ValidateNonNegative(pressMs, "pressMs");
+        InputInjector.ValidateNonNegative(intervalMs, "intervalMs");
+        var (element, point) = PrepareSinglePoint(selector, motion.OffsetX, motion.OffsetY, ProtocolMethods.DoubleClickHuman);
+        InputInjector.DoubleClickHuman(point.X, point.Y, motion, pressMs, intervalMs);
+        FlushOnUiThread(element, ProtocolMethods.DoubleClickHuman);
+    }
+
+    /// <inheritdoc />
+    public void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        ArgumentNullException.ThrowIfNull(motion);
+        InputInjector.ValidateMotion(motion);
+        InputInjector.ValidateNonNegative(moveDurationMs, "moveDurationMs");
+        InputInjector.ValidateNonNegative(holdMs, "holdMs");
+
+        var dispatcher = RequireDispatcher(ProtocolMethods.DragHuman);
+        FrameworkElement toElement = null!;
+        (int X, int Y) fromPoint = default;
+        (int X, int Y) toPoint = default;
+
+        void Prepare()
+        {
+            var fromElement = ResolveActionableFrameworkElement(from);
+            toElement = ResolveActionableFrameworkElement(to);
+            fromPoint = WpfInputInjection.PrepareScreenPoint(fromElement);
+            toPoint = WpfInputInjection.PrepareScreenPoint(toElement, activateWindow: false);
+        }
+
+        if (dispatcher.CheckAccess())
+        {
+            Prepare();
+        }
+        else
+        {
+            dispatcher.InvokeWithTimeout(Prepare);
+        }
+
+        InputInjector.DragHuman(fromPoint.X, fromPoint.Y, toPoint.X, toPoint.Y, motion, moveDurationMs, holdMs);
+        FlushOnUiThread(toElement, ProtocolMethods.DragHuman);
+    }
+
+    /// <inheritdoc />
+    public void WheelHuman(ElementSelector selector, int delta, int steps, int intervalMs, int moveDurationMs)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        InputInjector.ValidatePositive(steps, "steps");
+        InputInjector.ValidateNonNegative(intervalMs, "intervalMs");
+        InputInjector.ValidateNonNegative(moveDurationMs, "moveDurationMs");
+        var (element, point) = PrepareSinglePoint(selector, 0, 0, ProtocolMethods.WheelHuman);
+        InputInjector.WheelHuman(point.X, point.Y, delta, steps, intervalMs, moveDurationMs);
+        FlushOnUiThread(element, ProtocolMethods.WheelHuman);
+    }
+
+    private (FrameworkElement Element, (int X, int Y) Point) PrepareSinglePoint(
+        ElementSelector selector,
+        double offsetX,
+        double offsetY,
+        string operationName
+    )
+    {
+        var dispatcher = RequireDispatcher(operationName);
+        FrameworkElement element = null!;
+        (int X, int Y) point = default;
+
+        void Prepare()
+        {
+            element = ResolveActionableFrameworkElement(selector);
+            point = WpfInputInjection.PrepareScreenPoint(element, offsetX, offsetY);
+        }
+
+        if (dispatcher.CheckAccess())
+        {
+            Prepare();
+        }
+        else
+        {
+            dispatcher.InvokeWithTimeout(Prepare);
+        }
+
+        return (element, point);
+    }
+
+    private static void FlushOnUiThread(FrameworkElement element, string operationName)
+    {
+        var dispatcher = RequireDispatcher(operationName);
+        if (dispatcher.CheckAccess())
+        {
+            WpfInputInjection.FlushIdle(element);
+            return;
+        }
+
+        dispatcher.InvokeWithTimeout(() => WpfInputInjection.FlushIdle(element));
+    }
+
+    private static Dispatcher RequireDispatcher(string operationName) =>
+        Application.Current?.Dispatcher
+        ?? throw new ElementActionException(GraftErrorCodes.ActionFailed, $"WPF Application.Current is not available; cannot {operationName}.");
+
     private static T InvokeOnUi<T>(Dispatcher dispatcher, Func<T> action) =>
         dispatcher.CheckAccess() ? action() : dispatcher.InvokeWithTimeout(action);
 
