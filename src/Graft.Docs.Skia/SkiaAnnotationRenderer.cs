@@ -19,7 +19,27 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        using var decoded = SKBitmap.Decode(document.Screenshot.PngBytes) ?? throw new InvalidDataException("Failed to decode screenshot PNG bytes.");
+        var theme = document.Theme;
+        SvgRenderer.ValidateTheme(theme);
+
+        var pngBytes = document.Screenshot.PngBytes;
+        if (pngBytes is null || pngBytes.Length == 0)
+        {
+            throw new InvalidDataException("Screenshot PNG bytes must not be empty.");
+        }
+
+        using var encodedData = SKData.CreateCopy(pngBytes);
+        using var codec = SKCodec.Create(encodedData) ?? throw new InvalidDataException("Failed to decode screenshot PNG bytes.");
+        if (codec.EncodedFormat != SKEncodedImageFormat.Png)
+        {
+            throw new InvalidDataException($"Expected PNG screenshot bytes, got {codec.EncodedFormat}.");
+        }
+
+        using var decoded = SKBitmap.Decode(codec) ?? throw new InvalidDataException("Failed to decode screenshot PNG bytes.");
+        if (decoded.Width <= 0 || decoded.Height <= 0)
+        {
+            throw new InvalidDataException("Decoded screenshot PNG dimensions must be positive.");
+        }
 
         var width = decoded.Width;
         var height = decoded.Height;
@@ -33,8 +53,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
 
         // Apply redactions destructively directly to workingBitmap pixels before drawing any overlays.
-        var theme = document.Theme;
-        var redactColor = ParseColor(theme.RedactColor, new SKColor(15, 23, 42, 255));
+        var redactColor = ParseColor(theme.RedactColor, new SKColor(15, 23, 42, 255), nameof(AnnotationTheme.RedactColor));
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.RedactType, StringComparison.Ordinal)))
         {
             var bounds = document.GetBounds(annotation.TargetId!);
@@ -50,10 +69,10 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                     ApplySolidRedaction(workingBitmap, rect, redactColor);
                     break;
                 case RedactionMode.Pixelate:
-                    ApplyPixelateRedaction(workingBitmap, rect);
+                    ApplyPixelateRedaction(workingBitmap, rect, redactColor);
                     break;
                 case RedactionMode.Blur:
-                    ApplyBlurRedaction(workingBitmap, rect);
+                    ApplyBlurRedaction(workingBitmap, rect, redactColor);
                     break;
             }
         }
@@ -63,12 +82,12 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         canvas.Clear(SKColors.Transparent);
         canvas.DrawBitmap(workingBitmap, 0, 0);
 
-        var accent = ParseColor(theme.AccentColor, new SKColor(37, 99, 235, 255));
+        var accent = ParseColor(theme.AccentColor, new SKColor(37, 99, 235, 255), nameof(AnnotationTheme.AccentColor));
         var cornerRadius = (float)(theme.CornerRadius ?? 6.0);
         var strokeWidth = (float)Math.Max(1.0, theme.StrokeWidth);
 
         DrawSpotlightMask(canvas, document, width, height, cornerRadius);
-        DrawHighlights(canvas, document, accent, cornerRadius, strokeWidth);
+        DrawHighlights(canvas, document, width, height, accent, cornerRadius, strokeWidth);
         DrawArrows(canvas, document, accent, strokeWidth, theme.FontFamily);
         DrawCallouts(canvas, document, width, height, accent, cornerRadius, strokeWidth, theme);
         DrawBadges(canvas, document, width, height, accent, theme);
@@ -78,7 +97,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         return encoded.ToArray();
     }
 
-    internal static SKColor ParseColor(string? value, SKColor fallback)
+    internal static SKColor ParseColor(string? value, SKColor fallback, string paramName = "color")
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -86,33 +105,9 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
 
         var trimmed = value.Trim();
-        if (trimmed.StartsWith("rgba(", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(')'))
+        if (SvgRenderer.TryParseColorBytes(trimmed, paramName, out var r, out var g, out var b, out var a))
         {
-            var parts = trimmed[5..^1].Split(',', StringSplitOptions.TrimEntries);
-            if (
-                parts.Length == 4
-                && byte.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var r)
-                && byte.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var g)
-                && byte.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var b)
-                && double.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var a)
-            )
-            {
-                return new SKColor(r, g, b, (byte)Math.Clamp(Math.Round(a * 255.0), 0, 255));
-            }
-        }
-
-        if (trimmed.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(')'))
-        {
-            var parts = trimmed[4..^1].Split(',', StringSplitOptions.TrimEntries);
-            if (
-                parts.Length == 3
-                && byte.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var r)
-                && byte.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var g)
-                && byte.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var b)
-            )
-            {
-                return new SKColor(r, g, b, 255);
-            }
+            return new SKColor(r, g, b, a);
         }
 
         return SKColor.TryParse(trimmed, out var parsed) ? parsed : fallback;
@@ -120,10 +115,10 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 
     private static SKRectI ClampRect(SidecarBounds bounds, int width, int height)
     {
-        var left = Math.Clamp(bounds.X, 0, width);
-        var top = Math.Clamp(bounds.Y, 0, height);
-        var right = Math.Clamp(bounds.X + bounds.Width, 0, width);
-        var bottom = Math.Clamp(bounds.Y + bounds.Height, 0, height);
+        var left = (int)Math.Clamp((long)bounds.X, 0, width);
+        var top = (int)Math.Clamp((long)bounds.Y, 0, height);
+        var right = (int)Math.Clamp((long)bounds.X + bounds.Width, 0, width);
+        var bottom = (int)Math.Clamp((long)bounds.Y + bounds.Height, 0, height);
         if (right <= left || bottom <= top)
         {
             return SKRectI.Empty;
@@ -144,15 +139,32 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
     }
 
-    private static void ApplyPixelateRedaction(SKBitmap bitmap, SKRectI rect)
+    private static void ApplyPixelateRedaction(SKBitmap bitmap, SKRectI rect, SKColor fallbackSolidColor)
     {
-        var blockSize = Math.Clamp(Math.Min(rect.Width, rect.Height) / 4, MinPixelateBlockSize, MaxPixelateBlockSize);
-        for (var by = rect.Top; by < rect.Bottom; by += blockSize)
+        // Regions narrower than MinPixelateBlockSize cannot form a meaningful mosaic block without preserving single-pixel edges.
+        if (rect.Width < MinPixelateBlockSize || rect.Height < MinPixelateBlockSize)
         {
-            var yEnd = Math.Min(by + blockSize, rect.Bottom);
-            for (var bx = rect.Left; bx < rect.Right; bx += blockSize)
+            ApplySolidRedaction(bitmap, rect, fallbackSolidColor);
+            return;
+        }
+
+        var blockSize = Math.Clamp(Math.Min(rect.Width, rect.Height) / 4, MinPixelateBlockSize, MaxPixelateBlockSize);
+        for (var by = rect.Top; by < rect.Bottom; )
+        {
+            var yEnd = by + blockSize;
+            if (rect.Bottom - yEnd < blockSize)
             {
-                var xEnd = Math.Min(bx + blockSize, rect.Right);
+                yEnd = rect.Bottom;
+            }
+
+            for (var bx = rect.Left; bx < rect.Right; )
+            {
+                var xEnd = bx + blockSize;
+                if (rect.Right - xEnd < blockSize)
+                {
+                    xEnd = rect.Right;
+                }
+
                 long sumR = 0,
                     sumG = 0,
                     sumB = 0,
@@ -174,6 +186,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 
                 if (count == 0)
                 {
+                    bx = xEnd;
                     continue;
                 }
 
@@ -185,11 +198,15 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                         bitmap.SetPixel(x, y, avg);
                     }
                 }
+
+                bx = xEnd;
             }
+
+            by = yEnd;
         }
     }
 
-    private static void ApplyBlurRedaction(SKBitmap bitmap, SKRectI rect)
+    private static void ApplyBlurRedaction(SKBitmap bitmap, SKRectI rect, SKColor fallbackSolidColor)
     {
         // Downsample first so high-contrast text edges are irreversibly destroyed before Gaussian smoothing.
         var tinyW = Math.Max(1, rect.Width / 8);
@@ -203,14 +220,14 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         using var downsampled = region.Resize(new SKImageInfo(tinyW, tinyH, SKColorType.Rgba8888, SKAlphaType.Premul), SKSamplingOptions.Default);
         if (downsampled is null)
         {
-            ApplyPixelateRedaction(bitmap, rect);
+            ApplyPixelateRedaction(bitmap, rect, fallbackSolidColor);
             return;
         }
 
         using var blurredSurface = SKSurface.Create(new SKImageInfo(rect.Width, rect.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
         if (blurredSurface is null)
         {
-            ApplyPixelateRedaction(bitmap, rect);
+            ApplyPixelateRedaction(bitmap, rect, fallbackSolidColor);
             return;
         }
 
@@ -225,7 +242,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         using var blurredBitmap = SKBitmap.FromImage(blurredImage);
         if (blurredBitmap is null)
         {
-            ApplyPixelateRedaction(bitmap, rect);
+            ApplyPixelateRedaction(bitmap, rect, fallbackSolidColor);
             return;
         }
 
@@ -244,7 +261,8 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             .Annotations.Where(a =>
                 string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight && a.TargetId is not null
             )
-            .Select(a => document.GetBounds(a.TargetId!))
+            .Select(a => ClampRect(document.GetBounds(a.TargetId!), width, height))
+            .Where(rect => !rect.IsEmpty)
             .ToList();
 
         if (spotlightTargets.Count == 0)
@@ -252,7 +270,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             return;
         }
 
-        var dimColor = ParseColor(document.Theme.SpotlightColor, new SKColor(15, 23, 42, 115));
+        var dimColor = ParseColor(document.Theme.SpotlightColor, new SKColor(15, 23, 42, 115), nameof(AnnotationTheme.SpotlightColor));
         using var layerPaint = new SKPaint();
         using var dimPaint = new SKPaint { Color = dimColor, Style = SKPaintStyle.Fill };
         canvas.SaveLayer(layerPaint);
@@ -261,18 +279,21 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         using var clearPaint = new SKPaint { BlendMode = SKBlendMode.Clear, IsAntialias = true };
         foreach (var target in spotlightTargets)
         {
-            canvas.DrawRoundRect(
-                new SKRect(target.X, target.Y, target.X + target.Width, target.Y + target.Height),
-                cornerRadius,
-                cornerRadius,
-                clearPaint
-            );
+            canvas.DrawRoundRect(new SKRect(target.Left, target.Top, target.Right, target.Bottom), cornerRadius, cornerRadius, clearPaint);
         }
 
         canvas.Restore();
     }
 
-    private static void DrawHighlights(SKCanvas canvas, AnnotatedScreenshot document, SKColor accent, float cornerRadius, float strokeWidth)
+    private static void DrawHighlights(
+        SKCanvas canvas,
+        AnnotatedScreenshot document,
+        int width,
+        int height,
+        SKColor accent,
+        float cornerRadius,
+        float strokeWidth
+    )
     {
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 4, 4, new SKColor(0, 0, 0, 64));
         using var paint = new SKPaint
@@ -286,8 +307,13 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal)))
         {
-            var b = document.GetBounds(annotation.TargetId!);
-            canvas.DrawRoundRect(new SKRect(b.X, b.Y, b.X + b.Width, b.Y + b.Height), cornerRadius, cornerRadius, paint);
+            var rect = ClampRect(document.GetBounds(annotation.TargetId!), width, height);
+            if (rect.IsEmpty)
+            {
+                continue;
+            }
+
+            canvas.DrawRoundRect(new SKRect(rect.Left, rect.Top, rect.Right, rect.Bottom), cornerRadius, cornerRadius, paint);
         }
     }
 
@@ -356,8 +382,8 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
     {
         var obstacles = document.Bounds.Select(b => new PixelRect(b.X, b.Y, b.Width, b.Height)).ToList();
         var placed = new List<PixelRect>();
-        var bg = ParseColor(theme.CalloutBackgroundColor, SKColors.White);
-        var fg = ParseColor(theme.CalloutTextColor, new SKColor(15, 23, 42, 255));
+        var bg = ParseColor(theme.CalloutBackgroundColor, SKColors.White, nameof(AnnotationTheme.CalloutBackgroundColor));
+        var fg = ParseColor(theme.CalloutTextColor, new SKColor(15, 23, 42, 255), nameof(AnnotationTheme.CalloutTextColor));
 
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 5, 5, new SKColor(0, 0, 0, 72));
         using var fillPaint = new SKPaint
@@ -418,7 +444,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 
     private static void DrawBadges(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, SKColor accent, AnnotationTheme theme)
     {
-        var badgeText = ParseColor(theme.BadgeTextColor, SKColors.White);
+        var badgeText = ParseColor(theme.BadgeTextColor, SKColors.White, nameof(AnnotationTheme.BadgeTextColor));
         var radius = (float)Math.Max(8.0, theme.BadgeRadius);
 
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 4, 4, new SKColor(0, 0, 0, 80));

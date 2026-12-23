@@ -34,6 +34,7 @@ $tests = @(
     "tests/Graft.Instrumentation.Wpf.Tests/Graft.Instrumentation.Wpf.Tests.csproj",
     "tests/Graft.Core.Tests/Graft.Core.Tests.csproj",
     "tests/Graft.Docs.Tests/Graft.Docs.Tests.csproj",
+    "tests/Graft.Docs.Skia.Tests/Graft.Docs.Skia.Tests.csproj",
     "tests/Graft.McpServer.Tests/Graft.McpServer.Tests.csproj"
 )
 

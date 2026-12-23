@@ -25,6 +25,11 @@ internal static class SvgRenderer
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     );
 
+    private static readonly Regex RgbRegex = new(
+        @"^\s*rgb\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
+
     public static string Render(AnnotatedScreenshot document, bool embedPng, SvgVersion version)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -341,28 +346,7 @@ internal static class SvgRenderer
         return SerializeUtf8(doc);
     }
 
-    private static string SerializeUtf8(XDocument doc)
-    {
-        using var stream = new MemoryStream();
-        using (
-            var writer = XmlWriter.Create(
-                stream,
-                new XmlWriterSettings
-                {
-                    Encoding = Utf8NoBom,
-                    Indent = true,
-                    OmitXmlDeclaration = false,
-                }
-            )
-        )
-        {
-            doc.Save(writer);
-        }
-
-        return Utf8NoBom.GetString(stream.ToArray());
-    }
-
-    private static void ValidateTheme(AnnotationTheme theme)
+    internal static void ValidateTheme(AnnotationTheme theme)
     {
         ArgumentNullException.ThrowIfNull(theme);
         ValidateRequiredThemeText(theme.AccentColor, nameof(AnnotationTheme.AccentColor));
@@ -401,6 +385,109 @@ internal static class SvgRenderer
         ValidateOptionalThemeColor(theme.CalloutBackgroundColor, nameof(AnnotationTheme.CalloutBackgroundColor));
         ValidateOptionalThemeColor(theme.CalloutTextColor, nameof(AnnotationTheme.CalloutTextColor));
         ValidateOptionalThemeColor(theme.RedactColor, nameof(AnnotationTheme.RedactColor));
+    }
+
+    internal static bool TryParseColorBytes(string value, string paramName, out byte r, out byte g, out byte b, out byte a)
+    {
+        r = 0;
+        g = 0;
+        b = 0;
+        a = 255;
+
+        var trimmed = value.Trim();
+        if (trimmed.StartsWith("rgba(", StringComparison.OrdinalIgnoreCase))
+        {
+            var match = RgbaRegex.Match(trimmed);
+            if (!match.Success)
+            {
+                throw new ArgumentException($"Theme color '{value}' is not a valid rgba() value.", paramName);
+            }
+
+            r = ParseRgbChannelByte(match.Groups[1].Value, paramName, value);
+            g = ParseRgbChannelByte(match.Groups[2].Value, paramName, value);
+            b = ParseRgbChannelByte(match.Groups[3].Value, paramName, value);
+            var alpha = ParseAlpha(match.Groups[4].Value, paramName, value);
+            a = (byte)Math.Clamp(Math.Round(alpha * 255.0), 0, 255);
+            return true;
+        }
+
+        if (trimmed.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase))
+        {
+            var match = RgbRegex.Match(trimmed);
+            if (!match.Success)
+            {
+                throw new ArgumentException($"Theme color '{value}' is not a valid rgb() value.", paramName);
+            }
+
+            r = ParseRgbChannelByte(match.Groups[1].Value, paramName, value);
+            g = ParseRgbChannelByte(match.Groups[2].Value, paramName, value);
+            b = ParseRgbChannelByte(match.Groups[3].Value, paramName, value);
+            a = 255;
+            return true;
+        }
+
+        if (trimmed.StartsWith('#'))
+        {
+            var hex = trimmed.AsSpan(1);
+            if (hex.Length == 3 && IsHex(hex))
+            {
+                r = (byte)(Uri.FromHex(hex[0]) * 17);
+                g = (byte)(Uri.FromHex(hex[1]) * 17);
+                b = (byte)(Uri.FromHex(hex[2]) * 17);
+                a = 255;
+                return true;
+            }
+
+            if (hex.Length == 4 && IsHex(hex))
+            {
+                r = (byte)(Uri.FromHex(hex[0]) * 17);
+                g = (byte)(Uri.FromHex(hex[1]) * 17);
+                b = (byte)(Uri.FromHex(hex[2]) * 17);
+                a = (byte)(Uri.FromHex(hex[3]) * 17);
+                return true;
+            }
+
+            if (hex.Length == 6 && IsHex(hex))
+            {
+                r = byte.Parse(hex[0..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                g = byte.Parse(hex[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                b = byte.Parse(hex[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                a = 255;
+                return true;
+            }
+
+            if (hex.Length == 8 && IsHex(hex))
+            {
+                r = byte.Parse(hex[0..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                g = byte.Parse(hex[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                b = byte.Parse(hex[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                a = byte.Parse(hex[6..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string SerializeUtf8(XDocument doc)
+    {
+        using var stream = new MemoryStream();
+        using (
+            var writer = XmlWriter.Create(
+                stream,
+                new XmlWriterSettings
+                {
+                    Encoding = Utf8NoBom,
+                    Indent = true,
+                    OmitXmlDeclaration = false,
+                }
+            )
+        )
+        {
+            doc.Save(writer);
+        }
+
+        return Utf8NoBom.GetString(stream.ToArray());
     }
 
     private static void ValidateRequiredThemeText(string? value, string paramName)
@@ -456,6 +543,20 @@ internal static class SvgRenderer
             return ($"rgb({r}, {g}, {b})", alpha < 1.0 ? alpha : null);
         }
 
+        if (trimmed.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase))
+        {
+            var match = RgbRegex.Match(trimmed);
+            if (!match.Success)
+            {
+                throw new ArgumentException($"Theme color '{value}' is not a valid rgb() value.", paramName);
+            }
+
+            var r = ParseRgbChannel(match.Groups[1].Value, paramName, value);
+            var g = ParseRgbChannel(match.Groups[2].Value, paramName, value);
+            var b = ParseRgbChannel(match.Groups[3].Value, paramName, value);
+            return ($"rgb({r}, {g}, {b})", null);
+        }
+
         if (trimmed.StartsWith('#'))
         {
             var hex = trimmed.AsSpan(1);
@@ -477,7 +578,21 @@ internal static class SvgRenderer
         return (trimmed, null);
     }
 
+    private static byte ParseRgbChannelByte(string token, string paramName, string originalColor)
+    {
+        var (value, isPercent) = ParseRgbChannelValue(token, paramName, originalColor);
+        var scaled = isPercent ? value * 255.0 / 100.0 : value;
+        return (byte)Math.Clamp(Math.Round(scaled), 0, 255);
+    }
+
     private static string ParseRgbChannel(string token, string paramName, string originalColor)
+    {
+        var (value, isPercent) = ParseRgbChannelValue(token, paramName, originalColor);
+        var formatted = value.ToString("0.###", CultureInfo.InvariantCulture);
+        return isPercent ? $"{formatted}%" : formatted;
+    }
+
+    private static (double Value, bool IsPercent) ParseRgbChannelValue(string token, string paramName, string originalColor)
     {
         var trimmed = token.Trim();
         if (trimmed.EndsWith('%'))
@@ -493,7 +608,7 @@ internal static class SvgRenderer
                 throw new ArgumentException($"Theme color '{originalColor}' has an invalid channel value '{trimmed}'.", paramName);
             }
 
-            return $"{pct.ToString("0.###", CultureInfo.InvariantCulture)}%";
+            return (pct, true);
         }
 
         if (
@@ -506,7 +621,7 @@ internal static class SvgRenderer
             throw new ArgumentException($"Theme color '{originalColor}' has an invalid channel value '{trimmed}'.", paramName);
         }
 
-        return channel.ToString("0.###", CultureInfo.InvariantCulture);
+        return (channel, false);
     }
 
     private static double ParseAlpha(string token, string paramName, string originalColor)
