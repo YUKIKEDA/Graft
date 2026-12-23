@@ -384,6 +384,7 @@ public sealed class WpfUiCaptureTests
             WpfScreenshotGeometryTests.Exercise();
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
+            WpfAppDiagnosticsTests.Exercise(window);
         }
         finally
         {

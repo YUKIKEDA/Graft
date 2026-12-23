@@ -37,7 +37,6 @@ public static class WpfGraft
             var windows = new WpfWindowHost();
             var resolver = new WpfElementResolver(windows);
             var diagnostics = new WpfAppDiagnostics();
-            diagnostics.Attach();
             _diagnostics = diagnostics;
             Agent.Use(
                 new AgentBackend

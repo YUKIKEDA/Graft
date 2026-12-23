@@ -139,8 +139,9 @@ internal sealed class FailureReportFactory
             }
         }
 
+        var hasPreCaptured = appDiagnostics is not null;
         IReadOnlyList<AppDiagnosticEntry>? diagnostics = appDiagnostics is { Count: > 0 } ? appDiagnostics : null;
-        if (diagnostics is null && IncludeAppDiagnostics)
+        if (!hasPreCaptured && IncludeAppDiagnostics)
         {
             try
             {
