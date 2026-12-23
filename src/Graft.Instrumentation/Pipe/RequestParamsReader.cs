@@ -233,6 +233,41 @@ internal static class RequestParamsReader
         return (ToSelector(parsed.Value), delta, steps, intervalMs, moveDurationMs);
     }
 
+    public static (ElementSelector Selector, ActionabilityCheckOptions Options) ReadWaitForStable(JsonElement? paramsElement)
+    {
+        var parsed = Read<WaitForStableParams>(paramsElement);
+        var stableFrames = parsed.Value.StableFrames ?? ActionabilityCheckOptions.DefaultStableFrames;
+        if (stableFrames < 2)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.stableFrames must be an integer >= 2.");
+        }
+
+        var frameIntervalMs = parsed.Value.FrameIntervalMs ?? ActionabilityCheckOptions.DefaultFrameIntervalMs;
+        RequireNonNegativeAction(frameIntervalMs, "frameIntervalMs");
+
+        var timeoutMs = parsed.Value.TimeoutMs ?? ActionabilityCheckOptions.DefaultTimeoutMs;
+        if (timeoutMs <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.timeoutMs must be a positive integer.");
+        }
+
+        var tolerance = parsed.Value.Tolerance ?? ActionabilityCheckOptions.DefaultTolerance;
+        if (!double.IsFinite(tolerance) || tolerance < 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.tolerance must be a finite non-negative number.");
+        }
+
+        var options = new ActionabilityCheckOptions
+        {
+            StableFrames = stableFrames,
+            FrameIntervalMs = frameIntervalMs,
+            TimeoutMs = timeoutMs,
+            CheckOcclusion = parsed.Value.CheckOcclusion ?? false,
+            Tolerance = tolerance,
+        };
+        return (ToSelector(parsed.Value), options);
+    }
+
     public static (ElementSelector Selector, string Value) ReadSetValue(JsonElement? paramsElement)
     {
         var parsed = Read<SetValueParams>(paramsElement);

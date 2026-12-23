@@ -102,6 +102,18 @@ public sealed class RequestParamsRoundTripTests
             },
             "intervalMs"
         );
+        AssertRoundTrip(
+            new WaitForStableParams
+            {
+                AutomationId = "Panel",
+                StableFrames = 4,
+                FrameIntervalMs = 20,
+                TimeoutMs = 2000,
+                CheckOcclusion = true,
+                Tolerance = 0.5,
+            },
+            "checkOcclusion"
+        );
         AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value");
         AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text");
         AssertRoundTrip(

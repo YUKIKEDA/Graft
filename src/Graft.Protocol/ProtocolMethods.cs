@@ -98,6 +98,11 @@ public static class ProtocolMethods
     public const string WheelHuman = "wheelHuman";
 
     /// <summary>
+    /// Waits until an element's bounding box stabilizes and optionally verifies hit-test occlusion.
+    /// </summary>
+    public const string WaitForStable = "waitForStable";
+
+    /// <summary>
     /// Replaces an element's value (e.g. TextBox) via <c>params.automationId</c> and <c>params.value</c>.
     /// </summary>
     public const string SetValue = "setValue";

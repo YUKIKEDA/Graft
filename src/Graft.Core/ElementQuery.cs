@@ -19,6 +19,24 @@ public sealed class ElementQuery
 {
     internal static readonly TimeSpan NameMatchTimeout = TimeSpan.FromSeconds(1);
 
+    private static readonly HashSet<string> ActionabilityCheckedSteps = new(StringComparer.Ordinal)
+    {
+        FailureSteps.Invoke,
+        FailureSteps.InvokeOpeningWindow,
+        FailureSteps.RightClick,
+        FailureSteps.DoubleClick,
+        FailureSteps.Hover,
+        FailureSteps.Drag,
+        FailureSteps.ClickAt,
+        FailureSteps.Wheel,
+        FailureSteps.MoveHuman,
+        FailureSteps.ClickHuman,
+        FailureSteps.DoubleClickHuman,
+        FailureSteps.DragHuman,
+        FailureSteps.WheelHuman,
+        FailureSteps.Toggle,
+    };
+
     private readonly AsyncLocal<CallState?> _call = new();
     private readonly SessionContext _session;
     private readonly Selector _selector;
@@ -383,6 +401,48 @@ public sealed class ElementQuery
             id => _session.Connection.WheelHumanAsync(id, delta, steps, intervalMs, moveDurationMs, cancellationToken),
             cancellationToken,
             detail: id => $"{id}:{delta}x{steps}"
+        );
+    }
+
+    /// <summary>
+    /// Waits until the element is present, its bounding box stabilizes across consecutive frames,
+    /// and optionally verifies the click point is not occluded by another visual.
+    /// </summary>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="sampleInterval">Optional delay between samples.</param>
+    /// <param name="checkOcclusion">Whether to verify visual hit-test occlusion.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta.</param>
+    /// <param name="timeout">Optional maximum wait budget (defaults to <see cref="WaitOptions.ActionTimeout"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
+    public Task WaitForStableAsync(
+        int? stableFrames = null,
+        TimeSpan? sampleInterval = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var opts = _session.WaitOptions;
+        var resolvedFrames = stableFrames ?? opts.StableFrames;
+        var resolvedIntervalMs = (int)Math.Max(0, (sampleInterval ?? opts.StabilitySampleInterval).TotalMilliseconds);
+        var resolvedTimeoutMs = (int)Math.Max(1, Math.Min(int.MaxValue, (timeout ?? opts.ResolvedActionTimeout).TotalMilliseconds));
+        var resolvedTolerance = tolerance ?? opts.StabilityTolerance;
+        return RunActionAsync(
+            FailureSteps.WaitForStable,
+            id =>
+                _session.Connection.WaitForStableAsync(
+                    id,
+                    resolvedFrames,
+                    resolvedIntervalMs,
+                    resolvedTimeoutMs,
+                    checkOcclusion,
+                    resolvedTolerance,
+                    cancellationToken
+                ),
+            cancellationToken,
+            detail: id => $"{id};frames={resolvedFrames};occlusion={checkOcclusion}"
         );
     }
 
@@ -1770,6 +1830,24 @@ public sealed class ElementQuery
         var label = DescribeQuery(target);
         try
         {
+            var waitOpts = _session.WaitOptions;
+            if ((waitOpts.RequireStable || waitOpts.RequireUnoccluded) && ActionabilityCheckedSteps.Contains(step))
+            {
+                var timeoutMs = (int)Math.Max(1, Math.Min(int.MaxValue, waitOpts.ResolvedActionTimeout.TotalMilliseconds));
+                var intervalMs = (int)Math.Max(0, waitOpts.StabilitySampleInterval.TotalMilliseconds);
+                await _session
+                    .Connection.WaitForStableAsync(
+                        target,
+                        waitOpts.RequireStable ? waitOpts.StableFrames : 2,
+                        intervalMs,
+                        timeoutMs,
+                        waitOpts.RequireUnoccluded,
+                        waitOpts.StabilityTolerance,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+
             var result = await send(target).ConfigureAwait(false);
             if (recordSuccess)
             {

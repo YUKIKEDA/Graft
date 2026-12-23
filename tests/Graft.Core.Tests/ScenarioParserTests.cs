@@ -1317,4 +1317,48 @@ public sealed class ScenarioParserTests
         Assert.Equal(30, wheel.IntervalMs);
         Assert.Equal(50, wheel.MoveDurationMs);
     }
+
+    /// <summary>
+    /// waitForStable scenario action compiles with optional stability and occlusion settings.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid JSON scenario containing a waitForStable step with target selector and options
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - Operation compiles to WaitForStableOperation with matching fields
+    /// </remarks>
+    [Fact]
+    public void Parse_WaitForStable_CompilesOperation()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.csproj" },
+                {
+                  "action": "waitForStable",
+                  "target": { "automationId": "Submit" },
+                  "stableFrames": 4,
+                  "frameIntervalMs": 20,
+                  "timeoutMs": 3000,
+                  "checkOcclusion": true,
+                  "tolerance": 0.25
+                }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var op = Assert.IsType<WaitForStableOperation>(scenario.Operations[1]);
+        Assert.Equal("Submit", op.Target.AutomationId);
+        Assert.Equal(4, op.StableFrames);
+        Assert.Equal(20, op.FrameIntervalMs);
+        Assert.Equal(3000, op.TimeoutMs);
+        Assert.True(op.CheckOcclusion);
+        Assert.Equal(0.25, op.Tolerance);
+    }
 }

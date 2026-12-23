@@ -189,6 +189,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - ツリー走査・パターン・スクショを含む操作は **UI ディスパッチャへマーシャリングし同期待機**。
   操作パイプラインは直列
 - アクションは actionable（可視・有効・ヒット可能）待ちがデフォルト
+- オプトインの安定性・遮蔽チェック（#253）: wire `waitForStable` が UI スレッド外で連続フレームのスクリーン bounds をサンプリングし、任意で要素中心に対して `VisualTreeHelper.HitTest` を実行する。タイムアウト時は `element.notActionable`（`animating` または `occluded by <Type(id)>`）を返す。`WaitOptions.RequireStable` / `WaitOptions.RequireUnoccluded` で操作前自動チェックを有効化でき、`WaitForStableAsync` で明示的にも呼べる
 - ビジネス期待は Expect ステップが正本。イベント優先、だめならポーリング
 - デフォルトタイムアウト: アクション前待ち 5s / Expect 10s / 起動+Handshake 30s（Options で上書き可）
 - Wait / Expect は **Core 側**。エージェントは原子的な状態取得と操作に徹する

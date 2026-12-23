@@ -52,6 +52,9 @@ public static class ScenarioActions
     /// <summary>Scroll the mouse wheel over an element in paced steps.</summary>
     public const string WheelHuman = FailureSteps.WheelHuman;
 
+    /// <summary>Wait until an element's bounds stabilize and optionally check hit-test occlusion.</summary>
+    public const string WaitForStable = FailureSteps.WaitForStable;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 

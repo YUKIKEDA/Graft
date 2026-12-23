@@ -38,6 +38,11 @@ public sealed class WireParamsDispatchTests : IDisposable
           "easing": 1,
           "button": 1,
           "curvature": "c",
+          "stableFrames": "f",
+          "frameIntervalMs": "f",
+          "timeoutMs": "t",
+          "checkOcclusion": "b",
+          "tolerance": "t",
           "windowId": "w",
           "row": "r",
           "column": "c",
@@ -76,6 +81,7 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.DoubleClickHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.DragHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.WheelHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.WaitForStable] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SetValue] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Toggle] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SendKeys] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
@@ -367,6 +373,10 @@ public sealed class WireParamsDispatchTests : IDisposable
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":-10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":0,"intervalMs":10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":-1}""")]
+    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","stableFrames":1}""")]
+    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","frameIntervalMs":-1}""")]
+    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","timeoutMs":0}""")]
+    [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","tolerance":-0.1}""")]
     public async Task HumanMouse_InvalidSemanticParams_ReturnsActionFailed(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);

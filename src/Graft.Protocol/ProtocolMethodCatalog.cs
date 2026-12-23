@@ -31,6 +31,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.DoubleClickHuman] = typeof(DoubleClickHumanParams),
             [ProtocolMethods.DragHuman] = typeof(DragHumanParams),
             [ProtocolMethods.WheelHuman] = typeof(WheelHumanParams),
+            [ProtocolMethods.WaitForStable] = typeof(WaitForStableParams),
             [ProtocolMethods.SetValue] = typeof(SetValueParams),
             [ProtocolMethods.Toggle] = typeof(ElementTargetParams),
             [ProtocolMethods.SendKeys] = typeof(SendKeysParams),
