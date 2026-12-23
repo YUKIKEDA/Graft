@@ -61,10 +61,7 @@ public static class Agent
             _backend = null;
         }
 
-        DialogArm.OpenFile.Reset();
-        DialogArm.SaveFile.Reset();
-        DialogArm.OpenFolder.Reset();
-        MessageBoxArm.Reset();
+        ResetDialogArms();
     }
 
     /// <summary>
@@ -106,7 +103,7 @@ public static class Agent
     }
 
     /// <summary>
-    /// Stops the agent, closes the pipe server, and clears <see cref="Current"/>.
+    /// Stops the agent, closes the pipe server, clears <see cref="Current"/>, and resets pending dialog arms.
     /// </summary>
     public static void Stop()
     {
@@ -115,6 +112,19 @@ public static class Agent
             Current?.Dispose();
             Current = null;
         }
+
+        ResetDialogArms();
+    }
+
+    /// <summary>
+    /// Clears all pending file, folder, and MessageBox dialog arms.
+    /// </summary>
+    internal static void ResetDialogArms()
+    {
+        DialogArm.OpenFile.Reset();
+        DialogArm.SaveFile.Reset();
+        DialogArm.OpenFolder.Reset();
+        MessageBoxArm.Reset();
     }
 #endif
 }

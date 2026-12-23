@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -19,6 +21,7 @@ public partial class MainWindow : Window
         DoubleClickTarget.MouseDoubleClick += DoubleClickTarget_OnMouseDoubleClick;
         PreviewKeyDown += MainWindow_OnPreviewKeyDown;
         Loaded += MainWindow_OnLoaded;
+        LostFocusBindingHost.DataContext = new BoundTextState();
         LoadListItems();
     }
 
@@ -427,5 +430,30 @@ public partial class MainWindow : Window
     {
         var result = MessageBox.Show(this, "Continue?", "Graft Sample", System.Windows.MessageBoxButton.YesNo, MessageBoxImage.Question);
         StatusText.Text = $"MessageBox {result}";
+    }
+
+    private sealed class BoundTextState : INotifyPropertyChanged
+    {
+        private string value = string.Empty;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public string Value
+        {
+            get => value;
+            set
+            {
+                if (this.value == value)
+                {
+                    return;
+                }
+
+                this.value = value;
+                OnPropertyChanged();
+            }
+        }
+
+        private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }

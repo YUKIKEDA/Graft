@@ -442,7 +442,11 @@ public sealed class GraftSession : IAsyncDisposable
         _disposed = true;
         try
         {
-            _ = _timeline?.FinalizeArtifacts();
+            if (_timeline is not null)
+            {
+                _ = await _timeline.FinalizeArtifactsAsync().ConfigureAwait(false);
+            }
+
             await _connection.DisposeAsync().ConfigureAwait(false);
         }
         finally
