@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
@@ -15,6 +16,8 @@ namespace Graft.Core;
 /// </remarks>
 public sealed class ElementQuery
 {
+    internal static readonly TimeSpan NameMatchTimeout = TimeSpan.FromSeconds(1);
+
     private readonly AsyncLocal<CallState?> _call = new();
     private readonly SessionContext _session;
     private readonly Selector _selector;
@@ -96,6 +99,22 @@ public sealed class ElementQuery
                 },
                 _relativeSteps
             );
+        }
+
+        var last = _relativeSteps[^1];
+        if (last is ChildStep child)
+        {
+            return ReplaceLastRelative(new ChildStep(WithNth(child.Selector, index)));
+        }
+
+        if (last is SiblingStep sibling)
+        {
+            return ReplaceLastRelative(new SiblingStep(WithNth(sibling.Selector, index)));
+        }
+
+        if (last is NthStep)
+        {
+            return ReplaceLastRelative(new NthStep(index));
         }
 
         return WithRelative(new NthStep(index));
@@ -821,18 +840,42 @@ public sealed class ElementQuery
     /// <param name="pattern">.NET regular expression pattern.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The matched node when the expectation holds.</returns>
-    public Task<TreeNode> ExpectNameMatchesAsync(string pattern, CancellationToken cancellationToken = default)
+    public async Task<TreeNode> ExpectNameMatchesAsync(string pattern, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(pattern);
-        var regex = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
-        return ExpectAsync(
-            FailureSteps.ExpectNameMatches,
-            pattern,
-            node => (regex.IsMatch(node.Name), node.Name),
-            actual => $"Expected name to match /{pattern}/ but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for name matching /{pattern}/.",
-            cancellationToken
-        );
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => ExpectNameMatchesAsync(pattern, cancellationToken)).ConfigureAwait(false);
+        }
+
+        var regex = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline, NameMatchTimeout);
+        try
+        {
+            return await ExpectAsync(
+                    FailureSteps.ExpectNameMatches,
+                    pattern,
+                    node => (regex.IsMatch(node.Name), node.Name),
+                    actual => $"Expected name to match /{pattern}/ but was '{actual}'.",
+                    seconds => $"Timed out after {seconds:0.###}s waiting for name matching /{pattern}/.",
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (RegexMatchTimeoutException ex)
+        {
+            throw await CreateFailureAsync(
+                    GraftErrorCodes.ActionTimeout,
+                    $"Regex /{pattern}/ timed out after {NameMatchTimeout.TotalSeconds:0.###}s while matching element name.",
+                    FailureSteps.ExpectNameMatches,
+                    expected: pattern,
+                    actual: ex.Input,
+                    timedOut: true,
+                    treeRoot: Call.SuccessRoot,
+                    innerException: ex,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -886,54 +929,7 @@ public sealed class ElementQuery
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The matched node when found.</returns>
-    public async Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default)
-    {
-        if (_call.Value is null)
-        {
-            return await InCallAsync(() => WaitForAsync(cancellationToken)).ConfigureAwait(false);
-        }
-
-        var timeout = _session.WaitOptions.ResolvedExpectTimeout;
-        TreeNode? lastRoot = null;
-        TreeNode? found = null;
-        var matched = await PollUntilAsync(
-                timeout,
-                async ct =>
-                {
-                    try
-                    {
-                        var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
-                        lastRoot = tree.Root;
-                        var node = ResolveNode(tree.Root);
-                        await RecordSuccessAsync(FailureSteps.WaitFor, node.AutomationId, ct).ConfigureAwait(false);
-                        found = node;
-                        return true;
-                    }
-                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound or GraftErrorCodes.ActionFailed)
-                    {
-                        // Keep polling.
-                        return false;
-                    }
-                },
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-
-        if (matched)
-        {
-            return found!;
-        }
-
-        throw await CreateFailureAsync(
-                GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for element to appear.",
-                FailureSteps.WaitFor,
-                timedOut: true,
-                treeRoot: lastRoot,
-                cancellationToken: cancellationToken
-            )
-            .ConfigureAwait(false);
-    }
+    public Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default) => WaitForCoreAsync(recordSuccess: true, cancellationToken);
 
     /// <summary>
     /// Waits until the element is present (<see cref="WaitForAsync"/> / ExpectTimeout), then captures a PNG clip of it.
@@ -949,7 +945,7 @@ public sealed class ElementQuery
             return await InCallAsync(() => ScreenshotAsync(cancellationToken)).ConfigureAwait(false);
         }
 
-        var node = await WaitForAsync(cancellationToken).ConfigureAwait(false);
+        var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
         var target = TargetFor(node);
         try
         {
@@ -1263,8 +1259,8 @@ public sealed class ElementQuery
     private async Task<bool> PollUntilAsync(TimeSpan timeout, Func<CancellationToken, Task<bool>> attempt, CancellationToken cancellationToken)
     {
         var poll = _session.WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        var started = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(started) < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (await attempt(cancellationToken).ConfigureAwait(false))
@@ -1272,7 +1268,7 @@ public sealed class ElementQuery
                 return true;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
@@ -1282,6 +1278,59 @@ public sealed class ElementQuery
         }
 
         return false;
+    }
+
+    private async Task<TreeNode> WaitForCoreAsync(bool recordSuccess, CancellationToken cancellationToken)
+    {
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => WaitForCoreAsync(recordSuccess, cancellationToken)).ConfigureAwait(false);
+        }
+
+        var timeout = _session.WaitOptions.ResolvedExpectTimeout;
+        TreeNode? lastRoot = null;
+        TreeNode? found = null;
+        var matched = await PollUntilAsync(
+                timeout,
+                async ct =>
+                {
+                    try
+                    {
+                        var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
+                        lastRoot = tree.Root;
+                        var node = ResolveNode(tree.Root);
+                        if (recordSuccess)
+                        {
+                            await RecordSuccessAsync(FailureSteps.WaitFor, node.AutomationId, ct).ConfigureAwait(false);
+                        }
+
+                        found = node;
+                        return true;
+                    }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound or GraftErrorCodes.ActionFailed)
+                    {
+                        // Keep polling.
+                        return false;
+                    }
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (matched)
+        {
+            return found!;
+        }
+
+        throw await CreateFailureAsync(
+                GraftErrorCodes.ActionTimeout,
+                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for element to appear.",
+                FailureSteps.WaitFor,
+                timedOut: true,
+                treeRoot: lastRoot,
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     private Task RunActionAsync(
@@ -1361,9 +1410,22 @@ public sealed class ElementQuery
             return Call.EffectiveSelector.ToQuery();
         }
 
+        var root = Call.SuccessRoot;
         if (!string.IsNullOrWhiteSpace(node.AutomationId))
         {
-            return new SelectorQuery { AutomationId = node.AutomationId };
+            var idQuery = new SelectorQuery { AutomationId = node.AutomationId };
+            if (root is null)
+            {
+                return idQuery;
+            }
+
+            var (idIndex, idCount) = SelectorScoring.Place(root, node, idQuery);
+            if (idCount == 1 && idIndex == 0)
+            {
+                return idQuery;
+            }
+
+            return DisambiguateTarget(root, node, idQuery);
         }
 
         var query = new SelectorQuery
@@ -1371,24 +1433,59 @@ public sealed class ElementQuery
             Name = string.IsNullOrWhiteSpace(node.Name) ? null : node.Name,
             ControlType = string.IsNullOrWhiteSpace(node.ControlType) ? null : node.ControlType,
         };
-        var root = Call.SuccessRoot;
-        if (root is null)
+        if (root is null || !query.HasCriterion)
         {
             return query;
         }
 
+        return DisambiguateTarget(root, node, query);
+    }
+
+    private static SelectorQuery DisambiguateTarget(TreeNode root, TreeNode node, SelectorQuery baseQuery)
+    {
+        var near = TreeSelector.FindAncestors(root, node)?.LastOrDefault(static id => !string.IsNullOrWhiteSpace(id));
+        var query = near is null
+            ? baseQuery
+            : new SelectorQuery
+            {
+                AutomationId = baseQuery.AutomationId,
+                Name = baseQuery.Name,
+                ControlType = baseQuery.ControlType,
+                NearAutomationId = near,
+            };
+
         var (index, count) = SelectorScoring.Place(root, node, query);
+        if (count == 1 && index == 0)
+        {
+            return query;
+        }
+
         if (count > 1 && index >= 0)
         {
             return new SelectorQuery
             {
+                AutomationId = query.AutomationId,
                 Name = query.Name,
                 ControlType = query.ControlType,
+                NearAutomationId = query.NearAutomationId,
                 Nth = index,
             };
         }
 
-        return query;
+        var (baseIndex, baseCount) = SelectorScoring.Place(root, node, baseQuery);
+        if (baseCount > 1 && baseIndex >= 0)
+        {
+            return new SelectorQuery
+            {
+                AutomationId = baseQuery.AutomationId,
+                Name = baseQuery.Name,
+                ControlType = baseQuery.ControlType,
+                NearAutomationId = baseQuery.NearAutomationId,
+                Nth = baseIndex,
+            };
+        }
+
+        return baseQuery;
     }
 
     private static string DescribeQuery(SelectorQuery query)
@@ -1597,6 +1694,23 @@ public sealed class ElementQuery
 
         return node;
     }
+
+    private ElementQuery ReplaceLastRelative(RelativeStep step)
+    {
+        var steps = new List<RelativeStep>(_relativeSteps);
+        steps[^1] = step;
+        return new ElementQuery(_session, _selector, steps);
+    }
+
+    private static Selector WithNth(Selector selector, int index) =>
+        new()
+        {
+            AutomationId = selector.AutomationId,
+            Name = selector.Name,
+            ControlType = selector.ControlType,
+            NearAutomationId = selector.NearAutomationId,
+            Nth = index,
+        };
 
     private ElementQuery WithRelative(RelativeStep step)
     {

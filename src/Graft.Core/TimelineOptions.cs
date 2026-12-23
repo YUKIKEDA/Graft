@@ -11,6 +11,11 @@ public sealed class TimelineOptions
     public const int DefaultFrameDelayMilliseconds = 800;
 
     /// <summary>
+    /// Gets the default maximum number of frames captured for one session.
+    /// </summary>
+    public const int DefaultMaxFrames = 500;
+
+    /// <summary>
     /// Gets the directory that receives <c>frames/</c>, <c>timeline.json</c>, and <c>index.html</c>.
     /// </summary>
     /// <remarks>Required when timeline recording is enabled.</remarks>
@@ -25,4 +30,10 @@ public sealed class TimelineOptions
     /// Gets the HTML viewer default frame delay in milliseconds.
     /// </summary>
     public int FrameDelayMilliseconds { get; init; } = DefaultFrameDelayMilliseconds;
+
+    /// <summary>
+    /// Gets the maximum number of frames captured before additional captures are skipped.
+    /// </summary>
+    /// <remarks>Non-positive values fall back to <see cref="DefaultMaxFrames"/>.</remarks>
+    public int MaxFrames { get; init; } = DefaultMaxFrames;
 }
