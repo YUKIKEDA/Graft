@@ -138,6 +138,31 @@ public sealed class ScenarioSchemaSyncTests
     }
 
     /// <summary>
+    /// The launch schema enforces symmetric dependentRequired pairing for initial window size and position properties.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Read $defs.launch.dependentRequired from docs/scenario.schema.json
+    ///
+    /// Expected:
+    /// - Width and height require each other, and X and Y require each other
+    /// </remarks>
+    [Fact]
+    public void LaunchSchema_DeclaresInitialWindowPairDependencies()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        var dependentRequired = schema.RootElement.GetProperty("$defs").GetProperty("launch").GetProperty("dependentRequired");
+
+        Assert.Equal(["initialWindowHeight"], dependentRequired.GetProperty("initialWindowWidth").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowWidth"], dependentRequired.GetProperty("initialWindowHeight").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowY"], dependentRequired.GetProperty("initialWindowX").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowX"], dependentRequired.GetProperty("initialWindowY").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    /// <summary>
     /// ScenarioJson rejects unknown properties on both root and step objects.
     /// </summary>
     /// <remarks>

@@ -448,12 +448,12 @@ public static class ScenarioJson
 
         if ((initialWindowWidth is null) != (initialWindowHeight is null))
         {
-            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when either is set.");
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size.");
         }
 
         if ((initialWindowX is null) != (initialWindowY is null))
         {
-            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when either is set.");
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position.");
         }
 
         return new LaunchOperation(
