@@ -16,5 +16,4 @@
 | [#117](https://github.com/YUKIKEDA/Graft/issues/117) | トーストなど一時通知の出現と消失待ち（W12）                                                |
 | [#118](https://github.com/YUKIKEDA/Graft/issues/118) | Inspector / Spy 相当の Id 採取（F08）                                                      |
 | [#119](https://github.com/YUKIKEDA/Graft/issues/119) | スクリーンショットの expect / diff（P03）                                                  |
-| [#120](https://github.com/YUKIKEDA/Graft/issues/120) | `ConnectAsync` を第一級の手順として書く（S02）                                             |
 | [#121](https://github.com/YUKIKEDA/Graft/issues/121) | セッション再利用のオプトインを書く（S04）                                                  |

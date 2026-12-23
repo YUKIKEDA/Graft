@@ -70,6 +70,37 @@ await app.GetByAutomationId("TodoGrid").SelectRowAsync("Title", "Graft E2E Task"
 The real file is [`TodoStoryE2ETests.cs`](../tests/sample-apps/SampleTodoApp.Tests/TodoStoryE2ETests.cs).
 A feature-matrix example is [`MainWindowE2ETests.cs`](../tests/sample-apps/SampleWpfApp.Tests/Windows/MainWindowE2ETests.cs).
 
+## Connect to an already-running process
+
+`Application.LaunchAsync` remains the main path. Use `Application.ConnectAsync` when the app under test is already running and the caller knows its pipe name and token (for example, when an external runner or debugger started the app).
+
+The app must be built with `GraftTest=true` (or `-c GraftTest`) and started with:
+
+- `GRAFT_ENABLE=1`
+- `GRAFT_PIPE_NAME` (non-empty pipe name; missing or empty throws `InvalidOperationException` in `Agent.Start()`)
+- `GRAFT_CONNECT_TOKEN` (non-empty secret; missing or empty throws `InvalidOperationException` in `Agent.Start()`)
+
+```csharp
+using Graft.Core;
+
+await using var connection = await Application.ConnectAsync(
+    pipeName,
+    token,
+    TimeSpan.FromSeconds(10)
+);
+
+var tree = await connection.GetTreeAsync();
+await connection.InvokeAsync("SampleButton");
+```
+
+Behavior and limits:
+
+- Returns `AgentConnection` (low-level RPC surface: `GetTreeAsync`, `InvokeAsync`, `SetValueAsync`, `ScreenshotAsync`, window and dialog-arm calls), not `GraftSession`
+- Does not provide `GetBy*`, Wait/Expect polling, self-heal, `treeDiff`, `SoftAssert`, or `Timeline`
+- `timeout` covers both pipe connect and handshake (must be positive)
+- The agent enforces a same-user ACL and accepts one client at a time; reconnecting with Handshake is allowed after the previous client disconnects
+- Disposing `AgentConnection` closes only the pipe; it does not terminate the target process
+
 ## Run
 
 ```bash
@@ -82,7 +113,7 @@ dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
 
 ## Notes
 
-- `ConnectAsync` is a low-level API for a process whose pipe is already up (not a first-class documented step)
+- `Application.ConnectAsync(pipeName, token, timeout, cancellationToken)` is documented in [Connect to an already-running process](#connect-to-an-already-running-process). `LaunchAsync` remains the main path
 - Wait / Expect timeouts are `app.WaitOptions` (action 5s / Expect 10s by default)
 - Selectors: `GetBy(Selector.…)` / `GetByAutomationId` / `GetByName` / `GetByControlType`. `AutomationId`, `Name`, and `ControlType` are hard matches (a miss is `element.notFound`). Relative: `Child` / `Sibling` / `Nth` (Phase 27)
 - List key selection (Phase 27): `SelectAsync("Item 35")` (wire `select` + `key`). Tree path: `SelectTreeAsync("Root/Child/Leaf")` (wire `selectTree`)
