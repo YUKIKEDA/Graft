@@ -185,6 +185,74 @@ public sealed class GraftSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Resizes a window to the specified dimensions in device-independent pixels.
+    /// </summary>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the resize finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive or finite.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task ResizeWindowAsync(double width, double height, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.ResizeWindowAsync(width, height, windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.ResizeWindow, $"width={width}, height={height}", cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ResizeWindow, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Moves a window to the specified coordinates in device-independent pixels.
+    /// </summary>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the move finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is not finite.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task MoveWindowAsync(double left, double top, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.MoveWindowAsync(left, top, windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.MoveWindow, $"left={left}, top={top}", cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.MoveWindow, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Sets a window's state (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>).
+    /// </summary>
+    /// <param name="state">Target window state name from <see cref="WindowStates"/>.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the state change finishes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="state"/> is not a valid window state.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task SetWindowStateAsync(string state, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.SetWindowStateAsync(state, windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.SetWindowState, $"state={state}", cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.SetWindowState, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Waits until a window matching <paramref name="title"/> and/or <paramref name="automationId"/> appears.
     /// </summary>
     /// <param name="title">Optional exact window title.</param>

@@ -187,6 +187,15 @@ public static class ScenarioActions
     /// <summary>Switch the agent target window.</summary>
     public const string SwitchWindow = FailureSteps.SwitchWindow;
 
+    /// <summary>Resize a window in device-independent pixels.</summary>
+    public const string ResizeWindow = FailureSteps.ResizeWindow;
+
+    /// <summary>Move a window in device-independent pixels.</summary>
+    public const string MoveWindow = FailureSteps.MoveWindow;
+
+    /// <summary>Set a window's state (normal, minimized, or maximized).</summary>
+    public const string SetWindowState = FailureSteps.SetWindowState;
+
     /// <summary>Wait for a window by title and/or automation id.</summary>
     public const string WaitForWindow = FailureSteps.WaitForWindow;
 
