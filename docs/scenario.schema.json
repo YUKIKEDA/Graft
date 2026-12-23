@@ -243,7 +243,8 @@
         },
         "timeoutSeconds": {
           "type": "number",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 4294967.294
         },
         "workingDirectory": {
           "type": "string",
@@ -2909,8 +2910,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "action",
-        "path"
+        "action"
       ],
       "properties": {
         "action": {
@@ -2919,8 +2919,38 @@
         "path": {
           "type": "string",
           "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "path"
+          ],
+          "not": {
+            "required": [
+              "paths"
+            ]
+          }
+        },
+        {
+          "required": [
+            "paths"
+          ],
+          "not": {
+            "required": [
+              "path"
+            ]
+          }
+        }
+      ]
     },
     "armOpenFileCancel": {
       "type": "object",

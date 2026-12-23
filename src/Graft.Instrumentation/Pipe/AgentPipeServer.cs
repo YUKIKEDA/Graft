@@ -195,12 +195,24 @@ internal sealed partial class AgentPipeServer : IDisposable
                 {
                     dispatched = (
                         Error(request.Id ?? string.Empty, GraftErrorCodes.ActionFailed, ex.Message),
-                        CloseAfterWrite: false,
+                        CloseAfterWrite: !handshaken,
                         BinaryFollowUp: null
                     );
                 }
 
                 var (response, closeAfterWrite, binaryFollowUp) = dispatched;
+                var responseBytes = JsonMessageCodec.EncodeResponse(response);
+                if (responseBytes.Length > FrameIO.DefaultMaxPayloadBytes)
+                {
+                    response = Error(
+                        response.Id,
+                        GraftErrorCodes.ActionFailed,
+                        $"Response payload size {responseBytes.Length} bytes exceeds maximum frame payload {FrameIO.DefaultMaxPayloadBytes} bytes."
+                    );
+                    responseBytes = JsonMessageCodec.EncodeResponse(response);
+                    binaryFollowUp = null;
+                }
+
                 if (response.Ok && request.Method == ProtocolMethods.Handshake)
                 {
                     handshaken = true;
@@ -208,7 +220,7 @@ internal sealed partial class AgentPipeServer : IDisposable
 
                 try
                 {
-                    await JsonMessageCodec.WriteResponseAsync(server, response, cancellationToken).ConfigureAwait(false);
+                    await FrameIO.WriteAsync(server, responseBytes, cancellationToken: cancellationToken).ConfigureAwait(false);
 
                     if (binaryFollowUp is not null)
                     {

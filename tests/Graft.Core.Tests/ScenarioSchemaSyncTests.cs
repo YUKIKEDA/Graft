@@ -224,6 +224,9 @@ public sealed class ScenarioSchemaSyncTests
     [Theory]
     [InlineData("1e309")]
     [InlineData("1e20")]
+    [InlineData("1e-10")]
+    [InlineData("4294967.295")]
+    [InlineData("5000000")]
     public void Parse_LaunchOverflowOrNonFiniteTimeout_ThrowsGraftException(string timeoutLiteral)
     {
         var json = $$"""{ "v": 1, "steps": [ { "action": "launch", "appPath": "App.exe", "timeoutSeconds": {{timeoutLiteral}} } ] }""";

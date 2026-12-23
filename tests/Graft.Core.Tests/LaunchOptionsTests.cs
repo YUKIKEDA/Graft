@@ -188,6 +188,10 @@ public sealed class LaunchOptionsTests
     /// </remarks>
     [Theory]
     [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowWidth": 0 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowWidth": 800 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowHeight": 600 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowX": 10 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowY": 20 }""")]
     [InlineData("""{ "action": "launch", "appPath": "App.exe", "arguments": [123] }""")]
     [InlineData("""{ "action": "launch", "appPath": "App.exe", "noBuild": "yes" }""")]
     public void Parse_LaunchWithInvalidExtendedOptions_ThrowsGraftException(string stepJson)
@@ -498,6 +502,34 @@ public sealed class LaunchOptionsTests
 
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Single(received);
+    }
+
+    /// <summary>
+    /// Application.LaunchAsync rejects half-specified initial window size or position pairs and timeouts exceeding CancelAfter limits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - LaunchOptions with only one dimension or coordinate, or timeout of 5,000,000 seconds
+    ///
+    /// Steps:
+    /// - Call Application.LaunchAsync
+    ///
+    /// Expected:
+    /// - Throws ArgumentException for half-specified pairs and ArgumentOutOfRangeException for oversized timeout
+    /// </remarks>
+    [Fact]
+    public async Task LaunchAsync_HalfSpecifiedBoundsOrOversizedTimeout_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Application.LaunchAsync(new LaunchOptions { AppPath = "missing.exe", InitialWindowWidth = 800 })
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Application.LaunchAsync(new LaunchOptions { AppPath = "missing.exe", InitialWindowX = 10 })
+        );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            Application.LaunchAsync(new LaunchOptions { AppPath = "missing.exe", Timeout = TimeSpan.FromSeconds(5_000_000) })
+        );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Application.ConnectAsync("pipe", "token", TimeSpan.FromSeconds(5_000_000)));
     }
 
     private static async Task RunWindowPlacementAgentAsync(
