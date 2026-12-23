@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Graft.Instrumentation;
+using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Tree;
 using Graft.Protocol;
 using Graft.Protocol.Framing;
@@ -86,6 +87,33 @@ public sealed class GetTreeDispatchTests : IDisposable
     }
 
     /// <summary>
+    /// getTree returns window.notFound when the tree provider reports a closed or missing target window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - IUiTreeProvider throws ElementResolveException with WindowNotFound
+    ///
+    /// Steps:
+    /// - Handshake then getTree
+    ///
+    /// Expected:
+    /// - ok=false with error code window.notFound
+    /// </remarks>
+    [Fact]
+    public async Task GetTree_WhenWindowNotFound_ReturnsWindowNotFound()
+    {
+        Agent.Use(new AgentBackend { TreeProvider = new ClosedWindowTreeProvider() });
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        var response = await PipeTestClient.SendAsync(client, GetTreeRequest());
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.WindowNotFound, response.Error?.Code);
+    }
+
+    /// <summary>
     /// ReadGetTreeOptions clamps oversized depth and maxNodes values to hard ceilings.
     /// </summary>
     /// <remarks>
@@ -118,4 +146,10 @@ public sealed class GetTreeDispatchTests : IDisposable
             Method = ProtocolMethods.GetTree,
             Params = JsonSerializer.SerializeToElement(new { depth = 25, maxNodes = 2000 }),
         };
+
+    private sealed class ClosedWindowTreeProvider : IUiTreeProvider
+    {
+        public GetTreeResult GetTree(GetTreeOptions options) =>
+            throw new ElementResolveException(GraftErrorCodes.WindowNotFound, "Target window id 2 was closed.");
+    }
 }

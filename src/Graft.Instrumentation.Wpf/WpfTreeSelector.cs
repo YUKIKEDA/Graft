@@ -59,11 +59,12 @@ internal sealed class WpfTreeSelector : ITreeSelector
         {
             var segment = segments[i];
             var item = FindTreeItem(current, segment, path);
-            if (!item.IsEnabled)
+            var isVisible = WpfElementResolve.IsEffectivelyVisible(item);
+            if (!item.IsEnabled || !isVisible)
             {
                 throw new ElementActionException(
                     GraftErrorCodes.ElementNotActionable,
-                    $"Tree item '{segment}' is not actionable (enabled=False) for path '{path}'."
+                    $"Tree item '{segment}' is not actionable (enabled={item.IsEnabled}, visible={isVisible}) for path '{path}'."
                 );
             }
 

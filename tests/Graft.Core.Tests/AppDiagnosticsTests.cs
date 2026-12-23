@@ -149,7 +149,87 @@ public sealed class AppDiagnosticsTests
         }
     }
 
-    private static async Task RunDiagnosticsAgentAsync(string pipeName, List<AppDiagnosticEntry> entries)
+    /// <summary>
+    /// FailureReportFactory skips getDiagnostics RPC when given a pre-captured empty list, and fetches when null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Connected FailureReportFactory with IncludeAppDiagnostics set to true
+    /// - Fake named-pipe agent counting getDiagnostics calls and returning one binding entry
+    ///
+    /// Steps:
+    /// - Call CreateAsync with appDiagnostics set to an empty array
+    /// - Call CreateAsync with appDiagnostics set to null
+    ///
+    /// Expected:
+    /// - First call leaves Report.AppDiagnostics null and does not invoke getDiagnostics (count stays 0)
+    /// - Second call invokes getDiagnostics once and attaches the fetched entry
+    /// </remarks>
+    [Fact]
+    public async Task CreateAsync_WithEmptyPreCapturedDiagnostics_SkipsGetDiagnosticsRpc()
+    {
+        var entries = new List<AppDiagnosticEntry>
+        {
+            new()
+            {
+                Timestamp = DateTimeOffset.UtcNow,
+                Category = AppDiagnosticCategories.Binding,
+                Message = "FetchedError",
+            },
+        };
+        var getDiagnosticsCalls = 0;
+
+        var pipeName = "graft-diag-empty-" + Guid.NewGuid().ToString("N");
+        var server = RunDiagnosticsAgentAsync(pipeName, entries, () => Interlocked.Increment(ref getDiagnosticsCalls));
+        await using var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var factory = new FailureReportFactory(connection, new OperationLog(), new TreeBaseline(), timeline: null) { IncludeAppDiagnostics = true };
+        try
+        {
+            var stubRoot = new TreeNode
+            {
+                ControlType = "Window",
+                Name = "Stub",
+                AutomationId = string.Empty,
+                Bounds = new ElementBounds
+                {
+                    X = 0,
+                    Y = 0,
+                    Width = 100,
+                    Height = 100,
+                },
+                Children = [],
+            };
+            var preCapturedEmpty = await factory.CreateAsync(
+                GraftErrorCodes.ExpectFailed,
+                "empty pre-captured",
+                FailureSteps.ExpectNoBindingErrors,
+                new FailureReportSelector(),
+                treeRoot: stubRoot,
+                appDiagnostics: []
+            );
+            Assert.Null(preCapturedEmpty.Report?.AppDiagnostics);
+            Assert.Equal(0, Volatile.Read(ref getDiagnosticsCalls));
+
+            var fetched = await factory.CreateAsync(
+                GraftErrorCodes.ExpectFailed,
+                "fetch when null",
+                FailureSteps.ExpectNoBindingErrors,
+                new FailureReportSelector(),
+                treeRoot: stubRoot,
+                appDiagnostics: null
+            );
+            Assert.NotNull(fetched.Report?.AppDiagnostics);
+            Assert.Equal("FetchedError", Assert.Single(fetched.Report.AppDiagnostics).Message);
+            Assert.Equal(1, Volatile.Read(ref getDiagnosticsCalls));
+        }
+        finally
+        {
+            await connection.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private static async Task RunDiagnosticsAgentAsync(string pipeName, List<AppDiagnosticEntry> entries, Action? onGetDiagnostics = null)
     {
         await using var server = new NamedPipeServerStream(
             pipeName,
@@ -177,7 +257,20 @@ public sealed class AppDiagnosticsTests
                 var request = await JsonMessageCodec.ReadRequestAsync(server);
                 switch (request.Method)
                 {
+                    case ProtocolMethods.Screenshot:
+                        await JsonMessageCodec.WriteResponseAsync(
+                            server,
+                            new ResponseMessage
+                            {
+                                V = ProtocolVersion.Current,
+                                Id = request.Id,
+                                Ok = false,
+                                Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = "No screenshot in test." },
+                            }
+                        );
+                        break;
                     case ProtocolMethods.GetDiagnostics:
+                        onGetDiagnostics?.Invoke();
                         await JsonMessageCodec.WriteResponseAsync(
                             server,
                             new ResponseMessage

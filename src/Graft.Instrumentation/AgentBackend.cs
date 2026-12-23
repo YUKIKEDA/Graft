@@ -97,6 +97,11 @@ public sealed class AgentBackend
     /// Gets the app diagnostics buffer used for <c>getDiagnostics</c> and <c>clearDiagnostics</c>.
     /// </summary>
     public IAppDiagnostics? AppDiagnostics { get; init; }
+
+    /// <summary>
+    /// Gets the actionability checker used for <c>waitForStable</c> stability and occlusion checks.
+    /// </summary>
+    public IActionabilityChecker? ActionabilityChecker { get; init; }
 }
 
 #endif

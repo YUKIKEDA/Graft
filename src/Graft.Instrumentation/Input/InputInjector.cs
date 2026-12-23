@@ -55,7 +55,7 @@ public static class InputInjector
         }
 
         var (absX, absY) = ToAbsolute(screenX, screenY);
-        Send(BuildDoubleClickInputs(absX, absY));
+        SendMouseClicksCore(BuildDoubleClickInputs(absX, absY), absX, absY, NativeMethods.MouseEventFLeftUp, SendRaw, Marshal.GetLastWin32Error);
     }
 
     /// <summary>
@@ -91,6 +91,36 @@ public static class InputInjector
     }
 
     /// <summary>
+    /// Default button press dwell duration for human-paced clicks, in milliseconds.
+    /// </summary>
+    public const int DefaultHumanPressMs = 50;
+
+    /// <summary>
+    /// Default pause between clicks for human-paced double-clicks, in milliseconds.
+    /// </summary>
+    public const int DefaultHumanDoubleClickIntervalMs = 80;
+
+    /// <summary>
+    /// Default dwell duration after button down and before button up in human-paced drags, in milliseconds.
+    /// </summary>
+    public const int DefaultHumanDragHoldMs = 30;
+
+    /// <summary>
+    /// Maximum step count accepted by human-paced mouse trajectory and wheel operations.
+    /// </summary>
+    internal const int MaxHumanSteps = 10_000;
+
+    /// <summary>
+    /// Maximum duration, dwell, or interval accepted by human-paced mouse operations, in milliseconds.
+    /// </summary>
+    internal const int MaxHumanDurationMs = 60_000;
+
+    /// <summary>
+    /// Maximum absolute quadratic Bezier curvature accepted for human-paced mouse trajectories.
+    /// </summary>
+    internal const double MaxHumanCurvature = 10.0;
+
+    /// <summary>
     /// Moves to screen coordinates and scrolls the mouse wheel by <paramref name="delta"/>.
     /// </summary>
     /// <param name="screenX">Screen X in pixels.</param>
@@ -101,6 +131,148 @@ public static class InputInjector
         MoveTo(screenX, screenY);
         var (absX, absY) = ToAbsolute(screenX, screenY);
         Send(BuildWheelInputs(absX, absY, delta));
+    }
+
+    /// <summary>
+    /// Moves the cursor from its current position to screen coordinates along a deterministic eased trajectory.
+    /// </summary>
+    /// <param name="toScreenX">Target screen X in pixels.</param>
+    /// <param name="toScreenY">Target screen Y in pixels.</param>
+    /// <param name="motion">Motion timing, easing, and curvature.</param>
+    public static void MoveHuman(int toScreenX, int toScreenY, HumanMouseMotion motion)
+    {
+        ArgumentNullException.ThrowIfNull(motion);
+        ValidateMotion(motion);
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
+        var (fromX, fromY) = GetCursorPosition();
+        MoveHumanCore(fromX, fromY, toScreenX, toScreenY, motion, ToAbsolute, Send, ms => SleepWithCancellation(ms, shutdownToken));
+    }
+
+    /// <summary>
+    /// Moves the cursor along a deterministic eased trajectory and clicks with a press dwell.
+    /// </summary>
+    /// <param name="toScreenX">Target screen X in pixels.</param>
+    /// <param name="toScreenY">Target screen Y in pixels.</param>
+    /// <param name="motion">Motion timing, easing, and curvature.</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
+    public static void ClickHuman(int toScreenX, int toScreenY, HumanMouseMotion motion, string button, int pressMs)
+    {
+        ArgumentNullException.ThrowIfNull(motion);
+        ValidateMotion(motion);
+        ValidateButton(button);
+        ValidateDuration(pressMs, "pressMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
+        var (fromX, fromY) = GetCursorPosition();
+        ClickHumanCore(fromX, fromY, toScreenX, toScreenY, motion, button, pressMs, ToAbsolute, Send, ms => SleepWithCancellation(ms, shutdownToken));
+    }
+
+    /// <summary>
+    /// Moves the cursor along a deterministic eased trajectory and double-clicks with dwell and interval pauses.
+    /// </summary>
+    /// <param name="toScreenX">Target screen X in pixels.</param>
+    /// <param name="toScreenY">Target screen Y in pixels.</param>
+    /// <param name="motion">Motion timing, easing, and curvature.</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
+    /// <param name="intervalMs">Pause between the two clicks in milliseconds.</param>
+    public static void DoubleClickHuman(int toScreenX, int toScreenY, HumanMouseMotion motion, int pressMs, int intervalMs)
+    {
+        ArgumentNullException.ThrowIfNull(motion);
+        ValidateMotion(motion);
+        ValidateDuration(pressMs, "pressMs");
+        ValidateDuration(intervalMs, "intervalMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
+        var (fromX, fromY) = GetCursorPosition();
+        DoubleClickHumanCore(
+            fromX,
+            fromY,
+            toScreenX,
+            toScreenY,
+            motion,
+            pressMs,
+            intervalMs,
+            ToAbsolute,
+            Send,
+            ms => SleepWithCancellation(ms, shutdownToken)
+        );
+    }
+
+    /// <summary>
+    /// Moves to the source point, presses the left button, drags along an eased trajectory, and releases at the target.
+    /// </summary>
+    /// <param name="fromScreenX">Start screen X in pixels.</param>
+    /// <param name="fromScreenY">Start screen Y in pixels.</param>
+    /// <param name="toScreenX">End screen X in pixels.</param>
+    /// <param name="toScreenY">End screen Y in pixels.</param>
+    /// <param name="motion">Drag trajectory timing, easing, and curvature.</param>
+    /// <param name="moveDurationMs">Duration in milliseconds to move to the start point before pressing.</param>
+    /// <param name="holdMs">Dwell duration in milliseconds after pressing and before releasing.</param>
+    public static void DragHuman(
+        int fromScreenX,
+        int fromScreenY,
+        int toScreenX,
+        int toScreenY,
+        HumanMouseMotion motion,
+        int moveDurationMs,
+        int holdMs
+    )
+    {
+        ArgumentNullException.ThrowIfNull(motion);
+        ValidateMotion(motion);
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+        ValidateDuration(holdMs, "holdMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
+        var (cursorX, cursorY) = GetCursorPosition();
+        DragHumanCore(
+            cursorX,
+            cursorY,
+            fromScreenX,
+            fromScreenY,
+            toScreenX,
+            toScreenY,
+            motion,
+            moveDurationMs,
+            holdMs,
+            ToAbsolute,
+            Send,
+            ms => SleepWithCancellation(ms, shutdownToken)
+        );
+    }
+
+    /// <summary>
+    /// Moves to screen coordinates and scrolls the mouse wheel across <paramref name="steps"/> paced steps.
+    /// </summary>
+    /// <param name="screenX">Screen X in pixels.</param>
+    /// <param name="screenY">Screen Y in pixels.</param>
+    /// <param name="delta">Total wheel delta.</param>
+    /// <param name="steps">Number of wheel steps (must be positive).</param>
+    /// <param name="intervalMs">Pause between wheel steps in milliseconds.</param>
+    /// <param name="moveDurationMs">Duration in milliseconds to move to the target before scrolling.</param>
+    public static void WheelHuman(int screenX, int screenY, int delta, int steps, int intervalMs, int moveDurationMs)
+    {
+        ValidateSteps(steps, "steps");
+        ValidateDuration(intervalMs, "intervalMs");
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
+        var (cursorX, cursorY) = GetCursorPosition();
+        WheelHumanCore(
+            cursorX,
+            cursorY,
+            screenX,
+            screenY,
+            delta,
+            steps,
+            intervalMs,
+            moveDurationMs,
+            ToAbsolute,
+            Send,
+            ms => SleepWithCancellation(ms, shutdownToken)
+        );
     }
 
     /// <summary>
@@ -344,6 +516,449 @@ public static class InputInjector
     }
 
     /// <summary>
+    /// Default frame interval (~60 Hz) used to derive step counts for human-paced mouse motion.
+    /// </summary>
+    internal const int DefaultHumanStepIntervalMs = 16;
+
+    /// <summary>
+    /// Sends a mouse click or double-click batch and emits a best-effort button-up event if a partial
+    /// <c>SendInput</c> call left a button pressed down.
+    /// </summary>
+    internal static void SendMouseClicksCore(
+        NativeMethods.INPUT[] inputs,
+        int absX,
+        int absY,
+        uint upFlag,
+        Func<NativeMethods.INPUT[], uint> send,
+        Func<int> getLastError
+    )
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        var sent = send(inputs);
+        if (sent == inputs.Length)
+        {
+            return;
+        }
+
+        var error = getLastError();
+        if (sent < inputs.Length && sent % 2 == 1)
+        {
+            try
+            {
+                send([CreateMouse(absX, absY, moveAbsolute | upFlag)]);
+            }
+            catch
+            {
+                // Best-effort release so the original failure is never masked.
+            }
+        }
+
+        throw CreateFailed($"SendInput injected {sent}/{inputs.Length} events (Win32={error}).");
+    }
+
+    /// <summary>
+    /// Sleeps for <paramref name="milliseconds"/> while aborting immediately when <paramref name="cancellationToken"/> is canceled.
+    /// </summary>
+    internal static void SleepWithCancellation(int milliseconds, CancellationToken cancellationToken)
+    {
+        ThrowIfShuttingDown(cancellationToken);
+        if (milliseconds <= 0)
+        {
+            return;
+        }
+
+        if (cancellationToken.CanBeCanceled)
+        {
+            if (cancellationToken.WaitHandle.WaitOne(milliseconds))
+            {
+                ThrowIfShuttingDown(cancellationToken);
+            }
+
+            return;
+        }
+
+        Thread.Sleep(milliseconds);
+    }
+
+    /// <summary>
+    /// Resolves the number of trajectory steps from <paramref name="durationMs"/> and optional <paramref name="steps"/>.
+    /// </summary>
+    internal static int ResolveHumanStepCount(int durationMs, int? steps)
+    {
+        ValidateDuration(durationMs, "durationMs");
+        if (steps is { } explicitSteps)
+        {
+            ValidateSteps(explicitSteps, "steps");
+            return explicitSteps;
+        }
+
+        if (durationMs == 0)
+        {
+            return 1;
+        }
+
+        return (int)Math.Ceiling(durationMs / (double)DefaultHumanStepIntervalMs) + 1;
+    }
+
+    /// <summary>
+    /// Evaluates the requested easing curve at normalized progress <paramref name="t"/> in [0, 1].
+    /// </summary>
+    internal static double EvaluateEasing(double t, string easing)
+    {
+        var clamped = Math.Clamp(t, 0.0, 1.0);
+        return easing switch
+        {
+            MouseEasings.EaseInOut => clamped < 0.5 ? 4.0 * clamped * clamped * clamped : 1.0 - (Math.Pow((-2.0 * clamped) + 2.0, 3.0) / 2.0),
+            MouseEasings.Linear => clamped,
+            _ => throw CreateFailed($"Unsupported easing '{easing}'. Expected '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'."),
+        };
+    }
+
+    /// <summary>
+    /// Computes deterministic trajectory pixel coordinates from (<paramref name="fromX"/>, <paramref name="fromY"/>)
+    /// to (<paramref name="toX"/>, <paramref name="toY"/>) using easing and an optional quadratic Bezier arc.
+    /// </summary>
+    internal static (int X, int Y)[] BuildTrajectoryPoints(
+        int fromX,
+        int fromY,
+        int toX,
+        int toY,
+        int durationMs,
+        int? steps = null,
+        string easing = MouseEasings.EaseInOut,
+        double curvature = 0.0
+    )
+    {
+        ValidateEasing(easing);
+        ValidateCurvature(curvature);
+        var count = ResolveHumanStepCount(durationMs, steps);
+        if (count == 1)
+        {
+            return [(toX, toY)];
+        }
+
+        var dx = (double)toX - fromX;
+        var dy = (double)toY - fromY;
+        var controlX = (((double)fromX + toX) / 2.0) + (-dy * curvature);
+        var controlY = (((double)fromY + toY) / 2.0) + (dx * curvature);
+
+        var points = new (int X, int Y)[count];
+        for (var i = 0; i < count; i++)
+        {
+            if (i == count - 1)
+            {
+                points[i] = (toX, toY);
+                continue;
+            }
+
+            var t = i / (double)(count - 1);
+            var u = EvaluateEasing(t, easing);
+            var inv = 1.0 - u;
+            var x = (inv * inv * fromX) + (2.0 * inv * u * controlX) + (u * u * toX);
+            var y = (inv * inv * fromY) + (2.0 * inv * u * controlY) + (u * u * toY);
+            points[i] = ((int)Math.Clamp(Math.Round(x), int.MinValue, int.MaxValue), (int)Math.Clamp(Math.Round(y), int.MinValue, int.MaxValue));
+        }
+
+        return points;
+    }
+
+    /// <summary>
+    /// Splits <paramref name="delta"/> deterministically across <paramref name="steps"/> entries whose sum equals <paramref name="delta"/>.
+    /// </summary>
+    internal static int[] SplitWheelDelta(int delta, int steps)
+    {
+        ValidateSteps(steps, "steps");
+        var parts = new int[steps];
+        var baseDelta = delta / steps;
+        var remainder = delta % steps;
+        var adjust = remainder > 0 ? 1 : -1;
+        var absRemainder = Math.Abs(remainder);
+        for (var i = 0; i < steps; i++)
+        {
+            parts[i] = baseDelta + (i < absRemainder ? adjust : 0);
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Moves the cursor across the eased trajectory points using injected conversion, send, and sleep delegates.
+    /// </summary>
+    internal static (int AbsX, int AbsY) MoveHumanCore(
+        int fromX,
+        int fromY,
+        int toX,
+        int toY,
+        HumanMouseMotion motion,
+        Func<int, int, (int AbsX, int AbsY)> toAbsolute,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep
+    )
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        ValidateMotion(motion);
+        var points = BuildTrajectoryPoints(fromX, fromY, toX, toY, motion.DurationMs, motion.Steps, motion.Easing, motion.Curvature);
+        var elapsed = 0;
+        var lastAbs = toAbsolute(points[0].X, points[0].Y);
+        for (var i = 0; i < points.Length; i++)
+        {
+            if (i > 0 && motion.DurationMs > 0)
+            {
+                var targetElapsed = (int)Math.Round(motion.DurationMs * (double)i / (points.Length - 1));
+                var delay = targetElapsed - elapsed;
+                if (delay > 0)
+                {
+                    sleep(delay);
+                    elapsed += delay;
+                }
+            }
+
+            lastAbs = toAbsolute(points[i].X, points[i].Y);
+            send([CreateMouse(lastAbs.AbsX, lastAbs.AbsY, moveAbsolute)]);
+        }
+
+        return lastAbs;
+    }
+
+    /// <summary>
+    /// Moves along the trajectory and clicks the specified button with a press dwell and best-effort release on failure.
+    /// </summary>
+    internal static void ClickHumanCore(
+        int fromX,
+        int fromY,
+        int toX,
+        int toY,
+        HumanMouseMotion motion,
+        string button,
+        int pressMs,
+        Func<int, int, (int AbsX, int AbsY)> toAbsolute,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep
+    )
+    {
+        ValidateMotion(motion);
+        ValidateDuration(pressMs, "pressMs");
+        var (downFlag, upFlag) = ResolveButtonFlags(button);
+        var (absX, absY) = MoveHumanCore(fromX, fromY, toX, toY, motion, toAbsolute, send, sleep);
+        PressAndRelease(absX, absY, downFlag, upFlag, pressMs, send, sleep);
+    }
+
+    /// <summary>
+    /// Moves along the trajectory and performs a left double-click with dwell and inter-click interval pauses.
+    /// </summary>
+    internal static void DoubleClickHumanCore(
+        int fromX,
+        int fromY,
+        int toX,
+        int toY,
+        HumanMouseMotion motion,
+        int pressMs,
+        int intervalMs,
+        Func<int, int, (int AbsX, int AbsY)> toAbsolute,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep
+    )
+    {
+        ValidateMotion(motion);
+        ValidateDuration(pressMs, "pressMs");
+        ValidateDuration(intervalMs, "intervalMs");
+        var (absX, absY) = MoveHumanCore(fromX, fromY, toX, toY, motion, toAbsolute, send, sleep);
+        PressAndRelease(absX, absY, NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp, pressMs, send, sleep);
+        if (intervalMs > 0)
+        {
+            sleep(intervalMs);
+        }
+
+        PressAndRelease(absX, absY, NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp, pressMs, send, sleep);
+    }
+
+    /// <summary>
+    /// Moves to the drag start, presses left down, drags along the eased trajectory, and releases left up in a best-effort <see langword="finally"/> block.
+    /// </summary>
+    internal static void DragHumanCore(
+        int cursorX,
+        int cursorY,
+        int fromX,
+        int fromY,
+        int toX,
+        int toY,
+        HumanMouseMotion motion,
+        int moveDurationMs,
+        int holdMs,
+        Func<int, int, (int AbsX, int AbsY)> toAbsolute,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep
+    )
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        ValidateMotion(motion);
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+        ValidateDuration(holdMs, "holdMs");
+
+        var startMotion = new HumanMouseMotion(moveDurationMs, Easing: motion.Easing, Curvature: motion.Curvature);
+        var (currentAbsX, currentAbsY) = MoveHumanCore(cursorX, cursorY, fromX, fromY, startMotion, toAbsolute, send, sleep);
+        var leftDownSent = false;
+
+        send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftDown)]);
+        leftDownSent = true;
+        try
+        {
+            if (holdMs > 0)
+            {
+                sleep(holdMs);
+            }
+
+            var points = BuildTrajectoryPoints(fromX, fromY, toX, toY, motion.DurationMs, motion.Steps, motion.Easing, motion.Curvature);
+            var elapsed = 0;
+            for (var i = 0; i < points.Length; i++)
+            {
+                if (i > 0 && motion.DurationMs > 0)
+                {
+                    var targetElapsed = (int)Math.Round(motion.DurationMs * (double)i / (points.Length - 1));
+                    var delay = targetElapsed - elapsed;
+                    if (delay > 0)
+                    {
+                        sleep(delay);
+                        elapsed += delay;
+                    }
+                }
+
+                var nextAbs = toAbsolute(points[i].X, points[i].Y);
+                send([CreateMouse(nextAbs.AbsX, nextAbs.AbsY, moveAbsolute)]);
+                currentAbsX = nextAbs.AbsX;
+                currentAbsY = nextAbs.AbsY;
+            }
+
+            if (holdMs > 0)
+            {
+                sleep(holdMs);
+            }
+
+            send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
+            leftDownSent = false;
+        }
+        finally
+        {
+            if (leftDownSent)
+            {
+                try
+                {
+                    send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
+                }
+                catch
+                {
+                    // Best-effort release so the original exception is never masked.
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves to the target point and emits <paramref name="steps"/> paced wheel events totaling <paramref name="delta"/>.
+    /// </summary>
+    internal static void WheelHumanCore(
+        int cursorX,
+        int cursorY,
+        int targetX,
+        int targetY,
+        int delta,
+        int steps,
+        int intervalMs,
+        int moveDurationMs,
+        Func<int, int, (int AbsX, int AbsY)> toAbsolute,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep
+    )
+    {
+        ValidateSteps(steps, "steps");
+        ValidateDuration(intervalMs, "intervalMs");
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+
+        var (absX, absY) = MoveHumanCore(cursorX, cursorY, targetX, targetY, new HumanMouseMotion(moveDurationMs), toAbsolute, send, sleep);
+        var deltas = SplitWheelDelta(delta, steps);
+        for (var i = 0; i < deltas.Length; i++)
+        {
+            send([CreateMouseWheel(absX, absY, deltas[i])]);
+            if (i + 1 < deltas.Length && intervalMs > 0)
+            {
+                sleep(intervalMs);
+            }
+        }
+    }
+
+    internal static void ValidateMotion(HumanMouseMotion motion)
+    {
+        ValidateDuration(motion.DurationMs, "durationMs");
+        if (motion.Steps is { } steps)
+        {
+            ValidateSteps(steps, "steps");
+        }
+
+        ValidateEasing(motion.Easing);
+        ValidateCurvature(motion.Curvature);
+        ValidateFinite(motion.OffsetX, "offsetX");
+        ValidateFinite(motion.OffsetY, "offsetY");
+    }
+
+    internal static void ValidateEasing(string easing)
+    {
+        if (easing is not (MouseEasings.EaseInOut or MouseEasings.Linear))
+        {
+            throw CreateFailed($"Unsupported easing '{easing}'. Expected '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'.");
+        }
+    }
+
+    internal static void ValidateButton(string button) => _ = ResolveButtonFlags(button);
+
+    internal static void ValidateDuration(int value, string name)
+    {
+        if (value < 0 || value > MaxHumanDurationMs)
+        {
+            throw CreateFailed($"{name} must be between 0 and {MaxHumanDurationMs}.");
+        }
+    }
+
+    internal static void ValidateSteps(int value, string name)
+    {
+        if (value <= 0 || value > MaxHumanSteps)
+        {
+            throw CreateFailed($"{name} must be between 1 and {MaxHumanSteps}.");
+        }
+    }
+
+    internal static void ValidateCurvature(double value)
+    {
+        if (!double.IsFinite(value) || Math.Abs(value) > MaxHumanCurvature)
+        {
+            throw CreateFailed($"curvature must be a finite number between -{MaxHumanCurvature} and {MaxHumanCurvature}.");
+        }
+    }
+
+    internal static void ValidateNonNegative(int value, string name)
+    {
+        if (value < 0)
+        {
+            throw CreateFailed($"{name} must be zero or positive.");
+        }
+    }
+
+    internal static void ValidatePositive(int value, string name)
+    {
+        if (value <= 0)
+        {
+            throw CreateFailed($"{name} must be a positive integer.");
+        }
+    }
+
+    internal static void ValidateFinite(double value, string name)
+    {
+        if (!double.IsFinite(value))
+        {
+            throw CreateFailed($"{name} must be a finite number.");
+        }
+    }
+
+    /// <summary>
     /// Builds Win32 keyboard input events for <paramref name="text"/>, normalizing line endings to
     /// <c>VK_RETURN</c> and keeping UTF-16 surrogate pairs paired as high-down, low-down, high-up, low-up.
     /// </summary>
@@ -395,11 +1010,11 @@ public static class InputInjector
             throw CreateFailed($"Virtual desktop dimensions are invalid ({width}x{height}).");
         }
 
-        var spanX = Math.Max(1, width - 1);
-        var spanY = Math.Max(1, height - 1);
-        var absX = (int)Math.Round((screenX - left) * 65535.0 / spanX);
-        var absY = (int)Math.Round((screenY - top) * 65535.0 / spanY);
-        return (Math.Clamp(absX, 0, 65535), Math.Clamp(absY, 0, 65535));
+        var spanX = Math.Max(1.0, (double)width - 1.0);
+        var spanY = Math.Max(1.0, (double)height - 1.0);
+        var absX = (int)Math.Clamp(Math.Round(((double)screenX - left) * 65535.0 / spanX), 0.0, 65535.0);
+        var absY = (int)Math.Clamp(Math.Round(((double)screenY - top) * 65535.0 / spanY), 0.0, 65535.0);
+        return (absX, absY);
     }
 
     private static void Click(int screenX, int screenY, uint downFlag, uint upFlag)
@@ -410,7 +1025,7 @@ public static class InputInjector
         }
 
         var (absX, absY) = ToAbsolute(screenX, screenY);
-        Send(BuildClickInputs(absX, absY, downFlag, upFlag));
+        SendMouseClicksCore(BuildClickInputs(absX, absY, downFlag, upFlag), absX, absY, upFlag, SendRaw, Marshal.GetLastWin32Error);
     }
 
     private static (int AbsX, int AbsY) ToAbsolute(int screenX, int screenY) =>
@@ -509,7 +1124,73 @@ public static class InputInjector
         };
     }
 
+    private static void ThrowIfShuttingDown(CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            throw CreateFailed("Mouse action was canceled because the agent is shutting down.");
+        }
+    }
+
     private static ElementActionException CreateFailed(string message) => new(GraftErrorCodes.ActionFailed, message);
+
+    private static (uint Down, uint Up) ResolveButtonFlags(string button) =>
+        button switch
+        {
+            MouseButtons.Left => (NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp),
+            MouseButtons.Right => (NativeMethods.MouseEventFRightDown, NativeMethods.MouseEventFRightUp),
+            _ => throw CreateFailed($"Unsupported button '{button}'. Expected '{MouseButtons.Left}' or '{MouseButtons.Right}'."),
+        };
+
+    private static void PressAndRelease(
+        int absX,
+        int absY,
+        uint downFlag,
+        uint upFlag,
+        int pressMs,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep
+    )
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        var downSent = false;
+        send([CreateMouse(absX, absY, moveAbsolute | downFlag)]);
+        downSent = true;
+        try
+        {
+            if (pressMs > 0)
+            {
+                sleep(pressMs);
+            }
+
+            send([CreateMouse(absX, absY, moveAbsolute | upFlag)]);
+            downSent = false;
+        }
+        finally
+        {
+            if (downSent)
+            {
+                try
+                {
+                    send([CreateMouse(absX, absY, moveAbsolute | upFlag)]);
+                }
+                catch
+                {
+                    // Best-effort release so the original exception is never masked.
+                }
+            }
+        }
+    }
+
+    private static (int X, int Y) GetCursorPosition()
+    {
+        if (!NativeMethods.GetCursorPos(out var point))
+        {
+            throw CreateFailed($"GetCursorPos failed (Win32={Marshal.GetLastWin32Error()}).");
+        }
+
+        return (point.X, point.Y);
+    }
 }
 
 #endif

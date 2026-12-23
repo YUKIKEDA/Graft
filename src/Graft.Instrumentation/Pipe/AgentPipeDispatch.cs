@@ -25,12 +25,12 @@ internal sealed partial class AgentPipeServer
     {
         if (string.IsNullOrWhiteSpace(request.Id))
         {
-            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), false, null);
+            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), !handshaken, null);
         }
 
         if (string.IsNullOrWhiteSpace(request.Method))
         {
-            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), false, null);
+            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), !handshaken, null);
         }
 
         if (request.V != ProtocolVersion.Current)
@@ -99,6 +99,19 @@ internal sealed partial class AgentPipeServer
                 );
             }
 
+            if (capture.PngBytes.Length > FrameIO.DefaultMaxPayloadBytes)
+            {
+                return (
+                    Error(
+                        request.Id,
+                        GraftErrorCodes.ActionFailed,
+                        $"Screenshot PNG size {capture.PngBytes.Length} bytes exceeds maximum frame payload {FrameIO.DefaultMaxPayloadBytes} bytes."
+                    ),
+                    false,
+                    null
+                );
+            }
+
             var resultJson = JsonSerializer.SerializeToElement(capture.Meta, JsonMessageCodec.Options);
             return (Ok(request.Id, resultJson), false, capture.PngBytes);
         }
@@ -124,6 +137,7 @@ internal sealed partial class AgentPipeServer
         const string treeMissing = "No UI tree provider is registered. " + use;
         const string windowsMissing = "No window catalog is registered. " + use;
         const string diagnosticsMissing = "No app diagnostics collector is registered. " + use;
+        const string actionabilityMissing = "No actionability checker is registered. " + use;
 
         return new Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>>(StringComparer.Ordinal)
         {
@@ -256,6 +270,72 @@ internal sealed partial class AgentPipeServer
                     {
                         var (selector, delta) = RequestParamsReader.ReadWheel(request.Params);
                         invoker.Wheel(selector, delta);
+                    }
+                ),
+            [ProtocolMethods.MoveHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion) = RequestParamsReader.ReadMoveHuman(request.Params);
+                        invoker.MoveHuman(selector, motion);
+                    }
+                ),
+            [ProtocolMethods.ClickHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion, button, pressMs) = RequestParamsReader.ReadClickHuman(request.Params);
+                        invoker.ClickHuman(selector, motion, button, pressMs);
+                    }
+                ),
+            [ProtocolMethods.DoubleClickHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion, pressMs, intervalMs) = RequestParamsReader.ReadDoubleClickHuman(request.Params);
+                        invoker.DoubleClickHuman(selector, motion, pressMs, intervalMs);
+                    }
+                ),
+            [ProtocolMethods.DragHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (from, to, motion, moveDurationMs, holdMs) = RequestParamsReader.ReadDragHuman(request.Params);
+                        invoker.DragHuman(from, to, motion, moveDurationMs, holdMs);
+                    }
+                ),
+            [ProtocolMethods.WheelHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, delta, steps, intervalMs, moveDurationMs) = RequestParamsReader.ReadWheelHuman(request.Params);
+                        invoker.WheelHuman(selector, delta, steps, intervalMs, moveDurationMs);
+                    }
+                ),
+            [ProtocolMethods.WaitForStable] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ActionabilityChecker,
+                    actionabilityMissing,
+                    checker =>
+                    {
+                        var (selector, options) = RequestParamsReader.ReadWaitForStable(request.Params);
+                        checker.WaitForStable(selector, options);
                     }
                 ),
             [ProtocolMethods.SetValue] = (server, request) =>
@@ -625,11 +705,12 @@ internal sealed partial class AgentPipeServer
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
 
-    // getTree reports resolve failures as action.failed, while invalid params return selector.invalid.
+    // getTree reports resolve failures as action.failed, except invalid params (selector.invalid) and a closed/missing target window (window.notFound).
     private static ResponseMessage MapActionOnly(RequestMessage request, Exception ex) =>
         ex switch
         {
             InvalidParamsException invalid => Error(request.Id, GraftErrorCodes.SelectorInvalid, invalid.Message),
+            ElementResolveException resolve when resolve.Code == GraftErrorCodes.WindowNotFound => Error(request.Id, resolve.Code, resolve.Message),
             ElementActionException action => Error(request.Id, action.Code, action.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };

@@ -1,11 +1,14 @@
+using Graft.Protocol.Messages;
+
 namespace Graft.Core;
 
 /// <summary>
-/// A captured PNG screenshot (window or element clip) plus size metadata.
+/// A captured PNG screenshot (window or element clip) plus size, DPI, and optional atomic pixel-space element bounds metadata.
 /// </summary>
 public sealed class Screenshot
 {
     private readonly byte[] _pngBytes;
+    private readonly ScreenshotElementBounds[] _bounds;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Screenshot"/> class.
@@ -15,6 +18,31 @@ public sealed class Screenshot
     /// <param name="height">Height in pixels.</param>
     /// <param name="pngBytes">PNG payload.</param>
     public Screenshot(string format, int width, int height, byte[] pngBytes)
+        : this(format, width, height, pngBytes, pixelWidth: null, pixelHeight: null, dpiX: null, dpiY: null, bounds: null) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Screenshot"/> class with atomic DPI and element bounds metadata.
+    /// </summary>
+    /// <param name="format">Image format (<c>png</c>).</param>
+    /// <param name="width">Width in pixels.</param>
+    /// <param name="height">Height in pixels.</param>
+    /// <param name="pngBytes">PNG payload.</param>
+    /// <param name="pixelWidth">Exact integer pixel width of the encoded PNG, when reported by the agent.</param>
+    /// <param name="pixelHeight">Exact integer pixel height of the encoded PNG, when reported by the agent.</param>
+    /// <param name="dpiX">Horizontal DPI of the captured visual, when reported by the agent.</param>
+    /// <param name="dpiY">Vertical DPI of the captured visual, when reported by the agent.</param>
+    /// <param name="bounds">Optional element bounds in exact output PNG pixel coordinates.</param>
+    public Screenshot(
+        string format,
+        int width,
+        int height,
+        byte[] pngBytes,
+        int? pixelWidth,
+        int? pixelHeight,
+        double? dpiX,
+        double? dpiY,
+        IReadOnlyList<ScreenshotElementBounds>? bounds = null
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
         ArgumentNullException.ThrowIfNull(pngBytes);
@@ -32,6 +60,11 @@ public sealed class Screenshot
         Width = width;
         Height = height;
         _pngBytes = pngBytes.ToArray();
+        PixelWidth = pixelWidth ?? width;
+        PixelHeight = pixelHeight ?? height;
+        DpiX = dpiX;
+        DpiY = dpiY;
+        _bounds = bounds is null ? [] : bounds.ToArray();
     }
 
     /// <summary>
@@ -48,6 +81,31 @@ public sealed class Screenshot
     /// Gets the image height in pixels.
     /// </summary>
     public int Height { get; }
+
+    /// <summary>
+    /// Gets the exact integer pixel width of the encoded PNG.
+    /// </summary>
+    public int PixelWidth { get; }
+
+    /// <summary>
+    /// Gets the exact integer pixel height of the encoded PNG.
+    /// </summary>
+    public int PixelHeight { get; }
+
+    /// <summary>
+    /// Gets the horizontal DPI of the captured visual, or <see langword="null"/> when omitted by an older agent.
+    /// </summary>
+    public double? DpiX { get; }
+
+    /// <summary>
+    /// Gets the vertical DPI of the captured visual, or <see langword="null"/> when omitted by an older agent.
+    /// </summary>
+    public double? DpiY { get; }
+
+    /// <summary>
+    /// Gets element bounding boxes measured atomically in exact output PNG pixel coordinates.
+    /// </summary>
+    public IReadOnlyList<ScreenshotElementBounds> Bounds => _bounds;
 
     /// <summary>
     /// Gets a copy of the PNG payload bytes.

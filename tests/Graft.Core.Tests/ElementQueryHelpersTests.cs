@@ -129,7 +129,161 @@ public sealed class ElementQueryHelpersTests
         }
     }
 
-    private static async Task<(GraftSession Session, Task Server)> CreateSessionAsync(TreeNode tree)
+    /// <summary>
+    /// GetAllAsync, GetAllNamesAsync, GetAllValuesAsync, Filter, Has, HasText, First, Last, and Nth operate on matching collections.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent tree has three ListBoxItems with child TextBlocks and a Delete button in two rows
+    ///
+    /// Steps:
+    /// - Query GetAllAsync, GetAllNamesAsync, GetAllValuesAsync on ListBoxItem rows
+    /// - Narrow with Has, HasText, First, Last, and Nth after Filter
+    ///
+    /// Expected:
+    /// - Collection reads return all matching entries in tree order
+    /// - Relational filters and First/Last/Nth resolve the expected row and child button
+    /// </remarks>
+    [Fact]
+    public async Task CollectionAndFilterHelpers_ReturnExpectedMatches()
+    {
+        var tree = Node(
+            "Window",
+            "Main",
+            "Main",
+            [
+                Node(
+                    "ListBox",
+                    string.Empty,
+                    "TodoList",
+                    [
+                        Node(
+                            "ListBoxItem",
+                            "Row1",
+                            "R1",
+                            value: "open",
+                            children: [Node("TextBlock", "Buy milk", "T1"), Node("Button", "Delete", "Del1")]
+                        ),
+                        Node("ListBoxItem", "Row2", "R2", value: "done", children: [Node("TextBlock", "Walk dog", "T2")]),
+                        Node(
+                            "ListBoxItem",
+                            "Row3",
+                            "R3",
+                            value: "open",
+                            children: [Node("TextBlock", "Buy bread", "T3"), Node("Button", "Delete", "Del3")]
+                        ),
+                    ]
+                ),
+            ]
+        );
+        var (session, server) = await CreateSessionAsync(tree);
+        try
+        {
+            var rows = session.GetByControlType("ListBoxItem");
+            Assert.Equal(3, (await rows.GetAllAsync()).Count);
+            Assert.Equal(["Row1", "Row2", "Row3"], await rows.GetAllNamesAsync());
+            Assert.Equal(["open", "done", "open"], await rows.GetAllValuesAsync());
+
+            var deleteInMilk = rows.HasText("Buy milk").ChildByName("Delete");
+            Assert.Equal("Delete", await deleteInMilk.GetTextAsync());
+
+            var buyRows = rows.Has(Selector.ByName("Delete")).HasText("Buy");
+            Assert.Equal(2, await buyRows.CountAsync());
+            Assert.Equal("Row1", await buyRows.First().GetTextAsync());
+            Assert.Equal("Row3", await buyRows.Last().GetTextAsync());
+            Assert.Equal("Row3", await buyRows.Nth(1).GetTextAsync());
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// ExpectCountAsync polls until matching count equals the expected count.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent returns 1 item on the first two getTree calls and 2 items afterwards
+    ///
+    /// Steps:
+    /// - Call ExpectCountAsync(2)
+    ///
+    /// Expected:
+    /// - Completes without throwing once the tree updates to 2 matching items
+    /// </remarks>
+    [Fact]
+    public async Task ExpectCountAsync_PollsUntilCountMatches()
+    {
+        var oneItem = Node("Window", "Main", "Main", [Node("ListBoxItem", "A", "A")]);
+        var twoItems = Node("Window", "Main", "Main", [Node("ListBoxItem", "A", "A"), Node("ListBoxItem", "B", "B")]);
+        var calls = 0;
+        var (session, server) = await CreateSessionAsync(() => Interlocked.Increment(ref calls) <= 2 ? oneItem : twoItems);
+        try
+        {
+            await session
+                .GetByControlType("ListBoxItem")
+                .ExpectCountAsync(2, new WaitOptions { ExpectTimeout = TimeSpan.FromSeconds(2), PollInterval = TimeSpan.FromMilliseconds(15) });
+            Assert.True(calls >= 3);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// ExpectCountAsync throws expect.failed with expected and actual counts in FailureReport when timeout expires.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent returns 2 ListBoxItem nodes
+    ///
+    /// Steps:
+    /// - Call ExpectCountAsync(5) with a short WaitOptions timeout
+    /// - Also call ExpectCountAsync(-1)
+    ///
+    /// Expected:
+    /// - ExpectCountAsync(5) throws GraftException with code expect.failed, step expectCount, expected "5", and actual "2"
+    /// - ExpectCountAsync(-1) throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public async Task ExpectCountAsync_MismatchAtTimeout_ThrowsExpectFailedWithReport()
+    {
+        var tree = Node("Window", "Main", "Main", [Node("ListBoxItem", "A", "A"), Node("ListBoxItem", "B", "B")]);
+        var (session, server) = await CreateSessionAsync(tree);
+        try
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => session.GetByControlType("ListBoxItem").ExpectCountAsync(-1));
+
+            var ex = await Assert.ThrowsAsync<GraftException>(() =>
+                session
+                    .GetByControlType("ListBoxItem")
+                    .ExpectCountAsync(
+                        5,
+                        new WaitOptions { ExpectTimeout = TimeSpan.FromMilliseconds(80), PollInterval = TimeSpan.FromMilliseconds(20) }
+                    )
+            );
+
+            Assert.Equal(GraftErrorCodes.ExpectFailed, ex.Code);
+            Assert.NotNull(ex.Report);
+            Assert.Equal(Graft.Core.Diagnostics.FailureSteps.ExpectCount, ex.Report.Step);
+            Assert.Equal("5", ex.Report.Expected);
+            Assert.Equal("2", ex.Report.Actual);
+            Assert.True(ex.Report.TimedOut);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private static Task<(GraftSession Session, Task Server)> CreateSessionAsync(TreeNode tree) => CreateSessionAsync(() => tree);
+
+    private static async Task<(GraftSession Session, Task Server)> CreateSessionAsync(Func<TreeNode> treeProvider)
     {
         var pipeName = "graft-helpers-" + Guid.NewGuid().ToString("N");
         var server = Task.Run(async () =>
@@ -157,7 +311,7 @@ public sealed class ElementQueryHelpersTests
                 while (true)
                 {
                     var req = await JsonMessageCodec.ReadRequestAsync(pipe);
-                    var result = req.Method == ProtocolMethods.GetTree ? new GetTreeResult { Root = tree } : null;
+                    var result = req.Method == ProtocolMethods.GetTree ? new GetTreeResult { Root = treeProvider() } : null;
                     await JsonMessageCodec.WriteResponseAsync(
                         pipe,
                         new ResponseMessage

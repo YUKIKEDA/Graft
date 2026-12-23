@@ -131,6 +131,95 @@ public static class ScenarioRunner
                     await session!.GetBy(wheel.Target).WheelAsync(wheel.Delta, cancellationToken).ConfigureAwait(false);
                     break;
 
+                case MoveHumanOperation moveHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(moveHuman.Target)
+                        .MoveHumanAsync(
+                            moveHuman.DurationMs,
+                            new HumanMouseOptions
+                            {
+                                OffsetX = moveHuman.OffsetX,
+                                OffsetY = moveHuman.OffsetY,
+                                Steps = moveHuman.Steps,
+                                Easing = moveHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = moveHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case ClickHumanOperation clickHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(clickHuman.Target)
+                        .ClickHumanAsync(
+                            clickHuman.DurationMs,
+                            clickHuman.Button ?? MouseButtons.Left,
+                            clickHuman.PressMs ?? 50,
+                            new HumanMouseOptions
+                            {
+                                OffsetX = clickHuman.OffsetX,
+                                OffsetY = clickHuman.OffsetY,
+                                Steps = clickHuman.Steps,
+                                Easing = clickHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = clickHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case DoubleClickHumanOperation doubleClickHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(doubleClickHuman.Target)
+                        .DoubleClickHumanAsync(
+                            doubleClickHuman.DurationMs,
+                            doubleClickHuman.PressMs ?? 50,
+                            doubleClickHuman.IntervalMs ?? 80,
+                            new HumanMouseOptions
+                            {
+                                OffsetX = doubleClickHuman.OffsetX,
+                                OffsetY = doubleClickHuman.OffsetY,
+                                Steps = doubleClickHuman.Steps,
+                                Easing = doubleClickHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = doubleClickHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case DragHumanOperation dragHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(dragHuman.Target)
+                        .DragHumanAsync(
+                            dragHuman.To,
+                            dragHuman.DurationMs,
+                            dragHuman.MoveDurationMs,
+                            dragHuman.HoldMs ?? 30,
+                            new HumanMouseOptions
+                            {
+                                Steps = dragHuman.Steps,
+                                Easing = dragHuman.Easing ?? MouseEasings.EaseInOut,
+                                Curvature = dragHuman.Curvature,
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
+                case WheelHumanOperation wheelHuman:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(wheelHuman.Target)
+                        .WheelHumanAsync(wheelHuman.Delta, wheelHuman.Steps, wheelHuman.IntervalMs, wheelHuman.MoveDurationMs, cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+
                 case SetValueOperation setValue:
                     EnsureSession(session);
                     await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, cancellationToken).ConfigureAwait(false);
@@ -284,9 +373,29 @@ public static class ScenarioRunner
                     await session!.GetBy(waitFor.Target).WaitForAsync(cancellationToken).ConfigureAwait(false);
                     break;
 
+                case WaitForStableOperation waitForStable:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(waitForStable.Target)
+                        .WaitForStableAsync(
+                            waitForStable.StableFrames,
+                            waitForStable.FrameIntervalMs is { } fi ? TimeSpan.FromMilliseconds(fi) : null,
+                            waitForStable.CheckOcclusion,
+                            waitForStable.Tolerance,
+                            waitForStable.TimeoutMs is { } tm ? TimeSpan.FromMilliseconds(tm) : null,
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
                 case ExpectGoneOperation expectGone:
                     EnsureSession(session);
                     await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case ExpectCountOperation expectCount:
+                    EnsureSession(session);
+                    await session!.GetBy(expectCount.Target).ExpectCountAsync(expectCount.Count, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case ExpectNoBindingErrorsOperation:
@@ -519,6 +628,35 @@ public static class ScenarioRunner
                     }
 
                     ValidateOperationsCore(group.Steps, allowLaunchAtZero: false);
+                    break;
+
+                case LaunchOperation launch:
+                    if (launch.InitialWindowWidth is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowWidth must be positive.");
+                    }
+
+                    if (launch.InitialWindowHeight is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowHeight must be positive.");
+                    }
+
+                    if ((launch.InitialWindowWidth is null) != (launch.InitialWindowHeight is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size."
+                        );
+                    }
+
+                    if ((launch.InitialWindowX is null) != (launch.InitialWindowY is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position."
+                        );
+                    }
+
                     break;
 
                 case SelectOperation select when select.Key is null && select.Index is null:

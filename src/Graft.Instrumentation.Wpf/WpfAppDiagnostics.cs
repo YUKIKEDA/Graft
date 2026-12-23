@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using Graft.Instrumentation.Diagnostics;
@@ -16,7 +15,7 @@ namespace Graft.Instrumentation.Wpf;
 /// <remarks>
 /// Observation is strictly passive: application exceptions are never swallowed or marked handled.
 /// </remarks>
-internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
+internal sealed class WpfAppDiagnostics : IAppDiagnostics, IAppDiagnosticsLifecycle, IDisposable
 {
     /// <summary>
     /// Default maximum number of buffered diagnostic entries.
@@ -30,6 +29,7 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
     private readonly DataBindingTraceListener _bindingListener;
     private Application? _attachedApp;
     private SourceLevels _previousSwitchLevel;
+    private bool _attached;
     private bool _bindingAttached;
     private bool _domainAttached;
     private bool _disposed;
@@ -85,6 +85,7 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        Application? appToSync;
         lock (_lifecycleGate)
         {
             if (_disposed)
@@ -93,39 +94,20 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
             }
 
             _disposed = true;
-            if (_bindingAttached)
-            {
-                var source = PresentationTraceSources.DataBindingSource;
-                source.Listeners.Remove(_bindingListener);
-                source.Switch.Level = _previousSwitchLevel;
-                _bindingAttached = false;
-            }
-
-            if (_domainAttached)
-            {
-                AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
-                _domainAttached = false;
-            }
-
-            if (_attachedApp is { } app)
-            {
-                if (app.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher && dispatcher.CheckAccess())
-                {
-                    app.DispatcherUnhandledException -= OnDispatcherUnhandledException;
-                }
-
-                _attachedApp = null;
-            }
+            _attached = false;
+            appToSync = DetachGlobalObservers_NoLock();
         }
 
+        SyncDispatcherIfNeeded(appToSync);
         _bindingListener.Dispose();
     }
 
     /// <summary>
     /// Attaches data-binding trace, AppDomain unhandled exception, and Dispatcher unhandled exception observers.
     /// </summary>
-    internal void Attach()
+    public void Attach()
     {
+        Application? appToSync;
         lock (_lifecycleGate)
         {
             if (_disposed)
@@ -133,15 +115,16 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
                 return;
             }
 
+            _attached = true;
             if (!_bindingAttached)
             {
                 var source = PresentationTraceSources.DataBindingSource;
                 _previousSwitchLevel = source.Switch.Level;
-                if ((source.Switch.Level & SourceLevels.Error) != SourceLevels.Error)
-                {
-                    source.Switch.Level |= SourceLevels.Error;
-                }
 
+                // Refresh enables WPF's internal TraceData flag when no debugger is attached,
+                // and resets Switch.Level back to config defaults (typically Off), so apply Level after.
+                PresentationTraceSources.Refresh();
+                source.Switch.Level |= _previousSwitchLevel | SourceLevels.Error;
                 source.Listeners.Add(_bindingListener);
                 _bindingAttached = true;
             }
@@ -152,8 +135,26 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
                 _domainAttached = true;
             }
 
-            AttachDispatcher_NoLock();
+            appToSync = _attachedApp is null ? Application.Current : null;
         }
+
+        SyncDispatcherIfNeeded(appToSync);
+    }
+
+    /// <summary>
+    /// Detaches data-binding trace, AppDomain unhandled exception, and Dispatcher unhandled exception observers
+    /// without permanently disposing this instance.
+    /// </summary>
+    public void Detach()
+    {
+        Application? appToSync;
+        lock (_lifecycleGate)
+        {
+            _attached = false;
+            appToSync = DetachGlobalObservers_NoLock();
+        }
+
+        SyncDispatcherIfNeeded(appToSync);
     }
 
     /// <summary>
@@ -189,51 +190,135 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
         }
     }
 
-    private void AttachDispatcher_NoLock()
+    internal void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        if (_disposed || _attachedApp is not null)
+        RecordException(AppDiagnosticCategories.DispatcherException, e.Exception);
+    }
+
+    internal void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        RecordException(AppDiagnosticCategories.UnhandledException, e.ExceptionObject);
+    }
+
+    private Application? DetachGlobalObservers_NoLock()
+    {
+        if (_bindingAttached)
+        {
+            var source = PresentationTraceSources.DataBindingSource;
+            source.Listeners.Remove(_bindingListener);
+            source.Switch.Level = _previousSwitchLevel;
+            _bindingAttached = false;
+        }
+
+        if (_domainAttached)
+        {
+            AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
+            _domainAttached = false;
+        }
+
+        return _attachedApp;
+    }
+
+    // Application.DispatcherUnhandledException += / -= marshals synchronously to the UI thread,
+    // so run it on the dispatcher outside _lifecycleGate to avoid lock inversion and lost updates.
+    private void SyncDispatcherIfNeeded(Application? app)
+    {
+        if (app is null)
         {
             return;
         }
 
-        if (
-            Application.Current is { } app
-            && app.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher
-            && dispatcher.CheckAccess()
-        )
+        var dispatcher = app.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownFinished)
         {
-            app.DispatcherUnhandledException += OnDispatcherUnhandledException;
-            _attachedApp = app;
+            return;
         }
-    }
 
-    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
-    {
-        var ex = e.Exception;
-        Record(AppDiagnosticCategories.DispatcherException, $"{ex.GetType().FullName}: {ex.Message}", ex.Source);
-    }
-
-    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
-    {
-        if (e.ExceptionObject is Exception ex)
+        if (dispatcher.CheckAccess())
         {
-            Record(AppDiagnosticCategories.UnhandledException, $"{ex.GetType().FullName}: {ex.Message}", ex.Source);
+            ReconcileDispatcherSubscription(app);
         }
         else
         {
-            Record(AppDiagnosticCategories.UnhandledException, e.ExceptionObject?.ToString() ?? "Unknown unhandled exception.");
+            _ = dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() => ReconcileDispatcherSubscription(app)));
         }
+    }
+
+    private void ReconcileDispatcherSubscription(Application app)
+    {
+        lock (_lifecycleGate)
+        {
+            var shouldAttach = _attached && !_disposed && !app.Dispatcher.HasShutdownStarted && !app.Dispatcher.HasShutdownFinished;
+            if (shouldAttach && _attachedApp is null)
+            {
+                app.DispatcherUnhandledException += OnDispatcherUnhandledException;
+                _attachedApp = app;
+            }
+            else if (!shouldAttach && ReferenceEquals(_attachedApp, app))
+            {
+                app.DispatcherUnhandledException -= OnDispatcherUnhandledException;
+                _attachedApp = null;
+            }
+        }
+    }
+
+    private void RecordException(string category, object? exceptionObject)
+    {
+        if (exceptionObject is null)
+        {
+            Record(category, "Unknown unhandled exception.");
+            return;
+        }
+
+        var typeName = exceptionObject.GetType().FullName ?? exceptionObject.GetType().Name;
+        string message;
+        string? source = null;
+
+        if (exceptionObject is Exception ex)
+        {
+            try
+            {
+                message = $"{typeName}: {ex.Message}";
+            }
+            catch (Exception)
+            {
+                message = typeName;
+            }
+
+            try
+            {
+                source = ex.Source;
+            }
+            catch (Exception)
+            {
+                source = null;
+            }
+        }
+        else
+        {
+            try
+            {
+                message = exceptionObject.ToString() ?? typeName;
+            }
+            catch (Exception)
+            {
+                message = typeName;
+            }
+        }
+
+        Record(category, message, source);
     }
 
     private sealed class DataBindingTraceListener : TraceListener
     {
         private readonly WpfAppDiagnostics _owner;
-        private readonly StringBuilder _pending = new();
 
         public DataBindingTraceListener(WpfAppDiagnostics owner)
         {
             _owner = owner;
         }
+
+        public override bool IsThreadSafe => true;
 
         public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? message)
         {
@@ -262,38 +347,64 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
                 return;
             }
 
-            var message = args is { Length: > 0 } ? string.Format(CultureInfo.InvariantCulture, format, args) : format;
+            string message;
+            try
+            {
+                message = args is { Length: > 0 } ? string.Format(CultureInfo.InvariantCulture, format, args) : format;
+            }
+            catch (Exception)
+            {
+                message = format;
+            }
+
+            _owner.Record(AppDiagnosticCategories.Binding, message, source);
+        }
+
+        public override void TraceData(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, object? data)
+        {
+            if (eventType is not (TraceEventType.Error or TraceEventType.Critical) || data is null)
+            {
+                return;
+            }
+
+            _owner.Record(AppDiagnosticCategories.Binding, FormatData(data), source);
+        }
+
+        public override void TraceData(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, params object?[]? data)
+        {
+            if (eventType is not (TraceEventType.Error or TraceEventType.Critical) || data is not { Length: > 0 })
+            {
+                return;
+            }
+
+            var message = string.Join(", ", data.Select(FormatData).Where(static part => !string.IsNullOrWhiteSpace(part)));
             _owner.Record(AppDiagnosticCategories.Binding, message, source);
         }
 
         public override void Write(string? message)
         {
-            if (!string.IsNullOrEmpty(message))
-            {
-                lock (_pending)
-                {
-                    _pending.Append(message);
-                }
-            }
+            // Only structured TraceEvent/TraceData calls carry TraceEventType for Error/Critical filtering.
         }
 
         public override void WriteLine(string? message)
         {
-            string combined;
-            lock (_pending)
-            {
-                if (!string.IsNullOrEmpty(message))
-                {
-                    _pending.Append(message);
-                }
+            // Only structured TraceEvent/TraceData calls carry TraceEventType for Error/Critical filtering.
+        }
 
-                combined = _pending.ToString();
-                _pending.Clear();
+        private static string FormatData(object? data)
+        {
+            if (data is null)
+            {
+                return string.Empty;
             }
 
-            if (!string.IsNullOrWhiteSpace(combined))
+            try
             {
-                _owner.Record(AppDiagnosticCategories.Binding, combined, PresentationTraceSources.DataBindingSource.Name);
+                return data.ToString() ?? data.GetType().FullName ?? data.GetType().Name;
+            }
+            catch (Exception)
+            {
+                return data.GetType().FullName ?? data.GetType().Name;
             }
         }
     }

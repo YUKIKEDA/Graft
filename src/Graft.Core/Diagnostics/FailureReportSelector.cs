@@ -39,7 +39,19 @@ public sealed class FailureReportSelector
     public int? Nth { get; init; }
 
     /// <summary>
-    /// Gets optional relative traversal steps (<c>child</c>, <c>sibling</c>, <c>nth</c>) appended to this selector.
+    /// Gets the optional descendant selector filter when set.
+    /// </summary>
+    [JsonPropertyName("has")]
+    public FailureReportSelector? Has { get; init; }
+
+    /// <summary>
+    /// Gets the optional display-text filter substring when set.
+    /// </summary>
+    [JsonPropertyName("hasText")]
+    public string? HasText { get; init; }
+
+    /// <summary>
+    /// Gets optional relative traversal steps (<c>child</c>, <c>sibling</c>, <c>filter</c>, <c>nth</c>, <c>last</c>) appended to this selector.
     /// </summary>
     [JsonPropertyName("relativeSteps")]
     public IReadOnlyList<FailureReportRelativeStep>? RelativeSteps { get; init; }
@@ -59,6 +71,8 @@ public sealed class FailureReportSelector
             ControlType = selector.ControlType,
             NearAutomationId = selector.NearAutomationId,
             Nth = selector.Nth,
+            Has = selector.Has is null ? null : FromSelector(selector.Has),
+            HasText = selector.HasText,
         };
     }
 
@@ -74,5 +88,7 @@ public sealed class FailureReportSelector
             ControlType = ControlType,
             NearAutomationId = NearAutomationId,
             Nth = Nth,
+            Has = Has?.ToSelector(),
+            HasText = HasText,
         };
 }

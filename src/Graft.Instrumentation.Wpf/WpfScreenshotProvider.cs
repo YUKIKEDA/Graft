@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
@@ -87,15 +88,172 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         return (width, height);
     }
 
+    internal static Int32Rect ComputePaddedCropRect(
+        Rect dipBounds,
+        double dpiScaleX,
+        double dpiScaleY,
+        int paddingPx,
+        int bitmapWidth,
+        int bitmapHeight
+    )
+    {
+        if (paddingPx < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(paddingPx), paddingPx, "Padding must be non-negative.");
+        }
+
+        if (bitmapWidth <= 0 || bitmapHeight <= 0 || dipBounds.IsEmpty || dipBounds.Width <= 0 || dipBounds.Height <= 0)
+        {
+            return Int32Rect.Empty;
+        }
+
+        var unpaddedLeft = dipBounds.X * dpiScaleX;
+        var unpaddedTop = dipBounds.Y * dpiScaleY;
+        var unpaddedRight = dipBounds.Right * dpiScaleX;
+        var unpaddedBottom = dipBounds.Bottom * dpiScaleY;
+        if (!double.IsFinite(unpaddedLeft) || !double.IsFinite(unpaddedTop) || !double.IsFinite(unpaddedRight) || !double.IsFinite(unpaddedBottom))
+        {
+            return Int32Rect.Empty;
+        }
+
+        // Reject elements that lie completely outside the bitmap before expanding by paddingPx.
+        if (unpaddedRight <= 0 || unpaddedLeft >= bitmapWidth || unpaddedBottom <= 0 || unpaddedTop >= bitmapHeight)
+        {
+            return Int32Rect.Empty;
+        }
+
+        var rawLeft = unpaddedLeft - paddingPx;
+        var rawTop = unpaddedTop - paddingPx;
+        var rawRight = unpaddedRight + paddingPx;
+        var rawBottom = unpaddedBottom + paddingPx;
+        if (!double.IsFinite(rawLeft) || !double.IsFinite(rawTop) || !double.IsFinite(rawRight) || !double.IsFinite(rawBottom))
+        {
+            return Int32Rect.Empty;
+        }
+
+        // Clamp in double before converting to int so huge paddingPx values cannot overflow to int.MinValue.
+        var left = (int)Math.Clamp(Math.Floor(rawLeft), 0, bitmapWidth);
+        var top = (int)Math.Clamp(Math.Floor(rawTop), 0, bitmapHeight);
+        var right = (int)Math.Clamp(Math.Ceiling(rawRight), 0, bitmapWidth);
+        var bottom = (int)Math.Clamp(Math.Ceiling(rawBottom), 0, bitmapHeight);
+        if (right <= left || bottom <= top)
+        {
+            return Int32Rect.Empty;
+        }
+
+        return new Int32Rect(left, top, right - left, bottom - top);
+    }
+
+    internal static ScreenshotElementBounds? MapDipBoundsToOutput(
+        Rect dipBounds,
+        double dpiScaleX,
+        double dpiScaleY,
+        int cropX,
+        int cropY,
+        int outputWidth,
+        int outputHeight,
+        string? id,
+        string? automationId
+    )
+    {
+        if (outputWidth <= 0 || outputHeight <= 0 || dipBounds.IsEmpty || dipBounds.Width <= 0 || dipBounds.Height <= 0)
+        {
+            return null;
+        }
+
+        var rawLeft = (dipBounds.X * dpiScaleX) - cropX;
+        var rawTop = (dipBounds.Y * dpiScaleY) - cropY;
+        var rawRight = (dipBounds.Right * dpiScaleX) - cropX;
+        var rawBottom = (dipBounds.Bottom * dpiScaleY) - cropY;
+
+        return ClampPixelBounds(rawLeft, rawTop, rawRight, rawBottom, outputWidth, outputHeight, id, automationId);
+    }
+
+    internal static ScreenshotElementBounds? MapScreenRectToOutput(
+        Rect screenPixelRect,
+        double unionX,
+        double unionY,
+        int outputWidth,
+        int outputHeight,
+        string? id,
+        string? automationId
+    )
+    {
+        if (outputWidth <= 0 || outputHeight <= 0 || screenPixelRect.IsEmpty || screenPixelRect.Width <= 0 || screenPixelRect.Height <= 0)
+        {
+            return null;
+        }
+
+        return ClampPixelBounds(
+            screenPixelRect.X - unionX,
+            screenPixelRect.Y - unionY,
+            screenPixelRect.Right - unionX,
+            screenPixelRect.Bottom - unionY,
+            outputWidth,
+            outputHeight,
+            id,
+            automationId
+        );
+    }
+
+    internal static Brush? ResolveBackgroundBrush(string? background, Window window) =>
+        background switch
+        {
+            ScreenshotBackground.White => Brushes.White,
+            ScreenshotBackground.Theme => window.Background,
+            _ => null,
+        };
+
+    internal static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
+
+    private static ScreenshotElementBounds? ClampPixelBounds(
+        double rawLeft,
+        double rawTop,
+        double rawRight,
+        double rawBottom,
+        int outputWidth,
+        int outputHeight,
+        string? id,
+        string? automationId
+    )
+    {
+        if (!double.IsFinite(rawLeft) || !double.IsFinite(rawTop) || !double.IsFinite(rawRight) || !double.IsFinite(rawBottom))
+        {
+            return null;
+        }
+
+        var left = (int)Math.Clamp(Math.Floor(rawLeft), 0, outputWidth);
+        var top = (int)Math.Clamp(Math.Floor(rawTop), 0, outputHeight);
+        var right = (int)Math.Clamp(Math.Ceiling(rawRight), 0, outputWidth);
+        var bottom = (int)Math.Clamp(Math.Ceiling(rawBottom), 0, outputHeight);
+        if (right <= left || bottom <= top)
+        {
+            return null;
+        }
+
+        return new ScreenshotElementBounds
+        {
+            Id = id,
+            AutomationId = string.IsNullOrWhiteSpace(automationId) ? null : automationId,
+            X = left,
+            Y = top,
+            Width = right - left,
+            Height = bottom - top,
+        };
+    }
+
     private ScreenshotCapture CaptureOnUiThread(ScreenshotOptions options)
     {
         var window = _windows.GetTargetWindow();
         window.UpdateLayout();
         EnsureCapturableWindow(window);
 
+        var backgroundBrush = ResolveBackgroundBrush(options.Background, window);
+        var requestedTargets = ResolveTargets(window, options.Targets);
+
         if (!options.HasElementSelector)
         {
-            return CaptureWindowWithOverlays(window);
+            return CaptureWindowWithOverlays(window, requestedTargets, backgroundBrush);
         }
 
         var resolved = WpfVisualTreeWalker.ResolveForScreenshot(window, options.Selector!);
@@ -115,20 +273,34 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             );
         }
 
+        var boundsTargets = new List<(string? Id, string? AutomationId, FrameworkElement Element)>(requestedTargets.Count + 1)
+        {
+            (null, resolved.AutomationId, element),
+        };
+        boundsTargets.AddRange(requestedTargets);
+
+        var paddingPx = Math.Max(0, options.PaddingPx ?? 0);
         var related = OrderForComposite(CollectRelatedVisuals(window, element));
-        var layers = new List<(FrameworkElement Element, BitmapSource Bitmap)>(related.Count);
+        var layers = new List<CapturedLayer>(related.Count);
         foreach (var visual in related)
         {
-            visual.UpdateLayout();
-            var captureRoot = FindCaptureRoot(visual, window);
-            if (captureRoot is UIElement rootElement)
+            if (ReferenceEquals(visual, element))
             {
-                rootElement.UpdateLayout();
-            }
+                visual.UpdateLayout();
+                var captureRoot = FindCaptureRoot(visual, window);
+                if (captureRoot is UIElement rootElement)
+                {
+                    rootElement.UpdateLayout();
+                }
 
-            var source = RenderVisual(captureRoot);
-            var cropped = CropToBitmap(source, captureRoot, visual, Describe(resolved));
-            layers.Add((visual, cropped));
+                var source = RenderVisual(captureRoot);
+                var (cropped, cropRect, elementOffsetInCrop) = CropToBitmap(source, captureRoot, visual, Describe(resolved), paddingPx);
+                layers.Add(new CapturedLayer(visual, captureRoot, cropped, cropRect, elementOffsetInCrop));
+            }
+            else if (TryCaptureVisual(window, visual, "overlay", out var overlayLayer))
+            {
+                layers.Add(overlayLayer);
+            }
         }
 
         if (layers.Count == 0)
@@ -139,32 +311,110 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             );
         }
 
-        return layers.Count == 1 ? Encode(layers[0].Bitmap) : Composite(layers, window);
+        if (layers.Count == 1)
+        {
+            var single = layers[0];
+            var dpi = VisualTreeHelper.GetDpi(single.CaptureRoot);
+            var bitmap = ApplyBackground(single.Bitmap, dpi, backgroundBrush);
+            var bounds = MeasureSingleLayerBounds(
+                boundsTargets,
+                single.CaptureRoot,
+                dpi,
+                single.CropRect.X,
+                single.CropRect.Y,
+                bitmap.PixelWidth,
+                bitmap.PixelHeight
+            );
+            return Encode(bitmap, dpi, bounds);
+        }
+
+        return Composite(layers, window, boundsTargets, backgroundBrush);
     }
 
-    private static ScreenshotCapture CaptureWindowWithOverlays(Window window)
+    private static List<(string? Id, string? AutomationId, FrameworkElement Element)> ResolveTargets(
+        Window window,
+        IReadOnlyList<ScreenshotTargetSpec>? specs
+    )
+    {
+        if (specs is not { Count: > 0 })
+        {
+            return [];
+        }
+
+        var resolved = new List<(string? Id, string? AutomationId, FrameworkElement Element)>(specs.Count);
+        foreach (var spec in specs)
+        {
+            var match = WpfVisualTreeWalker.ResolveForScreenshot(window, spec.Selector);
+            if (match.Target is not FrameworkElement frameworkElement)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    $"Element '{Describe(match)}' is not a visual; cannot screenshot."
+                );
+            }
+
+            resolved.Add((spec.Id, match.AutomationId, frameworkElement));
+        }
+
+        return resolved;
+    }
+
+    private static ScreenshotCapture CaptureWindowWithOverlays(
+        Window window,
+        IReadOnlyList<(string? Id, string? AutomationId, FrameworkElement Element)> boundsTargets,
+        Brush? backgroundBrush
+    )
     {
         var overlays = new List<FrameworkElement>();
         CollectOpenOverlays(window, [], overlays);
+        var windowDpi = VisualTreeHelper.GetDpi(window);
         var windowBitmap = RenderVisual(window);
         if (overlays.Count == 0)
         {
-            return Encode(windowBitmap);
+            var singleBitmap = ApplyBackground(windowBitmap, windowDpi, backgroundBrush);
+            var bounds = MeasureSingleLayerBounds(
+                boundsTargets,
+                window,
+                windowDpi,
+                cropX: 0,
+                cropY: 0,
+                singleBitmap.PixelWidth,
+                singleBitmap.PixelHeight
+            );
+            return Encode(singleBitmap, windowDpi, bounds);
         }
 
-        var layers = new List<(FrameworkElement Element, BitmapSource Bitmap)> { (window, windowBitmap) };
+        var layers = new List<CapturedLayer>
+        {
+            new(window, window, windowBitmap, new Int32Rect(0, 0, windowBitmap.PixelWidth, windowBitmap.PixelHeight), new Point(0, 0)),
+        };
         foreach (var overlay in overlays)
         {
-            if (TryCaptureVisual(window, overlay, "overlay", out var bitmap))
+            if (TryCaptureVisual(window, overlay, "overlay", out var layer))
             {
-                layers.Add((overlay, bitmap));
+                layers.Add(layer);
             }
         }
 
-        return layers.Count == 1 ? Encode(windowBitmap) : Composite(layers, window);
+        if (layers.Count == 1)
+        {
+            var singleBitmap = ApplyBackground(windowBitmap, windowDpi, backgroundBrush);
+            var bounds = MeasureSingleLayerBounds(
+                boundsTargets,
+                window,
+                windowDpi,
+                cropX: 0,
+                cropY: 0,
+                singleBitmap.PixelWidth,
+                singleBitmap.PixelHeight
+            );
+            return Encode(singleBitmap, windowDpi, bounds);
+        }
+
+        return Composite(layers, window, boundsTargets, backgroundBrush);
     }
 
-    private static bool TryCaptureVisual(Window window, FrameworkElement visual, string describe, out BitmapSource bitmap)
+    private static bool TryCaptureVisual(Window window, FrameworkElement visual, string describe, out CapturedLayer layer)
     {
         try
         {
@@ -176,17 +426,18 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             }
 
             var source = RenderVisual(captureRoot);
-            bitmap = CropToBitmap(source, captureRoot, visual, describe);
+            var (bitmap, cropRect, offset) = CropToBitmap(source, captureRoot, visual, describe, paddingPx: 0);
+            layer = new CapturedLayer(visual, captureRoot, bitmap, cropRect, offset);
             return true;
         }
         catch (ElementActionException)
         {
-            bitmap = null!;
+            layer = default;
             return false;
         }
         catch (InvalidOperationException)
         {
-            bitmap = null!;
+            layer = default;
             return false;
         }
     }
@@ -312,7 +563,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 return true;
             }
 
-            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
+            current = (current is Visual or Visual3D ? VisualTreeHelper.GetParent(current) : null) ?? LogicalTreeHelper.GetParent(current);
         }
 
         return false;
@@ -389,7 +640,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 return popupRoot.Parent as Popup ?? LogicalTreeHelper.GetParent(popupRoot) as Popup;
             }
 
-            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
+            current = (current is Visual or Visual3D ? VisualTreeHelper.GetParent(current) : null) ?? LogicalTreeHelper.GetParent(current);
         }
 
         return null;
@@ -411,8 +662,6 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
         return false;
     }
-
-    private static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
 
     private static Visual FindCaptureRoot(Visual element, Window window)
     {
@@ -466,7 +715,13 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         return bitmap;
     }
 
-    private static BitmapSource CropToBitmap(RenderTargetBitmap source, Visual captureRoot, FrameworkElement element, string describe)
+    private static (BitmapSource Bitmap, Int32Rect CropRect, Point OriginOffsetPx) CropToBitmap(
+        RenderTargetBitmap source,
+        Visual captureRoot,
+        FrameworkElement element,
+        string describe,
+        int paddingPx
+    )
     {
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
         {
@@ -488,15 +743,8 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         }
 
         var dpi = VisualTreeHelper.GetDpi(captureRoot);
-        var pixelBounds = new Rect(
-            dipBounds.X * dpi.DpiScaleX,
-            dipBounds.Y * dpi.DpiScaleY,
-            dipBounds.Width * dpi.DpiScaleX,
-            dipBounds.Height * dpi.DpiScaleY
-        );
-        var bitmapBounds = new Rect(0, 0, source.PixelWidth, source.PixelHeight);
-        var intersect = Rect.Intersect(pixelBounds, bitmapBounds);
-        if (intersect.IsEmpty || intersect.Width < 1 || intersect.Height < 1)
+        var cropRect = ComputePaddedCropRect(dipBounds, dpi.DpiScaleX, dpi.DpiScaleY, paddingPx, source.PixelWidth, source.PixelHeight);
+        if (cropRect.IsEmpty || cropRect.Width < 1 || cropRect.Height < 1)
         {
             throw new ElementActionException(
                 GraftErrorCodes.ElementNotActionable,
@@ -504,69 +752,174 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             );
         }
 
-        var x = (int)Math.Floor(intersect.X);
-        var y = (int)Math.Floor(intersect.Y);
-        var width = (int)Math.Ceiling(intersect.Width);
-        var height = (int)Math.Ceiling(intersect.Height);
-        if (x < 0)
-        {
-            width += x;
-            x = 0;
-        }
-
-        if (y < 0)
-        {
-            height += y;
-            y = 0;
-        }
-
-        if (x + width > source.PixelWidth)
-        {
-            width = source.PixelWidth - x;
-        }
-
-        if (y + height > source.PixelHeight)
-        {
-            height = source.PixelHeight - y;
-        }
-
-        if (width < 1 || height < 1)
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ElementNotActionable,
-                $"Element '{describe}' does not intersect the capture bitmap; cannot screenshot."
-            );
-        }
-
-        var cropped = new CroppedBitmap(source, new Int32Rect(x, y, width, height));
+        var cropped = new CroppedBitmap(source, cropRect);
         if (cropped.CanFreeze)
         {
             cropped.Freeze();
         }
 
-        return cropped;
+        // Offset from the unpadded element top-left to the cropped bitmap's top-left pixel in captureRoot pixel space.
+        var originOffsetPx = new Point(cropRect.X - (dipBounds.X * dpi.DpiScaleX), cropRect.Y - (dipBounds.Y * dpi.DpiScaleY));
+        return (cropped, cropRect, originOffsetPx);
     }
 
-    private static ScreenshotCapture Composite(IReadOnlyList<(FrameworkElement Element, BitmapSource Bitmap)> layers, Window window)
+    private static BitmapSource ApplyBackground(BitmapSource bitmap, DpiScale dpi, Brush? backgroundBrush)
     {
-        var dpi = VisualTreeHelper.GetDpi(window);
-        var union = Rect.Empty;
-        var placements = new List<(BitmapSource Bitmap, Point Screen)>(layers.Count);
-        foreach (var (element, bitmap) in layers)
+        if (backgroundBrush is null)
         {
-            Point topLeft;
+            return bitmap;
+        }
+
+        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        var dpiX = dpi.PixelsPerInchX > 0 ? dpi.PixelsPerInchX : 96.0;
+        var dpiY = dpi.PixelsPerInchY > 0 ? dpi.PixelsPerInchY : 96.0;
+        var widthDip = bitmap.PixelWidth / scaleX;
+        var heightDip = bitmap.PixelHeight / scaleY;
+
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRectangle(backgroundBrush, null, new Rect(0, 0, widthDip, heightDip));
+            context.DrawImage(bitmap, new Rect(0, 0, widthDip, heightDip));
+        }
+
+        var dest = new RenderTargetBitmap(bitmap.PixelWidth, bitmap.PixelHeight, dpiX, dpiY, PixelFormats.Pbgra32);
+        dest.Render(visual);
+        return dest;
+    }
+
+    private static List<ScreenshotElementBounds> MeasureSingleLayerBounds(
+        IReadOnlyList<(string? Id, string? AutomationId, FrameworkElement Element)> targets,
+        Visual captureRoot,
+        DpiScale dpi,
+        int cropX,
+        int cropY,
+        int outputWidth,
+        int outputHeight
+    )
+    {
+        if (targets.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<ScreenshotElementBounds>(targets.Count);
+        foreach (var (id, automationId, targetElement) in targets)
+        {
+            if (targetElement.ActualWidth <= 0 || targetElement.ActualHeight <= 0)
+            {
+                continue;
+            }
+
+            Rect dipBounds;
             try
             {
-                topLeft = element.PointToScreen(new Point(0, 0));
+                var transform = targetElement.TransformToVisual(captureRoot);
+                dipBounds = transform.TransformBounds(new Rect(0, 0, targetElement.ActualWidth, targetElement.ActualHeight));
             }
             catch (InvalidOperationException)
             {
                 continue;
             }
 
-            var screen = new Rect(topLeft.X, topLeft.Y, bitmap.PixelWidth, bitmap.PixelHeight);
+            var mapped = MapDipBoundsToOutput(dipBounds, dpi.DpiScaleX, dpi.DpiScaleY, cropX, cropY, outputWidth, outputHeight, id, automationId);
+            if (mapped is not null)
+            {
+                results.Add(mapped);
+            }
+        }
+
+        return results;
+    }
+
+    private static List<ScreenshotElementBounds> MeasureCompositeBounds(
+        IReadOnlyList<(string? Id, string? AutomationId, FrameworkElement Element)> targets,
+        double unionX,
+        double unionY,
+        int outputWidth,
+        int outputHeight
+    )
+    {
+        if (targets.Count == 0)
+        {
+            return [];
+        }
+
+        var results = new List<ScreenshotElementBounds>(targets.Count);
+        foreach (var (id, automationId, targetElement) in targets)
+        {
+            if (targetElement.ActualWidth <= 0 || targetElement.ActualHeight <= 0)
+            {
+                continue;
+            }
+
+            if (!TryGetScreenPixelRect(targetElement, out var screenRect))
+            {
+                continue;
+            }
+
+            var mapped = MapScreenRectToOutput(screenRect, unionX, unionY, outputWidth, outputHeight, id, automationId);
+            if (mapped is not null)
+            {
+                results.Add(mapped);
+            }
+        }
+
+        return results;
+    }
+
+    private static bool TryGetScreenPixelRect(FrameworkElement element, out Rect rect)
+    {
+        try
+        {
+            var w = element.ActualWidth;
+            var h = element.ActualHeight;
+            var p0 = element.PointToScreen(new Point(0, 0));
+            var p1 = element.PointToScreen(new Point(w, 0));
+            var p2 = element.PointToScreen(new Point(0, h));
+            var p3 = element.PointToScreen(new Point(w, h));
+            var minX = Math.Min(Math.Min(p0.X, p1.X), Math.Min(p2.X, p3.X));
+            var maxX = Math.Max(Math.Max(p0.X, p1.X), Math.Max(p2.X, p3.X));
+            var minY = Math.Min(Math.Min(p0.Y, p1.Y), Math.Min(p2.Y, p3.Y));
+            var maxY = Math.Max(Math.Max(p0.Y, p1.Y), Math.Max(p2.Y, p3.Y));
+            if (!double.IsFinite(minX) || !double.IsFinite(maxX) || !double.IsFinite(minY) || !double.IsFinite(maxY))
+            {
+                rect = Rect.Empty;
+                return false;
+            }
+
+            rect = new Rect(minX, minY, Math.Max(0, maxX - minX), Math.Max(0, maxY - minY));
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            rect = Rect.Empty;
+            return false;
+        }
+    }
+
+    private static ScreenshotCapture Composite(
+        IReadOnlyList<CapturedLayer> layers,
+        Window window,
+        IReadOnlyList<(string? Id, string? AutomationId, FrameworkElement Element)> boundsTargets,
+        Brush? backgroundBrush
+    )
+    {
+        var dpi = VisualTreeHelper.GetDpi(window);
+        var union = Rect.Empty;
+        var placements = new List<(CapturedLayer Layer, Point Screen)>(layers.Count);
+        foreach (var layer in layers)
+        {
+            if (!TryGetScreenPixelRect(layer.Element, out var elementScreenRect))
+            {
+                continue;
+            }
+
+            var adjusted = new Point(elementScreenRect.X + layer.OriginOffsetPx.X, elementScreenRect.Y + layer.OriginOffsetPx.Y);
+            var screen = new Rect(adjusted.X, adjusted.Y, layer.Bitmap.PixelWidth, layer.Bitmap.PixelHeight);
             union = union.IsEmpty ? screen : Rect.Union(union, screen);
-            placements.Add((bitmap, topLeft));
+            placements.Add((layer, adjusted));
         }
 
         if (placements.Count == 0)
@@ -576,30 +929,54 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
         if (placements.Count == 1)
         {
-            return Encode(placements[0].Bitmap);
+            var single = placements[0].Layer;
+            var singleDpi = VisualTreeHelper.GetDpi(single.CaptureRoot);
+            var bitmap = ApplyBackground(single.Bitmap, singleDpi, backgroundBrush);
+            var bounds = MeasureSingleLayerBounds(
+                boundsTargets,
+                single.CaptureRoot,
+                singleDpi,
+                single.CropRect.X,
+                single.CropRect.Y,
+                bitmap.PixelWidth,
+                bitmap.PixelHeight
+            );
+            return Encode(bitmap, singleDpi, bounds);
         }
 
         var (destW, destH) = ValidateBitmapSize(union.Width, union.Height, "Composite screenshot");
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            foreach (var (bitmap, screen) in placements)
+            if (backgroundBrush is not null)
+            {
+                context.DrawRectangle(backgroundBrush, null, new Rect(0, 0, destW / dpi.DpiScaleX, destH / dpi.DpiScaleY));
+            }
+
+            foreach (var (layer, screen) in placements)
             {
                 // DrawImage takes DIPs relative to dest's DPI; placements and bitmap sizes are physical pixels.
                 var xDip = (screen.X - union.X) / dpi.DpiScaleX;
                 var yDip = (screen.Y - union.Y) / dpi.DpiScaleY;
-                var wDip = bitmap.PixelWidth / dpi.DpiScaleX;
-                var hDip = bitmap.PixelHeight / dpi.DpiScaleY;
-                context.DrawImage(bitmap, new Rect(xDip, yDip, wDip, hDip));
+                var wDip = layer.Bitmap.PixelWidth / dpi.DpiScaleX;
+                var hDip = layer.Bitmap.PixelHeight / dpi.DpiScaleY;
+                context.DrawImage(layer.Bitmap, new Rect(xDip, yDip, wDip, hDip));
             }
         }
 
         var dest = new RenderTargetBitmap(destW, destH, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         dest.Render(visual);
-        return Encode(dest, destW, destH);
+        var compositeBounds = MeasureCompositeBounds(boundsTargets, union.X, union.Y, destW, destH);
+        return Encode(dest, dpi, compositeBounds, destW, destH);
     }
 
-    private static ScreenshotCapture Encode(BitmapSource bitmap, int? width = null, int? height = null)
+    private static ScreenshotCapture Encode(
+        BitmapSource bitmap,
+        DpiScale dpi,
+        IReadOnlyList<ScreenshotElementBounds>? bounds,
+        int? width = null,
+        int? height = null
+    )
     {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -617,6 +994,11 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 Format = "png",
                 Width = pixelWidth,
                 Height = pixelHeight,
+                PixelWidth = pixelWidth,
+                PixelHeight = pixelHeight,
+                DpiX = dpi.PixelsPerInchX,
+                DpiY = dpi.PixelsPerInchY,
+                Bounds = bounds is { Count: > 0 } ? bounds : null,
                 ByteLength = pngBytes.Length,
             },
             PngBytes = pngBytes,
@@ -625,4 +1007,12 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static string Describe(ResolvedElement resolved) =>
         string.IsNullOrWhiteSpace(resolved.AutomationId) ? $"runtimeId={resolved.RuntimeId}" : resolved.AutomationId;
+
+    private readonly record struct CapturedLayer(
+        FrameworkElement Element,
+        Visual CaptureRoot,
+        BitmapSource Bitmap,
+        Int32Rect CropRect,
+        Point OriginOffsetPx
+    );
 }
