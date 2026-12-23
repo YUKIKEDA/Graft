@@ -127,28 +127,29 @@ public sealed partial class ElementQuery
                     {
                         var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
                         lastRoot = tree.Root;
-                        var node = ResolveNode(tree.Root);
-                        if (!node.Visible)
+                        Call.SuccessRoot = tree.Root;
+                        var nodes = ResolveAllNodes(tree.Root);
+                        if (nodes.Count == 0)
+                        {
+                            await RecordSuccessAsync(FailureSteps.ExpectGone, "not-found", ct).ConfigureAwait(false);
+                            return true;
+                        }
+
+                        var visibleNodes = nodes.Where(static node => node.Visible).ToList();
+                        if (visibleNodes.Count == 0)
                         {
                             await RecordSuccessAsync(FailureSteps.ExpectGone, "not-visible", ct).ConfigureAwait(false);
                             return true;
                         }
 
-                        lastActual = $"visible={node.Visible}";
+                        lastActual =
+                            visibleNodes.Count == 1
+                                ? $"visible={visibleNodes[0].Visible}"
+                                : $"Multiple elements matched selector ({visibleNodes.Count} visible).";
                         return false;
                     }
-                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed)
                     {
-                        await RecordSuccessAsync(FailureSteps.ExpectGone, "not-found", ct).ConfigureAwait(false);
-                        return true;
-                    }
-                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed or GraftErrorCodes.ElementAmbiguous)
-                    {
-                        if (ex.Code is GraftErrorCodes.ElementAmbiguous)
-                        {
-                            lastActual = ex.Message;
-                        }
-
                         // Keep polling.
                         return false;
                     }

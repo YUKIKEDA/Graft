@@ -199,7 +199,7 @@ public sealed partial class ElementQuery
         try
         {
             var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
-            var node = ResolveNode(tree.Root);
+            var node = ResolveNode(tree.Root, allowHeal: false);
             return node.Visible;
         }
         catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)
@@ -223,7 +223,7 @@ public sealed partial class ElementQuery
         try
         {
             var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
-            var node = ResolveNode(tree.Root);
+            var node = ResolveNode(tree.Root, allowHeal: false);
             return node.Enabled;
         }
         catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)

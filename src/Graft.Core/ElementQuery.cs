@@ -148,16 +148,6 @@ public sealed partial class ElementQuery
         }
 
         var last = _relativeSteps[^1];
-        if (last is ChildStep child)
-        {
-            return ReplaceLastRelative(new ChildStep(child.Selector.WithNth(index)));
-        }
-
-        if (last is SiblingStep sibling)
-        {
-            return ReplaceLastRelative(new SiblingStep(sibling.Selector.WithNth(index)));
-        }
-
         if (last is NthStep)
         {
             return ReplaceLastRelative(new NthStep(index));
