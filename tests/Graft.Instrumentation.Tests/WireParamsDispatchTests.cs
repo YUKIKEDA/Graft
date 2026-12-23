@@ -392,20 +392,29 @@ public sealed class WireParamsDispatchTests : IDisposable
     /// - Recording fakes registered for all services
     ///
     /// Steps:
-    /// - Send human mouse wire methods with negative durationMs, steps=0, negative intervalMs, invalid easing, or invalid button
+    /// - Send human mouse wire methods with negative or excessive durationMs, pressMs, intervalMs, moveDurationMs, holdMs, steps, or curvature, invalid easing, or invalid button
     ///
     /// Expected:
     /// - Every response has ok=false and Error.Code equal to action.failed
     /// </remarks>
     [Theory]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":-1}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100000}""")]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"steps":0}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"steps":20000}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"curvature":100}""")]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"easing":"bounce"}""")]
     [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"button":"middle"}""")]
+    [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"pressMs":100000}""")]
     [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":-5}""")]
+    [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":100000}""")]
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":-10}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":100,"moveDurationMs":100000}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":100,"holdMs":100000}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":0,"intervalMs":10}""")]
+    [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":20000,"intervalMs":10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":-1}""")]
+    [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":100000}""")]
     public async Task HumanMouse_InvalidSemanticParams_ReturnsActionFailed(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);
