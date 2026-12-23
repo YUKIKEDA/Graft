@@ -153,32 +153,33 @@ public sealed class GraftDocsTests
     }
 
     /// <summary>
-    /// ToSvg rejects non-positive pixel dimensions even under non-English cultures.
+    /// Throws <see cref="ArgumentOutOfRangeException"/> when constructing a <see cref="Screenshot"/> with non-positive pixel dimensions under a non-English culture.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Screenshots constructed with zero or negative pixelWidth or pixelHeight
+    /// - Invalid pixelWidth or pixelHeight values (0 or -10) paired with valid logical dimensions and DPI
     /// - CurrentCulture set to sv-SE
     ///
     /// Steps:
-    /// - Call ToSvg on each invalid screenshot
+    /// - Construct Screenshot with each invalid pixel dimension pair
     ///
     /// Expected:
-    /// - ArgumentOutOfRangeException is thrown instead of emitting a malformed viewBox
+    /// - Screenshot constructor throws ArgumentOutOfRangeException before ToSvg can be called
     /// </remarks>
     [Theory]
     [InlineData(0, 100)]
     [InlineData(-10, 100)]
     [InlineData(100, 0)]
     [InlineData(100, -10)]
-    public void ToSvg_NonPositivePixelDimensions_ThrowsArgumentOutOfRangeException(int pixelWidth, int pixelHeight)
+    public void Screenshot_NonPositivePixelDimensions_ThrowsArgumentOutOfRangeException(int pixelWidth, int pixelHeight)
     {
         var previous = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
-            var shot = new Screenshot("png", 100, 100, MinimalPng, pixelWidth: pixelWidth, pixelHeight: pixelHeight, dpiX: 96, dpiY: 96);
-            Assert.Throws<ArgumentOutOfRangeException>(() => shot.Annotate().ToSvg());
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new Screenshot("png", 100, 100, MinimalPng, pixelWidth: pixelWidth, pixelHeight: pixelHeight, dpiX: 96, dpiY: 96)
+            );
         }
         finally
         {
