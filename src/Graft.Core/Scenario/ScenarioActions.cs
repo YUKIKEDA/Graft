@@ -142,6 +142,12 @@ public static class ScenarioActions
     /// <summary>Wait until an element is gone or not visible.</summary>
     public const string ExpectGone = FailureSteps.ExpectGone;
 
+    /// <summary>Expect the number of elements matching a selector.</summary>
+    public const string ExpectCount = FailureSteps.ExpectCount;
+
+    /// <summary>Assert that no WPF data-binding errors have been captured.</summary>
+    public const string ExpectNoBindingErrors = FailureSteps.ExpectNoBindingErrors;
+
     /// <summary>Read a DataGrid cell display text.</summary>
     public const string GetCellText = FailureSteps.GetCellText;
 
@@ -192,6 +198,15 @@ public static class ScenarioActions
 
     /// <summary>Switch the agent target window.</summary>
     public const string SwitchWindow = FailureSteps.SwitchWindow;
+
+    /// <summary>Resize a window in device-independent pixels.</summary>
+    public const string ResizeWindow = FailureSteps.ResizeWindow;
+
+    /// <summary>Move a window in device-independent pixels.</summary>
+    public const string MoveWindow = FailureSteps.MoveWindow;
+
+    /// <summary>Set a window's state (normal, minimized, or maximized).</summary>
+    public const string SetWindowState = FailureSteps.SetWindowState;
 
     /// <summary>Wait for a window by title and/or automation id.</summary>
     public const string WaitForWindow = FailureSteps.WaitForWindow;

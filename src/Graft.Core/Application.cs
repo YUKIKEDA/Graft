@@ -26,19 +26,29 @@ public static class Application
         if (options.Timeline is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(options.Timeline.OutputDirectory);
+            if (options.Timeline.HighlightDurationMs < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    options.Timeline.HighlightDurationMs,
+                    "Timeline.HighlightDurationMs must be zero or positive."
+                );
+            }
         }
 
-        if (options.InitialWindowWidth is <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowWidth must be positive when specified.");
-        }
-
-        if (options.InitialWindowHeight is <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowHeight must be positive when specified.");
-        }
+        WindowPlacement.ValidateInitialBounds(options);
 
         var timeout = options.Timeout <= TimeSpan.Zero ? LaunchOptions.DefaultTimeout : options.Timeout;
+        if (timeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.Timeout,
+                "Timeout must be at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
         // The connect token is the handshake secret: use a CSPRNG (128 bits, hex) rather than Guid.NewGuid().
         var token = string.IsNullOrWhiteSpace(options.Token)
@@ -57,15 +67,31 @@ public static class Application
             options.Arguments,
             options.NoBuild
         );
+        AgentConnection? connection = null;
         try
         {
-            var connection = await ConnectWhileAliveAsync(process, outputTail, options.AppPath, pipeName, token, timeout, cancellationToken)
+            connection = await ConnectWhileAliveAsync(process, outputTail, options.AppPath, pipeName, token, timeout, cancellationToken)
                 .ConfigureAwait(false);
-            _ = WindowPlacement.TryApplyInitialBounds(process, options);
+            var remaining = timeout - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            _ = await WindowPlacement
+                .TryApplyInitialBoundsAsync(connection, options, remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, cancellationToken)
+                .ConfigureAwait(false);
             return new GraftSession(process, connection, options.Timeline);
         }
         catch
         {
+            if (connection is not null)
+            {
+                try
+                {
+                    await connection.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Best-effort cleanup when post-connect initialization fails.
+                }
+            }
+
             try
             {
                 if (!process.HasExited)

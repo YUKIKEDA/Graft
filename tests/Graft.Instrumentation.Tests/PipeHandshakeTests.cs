@@ -231,6 +231,45 @@ public sealed class PipeHandshakeTests : IDisposable
     }
 
     /// <summary>
+    /// Pre-handshake requests with empty or whitespace id or method return selector.invalid and close the connection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - AgentPipeServer started with a 5s pre-handshake read timeout
+    ///
+    /// Steps:
+    /// - Connect before handshaking and send raw JSON with empty id/method or empty method
+    /// - Read the error response and attempt another read
+    /// - Connect a fresh client and perform a valid handshake
+    ///
+    /// Expected:
+    /// - Each bad pre-handshake request returns selector.invalid and closes the connection (EndOfStreamException on next read)
+    /// - A subsequent client completes handshake with ok=true
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"v":1,"id":"","method":""}""")]
+    [InlineData("""{"v":1,"id":"   ","method":"handshake"}""")]
+    [InlineData("""{"v":1,"id":"1","method":""}""")]
+    public async Task EmptyIdOrMethod_BeforeHandshake_ReturnsSelectorInvalidAndClosesConnection(string rawJson)
+    {
+        using var server = new Graft.Instrumentation.Pipe.AgentPipeServer(_pipeName, "secret", backend: null, TimeSpan.FromSeconds(5));
+
+        await using (var bad = await PipeTestClient.ConnectAsync(_pipeName))
+        {
+            await FrameIO.WriteAsync(bad, System.Text.Encoding.UTF8.GetBytes(rawJson));
+            var response = await JsonMessageCodec.ReadResponseAsync(bad).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.False(response.Ok);
+            Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+            await Assert.ThrowsAsync<EndOfStreamException>(() => FrameIO.ReadAsync(bad).WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+
+        var (good, goodResponse) = await ReconnectAndHandshakeAsync(_pipeName, token: "secret");
+        await using var goodClient = good;
+        Assert.True(goodResponse.Ok);
+    }
+
+    /// <summary>
     /// An idle client that never sends a handshake is dropped after the timeout so another client can connect.
     /// </summary>
     /// <remarks>

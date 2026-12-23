@@ -50,7 +50,7 @@ internal static class WpfInputInjection
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.LeftClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
     }
 
     public static void RightClickElement(FrameworkElement element)
@@ -73,12 +73,28 @@ internal static class WpfInputInjection
 
     public static void HoverElement(FrameworkElement element)
     {
+        var point = PrepareHover(element);
+        WpfDispatch.RunOffUiThread(
+            element.Dispatcher,
+            () =>
+            {
+                InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
+                Thread.Sleep(100);
+            }
+        );
+
+        CompleteHover(element);
+    }
+
+    public static Point PrepareHover(FrameworkElement element)
+    {
         WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
-        var point = ResolveClickScreenPoint(element);
-        InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
-        Thread.Sleep(100);
+        return ResolveClickScreenPoint(element);
+    }
 
+    public static void CompleteHover(FrameworkElement element)
+    {
         // Ensure ToolTip opens for ExpectToolTip (SendInput alone is flaky with ToolTipService delay).
         OpenToolTipIfPresent(element);
         FlushIdle(element);
@@ -86,17 +102,29 @@ internal static class WpfInputInjection
 
     public static void DragElement(FrameworkElement from, FrameworkElement to)
     {
+        var (fromPoint, toPoint) = PrepareDrag(from, to);
+        WpfDispatch.RunOffUiThread(
+            to.Dispatcher,
+            () =>
+                InputInjector.Drag((int)Math.Round(fromPoint.X), (int)Math.Round(fromPoint.Y), (int)Math.Round(toPoint.X), (int)Math.Round(toPoint.Y))
+        );
+        CompleteDrag(to);
+    }
+
+    public static (Point FromPoint, Point ToPoint) PrepareDrag(FrameworkElement from, FrameworkElement to)
+    {
         WpfElementResolve.RequireHitTestVisible(from);
         WpfElementResolve.RequireHitTestVisible(to);
         ActivateWindow(from);
-        var fromPoint = ResolveClickScreenPoint(from);
-        var toPoint = ResolveClickScreenPoint(to);
-        InputInjector.Drag((int)Math.Round(fromPoint.X), (int)Math.Round(fromPoint.Y), (int)Math.Round(toPoint.X), (int)Math.Round(toPoint.Y));
-        FlushIdle(to);
+        return ResolveDragScreenPoints(from, to);
     }
+
+    public static void CompleteDrag(FrameworkElement to) => FlushIdle(to);
 
     public static void ClickAtElement(FrameworkElement element, double offsetXDip, double offsetYDip)
     {
+        InputInjector.ValidateFinite(offsetXDip, "offsetX");
+        InputInjector.ValidateFinite(offsetYDip, "offsetY");
         WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element, offsetXDip, offsetYDip);
@@ -140,16 +168,17 @@ internal static class WpfInputInjection
 
         element.Focus();
         Keyboard.Focus(element);
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
+        EnsureKeyboardFocus(element, "send keys");
 
         if (clearFirst)
         {
             InputInjector.SelectAllAndDelete();
-            element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+            FlushIdle(element);
         }
 
         InputInjector.TypeText(text);
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
     }
 
     /// <summary>
@@ -161,6 +190,7 @@ internal static class WpfInputInjection
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(text);
+        EnsureKeyboardFocus(element, "type text");
         InputInjector.TypeText(text);
         FlushIdle(element);
     }
@@ -175,7 +205,8 @@ internal static class WpfInputInjection
 
         element.Focus();
         Keyboard.Focus(element);
-        element.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        FlushIdle(element);
+        EnsureKeyboardFocus(element, "press keys");
 
         KeyChord chord;
         try
@@ -189,6 +220,16 @@ internal static class WpfInputInjection
 
         InputInjector.PressChord(chord);
         FlushIdle(element);
+    }
+
+    internal static void EnsureKeyboardFocus(FrameworkElement element, string operation)
+    {
+        if (element.IsKeyboardFocused || element.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Element did not acquire keyboard focus; cannot {operation}.");
     }
 
     /// <summary>
@@ -208,19 +249,210 @@ internal static class WpfInputInjection
 
     internal static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
 
-    private static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0)
+    internal static (Point FromPoint, Point ToPoint) ResolveDragScreenPoints(FrameworkElement from, FrameworkElement to)
     {
-        var basePoint = ResolveBaseClickScreenPoint(element);
-        if (offsetXDip == 0 && offsetYDip == 0)
-        {
-            return basePoint;
-        }
-
-        var dpi = VisualTreeHelper.GetDpi(element);
-        return new Point(basePoint.X + (offsetXDip * dpi.DpiScaleX), basePoint.Y + (offsetYDip * dpi.DpiScaleY));
+        _ = ResolveClickScreenPoint(from);
+        var toPoint = ResolveClickScreenPoint(to);
+        var fromPoint = ResolveClickScreenPoint(from, allowScroll: false);
+        return (fromPoint, toPoint);
     }
 
-    private static Point ResolveBaseClickScreenPoint(FrameworkElement element)
+    internal static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0, bool allowScroll = true)
+    {
+        var rootVisual = PresentationSource.FromVisual(element)?.RootVisual;
+        var visibleRect = rootVisual is null ? Rect.Empty : EnsureVisibleViewportRect(element, rootVisual, allowScroll);
+        var basePoint = ResolveBaseClickScreenPoint(element, rootVisual, visibleRect);
+
+        Point targetPoint;
+        if (offsetXDip == 0 && offsetYDip == 0)
+        {
+            targetPoint = basePoint;
+        }
+        else
+        {
+            var dpi = VisualTreeHelper.GetDpi(element);
+            targetPoint = new Point(basePoint.X + (offsetXDip * dpi.DpiScaleX), basePoint.Y + (offsetYDip * dpi.DpiScaleY));
+        }
+
+        if (rootVisual is not null && !IsPointWithinVisibleRect(rootVisual, visibleRect, targetPoint))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                "Target input point is outside the element's visible clipped viewport."
+            );
+        }
+
+        return targetPoint;
+    }
+
+    internal static Rect GetElementBoundsInRoot(FrameworkElement element, Visual rootVisual)
+    {
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            return Rect.Empty;
+        }
+
+        return element.TransformToAncestor(rootVisual).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    }
+
+    internal static Rect ComputeVisibleViewportRect(FrameworkElement element, Visual rootVisual, Rect elementBounds)
+    {
+        if (elementBounds.IsEmpty)
+        {
+            return Rect.Empty;
+        }
+
+        var visible = elementBounds;
+        DependencyObject? current = element;
+        while (current is not null)
+        {
+            if (current is Visual visual && VisualTreeHelper.GetClip(visual) is Geometry clipGeometry)
+            {
+                var clipBounds = ReferenceEquals(visual, rootVisual)
+                    ? clipGeometry.Bounds
+                    : visual.TransformToAncestor(rootVisual).TransformBounds(clipGeometry.Bounds);
+                visible.Intersect(clipBounds);
+            }
+
+            if (
+                current is FrameworkElement fe
+                && !ReferenceEquals(current, element)
+                && !ReferenceEquals(current, rootVisual)
+                && (fe is ScrollContentPresenter || fe.ClipToBounds)
+            )
+            {
+                // Use ScrollContentPresenter RenderSize (DIPs), not ScrollViewer.ViewportWidth/Height (which can be item units).
+                if (fe.ActualWidth <= 0 || fe.ActualHeight <= 0)
+                {
+                    return Rect.Empty;
+                }
+
+                var ancestorBounds = fe.TransformToAncestor(rootVisual).TransformBounds(new Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
+                visible.Intersect(ancestorBounds);
+            }
+
+            if (ReferenceEquals(current, rootVisual))
+            {
+                if (TryGetRootViewportBounds(current) is { } rootBounds)
+                {
+                    if (rootBounds.IsEmpty || rootBounds.Width <= 0 || rootBounds.Height <= 0)
+                    {
+                        return Rect.Empty;
+                    }
+
+                    visible.Intersect(rootBounds);
+                }
+
+                if (visible.IsEmpty || visible.Width <= 0 || visible.Height <= 0)
+                {
+                    return Rect.Empty;
+                }
+
+                break;
+            }
+
+            if (visible.IsEmpty || visible.Width <= 0 || visible.Height <= 0)
+            {
+                return Rect.Empty;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return visible;
+    }
+
+    private static Rect? TryGetRootViewportBounds(DependencyObject rootVisual)
+    {
+        // Use the HWND client rect for HwndSource-backed roots so Window non-client chrome is excluded.
+        if (
+            rootVisual is Visual visual
+            && PresentationSource.FromVisual(visual) is HwndSource hwndSource
+            && hwndSource.Handle != IntPtr.Zero
+            && hwndSource.CompositionTarget is { } compositionTarget
+            && NativeMethods.GetClientRect(hwndSource.Handle, out var clientRect)
+        )
+        {
+            var widthPx = clientRect.Right - clientRect.Left;
+            var heightPx = clientRect.Bottom - clientRect.Top;
+            if (widthPx <= 0 || heightPx <= 0)
+            {
+                return Rect.Empty;
+            }
+
+            var clientDip = Rect.Transform(new Rect(0, 0, widthPx, heightPx), compositionTarget.TransformFromDevice);
+            if (double.IsFinite(clientDip.Width) && double.IsFinite(clientDip.Height) && clientDip.Width > 0 && clientDip.Height > 0)
+            {
+                return new Rect(0, 0, clientDip.Width, clientDip.Height);
+            }
+        }
+
+        if (rootVisual is FrameworkElement rootFe)
+        {
+            return rootFe.ActualWidth <= 0 || rootFe.ActualHeight <= 0 ? Rect.Empty : new Rect(0, 0, rootFe.ActualWidth, rootFe.ActualHeight);
+        }
+
+        if (rootVisual is UIElement rootUi)
+        {
+            return rootUi.RenderSize.Width <= 0 || rootUi.RenderSize.Height <= 0
+                ? Rect.Empty
+                : new Rect(0, 0, rootUi.RenderSize.Width, rootUi.RenderSize.Height);
+        }
+
+        return null;
+    }
+
+    private static Rect EnsureVisibleViewportRect(FrameworkElement element, Visual rootVisual, bool allowScroll)
+    {
+        var elementBounds = GetElementBoundsInRoot(element, rootVisual);
+        var visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
+        if (allowScroll && (visibleRect.IsEmpty || !ApproximatelyContains(visibleRect, elementBounds)))
+        {
+            element.BringIntoView();
+            if (rootVisual is UIElement rootUi)
+            {
+                rootUi.UpdateLayout();
+            }
+            else
+            {
+                element.UpdateLayout();
+            }
+
+            FlushIdle(element);
+            elementBounds = GetElementBoundsInRoot(element, rootVisual);
+            visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
+        }
+
+        if (visibleRect.IsEmpty || visibleRect.Width <= 0 || visibleRect.Height <= 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                "Element is clipped outside its visible viewport; cannot compute SendInput click point."
+            );
+        }
+
+        return visibleRect;
+    }
+
+    private static bool ApproximatelyContains(Rect container, Rect inner)
+    {
+        const double epsilon = 0.5;
+        return inner.Left >= container.Left - epsilon
+            && inner.Top >= container.Top - epsilon
+            && inner.Right <= container.Right + epsilon
+            && inner.Bottom <= container.Bottom + epsilon;
+    }
+
+    private static bool IsPointWithinVisibleRect(Visual rootVisual, Rect visibleRect, Point screenPoint)
+    {
+        const double epsilon = 0.5;
+        var pointInRoot = rootVisual.PointFromScreen(screenPoint);
+        var expanded = visibleRect;
+        expanded.Inflate(epsilon, epsilon);
+        return expanded.Contains(pointInRoot);
+    }
+
+    private static Point ResolveBaseClickScreenPoint(FrameworkElement element, Visual? rootVisual, Rect visibleRect)
     {
         AutomationPeer? peer = UIElementAutomationPeer.FromElement(element);
         if (peer is null && element is UIElement uiElement)
@@ -233,19 +465,29 @@ internal static class WpfInputInjection
             try
             {
                 var clickable = peer.GetClickablePoint();
-                if (!double.IsNaN(clickable.X) && !double.IsNaN(clickable.Y))
+                if (
+                    double.IsFinite(clickable.X)
+                    && double.IsFinite(clickable.Y)
+                    && (rootVisual is null || IsPointWithinVisibleRect(rootVisual, visibleRect, clickable))
+                )
                 {
                     return clickable;
                 }
             }
             catch (ElementNotAvailableException)
             {
-                // Fall through to bounds center.
+                // Fall through to visible bounds center.
             }
             catch (InvalidOperationException)
             {
-                // Fall through to bounds center.
+                // Fall through to visible bounds center.
             }
+        }
+
+        if (rootVisual is not null && !visibleRect.IsEmpty && visibleRect.Width > 0 && visibleRect.Height > 0)
+        {
+            var visibleCenter = new Point(visibleRect.Left + (visibleRect.Width / 2), visibleRect.Top + (visibleRect.Height / 2));
+            return rootVisual.PointToScreen(visibleCenter);
         }
 
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0)

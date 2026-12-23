@@ -89,6 +89,7 @@ public sealed class WpfFileDropTests
             var found = WpfFileDropper.FindDropTarget(inner);
             Assert.NotNull(found);
             WpfFileDropper.RaiseFileDropEvents(found, [@"C:\temp\bubbled.txt"]);
+            Assert.NotNull(bubbledPaths);
             Assert.Equal([@"C:\temp\bubbled.txt"], bubbledPaths);
 
             var plain = new Border { AllowDrop = false };

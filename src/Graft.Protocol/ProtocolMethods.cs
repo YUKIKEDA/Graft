@@ -27,6 +27,21 @@ public static class ProtocolMethods
     public const string SwitchWindow = "switchWindow";
 
     /// <summary>
+    /// Resizes a window in device-independent pixels via <c>params.width</c>, <c>params.height</c>, and optional <c>params.windowId</c>.
+    /// </summary>
+    public const string ResizeWindow = "resizeWindow";
+
+    /// <summary>
+    /// Moves a window in device-independent pixels via <c>params.left</c>, <c>params.top</c>, and optional <c>params.windowId</c>.
+    /// </summary>
+    public const string MoveWindow = "moveWindow";
+
+    /// <summary>
+    /// Changes a window's state via <c>params.state</c> (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>) and optional <c>params.windowId</c>.
+    /// </summary>
+    public const string SetWindowState = "setWindowState";
+
+    /// <summary>
     /// Begins an invoke that may open a window (non-blocking on the UI thread).
     /// </summary>
     public const string InvokeOpeningWindow = "invokeOpeningWindow";
@@ -256,4 +271,14 @@ public static class ProtocolMethods
     /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
     /// </summary>
     public const string GetLastMessageBox = "getLastMessageBox";
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    public const string GetDiagnostics = "getDiagnostics";
+
+    /// <summary>
+    /// Clears buffered application-side runtime diagnostics.
+    /// </summary>
+    public const string ClearDiagnostics = "clearDiagnostics";
 }

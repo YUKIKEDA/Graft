@@ -169,7 +169,7 @@ public static class ScenarioRunner
 
                     case SetValueOperation setValue:
                         EnsureSession(session);
-                        await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, cancellationToken).ConfigureAwait(false);
+                        await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, setValue.Redact, cancellationToken).ConfigureAwait(false);
                         break;
 
                     case ToggleOperation toggle:
@@ -179,14 +179,14 @@ public static class ScenarioRunner
 
                     case SendKeysOperation sendKeys:
                         EnsureSession(session);
-                        await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, cancellationToken).ConfigureAwait(false);
+                        await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, sendKeys.Redact, cancellationToken).ConfigureAwait(false);
                         break;
 
                     case TypeHumanOperation typeHuman:
                         EnsureSession(session);
                         await session!
                             .GetBy(typeHuman.Target)
-                            .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), cancellationToken)
+                            .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), typeHuman.Redact, cancellationToken)
                             .ConfigureAwait(false);
                         break;
 
@@ -364,6 +364,16 @@ public static class ScenarioRunner
                         await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
+                    case ExpectCountOperation expectCount:
+                        EnsureSession(session);
+                        await session!.GetBy(expectCount.Target).ExpectCountAsync(expectCount.Count, cancellationToken).ConfigureAwait(false);
+                        break;
+
+                    case ExpectNoBindingErrorsOperation:
+                        EnsureSession(session);
+                        await session!.ExpectNoBindingErrorsAsync(cancellationToken).ConfigureAwait(false);
+                        break;
+
                     case GetCellTextOperation getCellText:
                         EnsureSession(session);
                         _ = getCellText.ColumnKey is null
@@ -383,14 +393,26 @@ public static class ScenarioRunner
                         {
                             await session!
                                 .GetBy(setCellValue.Target)
-                                .SetCellValueAsync(setCellValue.Row, setCellValue.Column!.Value, setCellValue.Value, cancellationToken)
+                                .SetCellValueAsync(
+                                    setCellValue.Row,
+                                    setCellValue.Column!.Value,
+                                    setCellValue.Value,
+                                    setCellValue.Redact,
+                                    cancellationToken
+                                )
                                 .ConfigureAwait(false);
                         }
                         else
                         {
                             await session!
                                 .GetBy(setCellValue.Target)
-                                .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, cancellationToken)
+                                .SetCellValueAsync(
+                                    setCellValue.Row,
+                                    setCellValue.ColumnKey,
+                                    setCellValue.Value,
+                                    setCellValue.Redact,
+                                    cancellationToken
+                                )
                                 .ConfigureAwait(false);
                         }
 
@@ -513,6 +535,23 @@ public static class ScenarioRunner
                         await session!.SwitchToWindowAsync(switchWindow.WindowId, cancellationToken).ConfigureAwait(false);
                         break;
 
+                    case ResizeWindowOperation resizeWindow:
+                        EnsureSession(session);
+                        await session!
+                            .ResizeWindowAsync(resizeWindow.Width, resizeWindow.Height, resizeWindow.WindowId, cancellationToken)
+                            .ConfigureAwait(false);
+                        break;
+
+                    case MoveWindowOperation moveWindow:
+                        EnsureSession(session);
+                        await session!.MoveWindowAsync(moveWindow.Left, moveWindow.Top, moveWindow.WindowId, cancellationToken).ConfigureAwait(false);
+                        break;
+
+                    case SetWindowStateOperation setWindowState:
+                        EnsureSession(session);
+                        await session!.SetWindowStateAsync(setWindowState.State, setWindowState.WindowId, cancellationToken).ConfigureAwait(false);
+                        break;
+
                     case WaitForWindowOperation waitForWindow:
                         EnsureSession(session);
                         _ = await session!
@@ -586,6 +625,35 @@ public static class ScenarioRunner
             {
                 case LaunchOperation when i > 0:
                     throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
+
+                case LaunchOperation launch:
+                    if (launch.InitialWindowWidth is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowWidth must be positive.");
+                    }
+
+                    if (launch.InitialWindowHeight is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] launch.initialWindowHeight must be positive.");
+                    }
+
+                    if ((launch.InitialWindowWidth is null) != (launch.InitialWindowHeight is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when setting initial window size."
+                        );
+                    }
+
+                    if ((launch.InitialWindowX is null) != (launch.InitialWindowY is null))
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position."
+                        );
+                    }
+
+                    break;
 
                 case SelectOperation select when select.Key is null && select.Index is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");

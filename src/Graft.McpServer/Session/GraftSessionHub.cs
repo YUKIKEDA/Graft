@@ -71,4 +71,14 @@ public sealed class GraftSessionHub : IAsyncDisposable
             _gate.Release();
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether disposal has started or completed.
+    /// </summary>
+    internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+    /// <summary>
+    /// Clears the current session while holding the hub lock, even if <see cref="DisposeAsync"/> has started waiting.
+    /// </summary>
+    internal void ClearSession() => Volatile.Write(ref _session, null);
 }

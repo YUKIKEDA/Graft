@@ -8,6 +8,9 @@ using ModelContextProtocol.Server;
 
 namespace Graft.McpServer.Tools;
 
+/// <summary>
+/// Human-paced mouse movement, click, drag, and wheel MCP tools.
+/// </summary>
 public sealed partial class GraftAtomicTools
 {
     /// <summary>

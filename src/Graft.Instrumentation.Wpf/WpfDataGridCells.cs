@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Media;
 using Graft.Instrumentation.Actions;
 using Graft.Protocol;
 
@@ -23,58 +24,44 @@ internal static class WpfDataGridCells
     /// <param name="columnKey">Column Header string, or <see langword="null"/> when using an index.</param>
     /// <returns>The column index.</returns>
     /// <exception cref="ElementActionException">The column arguments are invalid, or the column was not found.</exception>
-    internal static int ResolveColumnIndex(DataGrid dataGrid, int? column, string? columnKey)
+    internal static int ResolveColumnIndex(DataGrid dataGrid, int? column, string? columnKey) =>
+        ResolveColumnIndexCore(dataGrid.Columns.Count, column, columnKey, i => GetColumnHeaderText(dataGrid, dataGrid.Columns[i]), "DataGrid");
+
+    /// <summary>
+    /// Returns the GridView column index named by exactly one of <paramref name="column"/> or <paramref name="columnKey"/>.
+    /// </summary>
+    /// <param name="listView">Owning list view.</param>
+    /// <param name="gridView">Target grid view.</param>
+    /// <param name="column">Zero-based column index, or <see langword="null"/> when using a header.</param>
+    /// <param name="columnKey">Column Header string, or <see langword="null"/> when using an index.</param>
+    /// <returns>The column index.</returns>
+    /// <exception cref="ElementActionException">The column arguments are invalid, or the column was not found.</exception>
+    internal static int ResolveGridViewColumnIndex(ListView listView, GridView gridView, int? column, string? columnKey) =>
+        ResolveColumnIndexCore(
+            gridView.Columns.Count,
+            column,
+            columnKey,
+            i => GetGridViewColumnHeaderText(listView, gridView.Columns[i]),
+            "GridView"
+        );
+
+    /// <summary>
+    /// Throws when <paramref name="row"/> is outside the items control's items.
+    /// </summary>
+    /// <param name="itemsControl">Target items control.</param>
+    /// <param name="row">Zero-based row index.</param>
+    /// <exception cref="ElementActionException">The row index is invalid or out of range.</exception>
+    internal static void EnsureItemsIndex(ItemsControl itemsControl, int row)
     {
-        var hasColumn = column is not null;
-        var hasKey = !string.IsNullOrWhiteSpace(columnKey);
-        if (hasColumn == hasKey)
+        if (row < 0)
         {
-            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "Exactly one of params.column or params.columnKey is required.");
+            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.row must be >= 0.");
         }
 
-        if (hasColumn)
+        if (row >= itemsControl.Items.Count)
         {
-            var index = column!.Value;
-            if (index < 0)
-            {
-                throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.column must be >= 0.");
-            }
-
-            if (index >= dataGrid.Columns.Count)
-            {
-                throw new ElementActionException(
-                    GraftErrorCodes.ElementNotFound,
-                    $"Column index {index} is out of range (count={dataGrid.Columns.Count})."
-                );
-            }
-
-            return index;
+            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Row index {row} is out of range (count={itemsControl.Items.Count}).");
         }
-
-        var key = columnKey!.Trim();
-        var matches = new List<int>();
-        for (var i = 0; i < dataGrid.Columns.Count; i++)
-        {
-            if (string.Equals(GetColumnHeaderText(dataGrid, dataGrid.Columns[i]), key, StringComparison.Ordinal))
-            {
-                matches.Add(i);
-            }
-        }
-
-        if (matches.Count == 0)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No DataGrid column Header matched columnKey '{key}'.");
-        }
-
-        if (matches.Count > 1)
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ElementAmbiguous,
-                $"Multiple DataGrid columns matched columnKey '{key}' ({matches.Count})."
-            );
-        }
-
-        return matches[0];
     }
 
     /// <summary>
@@ -85,16 +72,7 @@ internal static class WpfDataGridCells
     /// <exception cref="ElementActionException">The row index is invalid or out of range.</exception>
     internal static void EnsureRowIndex(DataGrid dataGrid, int row)
     {
-        if (row < 0)
-        {
-            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.row must be >= 0.");
-        }
-
-        if (row >= dataGrid.Items.Count)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Row index {row} is out of range (count={dataGrid.Items.Count}).");
-        }
-
+        EnsureItemsIndex(dataGrid, row);
         if (ReferenceEquals(dataGrid.Items[row], CollectionView.NewItemPlaceholder))
         {
             throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Row index {row} targets CollectionView.NewItemPlaceholder.");
@@ -358,18 +336,96 @@ internal static class WpfDataGridCells
     internal static string ReadTemplateText(FrameworkElement content)
     {
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
-        if (checkBox is not null && WpfVisualTree.FindVisualChild<TextBlock>(content) is null)
+        if (checkBox is not null && !HasTextBlockOutside(content, checkBox))
         {
             return FormatCheckBoxState(checkBox.IsChecked);
         }
 
         var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
-        if (comboBox is not null && WpfVisualTree.FindVisualChild<TextBlock>(content) is null)
+        if (comboBox is not null && !HasTextBlockOutside(content, comboBox))
         {
             return ReadComboBoxText(comboBox);
         }
 
         return ReadDisplayText(content);
+    }
+
+    private static bool HasTextBlockOutside(DependencyObject root, DependencyObject excludedSubtree)
+    {
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (ReferenceEquals(current, excludedSubtree))
+            {
+                continue;
+            }
+
+            if (current is TextBlock)
+            {
+                return true;
+            }
+
+            var childCount = VisualTreeHelper.GetChildrenCount(current);
+            for (var i = childCount - 1; i >= 0; i--)
+            {
+                stack.Push(VisualTreeHelper.GetChild(current, i));
+            }
+        }
+
+        return false;
+    }
+
+    private static int ResolveColumnIndexCore(int count, int? column, string? columnKey, Func<int, string> getHeader, string controlName)
+    {
+        var hasColumn = column is not null;
+        var hasKey = !string.IsNullOrWhiteSpace(columnKey);
+        if (hasColumn == hasKey)
+        {
+            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "Exactly one of params.column or params.columnKey is required.");
+        }
+
+        if (hasColumn)
+        {
+            var index = column!.Value;
+            if (index < 0)
+            {
+                throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.column must be >= 0.");
+            }
+
+            if (index >= count)
+            {
+                throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Column index {index} is out of range (count={count}).");
+            }
+
+            return index;
+        }
+
+        var key = columnKey!.Trim();
+        var matches = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            if (string.Equals(getHeader(i), key, StringComparison.Ordinal))
+            {
+                matches.Add(i);
+            }
+        }
+
+        if (matches.Count == 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No {controlName} column Header matched columnKey '{key}'.");
+        }
+
+        if (matches.Count > 1)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementAmbiguous,
+                $"Multiple {controlName} columns matched columnKey '{key}' ({matches.Count})."
+            );
+        }
+
+        return matches[0];
     }
 
     private static void CollectInlineText(InlineCollection inlines, List<string> parts)

@@ -11,13 +11,6 @@ internal sealed class OperationTimeline
 {
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
-    private static JsonSerializerOptions CreateJsonOptions()
-    {
-        var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        options.MakeReadOnly(populateMissingResolver: true);
-        return options;
-    }
-
     private readonly TimelineOptions _options;
     private readonly Func<CancellationToken, Task<byte[]>> _capturePng;
     private readonly object _gate = new();
@@ -70,7 +63,7 @@ internal sealed class OperationTimeline
     }
 
     /// <summary>
-    /// Captures one frame after a successful operation (best-effort; never throws).
+    /// Captures one frame after a successful operation (best-effort except when <paramref name="cancellationToken"/> is cancelled).
     /// </summary>
     /// <param name="action">FailureSteps / action id.</param>
     /// <param name="detail">Optional detail (automation id, etc.).</param>
@@ -80,6 +73,7 @@ internal sealed class OperationTimeline
     /// Pass the bytes from an element-clip screenshot so the frame matches the clip label.
     /// </param>
     /// <returns>A task that completes when the frame is stored or skipped.</returns>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
     public async Task CaptureAfterAsync(string action, string? detail, CancellationToken cancellationToken = default, byte[]? pngBytes = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
@@ -106,7 +100,6 @@ internal sealed class OperationTimeline
             try
             {
                 int index;
-                string fileName;
                 lock (_gate)
                 {
                     if (_finalized || _frames.Count >= maxFrames)
@@ -115,7 +108,6 @@ internal sealed class OperationTimeline
                     }
 
                     index = _frames.Count + 1;
-                    fileName = index.ToString("D4", CultureInfo.InvariantCulture) + ".png";
                 }
 
                 if (!Directory.Exists(_options.OutputDirectory))
@@ -130,15 +122,40 @@ internal sealed class OperationTimeline
                     _createdFramesDirectory = true;
                 }
 
-                var path = Path.Combine(FramesDirectory, fileName);
-                try
+                var fileIndex = index;
+                string fileName;
+                string path;
+                while (true)
                 {
-                    await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
-                }
-                catch
-                {
-                    TryDeleteFile(path);
-                    throw;
+                    fileName = fileIndex.ToString("D4", CultureInfo.InvariantCulture) + ".png";
+                    path = Path.Combine(FramesDirectory, fileName);
+                    try
+                    {
+                        // Never overwrite or claim ownership of pre-existing frame files in a reused output directory.
+                        await using var stream = new FileStream(
+                            path,
+                            FileMode.CreateNew,
+                            FileAccess.Write,
+                            FileShare.None,
+                            bufferSize: 4096,
+                            useAsync: true
+                        );
+                        try
+                        {
+                            await stream.WriteAsync(png, cancellationToken).ConfigureAwait(false);
+                            break;
+                        }
+                        catch
+                        {
+                            stream.Close();
+                            TryDeleteFile(path);
+                            throw;
+                        }
+                    }
+                    catch (IOException) when (File.Exists(path))
+                    {
+                        fileIndex++;
+                    }
                 }
 
                 lock (_gate)
@@ -290,6 +307,13 @@ internal sealed class OperationTimeline
         {
             TryDeleteEmptyDirectory(_options.OutputDirectory);
         }
+    }
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
     }
 
     private static void TryDeleteFile(string path)

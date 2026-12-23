@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -95,7 +94,7 @@ internal sealed class WpfElementScroller : IElementScroller
         if (index is null)
         {
             element.BringIntoView();
-            element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(element);
             return ToIdentity(element, automationId);
         }
 
@@ -110,14 +109,15 @@ internal sealed class WpfElementScroller : IElementScroller
         listBox.UpdateLayout();
         WpfItemContainers.WaitForContainersGenerated(listBox);
 
-        var container = listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        var container =
+            listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement ?? WpfItemContainers.RealizeContainer(listBox, index);
         if (container is null)
         {
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Failed to realize list item at index {index}.");
         }
 
         container.BringIntoView();
-        container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(container);
         return ToIdentity(container);
     }
 
@@ -129,14 +129,15 @@ internal sealed class WpfElementScroller : IElementScroller
         dataGrid.UpdateLayout();
         WpfItemContainers.WaitForContainersGenerated(dataGrid);
 
-        var container = dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+        var container =
+            dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement ?? WpfItemContainers.RealizeContainer(dataGrid, index);
         if (container is null)
         {
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Failed to realize DataGrid row at index {index}.");
         }
 
         container.BringIntoView();
-        container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(container);
         return ToIdentity(container);
     }
 
@@ -157,8 +158,11 @@ internal sealed class WpfElementScroller : IElementScroller
             }
 
             container.BringIntoView();
-            container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
-            return ToIdentity(container);
+            WpfDispatch.Idle(container);
+            var identity = ToIdentity(container);
+
+            // Closing the popup invalidates the popup-only RuntimeId, so omit it when restoring IsDropDownOpen=false.
+            return new ElementIdentity { AutomationId = identity.AutomationId, RuntimeId = wasOpen ? identity.RuntimeId : null };
         }
         finally
         {
@@ -172,7 +176,7 @@ internal sealed class WpfElementScroller : IElementScroller
         if (WpfItemContainers.RealizeContainer(itemsControl, index) is FrameworkElement existing)
         {
             existing.BringIntoView();
-            existing.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            WpfDispatch.Idle(existing);
             return ToIdentity(existing);
         }
 

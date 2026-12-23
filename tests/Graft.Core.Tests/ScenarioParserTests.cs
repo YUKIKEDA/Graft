@@ -1363,6 +1363,231 @@ public sealed class ScenarioParserTests
     }
 
     /// <summary>
+    /// Invalid waitForStable scenario step properties throw GraftException with code action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON containing waitForStable with invalid stableFrames, frameIntervalMs, timeoutMs, tolerance, or checkOcclusion
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each invalid step payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "stableFrames": 1 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "frameIntervalMs": -1 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "timeoutMs": 0 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "tolerance": -0.1 }""")]
+    [InlineData("""{ "action": "waitForStable", "automationId": "Submit", "checkOcclusion": "yes" }""")]
+    public void Parse_WaitForStable_InvalidOptions_ThrowsGraftException(string stepJson)
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// expectCount steps compile with automationId or nested target and a non-negative integer count.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid JSON with expectCount using automationId and expectCount using target
+    /// - Invalid JSONs with negative count and missing count
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each document
+    ///
+    /// Expected:
+    /// - Valid steps compile to ExpectCountOperation with expected selector and count
+    /// - Invalid steps throw GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void Parse_ExpectCount_CompilesAndValidatesCount()
+    {
+        const string validJson = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.csproj" },
+                { "action": "expectCount", "automationId": "TodoRow", "count": 0 },
+                { "action": "expectCount", "target": { "controlType": "ListBoxItem", "nearAutomationId": "TodoList" }, "count": 3 }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(validJson);
+        var zero = Assert.IsType<ExpectCountOperation>(scenario.Operations[1]);
+        Assert.Equal("TodoRow", zero.Target.AutomationId);
+        Assert.Equal(0, zero.Count);
+
+        var nested = Assert.IsType<ExpectCountOperation>(scenario.Operations[2]);
+        Assert.Equal("ListBoxItem", nested.Target.ControlType);
+        Assert.Equal("TodoList", nested.Target.NearAutomationId);
+        Assert.Equal(3, nested.Count);
+
+        const string negativeJson = """{ "v": 1, "steps": [ { "action": "expectCount", "automationId": "Row", "count": -1 } ] }""";
+        var negEx = Assert.Throws<GraftException>(() => ScenarioJson.Parse(negativeJson));
+        Assert.Equal(GraftErrorCodes.ActionFailed, negEx.Code);
+
+        const string missingJson = """{ "v": 1, "steps": [ { "action": "expectCount", "automationId": "Row" } ] }""";
+        var missingEx = Assert.Throws<GraftException>(() => ScenarioJson.Parse(missingJson));
+        Assert.Equal(GraftErrorCodes.ActionFailed, missingEx.Code);
+    }
+
+    /// <summary>
+    /// armOpenFile accepts a non-empty paths array for multiselect dialogs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON armOpenFile step with paths containing two file paths
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - ArmOpenFileOperation sets Path to the first element and Paths to both elements
+    /// </remarks>
+    [Fact]
+    public void Parse_ArmOpenFileWithPaths_CompilesMultiselectOperation()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "armOpenFile", "paths": ["C:\\a.txt", "C:\\b.txt"] }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var arm = Assert.IsType<ArmOpenFileOperation>(Assert.Single(scenario.Operations));
+        Assert.Equal(@"C:\a.txt", arm.Path);
+        Assert.Equal([@"C:\a.txt", @"C:\b.txt"], arm.Paths);
+    }
+
+    /// <summary>
+    /// armOpenFile rejects invalid paths arrays, missing path/paths, and conflicting path plus paths.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON armOpenFile steps with empty paths, blank/non-string path entries, neither field, or both path and paths
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Every case throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"action":"armOpenFile"}""")]
+    [InlineData("""{"action":"armOpenFile","path":"C:\\a.txt","paths":["C:\\b.txt"]}""")]
+    [InlineData("""{"action":"armOpenFile","path":123,"paths":["C:\\b.txt"]}""")]
+    [InlineData("""{"action":"armOpenFile","paths":[]}""")]
+    [InlineData("""{"action":"armOpenFile","paths":["C:\\a.txt","   "]}""")]
+    [InlineData("""{"action":"armOpenFile","paths":[42]}""")]
+    [InlineData("""{"action":"armOpenFile","paths":"C:\\a.txt"}""")]
+    public void Parse_ArmOpenFileInvalidOrConflictingPaths_ThrowsGraftException(string stepJson)
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// Non-numeric JSON values for wheel, wheelHuman, and typeHuman integer fields throw GraftException instead of InvalidOperationException.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON steps passing null, boolean, string, array, or object values to wheel.delta, wheelHuman.delta, wheelHuman.steps, and typeHuman.delayMs
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Every case throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"action":"wheel","automationId":"List","delta":null}""")]
+    [InlineData("""{"action":"wheel","automationId":"List","delta":"120"}""")]
+    [InlineData("""{"action":"wheel","automationId":"List","delta":true}""")]
+    [InlineData("""{"action":"wheel","automationId":"List","delta":[]}""")]
+    [InlineData("""{"action":"wheel","automationId":"List","delta":{}}""")]
+    [InlineData("""{"action":"wheelHuman","automationId":"List","delta":"-120","steps":2,"intervalMs":10}""")]
+    [InlineData("""{"action":"wheelHuman","automationId":"List","delta":null,"steps":2,"intervalMs":10}""")]
+    [InlineData("""{"action":"wheelHuman","automationId":"List","delta":-120,"steps":"2","intervalMs":10}""")]
+    [InlineData("""{"action":"wheelHuman","automationId":"List","delta":-120,"steps":false,"intervalMs":10}""")]
+    [InlineData("""{"action":"typeHuman","automationId":"Box","text":"hi","delayMs":null}""")]
+    [InlineData("""{"action":"typeHuman","automationId":"Box","text":"hi","delayMs":"10"}""")]
+    [InlineData("""{"action":"typeHuman","automationId":"Box","text":"hi","delayMs":true}""")]
+    [InlineData("""{"action":"typeHuman","automationId":"Box","text":"hi","delayMs":[]}""")]
+    [InlineData("""{"action":"typeHuman","automationId":"Box","text":"hi","delayMs":{}}""")]
+    public void Parse_NonNumericIntegerProperties_ThrowsGraftException(string stepJson)
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// All cell actions reject column paired with empty, whitespace, or malformed columnKey and malformed column paired with columnKey.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON steps for getCellText, setCellValue, selectCell, and expectCellText with conflicting or blank column/columnKey pairs
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Every case throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"action":"getCellText","automationId":"Grid","row":0,"column":0,"columnKey":""}""")]
+    [InlineData("""{"action":"getCellText","automationId":"Grid","row":0,"column":0,"columnKey":"   "}""")]
+    [InlineData("""{"action":"getCellText","automationId":"Grid","row":0,"column":"bad","columnKey":"Name"}""")]
+    [InlineData("""{"action":"setCellValue","automationId":"Grid","row":0,"value":"x","column":0,"columnKey":""}""")]
+    [InlineData("""{"action":"setCellValue","automationId":"Grid","row":0,"value":"x","column":0,"columnKey":"   "}""")]
+    [InlineData("""{"action":"selectCell","automationId":"Grid","row":0,"column":0,"columnKey":""}""")]
+    [InlineData("""{"action":"selectCell","automationId":"Grid","row":0,"column":0,"columnKey":"   "}""")]
+    [InlineData("""{"action":"expectCellText","automationId":"Grid","row":0,"text":"x","column":0,"columnKey":""}""")]
+    [InlineData("""{"action":"expectCellText","automationId":"Grid","row":0,"text":"x","column":0,"columnKey":"   "}""")]
+    [InlineData("""{"action":"expectCellText","automationId":"Grid","row":0,"columnKey":"   ","text":"x"}""")]
+    public void Parse_CellActionsConflictingOrBlankColumnAndColumnKey_ThrowsGraftException(string stepJson)
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// clickAt rejects overflowing non-finite offsets at parse time.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON clickAt steps with 1e309 or -1e309 for offsetX or offsetY
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("1e309", "0")]
+    [InlineData("-1e309", "0")]
+    [InlineData("0", "1e309")]
+    [InlineData("0", "-1e309")]
+    public void Parse_ClickAtNonFiniteOffsets_ThrowsGraftException(string offsetX, string offsetY)
+    {
+        var json = $$"""{ "v": 1, "steps": [ { "action": "clickAt", "automationId": "Btn", "offsetX": {{offsetX}}, "offsetY": {{offsetY}} } ] }""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
     /// highlight and clearHighlight scenario actions compile into their typed operations.
     /// </summary>
     /// <remarks>
@@ -1428,5 +1653,58 @@ public sealed class ScenarioParserTests
         var drop = Assert.IsType<DropFilesOperation>(scenario.Operations[1]);
         Assert.Equal("DropZone", drop.Target.AutomationId);
         Assert.Equal(["a.txt", "b.txt"], drop.Paths);
+    }
+
+    /// <summary>
+    /// setValue, sendKeys, typeHuman, and setCellValue accept optional boolean redact and reject non-boolean values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid Scenario JSON with redact=true and omitted redact on all four text-input operations
+    /// - Invalid Scenario JSON with string "true" for redact on each operation
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for the valid and invalid payloads
+    ///
+    /// Expected:
+    /// - Valid operations set Redact=true when specified and default to false when omitted
+    /// - Invalid non-boolean redact values throw GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void Parse_TextInputAndCellRedactFlag_CompilesAndValidatesBoolean()
+    {
+        const string validJson = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "setValue", "automationId": "Box", "value": "s1", "redact": true },
+                { "action": "setValue", "automationId": "Box", "value": "p1" },
+                { "action": "sendKeys", "automationId": "Box", "text": "s2", "redact": true },
+                { "action": "typeHuman", "automationId": "Box", "text": "s3", "delayMs": 0, "redact": true },
+                { "action": "setCellValue", "automationId": "Grid", "row": 0, "column": 1, "value": "s4", "redact": true }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(validJson);
+        Assert.True(Assert.IsType<SetValueOperation>(scenario.Operations[0]).Redact);
+        Assert.False(Assert.IsType<SetValueOperation>(scenario.Operations[1]).Redact);
+        Assert.True(Assert.IsType<SendKeysOperation>(scenario.Operations[2]).Redact);
+        Assert.True(Assert.IsType<TypeHumanOperation>(scenario.Operations[3]).Redact);
+        Assert.True(Assert.IsType<SetCellValueOperation>(scenario.Operations[4]).Redact);
+
+        string[] invalidSteps =
+        [
+            """{"action":"setValue","automationId":"Box","value":"x","redact":"true"}""",
+            """{"action":"sendKeys","automationId":"Box","text":"x","redact":1}""",
+            """{"action":"typeHuman","automationId":"Box","text":"x","delayMs":0,"redact":null}""",
+            """{"action":"setCellValue","automationId":"Grid","row":0,"column":0,"value":"x","redact":"yes"}""",
+        ];
+
+        foreach (var step in invalidSteps)
+        {
+            var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse($$"""{ "v": 1, "steps": [ {{step}} ] }"""));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
     }
 }

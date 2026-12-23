@@ -8,6 +8,9 @@ using ModelContextProtocol.Server;
 
 namespace Graft.McpServer.Tools;
 
+/// <summary>
+/// Atomic file drag-and-drop MCP tools.
+/// </summary>
 public sealed partial class GraftAtomicTools
 {
     /// <summary>

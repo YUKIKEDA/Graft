@@ -15,6 +15,7 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
 {
     private static readonly Color DefaultColor = Color.FromRgb(0xFF, 0x3B, 0x30);
     private readonly IElementResolver _resolver;
+    private readonly object _activeGate = new();
     private readonly List<ActiveHighlight> _active = [];
 
     /// <summary>
@@ -25,6 +26,17 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
     {
         ArgumentNullException.ThrowIfNull(resolver);
         _resolver = resolver;
+    }
+
+    internal int ActiveCount
+    {
+        get
+        {
+            lock (_activeGate)
+            {
+                return _active.Count;
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -55,29 +67,35 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
             var adorner = new HighlightAdorner(element, parsedColor, label ?? (string.IsNullOrWhiteSpace(automationId) ? null : automationId));
             layer.Add(adorner);
 
+            var ownerWindow = Window.GetWindow(element);
             DispatcherTimer? timer = null;
-            ActiveHighlight? entry = null;
             if (durationMs is > 0)
             {
                 timer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher) { Interval = TimeSpan.FromMilliseconds(durationMs.Value) };
-                timer.Tick += (_, _) =>
-                {
-                    timer.Stop();
-                    if (entry is not null)
-                    {
-                        RemoveEntryOnUiThread(entry);
-                    }
-                };
-                entry = new ActiveHighlight(layer, adorner, timer);
-                _active.Add(entry);
-                timer.Start();
             }
-            else
+
+            var entry = new ActiveHighlight(layer, adorner, timer, ownerWindow);
+            entry.UnloadedHandler = (_, _) => RemoveEntryOnUiThread(entry);
+            adorner.Unloaded += entry.UnloadedHandler;
+
+            if (ownerWindow is not null)
             {
-                entry = new ActiveHighlight(layer, adorner, null);
+                entry.WindowClosedHandler = (_, _) => RemoveEntryOnUiThread(entry);
+                ownerWindow.Closed += entry.WindowClosedHandler;
+            }
+
+            if (timer is not null)
+            {
+                entry.TickHandler = (_, _) => RemoveEntryOnUiThread(entry);
+                timer.Tick += entry.TickHandler;
+            }
+
+            lock (_activeGate)
+            {
                 _active.Add(entry);
             }
 
+            timer?.Start();
             WpfDispatch.Idle(element);
         }
 
@@ -96,12 +114,19 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null)
         {
+            DropActiveWithoutDispatcher();
             return;
         }
 
         if (dispatcher.CheckAccess())
         {
             ClearOnUiThread();
+            return;
+        }
+
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            DropActiveWithoutDispatcher();
             return;
         }
 
@@ -123,7 +148,7 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
                 return parsed;
             }
         }
-        catch (FormatException)
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException)
         {
             // Throw uniform action.failed below.
         }
@@ -133,21 +158,98 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
 
     private void ClearOnUiThread()
     {
-        var copy = _active.ToArray();
-        _active.Clear();
+        ActiveHighlight[] copy;
+        lock (_activeGate)
+        {
+            if (_active.Count == 0)
+            {
+                return;
+            }
+
+            copy = [.. _active];
+            _active.Clear();
+        }
+
         foreach (var entry in copy)
         {
-            entry.Timer?.Stop();
-            entry.Layer.Remove(entry.Adorner);
+            DetachEntryOnUiThread(entry);
         }
     }
 
     private void RemoveEntryOnUiThread(ActiveHighlight entry)
     {
-        _active.Remove(entry);
-        entry.Timer?.Stop();
+        lock (_activeGate)
+        {
+            if (!_active.Remove(entry))
+            {
+                return;
+            }
+        }
+
+        DetachEntryOnUiThread(entry);
+    }
+
+    private void DropActiveWithoutDispatcher()
+    {
+        ActiveHighlight[] copy;
+        lock (_activeGate)
+        {
+            if (_active.Count == 0)
+            {
+                return;
+            }
+
+            copy = [.. _active];
+            _active.Clear();
+        }
+
+        foreach (var entry in copy)
+        {
+            entry.Timer?.Stop();
+        }
+    }
+
+    private static void DetachEntryOnUiThread(ActiveHighlight entry)
+    {
+        if (entry.Timer is { } timer)
+        {
+            timer.Stop();
+            if (entry.TickHandler is { } tickHandler)
+            {
+                timer.Tick -= tickHandler;
+                entry.TickHandler = null;
+            }
+        }
+
+        if (entry.UnloadedHandler is { } unloadedHandler)
+        {
+            entry.Adorner.Unloaded -= unloadedHandler;
+            entry.UnloadedHandler = null;
+        }
+
+        if (entry.OwnerWindow is { } ownerWindow && entry.WindowClosedHandler is { } windowClosedHandler)
+        {
+            ownerWindow.Closed -= windowClosedHandler;
+            entry.WindowClosedHandler = null;
+        }
+
         entry.Layer.Remove(entry.Adorner);
     }
 
-    private sealed record ActiveHighlight(AdornerLayer Layer, HighlightAdorner Adorner, DispatcherTimer? Timer);
+    private sealed class ActiveHighlight(AdornerLayer layer, HighlightAdorner adorner, DispatcherTimer? timer, Window? ownerWindow)
+    {
+        public AdornerLayer Layer { get; } = layer;
+
+        public HighlightAdorner Adorner { get; } = adorner;
+
+        public DispatcherTimer? Timer { get; } = timer;
+
+        public Window? OwnerWindow { get; } = ownerWindow;
+
+        public EventHandler? TickHandler { get; set; }
+
+        public RoutedEventHandler? UnloadedHandler { get; set; }
+
+        public EventHandler? WindowClosedHandler { get; set; }
+    }
 }

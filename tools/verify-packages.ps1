@@ -72,6 +72,22 @@ function Assert-EntryExists {
     return $entry
 }
 
+function Assert-Dependency {
+    param(
+        [Parameter(Mandatory = $true)]
+        [xml]$Nuspec,
+        [Parameter(Mandatory = $true)]
+        [string]$PackageLabel,
+        [Parameter(Mandatory = $true)]
+        [string]$DependencyId
+    )
+
+    $deps = @($Nuspec.SelectNodes("//*[local-name()='dependency' and @id='$DependencyId']"))
+    if ($deps.Count -eq 0) {
+        throw "$PackageLabel.nuspec must declare $DependencyId as a NuGet dependency"
+    }
+}
+
 function Assert-NoDependency {
     param(
         [Parameter(Mandatory = $true)]
@@ -170,6 +186,50 @@ finally {
     $wpfZip.Dispose()
 }
 
+# Graft.Docs
+$docs = Get-ChildItem $resolvedArtifacts -Filter "*.nupkg" |
+    Where-Object { $_.Name -match '^Graft\.Docs\.\d' } |
+    Select-Object -First 1
+if ($null -eq $docs) {
+    throw "Graft.Docs nupkg was not produced in $resolvedArtifacts"
+}
+
+$docsZip = [System.IO.Compression.ZipFile]::OpenRead($docs.FullName)
+try {
+    [void](Assert-EntryExists -Zip $docsZip -FullName "lib/net8.0/Graft.Docs.dll" -PackageLabel "Graft.Docs")
+    $docsNuspec = Read-NuspecXml -Zip $docsZip -PackageLabel "Graft.Docs"
+    Assert-NoDependency -Nuspec $docsNuspec -PackageLabel "Graft.Docs" -DependencyId "SkiaSharp"
+    $skiaDeps = @($docsNuspec.SelectNodes("//*[local-name()='dependency']") | Where-Object { $_.GetAttribute("id") -match '^SkiaSharp(\.|$)' })
+    if ($skiaDeps.Count -gt 0) {
+        $ids = ($skiaDeps | ForEach-Object { $_.GetAttribute("id") }) -join ", "
+        throw "Graft.Docs.nuspec must not declare SkiaSharp dependencies ($ids)"
+    }
+}
+finally {
+    $docsZip.Dispose()
+}
+
+# Graft.Docs.Skia
+$docsSkia = Get-ChildItem $resolvedArtifacts -Filter "*.nupkg" |
+    Where-Object { $_.Name -match '^Graft\.Docs\.Skia\.\d' } |
+    Select-Object -First 1
+if ($null -eq $docsSkia) {
+    throw "Graft.Docs.Skia nupkg was not produced in $resolvedArtifacts"
+}
+
+$docsSkiaZip = [System.IO.Compression.ZipFile]::OpenRead($docsSkia.FullName)
+try {
+    [void](Assert-EntryExists -Zip $docsSkiaZip -FullName "lib/net8.0/Graft.Docs.Skia.dll" -PackageLabel "Graft.Docs.Skia")
+    $docsSkiaNuspec = Read-NuspecXml -Zip $docsSkiaZip -PackageLabel "Graft.Docs.Skia"
+    Assert-Dependency -Nuspec $docsSkiaNuspec -PackageLabel "Graft.Docs.Skia" -DependencyId "Graft.Docs"
+    Assert-Dependency -Nuspec $docsSkiaNuspec -PackageLabel "Graft.Docs.Skia" -DependencyId "SkiaSharp"
+    Assert-Dependency -Nuspec $docsSkiaNuspec -PackageLabel "Graft.Docs.Skia" -DependencyId "SkiaSharp.NativeAssets.Win32"
+    Assert-Dependency -Nuspec $docsSkiaNuspec -PackageLabel "Graft.Docs.Skia" -DependencyId "SkiaSharp.NativeAssets.Linux"
+}
+finally {
+    $docsSkiaZip.Dispose()
+}
+
 # Graft.McpServer (dotnet tool)
 $mcp = Get-ChildItem $resolvedArtifacts -Filter "*.nupkg" |
     Where-Object { $_.Name -match '^Graft\.McpServer\.\d' } |
@@ -188,7 +248,7 @@ finally {
 
 if ($ExpectSymbols) {
     # Exclude Graft.Instrumentation.Analyzer (no lib/ output) and Graft.McpServer (PackAsTool).
-    foreach ($prefix in @("Graft.Protocol", "Graft.Core", "Graft.Instrumentation", "Graft.Instrumentation.Wpf", "Graft.TestUtilities")) {
+    foreach ($prefix in @("Graft.Protocol", "Graft.Core", "Graft.Docs", "Graft.Docs.Skia", "Graft.Instrumentation", "Graft.Instrumentation.Wpf", "Graft.TestUtilities")) {
         $snupkg = Get-ChildItem $resolvedArtifacts -Filter "*.snupkg" |
             Where-Object { $_.Name -match "^$([regex]::Escape($prefix))\.\d" } |
             Select-Object -First 1

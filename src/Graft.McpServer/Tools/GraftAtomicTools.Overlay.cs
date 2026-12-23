@@ -6,6 +6,9 @@ using ModelContextProtocol.Server;
 
 namespace Graft.McpServer.Tools;
 
+/// <summary>
+/// Atomic element highlight overlay MCP tools.
+/// </summary>
 public sealed partial class GraftAtomicTools
 {
     /// <summary>

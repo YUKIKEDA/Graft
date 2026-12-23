@@ -21,12 +21,16 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly OperationLog _operationLog = new();
     private readonly TreeBaseline _treeBaseline = new();
     private readonly OperationTimeline? _timeline;
-    internal TimelineOptions? TimelineOptions { get; }
     private readonly FailureReportFactory _reports;
     private int _disposed;
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
+        if (timeline is { HighlightDurationMs: < 0 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeline), timeline.HighlightDurationMs, "HighlightDurationMs must be zero or positive.");
+        }
+
         _process = process;
         _connection = connection;
         if (timeline is not null)
@@ -80,6 +84,18 @@ public sealed class GraftSession : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether failure reports attach buffered application diagnostics
+    /// (<c>appDiagnostics</c>). Default is <see langword="true"/>.
+    /// </summary>
+    public bool IncludeAppDiagnostics
+    {
+        get => _reports.IncludeAppDiagnostics;
+        set => _reports.IncludeAppDiagnostics = value;
+    }
+
+    internal TimelineOptions? TimelineOptions { get; }
 
     /// <summary>
     /// Starts a scope that collects <see cref="GraftException"/> failures from <see cref="SoftAssertScope.Check"/>.
@@ -186,6 +202,84 @@ public sealed class GraftSession : IAsyncDisposable
         catch (GraftException ex) when (ex.Report is null)
         {
             throw await FailAsync(ex.Code, ex.Message, FailureSteps.SwitchWindow, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Resizes a window to the specified dimensions in device-independent pixels.
+    /// </summary>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the resize finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive or finite.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task ResizeWindowAsync(double width, double height, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.ResizeWindowAsync(width, height, windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.ResizeWindow,
+                    string.Create(CultureInfo.InvariantCulture, $"width={width}, height={height}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ResizeWindow, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Moves a window to the specified coordinates in device-independent pixels.
+    /// </summary>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the move finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is not finite.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task MoveWindowAsync(double left, double top, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.MoveWindowAsync(left, top, windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.MoveWindow,
+                    string.Create(CultureInfo.InvariantCulture, $"left={left}, top={top}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.MoveWindow, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Sets a window's state (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>).
+    /// </summary>
+    /// <param name="state">Target window state name from <see cref="WindowStates"/>.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the state change finishes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="state"/> is not a valid window state.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task SetWindowStateAsync(string state, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.SetWindowStateAsync(state, windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.SetWindowState, $"state={state}", cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.SetWindowState, cancellationToken, innerException: ex).ConfigureAwait(false);
         }
     }
 
@@ -479,13 +573,38 @@ public sealed class GraftSession : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Screenshot meta and PNG bytes.</returns>
     /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
-    public async Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)
+    public Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default) => ScreenshotAsync(options: null, cancellationToken);
+
+    /// <summary>
+    /// Captures a PNG screenshot of the current target window with optional atomic bounds targets and background fill.
+    /// Open ToolTips, Popups, and ContextMenus are composited in screen space.
+    /// </summary>
+    /// <param name="options">Optional capture options (targets, padding, background).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Screenshot meta, DPI, optional bounds, and PNG bytes.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions? options, CancellationToken cancellationToken = default)
     {
         try
         {
-            var (meta, pngBytes) = await _connection.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-            var shot = new Screenshot(meta.Format, meta.Width, meta.Height, pngBytes);
-            await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{shot.PngBytes.Length}", cancellationToken, shot.PngBytes)
+            var (meta, pngBytes) = await _connection.ScreenshotAsync(target: null, options, cancellationToken).ConfigureAwait(false);
+            var shot = new Screenshot(
+                meta.Format,
+                meta.Width,
+                meta.Height,
+                pngBytes,
+                meta.PixelWidth,
+                meta.PixelHeight,
+                meta.DpiX,
+                meta.DpiY,
+                meta.Bounds
+            );
+            await RecordSuccessAsync(
+                    FailureSteps.Screenshot,
+                    $"{shot.Width}x{shot.Height}:{pngBytes.Length}",
+                    cancellationToken,
+                    _timeline is null ? null : pngBytes
+                )
                 .ConfigureAwait(false);
             return shot;
         }
@@ -573,6 +692,130 @@ public sealed class GraftSession : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when clearHighlight succeeds.</returns>
     public Task ClearHighlightAsync(CancellationToken cancellationToken = default) => Connection.ClearHighlightAsync(cancellationToken);
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured diagnostic entries (oldest first).</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _connection.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.GetDiagnostics, $"{result.Entries.Count} entry(s)", cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetDiagnostics, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Clears buffered application-side runtime diagnostics in the app under test.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the diagnostics buffer is cleared.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.ClearDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.ClearDiagnostics, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ClearDiagnostics, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Asserts that no WPF data-binding errors have been captured since the session started or diagnostics were cleared.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when no binding errors are present.</returns>
+    /// <exception cref="GraftException">Thrown with <see cref="GraftErrorCodes.ExpectFailed"/> when one or more binding errors were captured.</exception>
+    public async Task ExpectNoBindingErrorsAsync(CancellationToken cancellationToken = default)
+    {
+        GetDiagnosticsResult result;
+        try
+        {
+            result = await _connection.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ExpectNoBindingErrors, cancellationToken, innerException: ex)
+                .ConfigureAwait(false);
+        }
+
+        var errors = result.Entries.Where(entry => string.Equals(entry.Category, AppDiagnosticCategories.Binding, StringComparison.Ordinal)).ToList();
+        if (errors.Count > 0)
+        {
+            var summary = string.Join("; ", errors.Take(3).Select(entry => entry.Message));
+            throw await _reports
+                .CreateAsync(
+                    GraftErrorCodes.ExpectFailed,
+                    $"Expected no WPF data-binding errors, but captured {errors.Count}: {summary}",
+                    FailureSteps.ExpectNoBindingErrors,
+                    new FailureReportSelector(),
+                    expected: "0 binding errors",
+                    actual: $"{errors.Count} binding error(s): {summary}",
+                    appDiagnostics: result.Entries,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        await RecordSuccessAsync(FailureSteps.ExpectNoBindingErrors, "0 binding errors", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asserts that no dispatcher or AppDomain unhandled exceptions have been captured since the session started or diagnostics were cleared.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when no unhandled exceptions are present.</returns>
+    /// <exception cref="GraftException">Thrown with <see cref="GraftErrorCodes.ExpectFailed"/> when one or more unhandled exceptions were captured.</exception>
+    public async Task ExpectNoUnhandledExceptionsAsync(CancellationToken cancellationToken = default)
+    {
+        GetDiagnosticsResult result;
+        try
+        {
+            result = await _connection.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ExpectNoUnhandledExceptions, cancellationToken, innerException: ex)
+                .ConfigureAwait(false);
+        }
+
+        var errors = result
+            .Entries.Where(entry =>
+                string.Equals(entry.Category, AppDiagnosticCategories.DispatcherException, StringComparison.Ordinal)
+                || string.Equals(entry.Category, AppDiagnosticCategories.UnhandledException, StringComparison.Ordinal)
+            )
+            .ToList();
+        if (errors.Count > 0)
+        {
+            var summary = string.Join("; ", errors.Take(3).Select(entry => entry.Message));
+            throw await _reports
+                .CreateAsync(
+                    GraftErrorCodes.ExpectFailed,
+                    $"Expected no unhandled exceptions, but captured {errors.Count}: {summary}",
+                    FailureSteps.ExpectNoUnhandledExceptions,
+                    new FailureReportSelector(),
+                    expected: "0 unhandled exceptions",
+                    actual: $"{errors.Count} unhandled exception(s): {summary}",
+                    appDiagnostics: result.Entries,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        await RecordSuccessAsync(FailureSteps.ExpectNoUnhandledExceptions, "0 unhandled exceptions", cancellationToken).ConfigureAwait(false);
+    }
 
     private async Task<ListWindowsResult> ListForStepAsync(string step, CancellationToken cancellationToken)
     {

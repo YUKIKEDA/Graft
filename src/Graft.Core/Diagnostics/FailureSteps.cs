@@ -140,6 +140,9 @@ public static class FailureSteps
     /// <summary>Wait until element is gone / not visible failed or timed out.</summary>
     public const string ExpectGone = "expectGone";
 
+    /// <summary>Expect on matching element count failed or timed out.</summary>
+    public const string ExpectCount = "expectCount";
+
     /// <summary>getCellText action failed.</summary>
     public const string GetCellText = ProtocolMethods.GetCellText;
 
@@ -188,11 +191,32 @@ public static class FailureSteps
     /// <summary>getLastMessageBox failed.</summary>
     public const string GetLastMessageBox = ProtocolMethods.GetLastMessageBox;
 
+    /// <summary>getDiagnostics failed.</summary>
+    public const string GetDiagnostics = ProtocolMethods.GetDiagnostics;
+
+    /// <summary>clearDiagnostics failed.</summary>
+    public const string ClearDiagnostics = ProtocolMethods.ClearDiagnostics;
+
+    /// <summary>expectNoBindingErrors failed because one or more data-binding errors were captured.</summary>
+    public const string ExpectNoBindingErrors = "expectNoBindingErrors";
+
+    /// <summary>expectNoUnhandledExceptions failed because one or more unhandled exceptions were captured.</summary>
+    public const string ExpectNoUnhandledExceptions = "expectNoUnhandledExceptions";
+
     /// <summary>listWindows failed.</summary>
     public const string ListWindows = ProtocolMethods.ListWindows;
 
     /// <summary>switchWindow failed.</summary>
     public const string SwitchWindow = ProtocolMethods.SwitchWindow;
+
+    /// <summary>resizeWindow failed.</summary>
+    public const string ResizeWindow = ProtocolMethods.ResizeWindow;
+
+    /// <summary>moveWindow failed.</summary>
+    public const string MoveWindow = ProtocolMethods.MoveWindow;
+
+    /// <summary>setWindowState failed.</summary>
+    public const string SetWindowState = ProtocolMethods.SetWindowState;
 
     /// <summary>Wait for a window timed out or failed.</summary>
     public const string WaitForWindow = "waitForWindow";
