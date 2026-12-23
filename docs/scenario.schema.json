@@ -1054,6 +1054,9 @@
         "value": {
           "type": "string"
         },
+        "redact": {
+          "type": "boolean"
+        },
         "target": {
           "$ref": "#/$defs/target"
         }
@@ -1140,6 +1143,9 @@
         "text": {
           "type": "string"
         },
+        "redact": {
+          "type": "boolean"
+        },
         "target": {
           "$ref": "#/$defs/target"
         }
@@ -1189,6 +1195,9 @@
         "delayMs": {
           "type": "integer",
           "minimum": 0
+        },
+        "redact": {
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -2443,6 +2452,9 @@
         },
         "value": {
           "type": "string"
+        },
+        "redact": {
+          "type": "boolean"
         },
         "target": {
           "$ref": "#/$defs/target"

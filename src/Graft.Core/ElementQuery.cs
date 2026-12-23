@@ -24,8 +24,6 @@ public sealed partial class ElementQuery
 
     private readonly IReadOnlyList<RelativeStep> _relativeSteps;
 
-    private bool _lastInputRedacted;
-
     internal ElementQuery(SessionContext session, Selector selector, IReadOnlyList<RelativeStep>? relativeSteps = null)
     {
         _session = session;
@@ -168,7 +166,10 @@ public sealed partial class ElementQuery
         return WithRelative(new NthStep(index));
     }
 
-    internal bool LastInputRedacted => _lastInputRedacted;
+    internal static string ScrubSecret(string message, string secret) =>
+        string.IsNullOrEmpty(secret) || string.IsNullOrEmpty(message)
+            ? message
+            : message.Replace(secret, OperationLog.RedactedValue, StringComparison.Ordinal);
 
     private ElementQuery ReplaceLastRelative(RelativeStep step)
     {

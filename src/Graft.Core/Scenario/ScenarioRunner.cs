@@ -222,7 +222,7 @@ public static class ScenarioRunner
 
                 case SetValueOperation setValue:
                     EnsureSession(session);
-                    await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, cancellationToken).ConfigureAwait(false);
+                    await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, setValue.Redact, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case ToggleOperation toggle:
@@ -232,14 +232,14 @@ public static class ScenarioRunner
 
                 case SendKeysOperation sendKeys:
                     EnsureSession(session);
-                    await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, cancellationToken).ConfigureAwait(false);
+                    await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, sendKeys.Redact, cancellationToken).ConfigureAwait(false);
                     break;
 
                 case TypeHumanOperation typeHuman:
                     EnsureSession(session);
                     await session!
                         .GetBy(typeHuman.Target)
-                        .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), cancellationToken)
+                        .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), typeHuman.Redact, cancellationToken)
                         .ConfigureAwait(false);
                     break;
 
@@ -422,14 +422,20 @@ public static class ScenarioRunner
                     {
                         await session!
                             .GetBy(setCellValue.Target)
-                            .SetCellValueAsync(setCellValue.Row, setCellValue.Column!.Value, setCellValue.Value, cancellationToken)
+                            .SetCellValueAsync(
+                                setCellValue.Row,
+                                setCellValue.Column!.Value,
+                                setCellValue.Value,
+                                setCellValue.Redact,
+                                cancellationToken
+                            )
                             .ConfigureAwait(false);
                     }
                     else
                     {
                         await session!
                             .GetBy(setCellValue.Target)
-                            .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, cancellationToken)
+                            .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, setCellValue.Redact, cancellationToken)
                             .ConfigureAwait(false);
                     }
 

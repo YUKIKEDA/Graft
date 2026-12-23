@@ -112,6 +112,191 @@ public sealed class McpSecretRedactionTests
         }
     }
 
+    /// <summary>
+    /// graft_set_cell_value masks its response when redact=true and echoes plaintext when redact=false while sending plaintext over IPC.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GraftSessionHub backed by a fake agent exposing DataGrid (SecretGrid)
+    ///
+    /// Steps:
+    /// - Call SetCellValue with redact=true and a secret value
+    /// - Call SetCellValue with redact=false and a visible marker
+    ///
+    /// Expected:
+    /// - Redacted call outputs "[redacted]" without the secret
+    /// - Non-redacted call echoes the visible marker
+    /// - Wire payloads contain plaintext for both calls
+    /// </remarks>
+    [Fact]
+    public async Task SetCellValue_HonorsExplicitRedactFlag()
+    {
+        const string secret = "mcp-cell-secret!";
+        const string visible = "visible-cell";
+        var pipeName = "graft-mcp-redact-cell-" + Guid.NewGuid().ToString("N");
+        var receivedValues = new List<string>();
+        var server = RunFakeAgentAsync(pipeName, receivedValues);
+
+        await using var hub = new GraftSessionHub();
+        var session = await CreateSessionAsync(pipeName);
+        hub.SetSession(session);
+        var tools = new GraftAtomicTools(hub);
+
+        try
+        {
+            AssertRedacted(await tools.SetCellValue(0, secret, automationId: "SecretGrid", column: 0, redact: true), "value", secret);
+
+            var plainResult = await tools.SetCellValue(0, visible, automationId: "SecretGrid", column: 0, redact: false);
+            Assert.False(plainResult.IsError, GetText(plainResult));
+            using var doc = JsonDocument.Parse(GetText(plainResult));
+            Assert.Equal(visible, doc.RootElement.GetProperty("value").GetString());
+
+            Assert.Equal([secret, visible], receivedValues);
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// MCP error payloads scrub plaintext secrets echoed by agent validation errors when redact=true or targeting a PasswordBox.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GraftSessionHub backed by a fake agent that fails setValue and setCellValue with an error echoing the submitted value
+    ///
+    /// Steps:
+    /// - Call SetValue on ApiKeyBox with redact=true, SetValue on PwdBox with redact=false, and SetCellValue on SecretGrid with redact=true
+    ///
+    /// Expected:
+    /// - Each call returns IsError=true with "[redacted]" in the error message and never leaks the plaintext secret
+    /// </remarks>
+    [Fact]
+    public async Task ErrorPath_AgentEchoesSecret_ScrubsMcpErrorOutput()
+    {
+        const string apiSecret = "sk-top-secret-9999";
+        const string pwdSecret = "sk-pwd-error-8888";
+        const string cellSecret = "sk-cell-error-7777";
+        var pipeName = "graft-mcp-redact-err-" + Guid.NewGuid().ToString("N");
+        var receivedValues = new List<string>();
+        var server = RunFakeAgentAsync(pipeName, receivedValues, failWithEchoedValue: true);
+
+        await using var hub = new GraftSessionHub();
+        var session = await CreateSessionAsync(pipeName);
+        hub.SetSession(session);
+        var tools = new GraftAtomicTools(hub);
+
+        try
+        {
+            var apiError = await tools.SetValue(apiSecret, automationId: "ApiKeyBox", redact: true);
+            var pwdError = await tools.SetValue(pwdSecret, automationId: "PwdBox", redact: false);
+            var cellError = await tools.SetCellValue(0, cellSecret, automationId: "SecretGrid", column: 0, redact: true);
+
+            AssertErrorRedacted(apiError, apiSecret);
+            AssertErrorRedacted(pwdError, pwdSecret);
+            AssertErrorRedacted(cellError, cellSecret);
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// GraftAtomicTools.ScrubReport strips tree, diff, healing candidates, screenshot paths, and app diagnostics while scrubbing nested failures and recent operations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - FailureReport containing a nested FailureReport, Tree, TreeDiff, HealingCandidates, ScreenshotPath, AppDiagnostics, and RecentOperations embedding a secret
+    ///
+    /// Steps:
+    /// - Call GraftAtomicTools.ScrubReport with the secret value
+    ///
+    /// Expected:
+    /// - Tree, TreeDiff, HealingCandidates, ScreenshotPath, and AppDiagnostics are null on both outer and nested reports
+    /// - Expected, Actual, and RecentOperations.Detail replace the secret with "[redacted]"
+    /// </remarks>
+    [Fact]
+    public void ScrubReport_StripsDiagnosticsAndScrubsNestedFailures()
+    {
+        const string secret = "nested-secret-4242";
+        var nested = new FailureReport
+        {
+            Step = FailureSteps.SetValue,
+            Expected = $"val={secret}",
+            Actual = $"act={secret}",
+            Selector = new FailureReportSelector { AutomationId = "Box" },
+            RecentOperations = [new OperationLogEntry { Action = FailureSteps.SetValue, Detail = $"Box={secret}" }],
+            Tree = new TreeNode
+            {
+                ControlType = "TextBox",
+                Name = secret,
+                AutomationId = "Box",
+                Bounds = new ElementBounds(),
+                Children = [],
+            },
+            ScreenshotPath = @"C:\temp\secret.png",
+            AppDiagnostics =
+            [
+                new AppDiagnosticEntry
+                {
+                    Timestamp = DateTimeOffset.UtcNow,
+                    Category = AppDiagnosticCategories.Binding,
+                    Message = $"Binding failed for {secret}",
+                },
+            ],
+        };
+        var outer = new FailureReport
+        {
+            Step = FailureSteps.SetValue,
+            Selector = new FailureReportSelector { AutomationId = "Box" },
+            Tree = nested.Tree,
+            TreeDiff = new TreeDiff
+            {
+                Added = [],
+                Removed = [],
+                Changed = [],
+            },
+            HealingCandidates =
+            [
+                new HealingCandidate
+                {
+                    Score = 1,
+                    Selector = nested.Selector,
+                    Reason = "relaxed",
+                },
+            ],
+            ScreenshotPath = @"C:\temp\outer.png",
+            AppDiagnostics = nested.AppDiagnostics,
+            Failures = [nested],
+        };
+
+        var scrubbed = GraftAtomicTools.ScrubReport(outer, secret)!;
+        Assert.Null(scrubbed.Tree);
+        Assert.Null(scrubbed.TreeDiff);
+        Assert.Null(scrubbed.HealingCandidates);
+        Assert.Null(scrubbed.ScreenshotPath);
+        Assert.Null(scrubbed.AppDiagnostics);
+        var child = Assert.Single(scrubbed.Failures!);
+        Assert.Null(child.Tree);
+        Assert.Null(child.ScreenshotPath);
+        Assert.Null(child.AppDiagnostics);
+        Assert.Equal($"val={OperationLog.RedactedValue}", child.Expected);
+        Assert.Equal($"act={OperationLog.RedactedValue}", child.Actual);
+        Assert.Equal($"Box={OperationLog.RedactedValue}", Assert.Single(child.RecentOperations!).Detail);
+    }
+
+    private static void AssertErrorRedacted(CallToolResult result, string secret)
+    {
+        Assert.True(result.IsError);
+        var text = GetText(result);
+        Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
+        Assert.Contains(OperationLog.RedactedValue, text, StringComparison.Ordinal);
+    }
+
     private static void AssertRedacted(CallToolResult result, string propertyName, string secret)
     {
         Assert.False(result.IsError, GetText(result));
@@ -146,7 +331,7 @@ public sealed class McpSecretRedactionTests
             )!;
     }
 
-    private static async Task RunFakeAgentAsync(string pipeName, List<string> receivedValues)
+    private static async Task RunFakeAgentAsync(string pipeName, List<string> receivedValues, bool failWithEchoedValue = false)
     {
         await using var server = new NamedPipeServerStream(
             pipeName,
@@ -209,6 +394,16 @@ public sealed class McpSecretRedactionTests
                                             Bounds = new ElementBounds(),
                                             Children = [],
                                         },
+                                        new TreeNode
+                                        {
+                                            ControlType = "DataGrid",
+                                            Name = "SecretGrid",
+                                            AutomationId = "SecretGrid",
+                                            Enabled = true,
+                                            Visible = true,
+                                            Bounds = new ElementBounds(),
+                                            Children = [],
+                                        },
                                     ],
                                 },
                             }
@@ -216,8 +411,31 @@ public sealed class McpSecretRedactionTests
                         break;
 
                     case ProtocolMethods.SetValue:
-                        receivedValues.Add(request.Params!.Value.GetProperty("value").GetString()!);
-                        await WriteOkAsync(server, request.Id, new { });
+                    case ProtocolMethods.SetCellValue:
+                        var value = request.Params!.Value.GetProperty("value").GetString()!;
+                        receivedValues.Add(value);
+                        if (failWithEchoedValue)
+                        {
+                            await JsonMessageCodec.WriteResponseAsync(
+                                server,
+                                new ResponseMessage
+                                {
+                                    V = ProtocolVersion.Current,
+                                    Id = request.Id,
+                                    Ok = false,
+                                    Error = new ErrorObject
+                                    {
+                                        Code = GraftErrorCodes.ActionFailed,
+                                        Message = $"requires an invariant-culture number (got '{value}')",
+                                    },
+                                }
+                            );
+                        }
+                        else
+                        {
+                            await WriteOkAsync(server, request.Id, new { });
+                        }
+
                         break;
 
                     case ProtocolMethods.SendKeys:
