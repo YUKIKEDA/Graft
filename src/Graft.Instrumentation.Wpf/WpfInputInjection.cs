@@ -285,39 +285,7 @@ internal static class WpfInputInjection
         return targetPoint;
     }
 
-    private static Rect EnsureVisibleViewportRect(FrameworkElement element, Visual rootVisual, bool allowScroll)
-    {
-        var elementBounds = GetElementBoundsInRoot(element, rootVisual);
-        var visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
-        if (allowScroll && (visibleRect.IsEmpty || !ApproximatelyContains(visibleRect, elementBounds)))
-        {
-            element.BringIntoView();
-            if (rootVisual is UIElement rootUi)
-            {
-                rootUi.UpdateLayout();
-            }
-            else
-            {
-                element.UpdateLayout();
-            }
-
-            FlushIdle(element);
-            elementBounds = GetElementBoundsInRoot(element, rootVisual);
-            visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
-        }
-
-        if (visibleRect.IsEmpty || visibleRect.Width <= 0 || visibleRect.Height <= 0)
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ElementNotActionable,
-                "Element is clipped outside its visible viewport; cannot compute SendInput click point."
-            );
-        }
-
-        return visibleRect;
-    }
-
-    private static Rect GetElementBoundsInRoot(FrameworkElement element, Visual rootVisual)
+    internal static Rect GetElementBoundsInRoot(FrameworkElement element, Visual rootVisual)
     {
         if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
         {
@@ -327,7 +295,7 @@ internal static class WpfInputInjection
         return element.TransformToAncestor(rootVisual).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     }
 
-    private static Rect ComputeVisibleViewportRect(FrameworkElement element, Visual rootVisual, Rect elementBounds)
+    internal static Rect ComputeVisibleViewportRect(FrameworkElement element, Visual rootVisual, Rect elementBounds)
     {
         if (elementBounds.IsEmpty)
         {
@@ -432,6 +400,38 @@ internal static class WpfInputInjection
         }
 
         return null;
+    }
+
+    private static Rect EnsureVisibleViewportRect(FrameworkElement element, Visual rootVisual, bool allowScroll)
+    {
+        var elementBounds = GetElementBoundsInRoot(element, rootVisual);
+        var visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
+        if (allowScroll && (visibleRect.IsEmpty || !ApproximatelyContains(visibleRect, elementBounds)))
+        {
+            element.BringIntoView();
+            if (rootVisual is UIElement rootUi)
+            {
+                rootUi.UpdateLayout();
+            }
+            else
+            {
+                element.UpdateLayout();
+            }
+
+            FlushIdle(element);
+            elementBounds = GetElementBoundsInRoot(element, rootVisual);
+            visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
+        }
+
+        if (visibleRect.IsEmpty || visibleRect.Width <= 0 || visibleRect.Height <= 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                "Element is clipped outside its visible viewport; cannot compute SendInput click point."
+            );
+        }
+
+        return visibleRect;
     }
 
     private static bool ApproximatelyContains(Rect container, Rect inner)
