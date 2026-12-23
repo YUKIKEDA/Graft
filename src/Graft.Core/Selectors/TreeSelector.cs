@@ -112,15 +112,6 @@ public static class TreeSelector
         return ResolveAmong(parent.Children, selector, nth, "child", []);
     }
 
-    internal static IReadOnlyList<TreeNode> ResolveChildren(TreeNode root, TreeNode parent, Selector selector, int? nth = null)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(parent);
-        ArgumentNullException.ThrowIfNull(selector);
-        var ancestors = selector.Has is null ? [] : WithParent(FindAncestors(root, parent), parent);
-        return FilterAmong(parent.Children, selector, nth, ancestors);
-    }
-
     /// <summary>
     /// Picks a unique sibling of <paramref name="node"/> matching <paramref name="selector"/>.
     /// </summary>
@@ -145,6 +136,30 @@ public static class TreeSelector
         return ResolveAmong(siblings, selector, nth, "sibling", ancestors);
     }
 
+    /// <summary>
+    /// Computes the score for a single node (testing / diagnostics).
+    /// </summary>
+    /// <param name="node">Candidate node.</param>
+    /// <param name="selector">Selector.</param>
+    /// <param name="ancestorAutomationIds">Automation ids of ancestors (root → parent).</param>
+    /// <returns>Score contribution for this node.</returns>
+    public static int Score(TreeNode node, Selector selector, IReadOnlyList<string>? ancestorAutomationIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        return SelectorScoring.Score(node, selector.ToQuery(), ancestorAutomationIds);
+    }
+
+    internal static IReadOnlyList<TreeNode> ResolveChildren(TreeNode root, TreeNode parent, Selector selector, int? nth = null)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(selector);
+        var ancestors = selector.Has is null ? [] : WithParent(FindAncestors(root, parent), parent);
+        return FilterAmong(parent.Children, selector, nth, ancestors);
+    }
+
     internal static IReadOnlyList<TreeNode> ResolveSiblings(TreeNode root, TreeNode node, Selector selector, int? nth = null)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -159,21 +174,6 @@ public static class TreeSelector
         var siblings = parent.Children.Where(c => !SameNode(c, node)).ToList();
         var ancestors = selector.Has is null ? [] : WithParent(FindAncestors(root, parent), parent);
         return FilterAmong(siblings, selector, nth, ancestors);
-    }
-
-    /// <summary>
-    /// Computes the score for a single node (testing / diagnostics).
-    /// </summary>
-    /// <param name="node">Candidate node.</param>
-    /// <param name="selector">Selector.</param>
-    /// <param name="ancestorAutomationIds">Automation ids of ancestors (root → parent).</param>
-    /// <returns>Score contribution for this node.</returns>
-    public static int Score(TreeNode node, Selector selector, IReadOnlyList<string>? ancestorAutomationIds = null)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        ArgumentNullException.ThrowIfNull(selector);
-
-        return SelectorScoring.Score(node, selector.ToQuery(), ancestorAutomationIds);
     }
 
     internal static void ValidateFilter(Selector? has, string? hasText)

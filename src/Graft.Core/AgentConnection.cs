@@ -839,41 +839,6 @@ public sealed partial class AgentConnection : IAsyncDisposable
         EnsureOk(response, "dropFiles failed.");
     }
 
-    internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
-    {
-        var opts = options ?? HumanMouseOptions.Default;
-        if (opts.Steps is <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), opts.Steps, "Steps must be positive.");
-        }
-
-        if (opts.Easing is not (MouseEasings.EaseInOut or MouseEasings.Linear))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(options),
-                opts.Easing,
-                $"Easing must be '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'."
-            );
-        }
-
-        if (!double.IsFinite(opts.Curvature))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), opts.Curvature, "Curvature must be a finite number.");
-        }
-
-        if (!double.IsFinite(opts.OffsetX))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetX, "OffsetX must be a finite number.");
-        }
-
-        if (!double.IsFinite(opts.OffsetY))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetY, "OffsetY must be a finite number.");
-        }
-
-        return opts;
-    }
-
     /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.
     /// </summary>
@@ -2148,6 +2113,41 @@ public sealed partial class AgentConnection : IAsyncDisposable
         ReleaseIoLockRef();
     }
 
+    internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
+    {
+        var opts = options ?? HumanMouseOptions.Default;
+        if (opts.Steps is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.Steps, "Steps must be positive.");
+        }
+
+        if (opts.Easing is not (MouseEasings.EaseInOut or MouseEasings.Linear))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                opts.Easing,
+                $"Easing must be '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'."
+            );
+        }
+
+        if (!double.IsFinite(opts.Curvature))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.Curvature, "Curvature must be a finite number.");
+        }
+
+        if (!double.IsFinite(opts.OffsetX))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetX, "OffsetX must be a finite number.");
+        }
+
+        if (!double.IsFinite(opts.OffsetY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetY, "OffsetY must be a finite number.");
+        }
+
+        return opts;
+    }
+
     internal static string? ValidateScreenshotCaptureOptions(ScreenshotCaptureOptions? options)
     {
         if (options is null)
@@ -2546,11 +2546,10 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     }
 
                     _broken = true;
-                    throw new GraftException(
-                        GraftErrorCodes.PipeDisconnected,
+                    var unexpectedIdMessage =
                         $"Unexpected response id '{stale.Id}' while draining a cancelled request before {request.Method}. "
-                            + "The connection was marked unusable."
-                    );
+                        + "The connection was marked unusable.";
+                    throw new GraftException(GraftErrorCodes.PipeDisconnected, unexpectedIdMessage);
                 }
 
                 writingRequest = true;
@@ -2580,11 +2579,10 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     }
 
                     _broken = true;
-                    throw new GraftException(
-                        GraftErrorCodes.PipeDisconnected,
+                    var mismatchMessage =
                         $"Response id '{candidate.Id}' does not match request id '{request.Id}' ({request.Method}). "
-                            + "The connection was marked unusable."
-                    );
+                        + "The connection was marked unusable.";
+                    throw new GraftException(GraftErrorCodes.PipeDisconnected, mismatchMessage);
                 }
 
                 byte[]? binary = null;

@@ -14,6 +14,11 @@ namespace Graft.Core.Scenario;
 public static class ScenarioJson
 {
     /// <summary>
+    /// Shared serializer options for Scenario JSON.
+    /// </summary>
+    public static readonly JsonSerializerOptions Options = CreateOptions();
+
+    /// <summary>
     /// Allowed root-level properties matching <c>docs/scenario.schema.json</c>.
     /// </summary>
     internal static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal) { "v", "name", "steps" };
@@ -169,11 +174,6 @@ public static class ScenarioJson
         [ScenarioActions.SetFixedTime] = Props("action", "utcTime"),
         [ScenarioActions.AdvanceTime] = Props("action", "deltaMs"),
     };
-
-    /// <summary>
-    /// Shared serializer options for Scenario JSON.
-    /// </summary>
-    public static readonly JsonSerializerOptions Options = CreateOptions();
 
     /// <summary>
     /// Parses Scenario JSON text into a compiled scenario.

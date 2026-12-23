@@ -93,7 +93,7 @@ public sealed class PipeHandshakeTests : IDisposable
         PipeTestClient.Start(_pipeName);
 
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);
-        var response = await PipeTestClient.HandshakeAsync(client, token: "");
+        var response = await PipeTestClient.HandshakeAsync(client, token: string.Empty);
 
         Assert.False(response.Ok);
         Assert.Equal(GraftErrorCodes.HandshakeRejected, response.Error?.Code);
@@ -153,7 +153,7 @@ public sealed class PipeHandshakeTests : IDisposable
         }
 
         var (second, secondResponse) = await ReconnectAndHandshakeAsync(_pipeName, token: "secret", id: "2");
-        await using var _ = second;
+        await using var secondClient = second;
 
         Assert.True(secondResponse.Ok);
         Assert.Equal("2", secondResponse.Id);
@@ -186,7 +186,7 @@ public sealed class PipeHandshakeTests : IDisposable
         }
 
         var (good, response) = await ReconnectAndHandshakeAsync(_pipeName, token: "secret");
-        await using var _ = good;
+        await using var goodClient = good;
         Assert.True(response.Ok);
     }
 
@@ -226,7 +226,7 @@ public sealed class PipeHandshakeTests : IDisposable
         }
 
         var (good, response) = await ReconnectAndHandshakeAsync(_pipeName, token: "secret");
-        await using var _ = good;
+        await using var goodClient = good;
         Assert.True(response.Ok);
     }
 
@@ -295,7 +295,7 @@ public sealed class PipeHandshakeTests : IDisposable
         }
 
         var (good, response) = await ReconnectAndHandshakeAsync(_pipeName, token: "secret");
-        await using var _ = good;
+        await using var goodClient = good;
         Assert.True(response.Ok);
     }
 

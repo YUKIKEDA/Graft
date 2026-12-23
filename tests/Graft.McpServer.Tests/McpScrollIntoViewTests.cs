@@ -88,8 +88,14 @@ public sealed class McpScrollIntoViewTests
                 }
             ) ?? throw new InvalidOperationException("Failed to start the placeholder process.");
         object[] args = [process, connection, null!];
-        return (GraftSession)
-            Activator.CreateInstance(typeof(GraftSession), BindingFlags.Instance | BindingFlags.NonPublic, binder: null, args: args, culture: null)!;
+        var instance = Activator.CreateInstance(
+            typeof(GraftSession),
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            args: args,
+            culture: null
+        );
+        return (GraftSession)instance!;
     }
 
     private static async Task RunFakeAgentAsync(string pipeName)

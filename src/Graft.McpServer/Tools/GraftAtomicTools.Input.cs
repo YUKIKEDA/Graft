@@ -27,8 +27,7 @@ public sealed partial class GraftAtomicTools
         [Description("Replacement text.")] string value,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
-        [Description("When true, mask the value in logs, timelines, failure reports, and tool output. PasswordBox inputs are always redacted.")]
-            bool redact = false,
+        [Description("Mask the value in logs, timelines, failure reports, and tool output. PasswordBox is always redacted.")] bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -59,8 +58,7 @@ public sealed partial class GraftAtomicTools
         [Description("Literal text to type.")] string text,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
-        [Description("When true, mask the text in logs, timelines, failure reports, and tool output. PasswordBox inputs are always redacted.")]
-            bool redact = false,
+        [Description("Mask the text in logs, timelines, failure reports, and tool output. PasswordBox is always redacted.")] bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -93,8 +91,7 @@ public sealed partial class GraftAtomicTools
         [Description("Milliseconds to wait between characters. Zero types one character at a time with no extra pause.")] int delayMs,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
-        [Description("When true, mask the text in logs, timelines, failure reports, and tool output. PasswordBox inputs are always redacted.")]
-            bool redact = false,
+        [Description("Mask the text in logs, timelines, failure reports, and tool output. PasswordBox is always redacted.")] bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(

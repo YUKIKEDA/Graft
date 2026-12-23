@@ -132,7 +132,7 @@ static async Task<TreeNode> WaitForSampleButtonAsync(AgentConnection connection,
     var poll = TimeSpan.FromMilliseconds(100);
     var started = Stopwatch.GetTimestamp();
     GraftException? last = null;
-    do
+    while (true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -158,7 +158,11 @@ static async Task<TreeNode> WaitForSampleButtonAsync(AgentConnection connection,
         }
 
         await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-    } while (Stopwatch.GetElapsedTime(started) < timeout);
+        if (Stopwatch.GetElapsedTime(started) >= timeout)
+        {
+            break;
+        }
+    }
 
     throw last ?? new GraftException(GraftErrorCodes.ElementNotFound, $"Element '{TreeSearch.SampleButtonAutomationId}' not found.");
 }
@@ -173,7 +177,7 @@ static async Task<TreeNode> WaitForStatusTextAsync(
     var poll = TimeSpan.FromMilliseconds(100);
     var started = Stopwatch.GetTimestamp();
     GraftException? last = null;
-    do
+    while (true)
     {
         cancellationToken.ThrowIfCancellationRequested();
         try
@@ -206,7 +210,11 @@ static async Task<TreeNode> WaitForStatusTextAsync(
         }
 
         await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-    } while (Stopwatch.GetElapsedTime(started) < timeout);
+        if (Stopwatch.GetElapsedTime(started) >= timeout)
+        {
+            break;
+        }
+    }
 
     throw last ?? new GraftException(GraftErrorCodes.ExpectFailed, $"StatusText did not become '{expectedName}'.");
 }
