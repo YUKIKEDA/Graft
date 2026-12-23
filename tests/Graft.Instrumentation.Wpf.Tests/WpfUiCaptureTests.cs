@@ -46,6 +46,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock
     /// - Exercise BeginInvoke synchronous validation, async exception guard, and re-validation before callback
+    /// - Exercise invoke on ToggleButton/CheckBox/RadioButton and setValue validation for MaxLength, Slider bounds/ticks, and DatePicker range/blackout dates
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -61,6 +62,7 @@ public sealed class WpfUiCaptureTests
     /// - ComboBox/Hyperlink columns read and write; validation errors surface on CommitEdit failure; ReadOnly/SelectionUnit/placeholder/template guards throw element.notActionable; tri-state null round-trips as Indeterminate
     /// - Chooser rejects disabled/Cell-unit and rolls back SelectMany; toggler runs Click/Command and tri-state; hidden Hyperlink rejected; leaf expand rejected; visual walk preserves pre-order; concurrent WpfGraft.Use stays initialized
     /// - BeginInvoke throws synchronously on missing/disabled targets and logs async callback failures without raising DispatcherUnhandledException
+    /// - Invoking toggle controls updates IsChecked; over-length text/password, out-of-range/off-tick slider values, and out-of-range/blackout dates throw element.actionFailed
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -363,6 +365,7 @@ public sealed class WpfUiCaptureTests
             WpfDataGridColumnsAndGuardsTests.Exercise(window);
             WpfControlsHardeningTests.Exercise(window);
             WpfBeginInvokeGuardTests.Exercise(window);
+            WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
         }
         finally
         {
