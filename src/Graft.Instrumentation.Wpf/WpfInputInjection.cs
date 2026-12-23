@@ -24,13 +24,24 @@ internal static class WpfInputInjection
             return;
         }
 
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
         if (!window.IsActive)
         {
             window.Activate();
         }
 
         var handle = new WindowInteropHelper(window).EnsureHandle();
-        InputInjector.SetForegroundWindow(handle);
+        if (!InputInjector.SetForegroundWindow(handle))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"Failed to bring window (HWND 0x{handle:X}) to the foreground; SendInput was aborted."
+            );
+        }
     }
 
     public static void LeftClickElement(FrameworkElement element)
