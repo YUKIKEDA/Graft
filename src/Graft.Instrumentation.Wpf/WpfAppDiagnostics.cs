@@ -54,7 +54,6 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
     /// <inheritdoc />
     public GetDiagnosticsResult GetDiagnostics()
     {
-        EnsureDispatcherHooked();
         lock (_bufferGate)
         {
             if (_count == 0)
@@ -108,9 +107,13 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
                 _domainAttached = false;
             }
 
-            if (_attachedApp is not null)
+            if (_attachedApp is { } app)
             {
-                _attachedApp.DispatcherUnhandledException -= OnDispatcherUnhandledException;
+                if (app.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher && dispatcher.CheckAccess())
+                {
+                    app.DispatcherUnhandledException -= OnDispatcherUnhandledException;
+                }
+
                 _attachedApp = null;
             }
         }
@@ -186,19 +189,6 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
         }
     }
 
-    private void EnsureDispatcherHooked()
-    {
-        if (Volatile.Read(ref _attachedApp) is not null || Volatile.Read(ref _disposed))
-        {
-            return;
-        }
-
-        lock (_lifecycleGate)
-        {
-            AttachDispatcher_NoLock();
-        }
-    }
-
     private void AttachDispatcher_NoLock()
     {
         if (_disposed || _attachedApp is not null)
@@ -206,7 +196,11 @@ internal sealed class WpfAppDiagnostics : IAppDiagnostics, IDisposable
             return;
         }
 
-        if (Application.Current is { } app)
+        if (
+            Application.Current is { } app
+            && app.Dispatcher is { HasShutdownStarted: false, HasShutdownFinished: false } dispatcher
+            && dispatcher.CheckAccess()
+        )
         {
             app.DispatcherUnhandledException += OnDispatcherUnhandledException;
             _attachedApp = app;
