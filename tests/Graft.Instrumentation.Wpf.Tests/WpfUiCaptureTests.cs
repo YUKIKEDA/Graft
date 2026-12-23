@@ -41,6 +41,7 @@ public sealed class WpfUiCaptureTests
     /// - Invoke a disabled button
     /// - setCellValue on a disabled DataGrid and on a collapsed DataGrid
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
+    /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -51,6 +52,7 @@ public sealed class WpfUiCaptureTests
     /// - SampleMouseTarget resolves as Border
     /// - Disabled button, disabled DataGrid, and collapsed DataGrid → element.notActionable
     /// - VendorGrid handlers run; a declining Button handler still clicks; an accepting one does not
+    /// - TextBox and editable ComboBox LostFocus bindings update without moving focus, and ContextIdle runs for all four controls
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -346,8 +348,9 @@ public sealed class WpfUiCaptureTests
             var ambiguous = Assert.Throws<ElementResolveException>(() => resolver.Resolve(new ElementSelector { AutomationId = "DupId" }));
             Assert.Equal(GraftErrorCodes.ElementAmbiguous, ambiguous.Code);
 
-            // WPF allows one Application per AppDomain, so control-action checks share this window.
+            // WPF allows one Application per AppDomain, so control-action and value-setter checks share this window.
             WpfControlActionsTests.Exercise(window);
+            WpfElementValueSetterTests.Exercise(window);
         }
         finally
         {
