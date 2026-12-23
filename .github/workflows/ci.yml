@@ -112,11 +112,17 @@ jobs:
             <packageSources>
               <clear />
               <add key="local" value="$artifactsPath" />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
             </packageSources>
           </configuration>
           "@ | Set-Content -Path $nugetConfig -Encoding UTF8
-          dotnet tool install Graft.McpServer --tool-path $toolDir --configfile $nugetConfig --prerelease
+          $mcpPkg = Get-ChildItem $artifactsPath -Filter "Graft.McpServer.*.nupkg" |
+            Where-Object { $_.Name -match '^Graft\.McpServer\.(\d.+)\.nupkg$' } |
+            Select-Object -First 1
+          if ($null -eq $mcpPkg -or $mcpPkg.Name -notmatch '^Graft\.McpServer\.(\d.+)\.nupkg$') {
+            throw "Graft.McpServer nupkg was not produced in $artifactsPath"
+          }
+          $mcpVersion = $Matches[1]
+          dotnet tool install Graft.McpServer --tool-path $toolDir --configfile $nugetConfig --version $mcpVersion
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $exe = Join-Path $toolDir "graft-mcp.exe"
           if (-not (Test-Path $exe)) { throw "Expected tool executable at $exe" }
