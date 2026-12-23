@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Graft.Core;
 using Graft.Core.Scenario;
 using Graft.McpServer.Security;
+using Graft.McpServer.Session;
 using Graft.Protocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -13,8 +14,20 @@ namespace Graft.McpServer.Tools;
 /// MCP tool that runs a Graft Scenario JSON document via <see cref="ScenarioRunner"/>.
 /// </summary>
 [McpServerToolType]
-public static class GraftRunScenarioTool
+public sealed class GraftRunScenarioTool
 {
+    private readonly GraftSessionHub _hub;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="GraftRunScenarioTool"/> class.
+    /// </summary>
+    /// <param name="hub">Process-wide session hub used to serialize scenario runs with atomic sessions.</param>
+    public GraftRunScenarioTool(GraftSessionHub hub)
+    {
+        ArgumentNullException.ThrowIfNull(hub);
+        _hub = hub;
+    }
+
     /// <summary>
     /// Parses and runs a Scenario (JSON text or file path).
     /// </summary>
@@ -29,9 +42,10 @@ public static class GraftRunScenarioTool
     [McpServerTool(Name = "graft_run_scenario")]
     [Description(
         "Run a Graft Scenario JSON (launch/invoke/setValue/toggle/sendKeys/expectName). Provide either scenarioJson or scenarioPath. Optional appPath overrides launch.appPath. "
+            + "Fails if an atomic session is already open (call graft_dispose first). "
             + "All file paths (scenarioPath, app paths, screenshot and dialog paths) must be under the server's allowed roots (see GRAFT_MCP_ALLOWED_ROOTS)."
     )]
-    public static async Task<CallToolResult> RunScenario(
+    public Task<CallToolResult> RunScenario(
         [Description("Scenario JSON document text.")] string? scenarioJson = null,
         [Description("Path to a Scenario .json file.")] string? scenarioPath = null,
         [Description("Absolute app/csproj path overriding launch.appPath.")] string? appPath = null,
@@ -42,35 +56,46 @@ public static class GraftRunScenarioTool
         var hasPath = !string.IsNullOrWhiteSpace(scenarioPath);
         if (hasJson == hasPath)
         {
-            return ToolResults.Error(GraftErrorCodes.ActionFailed, "Provide exactly one of scenarioJson or scenarioPath.");
+            return Task.FromResult(ToolResults.Error(GraftErrorCodes.ActionFailed, "Provide exactly one of scenarioJson or scenarioPath."));
         }
 
-        try
-        {
-            var document = hasPath
-                ? ScenarioJson.ParseFile(McpPathPolicy.EnsureAllowed(scenarioPath, "scenarioPath"))
-                : ScenarioJson.Parse(scenarioJson!);
+        return _hub.RunAsync(
+            async session =>
+            {
+                if (session is not null)
+                {
+                    return ToolResults.Error(GraftErrorCodes.ActionFailed, "A session is already open. Call graft_dispose first.");
+                }
 
-            var options = string.IsNullOrWhiteSpace(appPath)
-                ? null
-                : new ScenarioRunOptions { AppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath") };
-            McpPathPolicy.EnsureScenarioAllowed(document, options?.AppPath);
+                try
+                {
+                    var document = hasPath
+                        ? ScenarioJson.ParseFile(McpPathPolicy.EnsureAllowed(scenarioPath, "scenarioPath"))
+                        : ScenarioJson.Parse(scenarioJson!);
 
-            await ScenarioRunner.RunAsync(document, options, cancellationToken).ConfigureAwait(false);
+                    var options = string.IsNullOrWhiteSpace(appPath)
+                        ? null
+                        : new ScenarioRunOptions { AppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath") };
+                    McpPathPolicy.EnsureScenarioAllowed(document, options?.AppPath);
 
-            return ToolResults.Ok(new JsonObject { ["name"] = document.Name, ["operations"] = document.Operations.Count });
-        }
-        catch (GraftException ex)
-        {
-            return ToolResults.FromException(ex);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return ToolResults.Error(GraftErrorCodes.ActionFailed, ex.Message);
-        }
+                    await ScenarioRunner.RunAsync(document, options, cancellationToken).ConfigureAwait(false);
+
+                    return ToolResults.Ok(new JsonObject { ["name"] = document.Name, ["operations"] = document.Operations.Count });
+                }
+                catch (GraftException ex)
+                {
+                    return ToolResults.FromException(ex);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    return ToolResults.Error(GraftErrorCodes.ActionFailed, ex.Message);
+                }
+            },
+            cancellationToken
+        );
     }
 }

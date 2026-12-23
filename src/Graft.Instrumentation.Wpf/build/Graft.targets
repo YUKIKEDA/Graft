@@ -6,18 +6,67 @@
   -->
   <PropertyGroup Condition="'$(GraftTest)' == 'true'">
     <DefineConstants>$(DefineConstants);GRAFT_TEST</DefineConstants>
+    <_GraftWpfTestDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\net8.0-windows\Graft.Instrumentation.Wpf.dll'))</_GraftWpfTestDll>
+    <_GraftHarmonyDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\net8.0-windows\0Harmony.dll'))</_GraftHarmonyDll>
   </PropertyGroup>
+  <!--
+    When consuming Graft.Instrumentation.Wpf as a NuGet package, lib/ holds the stripped
+    non-GraftTest assembly so Release builds stay safe by default. Swap in the GraftTest
+    assembly and 0Harmony.dll only when GraftTest=true.
+  -->
+  <Target Name="UseGraftTestWpfAssets" AfterTargets="ResolvePackageAssets" Condition="'$(GraftTest)' == 'true' AND Exists('$(_GraftWpfTestDll)')">
+    <ItemGroup>
+      <_GraftWpfRuntimeToRemove
+        Include="@(RuntimeCopyLocalItems)"
+        Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Graft.Instrumentation.Wpf' AND '%(RuntimeCopyLocalItems.Filename)' == 'Graft.Instrumentation.Wpf'"
+      />
+      <RuntimeCopyLocalItems Remove="@(_GraftWpfRuntimeToRemove)" />
+      <RuntimeCopyLocalItems Include="$(_GraftWpfTestDll)" Condition="'@(_GraftWpfRuntimeToRemove)' != ''">
+        <AssetType>runtime</AssetType>
+        <CopyLocal>true</CopyLocal>
+        <DestinationSubPath>Graft.Instrumentation.Wpf.dll</DestinationSubPath>
+        <NuGetPackageId>Graft.Instrumentation.Wpf</NuGetPackageId>
+      </RuntimeCopyLocalItems>
+      <RuntimeCopyLocalItems Include="$(_GraftHarmonyDll)" Condition="'@(_GraftWpfRuntimeToRemove)' != '' AND Exists('$(_GraftHarmonyDll)')">
+        <AssetType>runtime</AssetType>
+        <CopyLocal>true</CopyLocal>
+        <DestinationSubPath>0Harmony.dll</DestinationSubPath>
+        <NuGetPackageId>Graft.Instrumentation.Wpf</NuGetPackageId>
+      </RuntimeCopyLocalItems>
+    </ItemGroup>
+  </Target>
+  <Target
+    Name="UseGraftTestWpfReferences"
+    BeforeTargets="ResolveAssemblyReferences"
+    Condition="'$(GraftTest)' == 'true' AND Exists('$(_GraftWpfTestDll)')"
+  >
+    <ItemGroup>
+      <_GraftWpfRefToRemove
+        Include="@(Reference)"
+        Condition="'%(Reference.NuGetPackageId)' == 'Graft.Instrumentation.Wpf' AND '%(Reference.Filename)' == 'Graft.Instrumentation.Wpf'"
+      />
+      <Reference Remove="@(_GraftWpfRefToRemove)" />
+      <Reference Include="$(_GraftWpfTestDll)" Condition="'@(_GraftWpfRefToRemove)' != ''">
+        <Private>false</Private>
+        <NuGetPackageId>Graft.Instrumentation.Wpf</NuGetPackageId>
+      </Reference>
+      <Reference Include="$(_GraftHarmonyDll)" Condition="'@(_GraftWpfRefToRemove)' != '' AND Exists('$(_GraftHarmonyDll)')">
+        <Private>false</Private>
+        <NuGetPackageId>Graft.Instrumentation.Wpf</NuGetPackageId>
+      </Reference>
+    </ItemGroup>
+  </Target>
   <!--
     GraftTest set in the consumer csproj is not a global property, so it does not
     reach ProjectReferences on its own. Pass it through when this project opts in.
   -->
   <Target Name="PassGraftTestToInstrumentation" BeforeTargets="AssignProjectConfiguration" Condition="'$(GraftTest)' == 'true'">
     <ItemGroup>
-      <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation'">
-        <AdditionalProperties>Configuration=GraftTest</AdditionalProperties>
-      </ProjectReference>
-      <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation.Wpf'">
-        <AdditionalProperties>Configuration=GraftTest</AdditionalProperties>
+      <ProjectReference Condition="'%(Filename)' == 'Graft.Instrumentation' OR '%(Filename)' == 'Graft.Instrumentation.Wpf'">
+        <AdditionalProperties Condition="'%(ProjectReference.AdditionalProperties)' == ''">Configuration=GraftTest</AdditionalProperties>
+        <AdditionalProperties
+          Condition="'%(ProjectReference.AdditionalProperties)' != '' AND !$([System.Text.RegularExpressions.Regex]::IsMatch('%(ProjectReference.AdditionalProperties)', '(?i)(^|;)Configuration=GraftTest(;|$)'))"
+          >%(ProjectReference.AdditionalProperties);Configuration=GraftTest</AdditionalProperties>
       </ProjectReference>
     </ItemGroup>
   </Target>

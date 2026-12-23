@@ -13,6 +13,9 @@
     <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Graft.McpServer.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Graft.Core\Graft.Core.csproj" />
   </ItemGroup>
 </Project>
