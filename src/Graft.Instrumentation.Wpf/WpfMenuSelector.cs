@@ -65,11 +65,11 @@ internal sealed class WpfMenuSelector : IMenuSelector
             {
                 var segment = segments[i];
                 var item = FindMenuItem(current, segment, path);
-                if (!item.IsEnabled)
+                if (!item.IsEnabled || item.Visibility != Visibility.Visible)
                 {
                     throw new ElementActionException(
                         GraftErrorCodes.ElementNotActionable,
-                        $"Menu item '{segment}' is not actionable (enabled=False) for path '{path}'."
+                        $"Menu item '{segment}' is not actionable (enabled={item.IsEnabled}, visibility={item.Visibility}) for path '{path}'."
                     );
                 }
 

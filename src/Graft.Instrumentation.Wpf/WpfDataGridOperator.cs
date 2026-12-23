@@ -331,8 +331,18 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             selected.Add(single);
         }
 
+        var hadSelection = selected.Count > 0;
+        selected.RemoveAll(static item => ReferenceEquals(item, CollectionView.NewItemPlaceholder));
         if (selected.Count == 0)
         {
+            if (hadSelection)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    "deleteSelectedRows cannot delete CollectionView.NewItemPlaceholder."
+                );
+            }
+
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "deleteSelectedRows requires at least one selected row.");
         }
 

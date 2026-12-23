@@ -47,12 +47,15 @@ internal static class WpfMenuAndTreeSelectorTests
         AutomationProperties.SetAutomationId(dupA, "DupMenu");
         var dupB = new MenuItem { Header = "Dup B" };
         AutomationProperties.SetAutomationId(dupB, "DupMenu");
+        var collapsedLeaf = new MenuItem { Header = "Collapsed", Visibility = Visibility.Collapsed };
+        AutomationProperties.SetAutomationId(collapsedLeaf, "CollapsedLeaf");
 
         recent.Items.Add(new MenuItem { Header = "One" });
         file.Items.Add(recent);
         file.Items.Add(disabledLeaf);
         file.Items.Add(dupA);
         file.Items.Add(dupB);
+        file.Items.Add(collapsedLeaf);
         menu.Items.Add(file);
 
         panel.Children.Add(menu);
@@ -74,6 +77,12 @@ internal static class WpfMenuAndTreeSelectorTests
         var ambiguous = Assert.Throws<ElementResolveException>(() => menuSelector.SelectMenu(selector, "File/DupMenu"));
         Assert.Equal(GraftErrorCodes.ElementAmbiguous, ambiguous.Code);
         Assert.False(file.IsSubmenuOpen, "Parent submenu should be closed when sibling AutomationIds are duplicated.");
+
+        var collapsed = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            menuSelector.SelectMenu(selector, "File/CollapsedLeaf")
+        );
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, collapsed.Code);
+        Assert.False(file.IsSubmenuOpen, "Parent submenu should be closed when leaf is collapsed.");
     }
 
     private static void ExerciseMenuLeafIdleFlush(StackPanel panel, Window window, Graft.Instrumentation.Actions.IMenuSelector menuSelector)

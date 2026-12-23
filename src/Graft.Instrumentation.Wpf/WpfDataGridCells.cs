@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Media;
 using Graft.Instrumentation.Actions;
 using Graft.Protocol;
 
@@ -335,18 +336,45 @@ internal static class WpfDataGridCells
     internal static string ReadTemplateText(FrameworkElement content)
     {
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
-        if (checkBox is not null && WpfVisualTree.FindVisualChild<TextBlock>(content) is null)
+        if (checkBox is not null && !HasTextBlockOutside(content, checkBox))
         {
             return FormatCheckBoxState(checkBox.IsChecked);
         }
 
         var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
-        if (comboBox is not null && WpfVisualTree.FindVisualChild<TextBlock>(content) is null)
+        if (comboBox is not null && !HasTextBlockOutside(content, comboBox))
         {
             return ReadComboBoxText(comboBox);
         }
 
         return ReadDisplayText(content);
+    }
+
+    private static bool HasTextBlockOutside(DependencyObject root, DependencyObject excludedSubtree)
+    {
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (ReferenceEquals(current, excludedSubtree))
+            {
+                continue;
+            }
+
+            if (current is TextBlock)
+            {
+                return true;
+            }
+
+            var childCount = VisualTreeHelper.GetChildrenCount(current);
+            for (var i = childCount - 1; i >= 0; i--)
+            {
+                stack.Push(VisualTreeHelper.GetChild(current, i));
+            }
+        }
+
+        return false;
     }
 
     private static int ResolveColumnIndexCore(int count, int? column, string? columnKey, Func<int, string> getHeader, string controlName)
