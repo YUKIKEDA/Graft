@@ -14,6 +14,79 @@ namespace Graft.Core.Scenario;
 public static class ScenarioJson
 {
     /// <summary>
+    /// Allowed root-level properties matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal) { "v", "name", "steps" };
+
+    /// <summary>
+    /// Allowed <c>armMessageBox.result</c> enum values matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly HashSet<string> AllowedMessageBoxResults = new(StringComparer.Ordinal) { "None", "OK", "Cancel", "Yes", "No" };
+
+    /// <summary>
+    /// Allowed property sets per step action matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, HashSet<string>> AllowedStepProperties = new Dictionary<string, HashSet<string>>(
+        StringComparer.Ordinal
+    )
+    {
+        [ScenarioActions.Launch] = Props("action", "appPath", "configuration", "timeoutSeconds"),
+        [ScenarioActions.Invoke] = Props("action", "automationId", "target"),
+        [ScenarioActions.RightClick] = Props("action", "automationId", "target"),
+        [ScenarioActions.DoubleClick] = Props("action", "automationId", "target"),
+        [ScenarioActions.Hover] = Props("action", "automationId", "target"),
+        [ScenarioActions.Drag] = Props("action", "automationId", "target", "to", "toAutomationId"),
+        [ScenarioActions.ClickAt] = Props("action", "automationId", "offsetX", "offsetY", "target"),
+        [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "target"),
+        [ScenarioActions.SetValue] = Props("action", "automationId", "target", "value"),
+        [ScenarioActions.Toggle] = Props("action", "automationId", "target"),
+        [ScenarioActions.SendKeys] = Props("action", "automationId", "target", "text"),
+        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "target", "text"),
+        [ScenarioActions.PressKeys] = Props("action", "automationId", "keys", "target"),
+        [ScenarioActions.Screenshot] = Props("action", "automationId", "path", "target"),
+        [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "index", "target"),
+        [ScenarioActions.Select] = Props("action", "automationId", "index", "key", "target"),
+        [ScenarioActions.SelectMany] = Props("action", "automationId", "indexes", "target"),
+        [ScenarioActions.SelectMenu] = Props("action", "automationId", "path", "target"),
+        [ScenarioActions.SelectTree] = Props("action", "automationId", "path", "target"),
+        [ScenarioActions.Expand] = Props("action", "automationId", "target"),
+        [ScenarioActions.Collapse] = Props("action", "automationId", "target"),
+        [ScenarioActions.ExpectName] = Props("action", "automationId", "name", "target"),
+        [ScenarioActions.ExpectSelected] = Props("action", "automationId", "selected", "target"),
+        [ScenarioActions.ExpectExpanded] = Props("action", "automationId", "expanded", "target"),
+        [ScenarioActions.ExpectChecked] = Props("action", "automationId", "checked", "target"),
+        [ScenarioActions.ExpectEnabled] = Props("action", "automationId", "enabled", "target"),
+        [ScenarioActions.ExpectVisible] = Props("action", "automationId", "target", "visible"),
+        [ScenarioActions.ExpectFocused] = Props("action", "automationId", "target"),
+        [ScenarioActions.ExpectNameContains] = Props("action", "automationId", "substring", "target"),
+        [ScenarioActions.ExpectNameMatches] = Props("action", "automationId", "pattern", "target"),
+        [ScenarioActions.ExpectValue] = Props("action", "automationId", "target", "value"),
+        [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "target", "toolTip"),
+        [ScenarioActions.WaitFor] = Props("action", "automationId", "target"),
+        [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
+        [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
+        [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "row", "target", "value"),
+        [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "row", "target"),
+        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "target", "value"),
+        [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "target"),
+        [ScenarioActions.AddRow] = Props("action", "automationId", "target"),
+        [ScenarioActions.DeleteSelectedRows] = Props("action", "automationId", "target"),
+        [ScenarioActions.ExpectCellText] = Props("action", "automationId", "column", "columnKey", "row", "target", "text"),
+        [ScenarioActions.ListWindows] = Props("action"),
+        [ScenarioActions.SwitchWindow] = Props("action", "windowId"),
+        [ScenarioActions.WaitForWindow] = Props("action", "automationId", "switchTo", "title"),
+        [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "title"),
+        [ScenarioActions.ArmOpenFile] = Props("action", "path"),
+        [ScenarioActions.ArmOpenFileCancel] = Props("action"),
+        [ScenarioActions.ArmSaveFile] = Props("action", "path"),
+        [ScenarioActions.ArmSaveFileCancel] = Props("action"),
+        [ScenarioActions.ArmOpenFolder] = Props("action", "path"),
+        [ScenarioActions.ArmOpenFolderCancel] = Props("action"),
+        [ScenarioActions.ArmMessageBox] = Props("action", "result"),
+        [ScenarioActions.InvokeOpeningWindow] = Props("action", "automationId", "target", "waitForNewWindow"),
+    };
+
+    /// <summary>
     /// Shared serializer options for Scenario JSON.
     /// </summary>
     public static readonly JsonSerializerOptions Options = new()
@@ -87,6 +160,8 @@ public static class ScenarioJson
             throw Invalid("Scenario root must be a JSON object.");
         }
 
+        EnsureAllowedProperties(root, AllowedRootProperties, "Scenario root");
+
         if (
             !root.TryGetProperty("v", out var versionElement)
             || versionElement.ValueKind != JsonValueKind.Number
@@ -155,6 +230,12 @@ public static class ScenarioJson
         }
 
         var action = actionElement.GetString();
+        if (action is null || !AllowedStepProperties.TryGetValue(action, out var allowedProps))
+        {
+            throw Invalid($"steps[{index}] has unknown action '{action}'.");
+        }
+
+        EnsureAllowedProperties(step, allowedProps, $"steps[{index}] {action}");
         return action switch
         {
             ScenarioActions.Launch => CompileLaunch(step, index),
@@ -227,18 +308,24 @@ public static class ScenarioJson
         TimeSpan? timeout = null;
         if (step.TryGetProperty("timeoutSeconds", out var timeoutElement))
         {
-            if (timeoutElement.ValueKind != JsonValueKind.Number)
+            if (timeoutElement.ValueKind != JsonValueKind.Number || !timeoutElement.TryGetDouble(out var seconds))
             {
-                throw Invalid($"steps[{index}].timeoutSeconds must be a number.");
+                throw Invalid($"steps[{index}].timeoutSeconds must be a finite positive number.");
             }
 
-            var seconds = timeoutElement.GetDouble();
-            if (seconds <= 0)
+            if (!double.IsFinite(seconds) || seconds <= 0)
             {
-                throw Invalid($"steps[{index}].timeoutSeconds must be positive.");
+                throw Invalid($"steps[{index}].timeoutSeconds must be a finite positive number.");
             }
 
-            timeout = TimeSpan.FromSeconds(seconds);
+            try
+            {
+                timeout = TimeSpan.FromSeconds(seconds);
+            }
+            catch (OverflowException)
+            {
+                throw Invalid($"steps[{index}].timeoutSeconds is out of range.");
+            }
         }
 
         return new LaunchOperation(appPath, configuration, timeout);
@@ -754,7 +841,16 @@ public static class ScenarioJson
 
     private static ArmOpenFolderOperation CompileArmOpenFolder(JsonElement step, int index) => new(RequireNonEmptyString(step, "path", index));
 
-    private static ArmMessageBoxOperation CompileArmMessageBox(JsonElement step, int index) => new(RequireNonEmptyString(step, "result", index));
+    private static ArmMessageBoxOperation CompileArmMessageBox(JsonElement step, int index)
+    {
+        var result = RequireNonEmptyString(step, "result", index);
+        if (!AllowedMessageBoxResults.Contains(result))
+        {
+            throw Invalid($"steps[{index}].result must be one of: None, OK, Cancel, Yes, No.");
+        }
+
+        return new ArmMessageBoxOperation(result);
+    }
 
     private static InvokeOpeningWindowOperation CompileInvokeOpeningWindow(JsonElement step, int index)
     {
@@ -925,6 +1021,19 @@ public static class ScenarioJson
         }
 
         return value;
+    }
+
+    private static HashSet<string> Props(params string[] names) => new(names, StringComparer.Ordinal);
+
+    private static void EnsureAllowedProperties(JsonElement obj, HashSet<string> allowed, string context)
+    {
+        foreach (var property in obj.EnumerateObject())
+        {
+            if (!allowed.Contains(property.Name))
+            {
+                throw Invalid($"{context} has unknown property '{property.Name}'.");
+            }
+        }
     }
 
     private static GraftException Invalid(string message) => new(GraftErrorCodes.ActionFailed, message);
