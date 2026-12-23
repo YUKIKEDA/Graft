@@ -81,7 +81,7 @@ The first idea was process injection (start the target exe suspended and inject 
 5. By default the target process exits when the test finishes (session reuse is opt-in)
 
 ```
-[controller: Graft.Core / future Graft.McpServer]
+[controller: Graft.Core / Graft.McpServer]
    │ named pipe
    │  4-byte length prefix + JSON envelope
    │  (binary is a following frame)
@@ -117,7 +117,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - The runner generates the pipe name and passes it as `GRAFT_PIPE_NAME` (avoids collisions when tests run in parallel)
 - The pipe ACL is the same user only. After connect, the handshake is the protocol version plus `GRAFT_CONNECT_TOKEN`
 - **One client at a time.** Extra connections are refused. Reconnect plus handshake after a disconnect is allowed
-- The public main path is **Launch** (Core sets the environment variables and starts the process). `Connect(pipeName, token)` exists as a low-level API and is not a first-class documented step
+- The public main path is **Launch** (Core sets the environment variables and starts the process). `Application.ConnectAsync(pipeName, token, timeout)` is documented for already-running processes as the low-level `AgentConnection` API
 - The default is launch then exit. Session reuse is an opt-in tied to the fixture lifetime
 
 ### Semantic tree and selectors (decided)
@@ -213,7 +213,8 @@ Graft/
 │   │   └── Agent.cs
 │   │
 │   ├── Graft.Instrumentation.Wpf/        # WPF adapter (imports the analyzer)
-│   │   └── WpfElementAdapter.cs
+│   │   ├── WpfGraft.cs
+│   │   └── WpfElement*.cs
 │   │
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia adapter (imports the analyzer)
 │   │   └── AvaloniaElementAdapter.cs
@@ -259,7 +260,7 @@ Graft/
 - Scenario starts inside `Graft.Core`. Only MCP is split into `Graft.McpServer`
 - Selector self-heal is **on the Core side**. Instrumentation returns the current tree and hints
 - `Graft.TestUtilities` is for xUnit. `GraftAppFixture` launches and disposes per collection. The serializing `[CollectionDefinition(DisableParallelization = true)]` lives in the test assembly (the attribute is not inherited). SendInput across assemblies still uses `dotnet test -m:1`
-- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF are packed with `Configuration=GraftTest` so the DLL contains the agent. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
+- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF pack the stripped `Release` assemblies under `lib/` (with `Lib.Harmony` kept private) and place the `GraftTest` assemblies plus `0Harmony.dll` under `grafttest/`, swapped in by `buildTransitive` targets only when `GraftTest=true`. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
 
 ## 6. Product name
 

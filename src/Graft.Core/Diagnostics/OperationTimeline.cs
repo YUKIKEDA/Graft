@@ -14,7 +14,11 @@ internal sealed class OperationTimeline
     private readonly TimelineOptions _options;
     private readonly Func<CancellationToken, Task<byte[]>> _capturePng;
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly List<TimelineFrame> _frames = [];
+    private readonly List<string> _createdFiles = [];
+    private bool _createdOutputDirectory;
+    private bool _createdFramesDirectory;
     private bool _failed;
     private bool _finalized;
     private string? _indexPath;
@@ -73,9 +77,10 @@ internal sealed class OperationTimeline
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
 
+        var maxFrames = ResolvedMaxFrames;
         lock (_gate)
         {
-            if (_finalized)
+            if (_finalized || _frames.Count >= maxFrames)
             {
                 return;
             }
@@ -90,33 +95,68 @@ internal sealed class OperationTimeline
             }
 
             var label = string.IsNullOrWhiteSpace(detail) ? action : $"{action}:{detail}";
-            Directory.CreateDirectory(FramesDirectory);
-
-            int index;
-            string fileName;
-            lock (_gate)
+            await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                if (_finalized)
+                int index;
+                string fileName;
+                lock (_gate)
                 {
-                    return;
+                    if (_finalized || _frames.Count >= maxFrames)
+                    {
+                        return;
+                    }
+
+                    index = _frames.Count + 1;
+                    fileName = index.ToString("D4", CultureInfo.InvariantCulture) + ".png";
                 }
 
-                index = _frames.Count + 1;
-                fileName = index.ToString("D4", CultureInfo.InvariantCulture) + ".png";
-                _frames.Add(
-                    new TimelineFrame
-                    {
-                        Index = index,
-                        FileName = fileName,
-                        Label = label,
-                        Action = action,
-                        Detail = detail,
-                    }
-                );
-            }
+                if (!Directory.Exists(_options.OutputDirectory))
+                {
+                    Directory.CreateDirectory(_options.OutputDirectory);
+                    _createdOutputDirectory = true;
+                }
 
-            var path = Path.Combine(FramesDirectory, fileName);
-            await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
+                if (!Directory.Exists(FramesDirectory))
+                {
+                    Directory.CreateDirectory(FramesDirectory);
+                    _createdFramesDirectory = true;
+                }
+
+                var path = Path.Combine(FramesDirectory, fileName);
+                try
+                {
+                    await File.WriteAllBytesAsync(path, png, cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    TryDeleteFile(path);
+                    throw;
+                }
+
+                lock (_gate)
+                {
+                    _createdFiles.Add(path);
+                    _frames.Add(
+                        new TimelineFrame
+                        {
+                            Index = index,
+                            FileName = fileName,
+                            Label = label,
+                            Action = action,
+                            Detail = detail,
+                        }
+                    );
+                }
+            }
+            finally
+            {
+                _writeLock.Release();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
@@ -125,11 +165,47 @@ internal sealed class OperationTimeline
     }
 
     /// <summary>
-    /// Writes HTML/JSON when retention allows; otherwise deletes the output directory.
+    /// Writes HTML/JSON when retention allows; otherwise deletes only artifacts created by this instance.
     /// </summary>
     /// <returns>Path to <c>index.html</c>, or null when discarded / empty.</returns>
     public string? FinalizeArtifacts()
     {
+        _writeLock.Wait();
+        try
+        {
+            return FinalizeArtifactsCore();
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Awaits any in-flight frame write, then writes HTML/JSON or deletes only artifacts created by this instance.
+    /// </summary>
+    /// <returns>Path to <c>index.html</c>, or null when discarded / empty.</returns>
+    public async Task<string?> FinalizeArtifactsAsync()
+    {
+        await _writeLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return FinalizeArtifactsCore();
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private string FramesDirectory => Path.Combine(_options.OutputDirectory, "frames");
+
+    private int ResolvedMaxFrames => _options.MaxFrames > 0 ? _options.MaxFrames : TimelineOptions.DefaultMaxFrames;
+
+    private string? FinalizeArtifactsCore()
+    {
+        bool keep;
+        TimelineFrame[] snapshot;
         lock (_gate)
         {
             if (_finalized)
@@ -138,43 +214,99 @@ internal sealed class OperationTimeline
             }
 
             _finalized = true;
+            keep = _options.Retention == TimelineRetention.Always || (_options.Retention == TimelineRetention.OnFailure && _failed);
+            snapshot = _frames.ToArray();
+        }
 
-            var keep = _options.Retention == TimelineRetention.Always || (_options.Retention == TimelineRetention.OnFailure && _failed);
-
-            if (!keep || _frames.Count == 0)
+        if (!keep || snapshot.Length == 0)
+        {
+            TryDeleteOutput();
+            lock (_gate)
             {
-                TryDeleteOutput();
                 _indexPath = null;
-                return null;
             }
 
+            return null;
+        }
+
+        if (!Directory.Exists(_options.OutputDirectory))
+        {
             Directory.CreateDirectory(_options.OutputDirectory);
-            var manifestPath = Path.Combine(_options.OutputDirectory, "timeline.json");
-            var indexPath = Path.Combine(_options.OutputDirectory, "index.html");
-            var delay = _options.FrameDelayMilliseconds;
-            if (delay <= 0)
-            {
-                delay = TimelineOptions.DefaultFrameDelayMilliseconds;
-            }
+            _createdOutputDirectory = true;
+        }
 
-            var manifest = new TimelineManifest { FrameDelayMilliseconds = delay, Frames = _frames.ToArray() };
+        var manifestPath = Path.Combine(_options.OutputDirectory, "timeline.json");
+        var indexPath = Path.Combine(_options.OutputDirectory, "index.html");
+        var delay = _options.FrameDelayMilliseconds;
+        if (delay <= 0)
+        {
+            delay = TimelineOptions.DefaultFrameDelayMilliseconds;
+        }
 
-            File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest, JsonOptions), Encoding.UTF8);
-            File.WriteAllText(indexPath, TimelineHtml.Build(manifest), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var manifest = new TimelineManifest { FrameDelayMilliseconds = delay, Frames = snapshot };
+
+        File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest, JsonOptions), Encoding.UTF8);
+        File.WriteAllText(indexPath, TimelineHtml.Build(manifest), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        lock (_gate)
+        {
+            _createdFiles.Add(manifestPath);
+            _createdFiles.Add(indexPath);
             _indexPath = indexPath;
             return _indexPath;
         }
     }
 
-    private string FramesDirectory => Path.Combine(_options.OutputDirectory, "frames");
-
     private void TryDeleteOutput()
+    {
+        List<string> files;
+        bool createdFrames;
+        bool createdOutput;
+        lock (_gate)
+        {
+            files = new List<string>(_createdFiles);
+            _createdFiles.Clear();
+            createdFrames = _createdFramesDirectory;
+            createdOutput = _createdOutputDirectory;
+        }
+
+        foreach (var file in files)
+        {
+            TryDeleteFile(file);
+        }
+
+        if (createdFrames)
+        {
+            TryDeleteEmptyDirectory(FramesDirectory);
+        }
+
+        if (createdOutput)
+        {
+            TryDeleteEmptyDirectory(_options.OutputDirectory);
+        }
+    }
+
+    private static void TryDeleteFile(string path)
     {
         try
         {
-            if (Directory.Exists(_options.OutputDirectory))
+            if (File.Exists(path))
             {
-                Directory.Delete(_options.OutputDirectory, recursive: true);
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Best-effort discard.
+        }
+    }
+
+    private static void TryDeleteEmptyDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any())
+            {
+                Directory.Delete(path, recursive: false);
             }
         }
         catch

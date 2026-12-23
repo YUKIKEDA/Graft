@@ -18,6 +18,16 @@ public sealed class GetTreeOptions
     public const int DefaultMaxNodes = 2000;
 
     /// <summary>
+    /// Hard upper bound for client-requested tree depth.
+    /// </summary>
+    public const int MaxAllowedDepth = 100;
+
+    /// <summary>
+    /// Hard upper bound for client-requested node count.
+    /// </summary>
+    public const int MaxAllowedNodes = 50_000;
+
+    /// <summary>
     /// Gets the maximum depth to walk (root is depth 0).
     /// </summary>
     public int MaxDepth { get; init; } = DefaultMaxDepth;

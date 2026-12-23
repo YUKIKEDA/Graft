@@ -1,0 +1,50 @@
+<Project>
+  <!--
+    Graft MSBuild targets for Graft.Instrumentation NuGet consumers.
+    Packaged as buildTransitive/Graft.Instrumentation.targets.
+    lib/ holds the stripped non-GraftTest assembly so Release builds are safe by default.
+    When GraftTest=true, swap the package asset for grafttest/<tfm>/Graft.Instrumentation.dll.
+  -->
+  <PropertyGroup Condition="'$(GraftTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);GRAFT_TEST</DefineConstants>
+    <_GraftInstrumentationTestDll>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\grafttest\net8.0\Graft.Instrumentation.dll'))</_GraftInstrumentationTestDll>
+  </PropertyGroup>
+
+  <Target
+    Name="UseGraftTestInstrumentationAssets"
+    AfterTargets="ResolvePackageAssets"
+    Condition="'$(GraftTest)' == 'true' AND Exists('$(_GraftInstrumentationTestDll)')"
+  >
+    <ItemGroup>
+      <_GraftInstRuntimeToRemove
+        Include="@(RuntimeCopyLocalItems)"
+        Condition="'%(RuntimeCopyLocalItems.NuGetPackageId)' == 'Graft.Instrumentation' AND '%(RuntimeCopyLocalItems.Filename)' == 'Graft.Instrumentation'"
+      />
+      <RuntimeCopyLocalItems Remove="@(_GraftInstRuntimeToRemove)" />
+      <RuntimeCopyLocalItems Include="$(_GraftInstrumentationTestDll)" Condition="'@(_GraftInstRuntimeToRemove)' != ''">
+        <AssetType>runtime</AssetType>
+        <CopyLocal>true</CopyLocal>
+        <DestinationSubPath>Graft.Instrumentation.dll</DestinationSubPath>
+        <NuGetPackageId>Graft.Instrumentation</NuGetPackageId>
+      </RuntimeCopyLocalItems>
+    </ItemGroup>
+  </Target>
+
+  <Target
+    Name="UseGraftTestInstrumentationReferences"
+    BeforeTargets="ResolveAssemblyReferences"
+    Condition="'$(GraftTest)' == 'true' AND Exists('$(_GraftInstrumentationTestDll)')"
+  >
+    <ItemGroup>
+      <_GraftInstRefToRemove
+        Include="@(Reference)"
+        Condition="'%(Reference.NuGetPackageId)' == 'Graft.Instrumentation' AND '%(Reference.Filename)' == 'Graft.Instrumentation'"
+      />
+      <Reference Remove="@(_GraftInstRefToRemove)" />
+      <Reference Include="$(_GraftInstrumentationTestDll)" Condition="'@(_GraftInstRefToRemove)' != ''">
+        <Private>false</Private>
+        <NuGetPackageId>Graft.Instrumentation</NuGetPackageId>
+      </Reference>
+    </ItemGroup>
+  </Target>
+</Project>

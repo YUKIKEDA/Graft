@@ -15,6 +15,7 @@ builder.Logging.AddConsole(options =>
 
 builder.Services.AddSingleton<GraftSessionHub>();
 builder.Services.AddSingleton<GraftAtomicTools>();
+builder.Services.AddSingleton<GraftRunScenarioTool>();
 builder.Services.AddMcpServer().WithStdioServerTransport().WithToolsFromAssembly();
 
 await builder.Build().RunAsync().ConfigureAwait(false);
