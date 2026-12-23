@@ -2,23 +2,28 @@ using System.Collections.Immutable;
 using Graft.Instrumentation.Analyzer.Diagnostics;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace Graft.Instrumentation.Analyzer;
 
 /// <summary>
-/// Reports <c>GRAFT001</c> when <c>Agent.Start</c> is invoked without <c>GRAFT_TEST</c>.
+/// Reports <c>GRAFT001</c> when <c>Agent.Start</c>, <c>WpfGraft.Use</c>, or
+/// <c>WpfControlActions</c> methods are invoked or referenced without <c>GRAFT_TEST</c>.
 /// </summary>
 /// <remarks>
-/// Judgment uses only the compilation preprocessor symbol <c>GRAFT_TEST</c>
-/// (see project.md Q35). Configuration names and syntactic <c>#if</c> heuristics are not used.
+/// Judgment uses only the preprocessor symbol <c>GRAFT_TEST</c> on the syntax tree
+/// containing the diagnostic node (see project.md Q35). Configuration names and
+/// syntactic <c>#if</c> heuristics are not used.
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
 {
     private const string AgentMetadataName = "Graft.Instrumentation.Agent";
     private const string StartMethodName = "Start";
+    private const string WpfGraftMetadataName = "Graft.Instrumentation.Wpf.WpfGraft";
+    private const string UseMethodName = "Use";
+    private const string WpfControlActionsMetadataName = "Graft.Instrumentation.Wpf.WpfControlActions";
     private const string GraftTestSymbol = "GRAFT_TEST";
 
     /// <inheritdoc />
@@ -32,80 +37,95 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(static compilationStartContext =>
         {
-            if (DefinesGraftTest(compilationStartContext.Compilation))
+            var compilation = compilationStartContext.Compilation;
+            var agentType = compilation.GetTypeByMetadataName(AgentMetadataName);
+            var wpfGraftType = compilation.GetTypeByMetadataName(WpfGraftMetadataName);
+            var wpfControlActionsType = compilation.GetTypeByMetadataName(WpfControlActionsMetadataName);
+            if (agentType is null && wpfGraftType is null && wpfControlActionsType is null)
             {
                 return;
             }
 
-            var agentType = compilationStartContext.Compilation.GetTypeByMetadataName(AgentMetadataName);
-            if (agentType is null)
-            {
-                return;
-            }
-
-            compilationStartContext.RegisterSyntaxNodeAction(
-                analysisContext => AnalyzeInvocation(analysisContext, agentType),
-                SyntaxKind.InvocationExpression
+            compilationStartContext.RegisterOperationAction(
+                analysisContext => AnalyzeOperation(analysisContext, agentType, wpfGraftType, wpfControlActionsType),
+                OperationKind.Invocation,
+                OperationKind.MethodReference
             );
         });
     }
 
-    private static bool DefinesGraftTest(Compilation compilation)
+    private static bool DefinesGraftTest(SyntaxTree tree)
     {
-        foreach (var tree in compilation.SyntaxTrees)
+        if (tree.Options is not CSharpParseOptions parseOptions)
         {
-            if (tree.Options is not CSharpParseOptions parseOptions)
-            {
-                continue;
-            }
-
-            foreach (var symbol in parseOptions.PreprocessorSymbolNames)
-            {
-                if (symbol == GraftTestSymbol)
-                {
-                    return true;
-                }
-            }
-
-            // Preprocessor symbols are project-wide; one C# tree is enough.
             return false;
+        }
+
+        foreach (var symbol in parseOptions.PreprocessorSymbolNames)
+        {
+            if (symbol == GraftTestSymbol)
+            {
+                return true;
+            }
         }
 
         return false;
     }
 
-    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, INamedTypeSymbol agentType)
+    private static void AnalyzeOperation(
+        OperationAnalysisContext context,
+        INamedTypeSymbol? agentType,
+        INamedTypeSymbol? wpfGraftType,
+        INamedTypeSymbol? wpfControlActionsType
+    )
     {
-        var invocation = (InvocationExpressionSyntax)context.Node;
-        var symbolInfo = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
-        if (GetTargetMethod(symbolInfo) is not { } method || method.Name != StartMethodName || method.ContainingType is null)
+        var method = context.Operation switch
+        {
+            IInvocationOperation invocation => invocation.TargetMethod,
+            IMethodReferenceOperation methodReference => methodReference.Method,
+            _ => null,
+        };
+
+        if (method is null || method.ContainingType is null)
         {
             return;
         }
 
-        if (!SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, agentType))
+        if (!IsProtectedMethod(method, agentType, wpfGraftType, wpfControlActionsType))
         {
             return;
         }
 
-        context.ReportDiagnostic(Diagnostic.Create(GraftDescriptors.Graft001AgentStartRequiresGraftTest, invocation.GetLocation()));
+        var syntaxTree = context.Operation.Syntax.SyntaxTree;
+        if (syntaxTree is null || DefinesGraftTest(syntaxTree))
+        {
+            return;
+        }
+
+        var apiName = $"{method.ContainingType.Name}.{method.Name}";
+        context.ReportDiagnostic(
+            Diagnostic.Create(GraftDescriptors.Graft001AgentStartRequiresGraftTest, context.Operation.Syntax.GetLocation(), apiName)
+        );
     }
 
-    private static IMethodSymbol? GetTargetMethod(SymbolInfo symbolInfo)
+    private static bool IsProtectedMethod(
+        IMethodSymbol method,
+        INamedTypeSymbol? agentType,
+        INamedTypeSymbol? wpfGraftType,
+        INamedTypeSymbol? wpfControlActionsType
+    )
     {
-        if (symbolInfo.Symbol is IMethodSymbol method)
+        var containingType = method.ContainingType.OriginalDefinition;
+        if (agentType is not null && method.Name == StartMethodName && SymbolEqualityComparer.Default.Equals(containingType, agentType))
         {
-            return method;
+            return true;
         }
 
-        foreach (var candidate in symbolInfo.CandidateSymbols)
+        if (wpfGraftType is not null && method.Name == UseMethodName && SymbolEqualityComparer.Default.Equals(containingType, wpfGraftType))
         {
-            if (candidate is IMethodSymbol candidateMethod)
-            {
-                return candidateMethod;
-            }
+            return true;
         }
 
-        return null;
+        return wpfControlActionsType is not null && SymbolEqualityComparer.Default.Equals(containingType, wpfControlActionsType);
     }
 }
