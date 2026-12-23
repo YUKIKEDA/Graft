@@ -15,6 +15,8 @@ namespace Graft.Core;
 /// </remarks>
 public sealed class ElementQuery
 {
+    internal static readonly TimeSpan NameMatchTimeout = TimeSpan.FromSeconds(1);
+
     private readonly AsyncLocal<CallState?> _call = new();
     private readonly SessionContext _session;
     private readonly Selector _selector;
@@ -821,18 +823,42 @@ public sealed class ElementQuery
     /// <param name="pattern">.NET regular expression pattern.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The matched node when the expectation holds.</returns>
-    public Task<TreeNode> ExpectNameMatchesAsync(string pattern, CancellationToken cancellationToken = default)
+    public async Task<TreeNode> ExpectNameMatchesAsync(string pattern, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(pattern);
-        var regex = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline);
-        return ExpectAsync(
-            FailureSteps.ExpectNameMatches,
-            pattern,
-            node => (regex.IsMatch(node.Name), node.Name),
-            actual => $"Expected name to match /{pattern}/ but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for name matching /{pattern}/.",
-            cancellationToken
-        );
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => ExpectNameMatchesAsync(pattern, cancellationToken)).ConfigureAwait(false);
+        }
+
+        var regex = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline, NameMatchTimeout);
+        try
+        {
+            return await ExpectAsync(
+                    FailureSteps.ExpectNameMatches,
+                    pattern,
+                    node => (regex.IsMatch(node.Name), node.Name),
+                    actual => $"Expected name to match /{pattern}/ but was '{actual}'.",
+                    seconds => $"Timed out after {seconds:0.###}s waiting for name matching /{pattern}/.",
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (RegexMatchTimeoutException ex)
+        {
+            throw await CreateFailureAsync(
+                    GraftErrorCodes.ActionTimeout,
+                    $"Regex /{pattern}/ timed out after {NameMatchTimeout.TotalSeconds:0.###}s while matching element name.",
+                    FailureSteps.ExpectNameMatches,
+                    expected: pattern,
+                    actual: ex.Input,
+                    timedOut: true,
+                    treeRoot: Call.SuccessRoot,
+                    innerException: ex,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
     }
 
     /// <summary>
