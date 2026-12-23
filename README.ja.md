@@ -168,6 +168,35 @@ await app.GetByAutomationId("StatusText").ExpectNameAsync("Clicked 1");
 
 `AppPath` に `.csproj` を渡すと `dotnet run -c GraftTest` 相当で起動します。exe パスも渡せます。
 
+### 既に起動しているプロセスへ接続する
+
+公開の主経路は `Application.LaunchAsync` です。別のランチャーが既にエージェント有効で対象アプリを起動しており、呼び出し側がパイプ名と接続トークンを知っているときは、`Application.ConnectAsync` を使います。
+
+`GraftTest=true`（または `-c GraftTest`）でビルドした対象アプリに、次の環境変数を渡して起動します。
+
+```powershell
+$env:GRAFT_ENABLE = "1"
+$env:GRAFT_PIPE_NAME = "my-app-pipe"
+$env:GRAFT_CONNECT_TOKEN = "your-secret-token"
+```
+
+テスト側から接続します。
+
+```csharp
+using Graft.Core;
+
+await using var connection = await Application.ConnectAsync(
+    pipeName: "my-app-pipe",
+    token: "your-secret-token",
+    timeout: TimeSpan.FromSeconds(10)
+);
+
+var tree = await connection.GetTreeAsync();
+await connection.InvokeAsync("SampleButton");
+```
+
+`ConnectAsync` が返すのは低レベル RPC 面の `AgentConnection` で、`GraftSession` ではありません。`GetBy*`、Wait/Expect ポーリング、自己修復、`treeDiff`、`SoftAssert`、`Timeline` は付きません。エージェントの同時接続は 1 クライアントのみ（同一ユーザー ACL）で、切断後の再接続とハンドシェイクはできます。`AgentConnection` の Dispose はパイプだけを閉じ、対象プロセスは終了しません。
+
 ## よく使う操作
 
 ```csharp

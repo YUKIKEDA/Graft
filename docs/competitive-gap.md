@@ -39,7 +39,7 @@ Inspector (F08) is **optional** for an in-house app that already has `getTree` (
 | ID  | Scenario                                      | Competitors | Graft | Priority     | Phase | Notes                                                          |
 | --- | --------------------------------------------- | ----------- | ----- | ------------ | ----- | -------------------------------------------------------------- |
 | S01 | Launch the app, connect, and start driving it | Yes         | OK    | Done         | —     | `Application.LaunchAsync`                                      |
-| S02 | Connect to a process that is already running  | Yes         | PART  | Optional     | —     | `ConnectAsync` exists but is not a first-class documented step |
+| S02 | Connect to a process that is already running  | Yes         | OK    | Optional     | —     | Documented low-level `Application.ConnectAsync` (`AgentConnection`); `LaunchAsync` stays the main path |
 | S03 | Exit the process when the test ends           | Yes         | OK    | Done         | —     | Session dispose                                                |
 | S04 | Reuse a session (keep the process)            | PART        | PART  | Optional     | —     | Opt-in policy only                                             |
 | S05 | Black-box control of a third-party exe        | Yes         | NO    | Out of scope | —     | Assumes the agent is embedded first                            |

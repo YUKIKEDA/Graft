@@ -117,7 +117,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - The runner generates the pipe name and passes it as `GRAFT_PIPE_NAME` (avoids collisions when tests run in parallel)
 - The pipe ACL is the same user only. After connect, the handshake is the protocol version plus `GRAFT_CONNECT_TOKEN`
 - **One client at a time.** Extra connections are refused. Reconnect plus handshake after a disconnect is allowed
-- The public main path is **Launch** (Core sets the environment variables and starts the process). `Connect(pipeName, token)` exists as a low-level API and is not a first-class documented step
+- The public main path is **Launch** (Core sets the environment variables and starts the process). `Application.ConnectAsync(pipeName, token, timeout)` is documented for already-running processes as the low-level `AgentConnection` API
 - The default is launch then exit. Session reuse is an opt-in tied to the fixture lifetime
 
 ### Semantic tree and selectors (decided)
