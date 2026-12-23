@@ -48,6 +48,45 @@ public sealed class ScreenshotSaveTests
         Assert.Equal(20, box.Y);
         Assert.Equal(100, box.Width);
         Assert.Equal(32, box.Height);
+        Assert.IsNotType<ScreenshotElementBounds[]>(shot.Bounds);
+        var asList = Assert.IsAssignableFrom<IList<ScreenshotElementBounds>>(shot.Bounds);
+        Assert.True(asList.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => asList.Clear());
+    }
+
+    /// <summary>
+    /// Screenshot rejects non-positive pixel dimensions and non-positive or non-finite DPI values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid format, logical dimensions, and PNG bytes paired with invalid pixelWidth, pixelHeight, dpiX, or dpiY values
+    ///
+    /// Steps:
+    /// - Construct Screenshot for each invalid metadata combination
+    ///
+    /// Expected:
+    /// - Each call throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Theory]
+    [InlineData(0, 100, 96.0, 96.0)]
+    [InlineData(-1, 100, 96.0, 96.0)]
+    [InlineData(100, 0, 96.0, 96.0)]
+    [InlineData(100, -5, 96.0, 96.0)]
+    [InlineData(100, 100, 0.0, 96.0)]
+    [InlineData(100, 100, -96.0, 96.0)]
+    [InlineData(100, 100, double.NaN, 96.0)]
+    [InlineData(100, 100, 96.0, double.PositiveInfinity)]
+    [InlineData(100, 100, 96.0, double.NegativeInfinity)]
+    [InlineData(100, 100, 96.0, 0.0)]
+    public void Screenshot_InvalidPixelDimensionsOrDpi_ThrowsArgumentOutOfRangeException(
+        int? pixelWidth,
+        int? pixelHeight,
+        double? dpiX,
+        double? dpiY
+    )
+    {
+        var png = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0, 1, 2, 3 };
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Screenshot("png", 100, 100, png, pixelWidth, pixelHeight, dpiX, dpiY));
     }
 
     /// <summary>

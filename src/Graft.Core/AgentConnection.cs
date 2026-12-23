@@ -307,6 +307,16 @@ public sealed partial class AgentConnection : IAsyncDisposable
     public async Task ClickAtAsync(SelectorQuery target, double offsetX, double offsetY, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
+        if (!double.IsFinite(offsetX))
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetX), offsetX, "Offset must be a finite number.");
+        }
+
+        if (!double.IsFinite(offsetY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetY), offsetY, "Offset must be a finite number.");
+        }
+
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -819,6 +829,11 @@ public sealed partial class AgentConnection : IAsyncDisposable
     public async Task<ElementIdentity> ScrollIntoViewAsync(SelectorQuery target, int? index = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
+        if (index is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, "Index must be zero or positive.");
+        }
+
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -854,6 +869,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
     public async Task SelectAsync(SelectorQuery target, int index, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -939,6 +955,14 @@ public sealed partial class AgentConnection : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(indexes);
+        foreach (var index in indexes)
+        {
+            if (index < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(indexes), index, "Indexes must be zero or positive.");
+            }
+        }
+
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -1781,6 +1805,56 @@ public sealed partial class AgentConnection : IAsyncDisposable
         ReleaseIoLockRef();
     }
 
+    internal static string? ValidateScreenshotCaptureOptions(ScreenshotCaptureOptions? options)
+    {
+        if (options is null)
+        {
+            return null;
+        }
+
+        if (options.PaddingPx is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.PaddingPx, "PaddingPx must be non-negative.");
+        }
+
+        if (!ScreenshotBackground.TryNormalize(options.Background, out var background))
+        {
+            throw new ArgumentException(
+                $"Background must be '{ScreenshotBackground.Transparent}', '{ScreenshotBackground.Theme}', or '{ScreenshotBackground.White}'.",
+                nameof(options)
+            );
+        }
+
+        if (options.Targets is { Count: > 0 } targets)
+        {
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var entry = targets[i];
+                if (entry is null)
+                {
+                    throw new ArgumentException($"Targets[{i}] must not be null.", nameof(options));
+                }
+
+                if (entry.Selector is null)
+                {
+                    throw new ArgumentException($"Targets[{i}].Selector must not be null.", nameof(options));
+                }
+
+                if (!entry.Selector.HasCriterion)
+                {
+                    throw new ArgumentException($"Targets[{i}].Selector must specify at least one criterion.", nameof(options));
+                }
+
+                if (entry.Selector.Nth is < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(options), entry.Selector.Nth, $"Targets[{i}].Selector.Nth must be non-negative.");
+                }
+            }
+        }
+
+        return background;
+    }
+
     private async Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotCoreAsync(
         SelectorQuery? target,
         int? runtimeId,
@@ -1788,6 +1862,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
+        var background = ValidateScreenshotCaptureOptions(options);
         ThrowIfDisposed();
 
         var hasOptions =
@@ -1810,19 +1885,6 @@ public sealed partial class AgentConnection : IAsyncDisposable
 
             if (options is not null)
             {
-                if (options.PaddingPx is < 0)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(options), options.PaddingPx, "PaddingPx must be non-negative.");
-                }
-
-                if (!ScreenshotBackground.TryNormalize(options.Background, out var background))
-                {
-                    throw new ArgumentException(
-                        $"Background must be '{ScreenshotBackground.Transparent}', '{ScreenshotBackground.Theme}', or '{ScreenshotBackground.White}'.",
-                        nameof(options)
-                    );
-                }
-
                 holder.PaddingPx = options.PaddingPx;
                 holder.Background = background;
                 if (options.Targets is { Count: > 0 } targets)
@@ -1888,6 +1950,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        if (column is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(column), column, "Column must be zero or positive.");
+        }
+
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -1934,6 +2002,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        if (column is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(column), column, "Column must be zero or positive.");
+        }
+
         ArgumentNullException.ThrowIfNull(value);
         ThrowIfDisposed();
 
@@ -1966,6 +2040,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     private async Task SelectCellCoreAsync(SelectorQuery target, int row, int? column, string? columnKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        if (column is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(column), column, "Column must be zero or positive.");
+        }
+
         ThrowIfDisposed();
 
         var response = await SendAsync(
