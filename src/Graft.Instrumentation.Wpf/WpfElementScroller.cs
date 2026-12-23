@@ -56,7 +56,7 @@ internal sealed class WpfElementScroller : IElementScroller
         }
 
         // ListView derives from ListBox — one arm covers both.
-        // DataGrid is not an ItemsControl — dedicated arm required.
+        // DataGrid derives from ItemsControl but uses its own ScrollIntoView(item) API.
         return listElement switch
         {
             ListBox listBox => ScrollWithListBoxApi(listBox, index),
@@ -123,7 +123,7 @@ internal sealed class WpfElementScroller : IElementScroller
 
     private static ElementIdentity ScrollWithDataGridApi(DataGrid dataGrid, int index)
     {
-        EnsureDataGridIndexInRange(dataGrid, index);
+        EnsureIndexInRange(dataGrid, index);
         var item = dataGrid.Items[index]!;
         dataGrid.ScrollIntoView(item);
         dataGrid.UpdateLayout();
@@ -150,7 +150,7 @@ internal sealed class WpfElementScroller : IElementScroller
 
         try
         {
-            var container = comboBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+            var container = WpfItemContainers.RealizeContainer(comboBox, index);
             if (container is null)
             {
                 throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Failed to realize ComboBox item at index {index}.");
@@ -190,14 +190,6 @@ internal sealed class WpfElementScroller : IElementScroller
                 GraftErrorCodes.ElementNotFound,
                 $"Item index {index} is out of range (count={itemsControl.Items.Count})."
             );
-        }
-    }
-
-    private static void EnsureDataGridIndexInRange(DataGrid dataGrid, int index)
-    {
-        if (index >= dataGrid.Items.Count)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Item index {index} is out of range (count={dataGrid.Items.Count}).");
         }
     }
 }

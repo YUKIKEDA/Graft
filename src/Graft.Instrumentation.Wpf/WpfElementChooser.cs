@@ -320,9 +320,12 @@ internal sealed class WpfElementChooser : IElementChooser
         }
 
         var tabItem = tab.Items[index] as TabItem ?? tab.ItemContainerGenerator.ContainerFromIndex(index) as TabItem;
-        if (tabItem is not null && !tabItem.IsEnabled)
+        if (tabItem is not null && (!tabItem.IsEnabled || tabItem.Visibility != Visibility.Visible))
         {
-            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Tab item at index {index} is disabled and not actionable.");
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"Tab item at index {index} is not actionable (enabled={tabItem.IsEnabled}, visibility={tabItem.Visibility})."
+            );
         }
 
         tab.SelectedIndex = index;
@@ -356,9 +359,12 @@ internal sealed class WpfElementChooser : IElementChooser
         }
 
         var matchedTab = tab.Items[matchIndex.Value] as TabItem ?? tab.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as TabItem;
-        if (matchedTab is not null && !matchedTab.IsEnabled)
+        if (matchedTab is not null && (!matchedTab.IsEnabled || matchedTab.Visibility != Visibility.Visible))
         {
-            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Tab item '{key}' is disabled and not actionable.");
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                $"Tab item '{key}' is not actionable (enabled={matchedTab.IsEnabled}, visibility={matchedTab.Visibility})."
+            );
         }
 
         tab.SelectedIndex = matchIndex.Value;

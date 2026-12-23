@@ -104,7 +104,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             return;
         }
 
-        if (TrySetValueViaAutomationPeer(element, value))
+        if (TrySetValueViaAutomationPeer(element, value, automationId))
         {
             return;
         }
@@ -251,7 +251,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         datePicker.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
     }
 
-    private static bool TrySetValueViaAutomationPeer(FrameworkElement element, string value)
+    private static bool TrySetValueViaAutomationPeer(FrameworkElement element, string value, string automationId)
     {
         AutomationPeer? peer = UIElementAutomationPeer.FromElement(element);
         if (peer is null && element is UIElement uiElement)
@@ -266,7 +266,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
 
         if (valueProvider.IsReadOnly)
         {
-            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "Element ValuePattern is read-only.");
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Element '{automationId}' ValuePattern is read-only.");
         }
 
         valueProvider.SetValue(value);
