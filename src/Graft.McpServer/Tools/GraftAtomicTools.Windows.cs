@@ -100,6 +100,97 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Resizes a window in device-independent pixels.
+    /// </summary>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    /// <param name="windowId">Optional session-local window id. Defaults to the current target window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_resize_window")]
+    [Description("Resize a window to width x height in device-independent pixels (DIP). Defaults to the current target window.")]
+    public partial Task<CallToolResult> ResizeWindow(
+        [Description("Positive target width in DIP.")] double width,
+        [Description("Positive target height in DIP.")] double height,
+        [Description("Optional session-local window id from graft_list_windows.")] int? windowId = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                await session.ResizeWindowAsync(width, height, windowId, cancellationToken).ConfigureAwait(false);
+                var payload = new JsonObject { ["width"] = width, ["height"] = height };
+                if (windowId is not null)
+                {
+                    payload["windowId"] = windowId.Value;
+                }
+
+                return ToolResults.Ok(payload);
+            },
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Moves a window in device-independent pixels.
+    /// </summary>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    /// <param name="windowId">Optional session-local window id. Defaults to the current target window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_move_window")]
+    [Description("Move a window to (left, top) in device-independent pixels (DIP). Defaults to the current target window.")]
+    public partial Task<CallToolResult> MoveWindow(
+        [Description("Target left edge coordinate in DIP.")] double left,
+        [Description("Target top edge coordinate in DIP.")] double top,
+        [Description("Optional session-local window id from graft_list_windows.")] int? windowId = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                await session.MoveWindowAsync(left, top, windowId, cancellationToken).ConfigureAwait(false);
+                var payload = new JsonObject { ["left"] = left, ["top"] = top };
+                if (windowId is not null)
+                {
+                    payload["windowId"] = windowId.Value;
+                }
+
+                return ToolResults.Ok(payload);
+            },
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Sets a window's state (normal, minimized, or maximized).
+    /// </summary>
+    /// <param name="state">Target window state: normal, minimized, or maximized.</param>
+    /// <param name="windowId">Optional session-local window id. Defaults to the current target window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_set_window_state")]
+    [Description("Set a window's state to normal, minimized, or maximized. Defaults to the current target window.")]
+    public partial Task<CallToolResult> SetWindowState(
+        [Description("Target window state: normal, minimized, or maximized.")] string state,
+        [Description("Optional session-local window id from graft_list_windows.")] int? windowId = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                await session.SetWindowStateAsync(state, windowId, cancellationToken).ConfigureAwait(false);
+                var payload = new JsonObject { ["state"] = state };
+                if (windowId is not null)
+                {
+                    payload["windowId"] = windowId.Value;
+                }
+
+                return ToolResults.Ok(payload);
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Waits for a window by title and/or automation id.
     /// </summary>
     /// <param name="title">Optional exact title.</param>

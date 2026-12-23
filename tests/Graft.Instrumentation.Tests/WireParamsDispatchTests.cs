@@ -39,6 +39,11 @@ public sealed class WireParamsDispatchTests : IDisposable
           "button": 1,
           "curvature": "c",
           "windowId": "w",
+          "width": "w",
+          "height": "h",
+          "left": "l",
+          "top": "t",
+          "state": 1,
           "row": "r",
           "column": "c",
           "index": "i",
@@ -62,6 +67,9 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.GetTree] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ListWindows] = (null, null),
         [ProtocolMethods.SwitchWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.ResizeWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.MoveWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.SetWindowState] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.InvokeOpeningWindow] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Screenshot] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Invoke] = (null, GraftErrorCodes.SelectorInvalid),
@@ -342,6 +350,37 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         Assert.Equal(7, from.RuntimeId);
         Assert.Equal(42, to.RuntimeId);
+    }
+
+    /// <summary>
+    /// resizeWindow rejects non-positive dimensions and setWindowState rejects unknown states with action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe with recording fakes registered
+    ///
+    /// Steps:
+    /// - Send resizeWindow with zero/negative width or height
+    /// - Send setWindowState with an unknown state string
+    ///
+    /// Expected:
+    /// - Every response has ok=false and Error.Code equal to action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(ProtocolMethods.ResizeWindow, """{"width":0,"height":400}""")]
+    [InlineData(ProtocolMethods.ResizeWindow, """{"width":640,"height":-1}""")]
+    [InlineData(ProtocolMethods.SetWindowState, """{"state":"fullscreen"}""")]
+    [InlineData(ProtocolMethods.SetWindowState, """{"state":"Normal"}""")]
+    public async Task WindowGeometry_InvalidValue_ReturnsActionFailed(string method, string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(method, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
     }
 
     /// <summary>

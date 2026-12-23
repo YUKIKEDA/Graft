@@ -155,6 +155,39 @@ internal sealed partial class AgentPipeServer
                     catalog => catalog.SwitchWindow(RequestParamsReader.ReadWindowId(request.Params)),
                     MapResolveOnly
                 ),
+            [ProtocolMethods.ResizeWindow] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog =>
+                    {
+                        var (windowId, width, height) = RequestParamsReader.ReadResizeWindow(request.Params);
+                        catalog.ResizeWindow(windowId, width, height);
+                    }
+                ),
+            [ProtocolMethods.MoveWindow] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog =>
+                    {
+                        var (windowId, left, top) = RequestParamsReader.ReadMoveWindow(request.Params);
+                        catalog.MoveWindow(windowId, left, top);
+                    }
+                ),
+            [ProtocolMethods.SetWindowState] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog =>
+                    {
+                        var (windowId, state) = RequestParamsReader.ReadSetWindowState(request.Params);
+                        catalog.SetWindowState(windowId, state);
+                    }
+                ),
             [ProtocolMethods.InvokeOpeningWindow] = (server, request) =>
                 Call(
                     request,

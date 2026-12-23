@@ -570,6 +570,7 @@ GitHub Actions:
 | Q148 | ドキュメント注釈を `Graft.Docs`（ネイティブ依存なし、クロスプラットフォーム: `Graft.Core.GraftSession` / `Graft.Core.Screenshot` 向け Fluent ビルダー、SVG オーバーレイ生成、サイドカー `.graft.json`、`AnnotationTheme`、自動配置）と任意の `Graft.Docs.Skia`（`Graft.Docs` + `SkiaSharp` 依存: CJK/Unicode フォントフォールバックとピクセル単位の `Solid`/`Blur`/`Pixelate` 墨消しを備えた PNG 焼き込み用 `IAnnotationRenderer`）に分離する。`Graft.Core` と `Graft.Docs` は `SkiaSharp` を参照しない。Issue #211、#212。 |
 | Q149 | サイドカー `.graft.json` は整数バージョン `v: 1` とし、Sphinx、MkDocs、Docusaurus や翻訳パイプラインがスクリーンショットを再取得せずに要素 bounds の参照や注釈ラベルのローカライズ再生成を行えるようにする。任意の追加フィールドは `v: 1` のまま、破壊的リネームや座標系変更は `v` を `2` に上げる。設計 Issue #209。 |
 | Q150 | Scenario JSON の `screenshot`（`v` は `1` のまま）と MCP の `graft_screenshot` に任意の `paddingPx`、`background`、`format`（`"png"` / `"svg"` / `"bakedPng"`）、`sidecarPath`、`annotations[]` を追加する。既存ステップの後方互換は保つ。`graft_screenshot` は `path` と `sidecarPath` の双方を `McpPathPolicy` で検証する。`bakedPng` は登録済みの `IAnnotationRenderer` を呼び、`Graft.Core` と `Graft.McpServer` に `SkiaSharp` への無条件依存を入れない。Issue #213。 |
+| Q151 | ウィンドウ位置・サイズ・状態操作の追加ワイヤメソッド `resizeWindow`、`moveWindow`、`setWindowState`（`ProtocolVersion.Current` は `1` のまま）は任意の `windowId`（省略時は現在の対象ウィンドウ）を受け取る。DIP 指定のリサイズと移動は、`Normal` 以外のウィンドウを `WindowState.Normal` に復元してから `UpdateLayout` と `ContextIdle` フラッシュを行う。不正な寸法（`<= 0` または非有限）や未知の状態は `action.failed` で失敗させる。`GraftSession`、Scenario JSON（`v` は `1` のまま）、MCP（`graft_resize_window`、`graft_move_window`、`graft_set_window_state`）に公開する。Issue #256。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 

@@ -185,6 +185,15 @@ public static class FailureSteps
     /// <summary>switchWindow failed.</summary>
     public const string SwitchWindow = ProtocolMethods.SwitchWindow;
 
+    /// <summary>resizeWindow failed.</summary>
+    public const string ResizeWindow = ProtocolMethods.ResizeWindow;
+
+    /// <summary>moveWindow failed.</summary>
+    public const string MoveWindow = ProtocolMethods.MoveWindow;
+
+    /// <summary>setWindowState failed.</summary>
+    public const string SetWindowState = ProtocolMethods.SetWindowState;
+
     /// <summary>Wait for a window timed out or failed.</summary>
     public const string WaitForWindow = "waitForWindow";
 

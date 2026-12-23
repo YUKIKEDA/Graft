@@ -30,6 +30,25 @@ public sealed class RequestParamsRoundTripTests
         AssertRoundTrip(new GetTreeParams { Depth = 25, MaxNodes = 2000 }, "maxNodes");
         AssertRoundTrip(new EmptyParams(), "{}");
         AssertRoundTrip(new WindowIdParams { WindowId = 3 }, "windowId");
+        AssertRoundTrip(
+            new ResizeWindowParams
+            {
+                WindowId = 3,
+                Width = 1024,
+                Height = 768,
+            },
+            "width"
+        );
+        AssertRoundTrip(
+            new MoveWindowParams
+            {
+                WindowId = 3,
+                Left = 40,
+                Top = 20,
+            },
+            "left"
+        );
+        AssertRoundTrip(new SetWindowStateParams { WindowId = 3, State = WindowStates.Maximized }, "state");
         AssertRoundTrip(new ElementTargetParams { AutomationId = "Button", RuntimeId = 4 }, "runtimeId");
         AssertRoundTrip(new DragParams { AutomationId = "From", ToAutomationId = "To" }, "toAutomationId");
         AssertRoundTrip(
