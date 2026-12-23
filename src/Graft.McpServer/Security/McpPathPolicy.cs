@@ -43,9 +43,22 @@ public static class McpPathPolicy
         }
 
         var configured = Environment.GetEnvironmentVariable(AllowedRootsEnvironmentVariable);
-        var roots = string.IsNullOrWhiteSpace(configured)
-            ? [Environment.CurrentDirectory]
-            : configured.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] roots;
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            roots = [Environment.CurrentDirectory];
+        }
+        else
+        {
+            roots = configured.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (roots.Length == 0)
+            {
+                throw new GraftException(
+                    GraftErrorCodes.ActionFailed,
+                    $"{AllowedRootsEnvironmentVariable} is set but contains no valid root directories."
+                );
+            }
+        }
 
         return roots
             .Select(r =>
