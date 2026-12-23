@@ -7,4 +7,5 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Value">Replacement text.</param>
-public sealed record SetValueOperation(Selector Target, string Value) : ScenarioOperation(ScenarioActions.SetValue);
+/// <param name="Redact">When <see langword="true"/>, mask <paramref name="Value"/> in logs, timelines, failure reports, and error messages.</param>
+public sealed record SetValueOperation(Selector Target, string Value, bool Redact = false) : ScenarioOperation(ScenarioActions.SetValue);

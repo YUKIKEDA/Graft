@@ -137,23 +137,20 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         {
             throw new ElementActionException(
                 GraftErrorCodes.ActionFailed,
-                $"setValue for Slider '{automationId}' requires an invariant-culture number (got '{value}')."
+                $"setValue for Slider '{automationId}' requires an invariant-culture number."
             );
         }
 
         if (double.IsNaN(parsed) || double.IsInfinity(parsed))
         {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"setValue for Slider '{automationId}' rejected non-finite value '{value}'."
-            );
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"setValue for Slider '{automationId}' rejected a non-finite value.");
         }
 
         if (parsed < slider.Minimum || parsed > slider.Maximum)
         {
             throw new ElementActionException(
                 GraftErrorCodes.ActionFailed,
-                $"setValue for Slider '{automationId}' value {parsed.ToString(CultureInfo.InvariantCulture)} is outside [{slider.Minimum.ToString(CultureInfo.InvariantCulture)}, {slider.Maximum.ToString(CultureInfo.InvariantCulture)}]."
+                $"setValue for Slider '{automationId}' value is outside [{slider.Minimum.ToString(CultureInfo.InvariantCulture)}, {slider.Maximum.ToString(CultureInfo.InvariantCulture)}]."
             );
         }
 
@@ -161,7 +158,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         {
             throw new ElementActionException(
                 GraftErrorCodes.ActionFailed,
-                $"setValue for Slider '{automationId}' value {parsed.ToString(CultureInfo.InvariantCulture)} does not align with configured ticks."
+                $"setValue for Slider '{automationId}' value does not align with configured ticks."
             );
         }
 
@@ -205,10 +202,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
     {
         if (!DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
         {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"setValue for DatePicker '{automationId}' requires yyyy-MM-dd (got '{value}')."
-            );
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"setValue for DatePicker '{automationId}' requires yyyy-MM-dd.");
         }
 
         var date = parsed.Date;
@@ -216,7 +210,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         {
             throw new ElementActionException(
                 GraftErrorCodes.ActionFailed,
-                $"setValue for DatePicker '{automationId}' date '{value}' is before DisplayDateStart '{start:yyyy-MM-dd}'."
+                $"setValue for DatePicker '{automationId}' date is before DisplayDateStart '{start:yyyy-MM-dd}'."
             );
         }
 
@@ -224,28 +218,22 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         {
             throw new ElementActionException(
                 GraftErrorCodes.ActionFailed,
-                $"setValue for DatePicker '{automationId}' date '{value}' is after DisplayDateEnd '{end:yyyy-MM-dd}'."
+                $"setValue for DatePicker '{automationId}' date is after DisplayDateEnd '{end:yyyy-MM-dd}'."
             );
         }
 
         if (datePicker.BlackoutDates.Contains(date))
         {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"setValue for DatePicker '{automationId}' rejected blackout date '{value}'."
-            );
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"setValue for DatePicker '{automationId}' rejected a blackout date.");
         }
 
         try
         {
             datePicker.SelectedDate = date;
         }
-        catch (ArgumentOutOfRangeException ex)
+        catch (ArgumentOutOfRangeException)
         {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"setValue for DatePicker '{automationId}' rejected date '{value}': {ex.Message}"
-            );
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"setValue for DatePicker '{automationId}' rejected the date.");
         }
 
         datePicker.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);

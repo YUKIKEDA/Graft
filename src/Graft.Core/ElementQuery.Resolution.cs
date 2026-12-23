@@ -45,7 +45,8 @@ public sealed partial class ElementQuery
         Func<SelectorQuery, Task> send,
         CancellationToken cancellationToken,
         string? expected = null,
-        Func<string, string>? detail = null
+        Func<string, string>? detail = null,
+        string? secretToScrub = null
     ) =>
         RunActionAsync<object?>(
             step,
@@ -56,7 +57,8 @@ public sealed partial class ElementQuery
             },
             cancellationToken,
             expected,
-            detail is null ? null : (id, _) => detail(id)
+            detail is null ? null : (id, _) => detail(id),
+            secretToScrub: secretToScrub
         );
 
     private async Task<T> RunActionAsync<T>(
@@ -65,12 +67,14 @@ public sealed partial class ElementQuery
         CancellationToken cancellationToken,
         string? expected = null,
         Func<string, T, string>? detail = null,
-        bool recordSuccess = true
+        bool recordSuccess = true,
+        string? secretToScrub = null
     )
     {
         if (_call.Value is null)
         {
-            return await InCallAsync(() => RunActionAsync(step, send, cancellationToken, expected, detail, recordSuccess)).ConfigureAwait(false);
+            return await InCallAsync(() => RunActionAsync(step, send, cancellationToken, expected, detail, recordSuccess, secretToScrub))
+                .ConfigureAwait(false);
         }
 
         var target = await RequireTargetAsync(cancellationToken).ConfigureAwait(false);
@@ -87,7 +91,17 @@ public sealed partial class ElementQuery
         }
         catch (GraftException ex) when (ex.Report is null)
         {
-            throw await CreateFailureAsync(ex.Code, ex.Message, step, expected: expected, cancellationToken: cancellationToken, innerException: ex)
+            var message = secretToScrub is null ? ex.Message : ScrubSecret(ex.Message, secretToScrub);
+            var inner = secretToScrub is null ? ex : null;
+            throw await CreateFailureAsync(
+                    ex.Code,
+                    message,
+                    step,
+                    expected: expected,
+                    cancellationToken: cancellationToken,
+                    innerException: inner,
+                    redactDiagnostics: secretToScrub is not null
+                )
                 .ConfigureAwait(false);
         }
     }

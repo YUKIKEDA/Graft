@@ -355,10 +355,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
     {
         if (!TryParseCheckBoxValue(value, out var isChecked))
         {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"setCellValue for CheckBox requires 'True', 'False', or 'Indeterminate' (got '{value}')."
-            );
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "setCellValue for CheckBox requires 'True', 'False', or 'Indeterminate'.");
         }
 
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
@@ -417,7 +414,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             {
                 throw new ElementActionException(
                     GraftErrorCodes.ElementAmbiguous,
-                    $"Multiple ComboBox items matched '{value}' at row {row}, column {columnIndex}."
+                    $"Multiple ComboBox items matched the requested value at row {row}, column {columnIndex}."
                 );
             }
 
@@ -447,7 +444,10 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             return;
         }
 
-        throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No ComboBox item matched '{value}' at row {row}, column {columnIndex}.");
+        throw new ElementActionException(
+            GraftErrorCodes.ElementNotFound,
+            $"No ComboBox item matched the requested value at row {row}, column {columnIndex}."
+        );
     }
 
     private static void SetTemplateCell(FrameworkElement? content, string value, int row, int columnIndex)

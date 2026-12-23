@@ -198,7 +198,11 @@ public sealed partial class GraftAtomicTools
         return (resolvedDepth, resolvedMaxNodes);
     }
 
-    internal static async Task<CallToolResult> InvokeGuardedAsync(Func<Task<CallToolResult>> action, GraftSessionHub? hub = null)
+    internal static async Task<CallToolResult> InvokeGuardedAsync(
+        Func<Task<CallToolResult>> action,
+        GraftSessionHub? hub = null,
+        string? secretToScrub = null
+    )
     {
         try
         {
@@ -206,7 +210,9 @@ public sealed partial class GraftAtomicTools
         }
         catch (GraftException ex)
         {
-            return ToolResults.FromException(ex);
+            var message = secretToScrub is null ? ex.Message : ElementQuery.ScrubSecret(ex.Message, secretToScrub);
+            var report = secretToScrub is null ? ex.Report : ScrubReport(ex.Report, secretToScrub);
+            return ToolResults.Error(ex.Code, message, report);
         }
         catch (OperationCanceledException)
         {
@@ -219,11 +225,55 @@ public sealed partial class GraftAtomicTools
         }
         catch (Exception ex)
         {
-            return ToolResults.Error(GraftErrorCodes.ActionFailed, ex.Message);
+            var message = secretToScrub is null ? ex.Message : ElementQuery.ScrubSecret(ex.Message, secretToScrub);
+            return ToolResults.Error(GraftErrorCodes.ActionFailed, message);
         }
     }
 
-    private Task<CallToolResult> WithSessionAsync(Func<GraftSession, Task<CallToolResult>> action, CancellationToken cancellationToken) =>
+    internal static Graft.Core.Diagnostics.FailureReport? ScrubReport(Graft.Core.Diagnostics.FailureReport? report, string secret)
+    {
+        if (report is null || string.IsNullOrEmpty(secret))
+        {
+            return report;
+        }
+
+        var expected = report.Expected is null ? null : ElementQuery.ScrubSecret(report.Expected, secret);
+        var actual = report.Actual is null ? null : ElementQuery.ScrubSecret(report.Actual, secret);
+        var recent = report
+            .RecentOperations?.Select(entry =>
+                entry.Detail is null
+                    ? entry
+                    : new Graft.Core.Diagnostics.OperationLogEntry
+                    {
+                        At = entry.At,
+                        Action = entry.Action,
+                        Detail = ElementQuery.ScrubSecret(entry.Detail, secret),
+                    }
+            )
+            .ToArray();
+        var failures = report.Failures?.Select(f => ScrubReport(f, secret)!).ToArray();
+
+        return new Graft.Core.Diagnostics.FailureReport
+        {
+            Step = report.Step,
+            Expected = expected,
+            Actual = actual,
+            TimedOut = report.TimedOut,
+            Selector = report.Selector,
+            RecentOperations = recent,
+            Tree = null,
+            ScreenshotPath = null,
+            HealingCandidates = null,
+            TreeDiff = null,
+            Failures = failures,
+        };
+    }
+
+    private Task<CallToolResult> WithSessionAsync(
+        Func<GraftSession, Task<CallToolResult>> action,
+        CancellationToken cancellationToken,
+        string? secretToScrub = null
+    ) =>
         _hub.RunAsync(
             async session =>
             {
@@ -232,7 +282,7 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "No open session. Call graft_launch first.");
                 }
 
-                return await InvokeGuardedAsync(() => action(session), _hub).ConfigureAwait(false);
+                return await InvokeGuardedAsync(() => action(session), _hub, secretToScrub).ConfigureAwait(false);
             },
             cancellationToken
         );

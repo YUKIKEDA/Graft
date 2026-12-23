@@ -52,6 +52,10 @@ public sealed class SecretRedactionTests
             var ex = await Assert.ThrowsAsync<GraftException>(() => pwd.SetValueAsync(secret));
             Assert.NotNull(ex.Report);
             Assert.Equal(OperationLog.RedactedValue, ex.Report.Expected);
+            Assert.Null(ex.Report.Tree);
+            Assert.Null(ex.Report.TreeDiff);
+            Assert.Null(ex.Report.HealingCandidates);
+            Assert.Null(ex.Report.ScreenshotPath);
             Assert.NotNull(ex.Report.RecentOperations);
             Assert.Equal(3, ex.Report.RecentOperations.Count);
             Assert.All(
@@ -131,6 +135,10 @@ public sealed class SecretRedactionTests
             var ex = await Assert.ThrowsAsync<GraftException>(() => box.SetValueAsync(secret, redact: true));
             Assert.NotNull(ex.Report);
             Assert.Equal(OperationLog.RedactedValue, ex.Report.Expected);
+            Assert.Null(ex.Report.Tree);
+            Assert.Null(ex.Report.TreeDiff);
+            Assert.Null(ex.Report.HealingCandidates);
+            Assert.Null(ex.Report.ScreenshotPath);
             Assert.NotNull(ex.Report.RecentOperations);
             Assert.Contains(ex.Report.RecentOperations, e => e.Detail == $"ApiKeyBox={visible}");
             Assert.DoesNotContain(ex.Report.RecentOperations, e => e.Detail?.Contains(secret, StringComparison.Ordinal) == true);
@@ -160,6 +168,160 @@ public sealed class SecretRedactionTests
         }
     }
 
+    /// <summary>
+    /// Echoed secrets in agent error messages are scrubbed and innerException is omitted for both PasswordBox auto-redaction and explicit redact=true.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent exposes PasswordBox (PwdBox) and TextBox (ApiKeyBox) and echoes the submitted value in its setValue error message
+    ///
+    /// Steps:
+    /// - Call SetValueAsync on PwdBox with redact=false and on ApiKeyBox with redact=true
+    /// - Call SetValueWithRedactionInfoAsync on PwdBox (redact=false), ApiKeyBox (redact=true), and ApiKeyBox (redact=false) when succeeding
+    ///
+    /// Expected:
+    /// - Failing calls scrub the secret from GraftException.Message, set InnerException to null, and mask FailureReport.Expected
+    /// - SetValueWithRedactionInfoAsync returns true, true, and false respectively
+    /// </remarks>
+    [Fact]
+    public async Task TextInput_AgentErrorEchoingSecret_ScrubsMessageAndOmitsInnerException()
+    {
+        const string pwdSecret = "pwd-echoed-secret-111!";
+        const string boxSecret = "sk-echoed-secret-222!";
+        var timelineDir = Path.Combine(Path.GetTempPath(), "graft-redact-err-" + Guid.NewGuid().ToString("N"));
+        var pipeName = "graft-redact-err-" + Guid.NewGuid().ToString("N");
+        var receivedValues = new List<string>();
+        var failNext = false;
+        var server = RunFakeAgentAsync(pipeName, receivedValues, () => failNext, echoValueInError: true);
+
+        try
+        {
+            await using var session = await CreateSessionAsync(pipeName, timelineDir);
+            var pwd = session.GetByAutomationId("PwdBox");
+            var box = session.GetByAutomationId("ApiKeyBox");
+
+            Assert.True(await pwd.SetValueWithRedactionInfoAsync(pwdSecret, redact: false));
+            Assert.True(await box.SetValueWithRedactionInfoAsync(boxSecret, redact: true));
+            Assert.False(await box.SetValueWithRedactionInfoAsync("public", redact: false));
+
+            failNext = true;
+            var pwdEx = await Assert.ThrowsAsync<GraftException>(() => pwd.SetValueAsync(pwdSecret));
+            Assert.DoesNotContain(pwdSecret, pwdEx.Message, StringComparison.Ordinal);
+            Assert.Contains(OperationLog.RedactedValue, pwdEx.Message, StringComparison.Ordinal);
+            Assert.Null(pwdEx.InnerException);
+            Assert.Equal(OperationLog.RedactedValue, pwdEx.Report?.Expected);
+            Assert.Null(pwdEx.Report?.Tree);
+            Assert.Null(pwdEx.Report?.TreeDiff);
+            Assert.Null(pwdEx.Report?.HealingCandidates);
+            Assert.Null(pwdEx.Report?.ScreenshotPath);
+            DeleteFailureScreenshot(pwdEx);
+
+            var boxEx = await Assert.ThrowsAsync<GraftException>(() => box.SetValueAsync(boxSecret, redact: true));
+            Assert.DoesNotContain(boxSecret, boxEx.Message, StringComparison.Ordinal);
+            Assert.Contains(OperationLog.RedactedValue, boxEx.Message, StringComparison.Ordinal);
+            Assert.Null(boxEx.InnerException);
+            Assert.Equal(OperationLog.RedactedValue, boxEx.Report?.Expected);
+            Assert.Null(boxEx.Report?.Tree);
+            Assert.Null(boxEx.Report?.TreeDiff);
+            Assert.Null(boxEx.Report?.HealingCandidates);
+            Assert.Null(boxEx.Report?.ScreenshotPath);
+            DeleteFailureScreenshot(boxEx);
+
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            if (Directory.Exists(timelineDir))
+            {
+                Directory.Delete(timelineDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// SetCellValueAsync with redact=true masks cell values in OperationLog, OperationTimeline, FailureReport, and echoed agent error messages.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent exposes DataGrid (SecretGrid) and records setCellValue wire payloads
+    /// - Timeline capture writes to a temporary directory with Always retention
+    ///
+    /// Steps:
+    /// - Call SetCellValueAsync by column index and columnKey with redact=true and secret value
+    /// - Call SetCellValueAsync with redact=false and a visible marker
+    /// - Force a setCellValue failure echoing the secret value with redact=true
+    ///
+    /// Expected:
+    /// - Wire payloads carry plaintext
+    /// - FailureReport.Expected, RecentOperations, timeline.json, index.html, and GraftException.Message never contain the secret
+    /// - Visible marker is preserved and InnerException is null on the redacted error
+    /// </remarks>
+    [Fact]
+    public async Task SetCellValue_ExplicitRedact_MasksLogsTimelineFailureAndEchoedError()
+    {
+        const string secret = "cell-secret-token-777!";
+        const string visible = "public-cell";
+        var timelineDir = Path.Combine(Path.GetTempPath(), "graft-redact-cell-" + Guid.NewGuid().ToString("N"));
+        var pipeName = "graft-redact-cell-" + Guid.NewGuid().ToString("N");
+        var receivedValues = new List<string>();
+        var failNext = false;
+        var server = RunFakeAgentAsync(pipeName, receivedValues, () => failNext, echoValueInError: true);
+
+        try
+        {
+            await using var session = await CreateSessionAsync(pipeName, timelineDir);
+            var grid = session.GetByAutomationId("SecretGrid");
+
+            await grid.SetCellValueAsync(0, 1, secret, redact: true);
+            await grid.SetCellValueAsync(0, "Token", secret, redact: true);
+            await grid.SetCellValueAsync(0, 1, visible, redact: false);
+
+            failNext = true;
+            var ex = await Assert.ThrowsAsync<GraftException>(() => grid.SetCellValueAsync(0, "Token", secret, redact: true));
+            Assert.DoesNotContain(secret, ex.Message, StringComparison.Ordinal);
+            Assert.Contains(OperationLog.RedactedValue, ex.Message, StringComparison.Ordinal);
+            Assert.Null(ex.InnerException);
+            Assert.NotNull(ex.Report);
+            Assert.Equal(OperationLog.RedactedValue, ex.Report.Expected);
+            Assert.Null(ex.Report.Tree);
+            Assert.Null(ex.Report.TreeDiff);
+            Assert.Null(ex.Report.HealingCandidates);
+            Assert.Null(ex.Report.ScreenshotPath);
+            Assert.NotNull(ex.Report.RecentOperations);
+            Assert.Contains(ex.Report.RecentOperations, e => e.Detail == $"SecretGrid[0,1]={visible}");
+            Assert.DoesNotContain(ex.Report.RecentOperations, e => e.Detail?.Contains(secret, StringComparison.Ordinal) == true);
+            DeleteFailureScreenshot(ex);
+
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal([secret, secret, visible, secret], receivedValues);
+
+            var timelineJson = await File.ReadAllTextAsync(Path.Combine(timelineDir, "timeline.json"));
+            var indexHtml = await File.ReadAllTextAsync(Path.Combine(timelineDir, "index.html"));
+            Assert.Contains(visible, timelineJson, StringComparison.Ordinal);
+            Assert.Contains(OperationLog.RedactedValue, timelineJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, timelineJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, indexHtml, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(timelineDir))
+            {
+                Directory.Delete(timelineDir, recursive: true);
+            }
+        }
+    }
+
+    private static void DeleteFailureScreenshot(GraftException ex)
+    {
+        if (ex.Report?.ScreenshotPath is { } shotPath && File.Exists(shotPath))
+        {
+            File.Delete(shotPath);
+        }
+    }
+
     private static async Task<GraftSession> CreateSessionAsync(string pipeName, string timelineDir)
     {
         var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
@@ -176,7 +338,12 @@ public sealed class SecretRedactionTests
         return new GraftSession(process, connection, new TimelineOptions { OutputDirectory = timelineDir, Retention = TimelineRetention.Always });
     }
 
-    private static async Task RunFakeAgentAsync(string pipeName, List<string> receivedValues, Func<bool> failNextSetValue)
+    private static async Task RunFakeAgentAsync(
+        string pipeName,
+        List<string> receivedValues,
+        Func<bool> failNextSetValue,
+        bool echoValueInError = false
+    )
     {
         await using var server = new NamedPipeServerStream(
             pipeName,
@@ -239,6 +406,16 @@ public sealed class SecretRedactionTests
                                             Bounds = new ElementBounds(),
                                             Children = [],
                                         },
+                                        new TreeNode
+                                        {
+                                            ControlType = "DataGrid",
+                                            Name = "SecretGrid",
+                                            AutomationId = "SecretGrid",
+                                            Enabled = true,
+                                            Visible = true,
+                                            Bounds = new ElementBounds(),
+                                            Children = [],
+                                        },
                                     ],
                                 },
                             }
@@ -246,9 +423,12 @@ public sealed class SecretRedactionTests
                         break;
 
                     case ProtocolMethods.SetValue:
-                        receivedValues.Add(request.Params!.Value.GetProperty("value").GetString()!);
+                    case ProtocolMethods.SetCellValue:
+                        var value = request.Params!.Value.GetProperty("value").GetString()!;
+                        receivedValues.Add(value);
                         if (failNextSetValue())
                         {
+                            var errorMessage = echoValueInError ? $"Simulated failure (got '{value}')." : "Simulated setValue failure.";
                             await JsonMessageCodec.WriteResponseAsync(
                                 server,
                                 new ResponseMessage
@@ -256,7 +436,7 @@ public sealed class SecretRedactionTests
                                     V = ProtocolVersion.Current,
                                     Id = request.Id,
                                     Ok = false,
-                                    Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = "Simulated setValue failure." },
+                                    Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = errorMessage },
                                 }
                             );
                         }

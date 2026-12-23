@@ -50,7 +50,8 @@ public sealed partial class ElementQuery
         bool timedOut = false,
         TreeNode? treeRoot = null,
         Exception? innerException = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        bool redactDiagnostics = false
     )
     {
         Call.SuccessRoot = null;
@@ -74,7 +75,8 @@ public sealed partial class ElementQuery
                 return proposed.Count == 0 ? null : proposed;
             },
             innerException,
-            cancellationToken
+            cancellationToken,
+            redactDiagnostics
         );
     }
 
