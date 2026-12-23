@@ -1,3 +1,4 @@
+using System.Reflection;
 using Graft.Core.Scenario;
 using Graft.Core.Selectors;
 using Graft.Protocol;
@@ -103,5 +104,39 @@ public sealed class ScenarioRunnerTests
         var ex = await Assert.ThrowsAsync<GraftException>(() => ScenarioRunner.RunAsync(scenario));
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Contains("requires either", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// ResolveScreenshotPath resolves relative paths against WorkingDirectory or cwd and leaves rooted paths unchanged.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Private static ScenarioRunner.ResolveScreenshotPath helper resolved via reflection
+    /// - Relative path "shots/out.png" and a rooted temp path
+    ///
+    /// Steps:
+    /// - Invoke ResolveScreenshotPath with relative path + WorkingDirectory, relative path + null options, and rooted path + WorkingDirectory
+    ///
+    /// Expected:
+    /// - Relative path with WorkingDirectory resolves under WorkingDirectory
+    /// - Relative path without WorkingDirectory resolves under the current directory
+    /// - Rooted path is returned unchanged
+    /// </remarks>
+    [Fact]
+    public void ResolveScreenshotPath_HandlesRelativeAndRootedPaths()
+    {
+        var method = typeof(ScenarioRunner).GetMethod("ResolveScreenshotPath", BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+
+        var workDir = Path.Combine(Path.GetTempPath(), "graft-scenario-wd");
+        var rooted = Path.Combine(Path.GetTempPath(), "graft-abs", "shot.png");
+
+        var withWorkDir = (string)method!.Invoke(null, ["shots/out.png", new ScenarioRunOptions { WorkingDirectory = workDir }])!;
+        var withoutWorkDir = (string)method.Invoke(null, ["shots/out.png", null])!;
+        var rootedResult = (string)method.Invoke(null, [rooted, new ScenarioRunOptions { WorkingDirectory = workDir }])!;
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(workDir, "shots/out.png")), withWorkDir);
+        Assert.Equal(Path.GetFullPath("shots/out.png"), withoutWorkDir);
+        Assert.Equal(rooted, rootedResult);
     }
 }
