@@ -9,7 +9,7 @@ namespace Graft.Protocol.Messages;
 /// <remarks>
 /// A missing property stays <see langword="null"/> so callers can tell "omitted" from "present and empty".
 /// </remarks>
-public sealed class NullAsEmptyStringConverter : JsonConverter<string?>
+internal sealed class NullAsEmptyStringConverter : JsonConverter<string?>
 {
     /// <inheritdoc />
     public override bool HandleNull => true;
@@ -21,7 +21,7 @@ public sealed class NullAsEmptyStringConverter : JsonConverter<string?>
         {
             JsonTokenType.Null => string.Empty,
             JsonTokenType.String => reader.GetString() ?? string.Empty,
-            _ => throw new JsonException(),
+            _ => throw new JsonException($"Expected null or string token, got {reader.TokenType}."),
         };
     }
 

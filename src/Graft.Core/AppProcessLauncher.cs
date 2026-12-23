@@ -27,7 +27,10 @@ internal static class AppProcessLauncher
         string token,
         string configuration,
         IReadOnlyDictionary<string, string>? extraEnvironment,
-        out OutputTail outputTail
+        out OutputTail outputTail,
+        string? workingDirectory = null,
+        IReadOnlyList<string>? arguments = null,
+        bool noBuild = false
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appPath);
@@ -40,6 +43,61 @@ internal static class AppProcessLauncher
             throw new GraftException(GraftErrorCodes.ActionFailed, $"App path not found: {appPath}");
         }
 
+        if (!string.IsNullOrWhiteSpace(workingDirectory) && !Directory.Exists(workingDirectory))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"Working directory not found: {workingDirectory}");
+        }
+
+        var psi = BuildStartInfo(appPath, pipeName, token, configuration, extraEnvironment, workingDirectory, arguments, noBuild);
+
+        var process = Process.Start(psi) ?? throw new GraftException(GraftErrorCodes.ActionFailed, "Failed to start application process.");
+        try
+        {
+            // Kill the app (and anything it spawns) if this controller process dies without disposing the session.
+            _ = ChildProcessJob.TryAssign(process);
+
+            // Drain stdout/stderr so the child cannot block on full pipes, keeping the last lines for
+            // diagnostics when the app exits before the handshake. Event-based reads never throw into
+            // an unobserved task.
+            var tail = new OutputTail(MaxOutputTailLines);
+            process.OutputDataReceived += (_, e) => tail.Add(e.Data);
+            process.ErrorDataReceived += (_, e) => tail.Add(e.Data);
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            outputTail = tail;
+            return process;
+        }
+        catch
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    _ = process.WaitForExit(5000);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup on launch setup failure.
+            }
+
+            process.Dispose();
+            throw;
+        }
+    }
+
+    internal static ProcessStartInfo BuildStartInfo(
+        string appPath,
+        string pipeName,
+        string token,
+        string configuration,
+        IReadOnlyDictionary<string, string>? extraEnvironment = null,
+        string? workingDirectory = null,
+        IReadOnlyList<string>? arguments = null,
+        bool noBuild = false
+    )
+    {
         var psi = new ProcessStartInfo
         {
             UseShellExecute = false,
@@ -48,9 +106,10 @@ internal static class AppProcessLauncher
             CreateNoWindow = false,
         };
 
-        psi.Environment[GraftEnvironmentNames.Enable] = "1";
-        psi.Environment[GraftEnvironmentNames.PipeName] = pipeName;
-        psi.Environment[GraftEnvironmentNames.ConnectToken] = token;
+        if (!string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            psi.WorkingDirectory = Path.GetFullPath(workingDirectory);
+        }
 
         if (extraEnvironment is not null)
         {
@@ -65,6 +124,11 @@ internal static class AppProcessLauncher
             }
         }
 
+        // Apply reserved Graft variables after caller overrides so callers cannot disable or hijack the agent pipe/token.
+        psi.Environment[GraftEnvironmentNames.Enable] = "1";
+        psi.Environment[GraftEnvironmentNames.PipeName] = pipeName;
+        psi.Environment[GraftEnvironmentNames.ConnectToken] = token;
+
         if (appPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
         {
             psi.FileName = "dotnet";
@@ -73,27 +137,39 @@ internal static class AppProcessLauncher
             psi.ArgumentList.Add(appPath);
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(configuration);
+            if (noBuild)
+            {
+                psi.ArgumentList.Add("--no-build");
+            }
+
+            if (arguments is { Count: > 0 })
+            {
+                psi.ArgumentList.Add("--");
+                foreach (var arg in arguments)
+                {
+                    if (arg is not null)
+                    {
+                        psi.ArgumentList.Add(arg);
+                    }
+                }
+            }
         }
         else
         {
             psi.FileName = appPath;
+            if (arguments is { Count: > 0 })
+            {
+                foreach (var arg in arguments)
+                {
+                    if (arg is not null)
+                    {
+                        psi.ArgumentList.Add(arg);
+                    }
+                }
+            }
         }
 
-        var process = Process.Start(psi) ?? throw new GraftException(GraftErrorCodes.ActionFailed, "Failed to start application process.");
-
-        // Kill the app (and anything it spawns) if this controller process dies without disposing the session.
-        _ = ChildProcessJob.TryAssign(process);
-
-        // Drain stdout/stderr so the child cannot block on full pipes, keeping the last lines for
-        // diagnostics when the app exits before the handshake. Event-based reads never throw into
-        // an unobserved task.
-        var tail = new OutputTail(MaxOutputTailLines);
-        process.OutputDataReceived += (_, e) => tail.Add(e.Data);
-        process.ErrorDataReceived += (_, e) => tail.Add(e.Data);
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        outputTail = tail;
-        return process;
+        return psi;
     }
 
     /// <summary>

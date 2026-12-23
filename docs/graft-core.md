@@ -70,6 +70,80 @@ await app.GetByAutomationId("TodoGrid").SelectRowAsync("Title", "Graft E2E Task"
 The real file is [`TodoStoryE2ETests.cs`](../tests/sample-apps/SampleTodoApp.Tests/TodoStoryE2ETests.cs).
 A feature-matrix example is [`MainWindowE2ETests.cs`](../tests/sample-apps/SampleWpfApp.Tests/Windows/MainWindowE2ETests.cs).
 
+## Connect to an already-running process
+
+`Application.LaunchAsync` remains the main path. Use `Application.ConnectAsync` when the app under test is already running and the caller knows its pipe name and token (for example, when an external runner or debugger started the app).
+
+The app must be built with `GraftTest=true` (or `-c GraftTest`) and started with:
+
+- `GRAFT_ENABLE=1`
+- `GRAFT_PIPE_NAME` (non-empty pipe name; missing or empty throws `InvalidOperationException` in `Agent.Start()`)
+- `GRAFT_CONNECT_TOKEN` (non-empty secret; missing or empty throws `InvalidOperationException` in `Agent.Start()`)
+
+```csharp
+using Graft.Core;
+
+await using var connection = await Application.ConnectAsync(
+    pipeName,
+    token,
+    TimeSpan.FromSeconds(10)
+);
+
+var tree = await connection.GetTreeAsync();
+await connection.InvokeAsync("SampleButton");
+```
+
+Behavior and limits:
+
+- Returns `AgentConnection` (low-level RPC surface: `GetTreeAsync`, `InvokeAsync`, `SetValueAsync`, `ScreenshotAsync`, window and dialog-arm calls), not `GraftSession`
+- Does not provide `GetBy*`, Wait/Expect polling, self-heal, `treeDiff`, `SoftAssert`, or `Timeline`
+- `timeout` covers both pipe connect and handshake (must be positive)
+- The agent enforces a same-user ACL and accepts one client at a time; reconnecting with Handshake is allowed after the previous client disconnects
+- Disposing `AgentConnection` closes only the pipe; it does not terminate the target process
+
+## Reuse a session across tests (opt-in)
+
+The default lifetime is **launch then exit**. Each `Application.LaunchAsync` call starts a new process, and `GraftSession.DisposeAsync` finalizes any timeline artifacts, closes the pipe, kills the child process, and disposes it. Do not change this default unless your suite explicitly opts in to sharing one process across tests.
+
+To reuse one process across an xUnit collection, reference `Graft.TestUtilities` alongside `Graft.Core`, subclass `GraftAppFixture`, and declare the collection in the **test assembly** (`CollectionDefinitionAttribute` is sealed and is not inherited):
+
+```csharp
+using Graft.Core;
+using Graft.TestUtilities;
+using Xunit;
+
+public sealed class TodoAppFixture : GraftAppFixture
+{
+    protected override LaunchOptions CreateLaunchOptions() => new()
+    {
+        AppPath = @"path\to\SampleTodoApp.csproj",
+        Configuration = LaunchOptions.DefaultConfiguration,
+    };
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class TodoAppCollection : ICollectionFixture<TodoAppFixture>
+{
+    public const string Name = "TodoApp";
+}
+
+[Collection(TodoAppCollection.Name)]
+public sealed class TodoTests
+{
+    private readonly GraftSession _session;
+
+    public TodoTests(TodoAppFixture fixture) => _session = fixture.Session;
+}
+```
+
+Lifetime and caveats:
+
+- `GraftAppFixture.InitializeAsync` calls `Application.LaunchAsync` once when the xUnit collection starts (override the `protected virtual LaunchAsync` method in unit tests to avoid launching a real process).
+- `GraftAppFixture.Session` throws `InvalidOperationException` if accessed before the collection starts or after launch failed.
+- `GraftAppFixture.DisposeAsync` disposes the owned `GraftSession` when the collection finishes, which closes the pipe and terminates the child process.
+- **SendInput serialization:** `DisableParallelization = true` turns off parallelization within that test assembly so tests in the collection do not fight over the foreground window or input. It does not serialize other test projects; running across assemblies still requires `dotnet test Graft.slnx -m:1`.
+- **Shared state:** UI state, persisted data files, open modal windows, the active target window (`SwitchToWindowAsync`), the `treeDiff` baseline, and any unconsumed dialog arms remain in place across tests in the same collection. Reset app state between tests, or launch a separate session for destructive tests.
+
 ## Run
 
 ```bash
@@ -82,7 +156,7 @@ dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
 
 ## Notes
 
-- `ConnectAsync` is a low-level API for a process whose pipe is already up (not a first-class documented step)
+- `Application.ConnectAsync(pipeName, token, timeout, cancellationToken)` is documented in [Connect to an already-running process](#connect-to-an-already-running-process). `LaunchAsync` remains the main path
 - Wait / Expect timeouts are `app.WaitOptions` (action 5s / Expect 10s by default)
 - Selectors: `GetBy(Selector.…)` / `GetByAutomationId` / `GetByName` / `GetByControlType`. `AutomationId`, `Name`, and `ControlType` are hard matches (a miss is `element.notFound`). Relative: `Child` / `Sibling` / `Nth` (Phase 27)
 - List key selection (Phase 27): `SelectAsync("Item 35")` (wire `select` + `key`). Tree path: `SelectTreeAsync("Root/Child/Leaf")` (wire `selectTree`)
@@ -99,7 +173,7 @@ dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
 - DataGrid / ListView cell (Phase 9/21/28/29b): host plus `(row, column)` or `(row, columnKey)` (Header string) for `GetCellTextAsync` / `ExpectCellTextAsync`. DataGrid can Set (Text/CheckBox/Template). **ListView+GridView is read-only**. Cells are not emitted on the tree
 - DataGrid advanced (Phase 28): `SelectCellAsync(row, column|columnKey)` (SelectionUnit Cell/CellOrRowHeader). `SelectRowAsync(columnKey, value)` (independent of display order; ambiguity is `element.ambiguous`). `ClickColumnHeaderAsync(columnKey)` (sort UI). `AddRowAsync` / `DeleteSelectedRowsAsync`
 - Windows (Phase 7): `ListWindowsAsync` / `SwitchToWindowAsync(windowId)` / `WaitForWindowAsync(title:, automationId:)` (switches by default). getTree / resolve / screenshot / actions use the current target window only
-- Screenshot (Phase 15 / 35): `session.ScreenshotAsync()` → `Screenshot` (Format / Width / Height / PngBytes) + `SaveAsync(path)`. Current target window. An open ToolTip / Popup / ContextMenu is composited in screen coordinates. Scenario `screenshot` requires a path. MCP `graft_screenshot` makes the path optional (temp when omitted)
+- Screenshot (Phase 15 / 35): `session.ScreenshotAsync()` → `Screenshot` (Format / Width / Height / PngBytes) + `SaveAsync(path)`. Current target window. An open ToolTip / Popup / ContextMenu is composited in screen coordinates. Scenario `screenshot` requires a path. MCP `graft_screenshot` makes the path optional (temp when omitted). Planned atomic metadata extensions (`PixelWidth`, `PixelHeight`, `DpiX`, `DpiY`, `Bounds`, `paddingPx`, `background`) are specified in [`docs/design.md` §11](design.md#11-documentation-screenshot-and-annotation-architecture)
 - Element clip (Phase 35 / P02 Must): `GetBy…().ScreenshotAsync()`. Inside a window, the clip is the intersection of the window RTB and the bounds (an empty intersection is `element.notActionable`). Under an open Popup, the clip uses the popup root RTB. An open ToolTip is a child of the owner (`ExpectToolTip` / the `toolTip` string remain). **An open ToolTip or Popup composites that element's overlay, and its descendants, in screen coordinates** (a parent-container screenshot still includes the tip inside it). The wire is the existing `screenshot` plus the public selector fields (`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`). Core does not send `runtimeId`. Scenario and MCP accept either a top-level `automationId` or a nested `target` with those fields. No automatic scroll. Done
 - Right-click (Phase 16): `RightClickAsync()` (wire `rightClick`). A MenuItem in the open ContextMenu uses the normal `InvokeAsync` (getTree / resolve include an open ContextMenu)
 - Advanced mouse (Phase 25): `DoubleClickAsync` / `HoverAsync` / `DragAsync(toAutomationId)` (element to element) / `ClickAtAsync(offsetX, offsetY)` (DIP relative to the click point) / `WheelAsync(delta)`. All of them use SendInput. `invoke` stays a semantic click
@@ -120,3 +194,12 @@ dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
 - Action timeline (Phase 33 / D06): `LaunchOptions.Timeline` (`OutputDirectory` required, `Always`/`OnFailure`). After each action, a PNG plus `index.html` (pace and captions). `ScreenshotAsync` (window or element clip) uses the PNG it already took as the frame (it does not recapture the window). `SaveTimeline()` / dispose finalizes it. Done
 - SampleTodoApp (Phase 34): canonical caller guide. R3 + ObservableCollections + MS.DI, real JSON (settings UserControl overlay for the data directory / `OpenFolderDialog` and the theme. LocalAppData `settings.json`), a detail Window, Export/Import seams. E2E isolation is the Settings overlay plus `ArmOpenFolder`. One story E2E (including filter / theme / checked edit and delete) plus `Timeline` Always (`%TEMP%\graft-sample-todo-timeline\{leaf}\index.html`). `LaunchOptions.Environment` is a general Core option (optional). Done
 - Not implemented yet: Inspector and image diff (P03) are optional or out of scope. The matrix is [`docs/competitive-gap.md`](competitive-gap.md)
+
+## Documentation screenshots and annotations (planned)
+
+The full contract is in [`docs/design.md` §11](design.md#11-documentation-screenshot-and-annotation-architecture). None of the packages or options below ship on `main` yet. They track follow-up issues #210 through #213 (after #192).
+
+- **Atomic screenshot metadata (`Graft.Core` + `Graft.Instrumentation.Wpf`, #210):** optional request fields add `targets`, `paddingPx` (element clips only, clamped to the rendered bitmap), and `background` (`"transparent"`, `"theme"`, or `"white"`). `Screenshot` keeps its existing 4-argument constructor and gains `PixelWidth`, `PixelHeight`, `DpiX`, `DpiY`, and `Bounds` in exact PNG pixel coordinates computed in the same UI dispatcher frame as `RenderTargetBitmap.Render`.
+- **`Graft.Docs` (zero native dependencies, #211):** references `Graft.Core` and runs on Windows and Linux. Provides fluent annotation extensions on `GraftSession` and `Screenshot` (`highlight`, `callout`, `badge`, `arrow`, and `redact`), `AnnotationTheme` tokens, auto-placement, standalone SVG output, and versioned sidecar `.graft.json` (`v: 1`) for Sphinx, MkDocs, Docusaurus, and localization pipelines.
+- **`Graft.Docs.Skia` (optional, #212):** references `Graft.Docs` and `SkiaSharp`. Implements `IAnnotationRenderer` to bake annotations, CJK/Unicode text, and pixel-level `Solid`, `Blur`, or `Pixelate` redaction into standalone PNGs. Use `Graft.Docs.Skia` whenever redacted pixels must not remain recoverable.
+- **Scenario JSON and MCP (#213):** extends the `screenshot` step and `graft_screenshot` with optional `paddingPx`, `background`, `format` (`"png"`, `"svg"`, `"bakedPng"`), `sidecarPath`, and `annotations[]`. `graft_screenshot` validates both `path` and `sidecarPath` through `McpPathPolicy`. `Graft.Core` and `Graft.McpServer` do not depend unconditionally on `SkiaSharp`.

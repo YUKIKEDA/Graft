@@ -1,0 +1,9 @@
+<Project>
+  <!--
+    Graft MSBuild entry for Graft.Instrumentation NuGet consumers.
+    Packaged as buildTransitive/Graft.Instrumentation.props.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'GraftTest' AND '$(GraftTest)' == ''">
+    <GraftTest>true</GraftTest>
+  </PropertyGroup>
+</Project>

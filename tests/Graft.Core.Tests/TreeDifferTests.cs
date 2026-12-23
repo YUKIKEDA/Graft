@@ -241,6 +241,36 @@ public sealed class TreeDifferTests
         Assert.Equal(["name"], changed.Fields);
     }
 
+    /// <summary>
+    /// A unique AutomationId equal to a synthetic path does not collide with the unnamed node.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Window has a unique Button with AutomationId "Window/#TextBlock@1"
+    /// - Window also has an unnamed TextBlock at sibling index 1 (synthetic path "Window/#TextBlock@1")
+    ///
+    /// Steps:
+    /// - TreeDiffer.Diff against a copy that renames only the unnamed TextBlock
+    ///
+    /// Expected:
+    /// - Only one node changes (the unnamed TextBlock); no dictionary collision or lost entry occurs
+    /// </remarks>
+    [Fact]
+    public void Diff_UniqueAutomationIdMatchingSyntheticPath_DoesNotCollide()
+    {
+        var before = Window(Node("Window/#TextBlock@1", "Real", "Button"), Node(string.Empty, "Old", "TextBlock"));
+        var after = Window(Node("Window/#TextBlock@1", "Real", "Button"), Node(string.Empty, "New", "TextBlock"));
+
+        var diff = TreeDiffer.Diff(before, after);
+
+        Assert.Empty(diff.Added);
+        Assert.Empty(diff.Removed);
+        var changed = Assert.Single(diff.Changed);
+        Assert.Equal("Old", changed.Before.Name);
+        Assert.Equal("New", changed.After.Name);
+        Assert.Equal("TextBlock", changed.After.ControlType);
+    }
+
     private static TreeNode Placed(double x, double y, double width, double height) =>
         new()
         {

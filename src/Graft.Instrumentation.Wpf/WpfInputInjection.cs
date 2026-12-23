@@ -24,17 +24,29 @@ internal static class WpfInputInjection
             return;
         }
 
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
         if (!window.IsActive)
         {
             window.Activate();
         }
 
         var handle = new WindowInteropHelper(window).EnsureHandle();
-        InputInjector.SetForegroundWindow(handle);
+        if (!InputInjector.SetForegroundWindow(handle))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"Failed to bring window (HWND 0x{handle:X}) to the foreground; SendInput was aborted."
+            );
+        }
     }
 
     public static void LeftClickElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.LeftClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -43,6 +55,7 @@ internal static class WpfInputInjection
 
     public static void RightClickElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.RightClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -51,6 +64,7 @@ internal static class WpfInputInjection
 
     public static void DoubleClickElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.DoubleClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -59,6 +73,7 @@ internal static class WpfInputInjection
 
     public static void HoverElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -71,6 +86,8 @@ internal static class WpfInputInjection
 
     public static void DragElement(FrameworkElement from, FrameworkElement to)
     {
+        WpfElementResolve.RequireHitTestVisible(from);
+        WpfElementResolve.RequireHitTestVisible(to);
         ActivateWindow(from);
         var fromPoint = ResolveClickScreenPoint(from);
         var toPoint = ResolveClickScreenPoint(to);
@@ -80,6 +97,7 @@ internal static class WpfInputInjection
 
     public static void ClickAtElement(FrameworkElement element, double offsetXDip, double offsetYDip)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element, offsetXDip, offsetYDip);
         InputInjector.LeftClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -88,6 +106,7 @@ internal static class WpfInputInjection
 
     public static void WheelElement(FrameworkElement element, int delta)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.Wheel((int)Math.Round(point.X), (int)Math.Round(point.Y), delta);
@@ -155,6 +174,21 @@ internal static class WpfInputInjection
         FlushIdle(element);
     }
 
+    /// <summary>
+    /// Opens an existing <see cref="ToolTip"/> instance without replacing <see cref="FrameworkElement.ToolTip"/>.
+    /// </summary>
+    /// <remarks>
+    /// String and arbitrary <see cref="FrameworkElement"/> ToolTip values are left untouched so
+    /// app templates, bindings, and resource references are never overwritten.
+    /// </remarks>
+    internal static void OpenToolTipIfPresent(FrameworkElement element)
+    {
+        if (element.ToolTip is ToolTip toolTip)
+        {
+            toolTip.IsOpen = true;
+        }
+    }
+
     private static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
 
     private static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0)
@@ -204,28 +238,5 @@ internal static class WpfInputInjection
 
         var local = new Point(element.ActualWidth / 2, element.ActualHeight / 2);
         return element.PointToScreen(local);
-    }
-
-    private static void OpenToolTipIfPresent(FrameworkElement element)
-    {
-        switch (element.ToolTip)
-        {
-            case ToolTip toolTip:
-                toolTip.IsOpen = true;
-                break;
-            case string text:
-            {
-                var toolTip = new ToolTip { Content = text, IsOpen = true };
-                element.ToolTip = toolTip;
-                break;
-            }
-
-            case FrameworkElement content:
-            {
-                var toolTip = new ToolTip { Content = content, IsOpen = true };
-                element.ToolTip = toolTip;
-                break;
-            }
-        }
     }
 }

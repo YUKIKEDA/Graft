@@ -32,7 +32,7 @@ internal static class PipeTestClient
 
     internal static async Task<NamedPipeClientStream> ConnectAsync(string pipeName)
     {
-        var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         Exception? last = null;
         while (DateTime.UtcNow < deadline)

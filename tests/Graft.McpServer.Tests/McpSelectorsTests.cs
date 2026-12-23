@@ -1,0 +1,106 @@
+using System.Text.Json.Nodes;
+using Graft.Core.Selectors;
+using Graft.McpServer.Tools;
+
+namespace Graft.McpServer.Tests;
+
+/// <summary>
+/// Unit tests for <see cref="McpSelectors"/> summary and payload helpers.
+/// </summary>
+public sealed class McpSelectorsTests
+{
+    /// <summary>
+    /// ApplyTarget retains automationId and adds a target object for shorthand selectors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selector resolved from automationId shorthand "SaveButton"
+    ///
+    /// Steps:
+    /// - Call McpSelectors.ApplyTarget on an empty JsonObject
+    ///
+    /// Expected:
+    /// - payload["automationId"] equals "SaveButton"
+    /// - payload["target"]["automationId"] equals "SaveButton"
+    /// </remarks>
+    [Fact]
+    public void ApplyTarget_AutomationIdShorthand_RetainsIdAndAddsTarget()
+    {
+        var selector = McpSelectors.Require("SaveButton", null);
+        var payload = McpSelectors.ApplyTarget(new JsonObject(), selector);
+
+        Assert.Equal("SaveButton", payload["automationId"]?.GetValue<string>());
+        var target = Assert.IsType<JsonObject>(payload["target"]);
+        Assert.Equal("SaveButton", target["automationId"]?.GetValue<string>());
+        Assert.Single(target);
+    }
+
+    /// <summary>
+    /// ApplyTarget omits automationId when a nested target selector has no automationId.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Nested Selector with name, controlType, nearAutomationId, and nth, without automationId
+    ///
+    /// Steps:
+    /// - Call McpSelectors.ApplyTarget on an empty JsonObject
+    ///
+    /// Expected:
+    /// - payload does not contain an automationId key (no null automationId)
+    /// - payload["target"] contains name, controlType, nearAutomationId, and nth
+    /// </remarks>
+    [Fact]
+    public void ApplyTarget_NestedSelectorWithoutId_OmitsNullIdAndIncludesSummary()
+    {
+        var selector = McpSelectors.Require(
+            null,
+            new Selector
+            {
+                Name = "Save",
+                ControlType = "Button",
+                NearAutomationId = "Toolbar",
+                Nth = 1,
+            }
+        );
+
+        var payload = McpSelectors.ApplyTarget(new JsonObject(), selector);
+
+        Assert.False(payload.ContainsKey("automationId"));
+        var target = Assert.IsType<JsonObject>(payload["target"]);
+        Assert.False(target.ContainsKey("automationId"));
+        Assert.Equal("Save", target["name"]?.GetValue<string>());
+        Assert.Equal("Button", target["controlType"]?.GetValue<string>());
+        Assert.Equal("Toolbar", target["nearAutomationId"]?.GetValue<string>());
+        Assert.Equal(1, target["nth"]?.GetValue<int>());
+    }
+
+    /// <summary>
+    /// ApplyTarget supports custom property names for drag destinations and list selectors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - One selector with automationId and one selector with only name
+    ///
+    /// Steps:
+    /// - Call ApplyTarget with ("toAutomationId", "to") for the named selector
+    /// - Call ApplyTarget with ("listAutomationId", "target") for the automationId selector
+    ///
+    /// Expected:
+    /// - Named selector omits toAutomationId and writes to.name
+    /// - AutomationId selector writes both listAutomationId and target.automationId
+    /// </remarks>
+    [Fact]
+    public void ApplyTarget_CustomPropertyNames_ApplyConditionally()
+    {
+        var destination = new Selector { Name = "DropZone" };
+        var dragPayload = McpSelectors.ApplyTarget(new JsonObject(), destination, "toAutomationId", "to");
+        Assert.False(dragPayload.ContainsKey("toAutomationId"));
+        Assert.Equal("DropZone", dragPayload["to"]?["name"]?.GetValue<string>());
+
+        var list = new Selector { AutomationId = "ItemsList" };
+        var scrollPayload = McpSelectors.ApplyTarget(new JsonObject { ["automationId"] = "Row3" }, list, "listAutomationId");
+        Assert.Equal("Row3", scrollPayload["automationId"]?.GetValue<string>());
+        Assert.Equal("ItemsList", scrollPayload["listAutomationId"]?.GetValue<string>());
+        Assert.Equal("ItemsList", scrollPayload["target"]?["automationId"]?.GetValue<string>());
+    }
+}

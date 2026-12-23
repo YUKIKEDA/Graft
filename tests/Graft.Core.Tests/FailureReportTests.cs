@@ -127,6 +127,64 @@ public sealed class FailureReportTests
     }
 
     /// <summary>
+    /// RelativeSteps round-trip through FailureReport JSON and are omitted when null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - FailureReportSelector with RelativeSteps containing child, sibling, and nth entries
+    /// - FailureReportSelector with null RelativeSteps
+    ///
+    /// Steps:
+    /// - Serialize both reports and deserialize the report with RelativeSteps
+    ///
+    /// Expected:
+    /// - The report without RelativeSteps omits the relativeSteps JSON key
+    /// - The decoded report preserves kind, nested selector, and index values
+    /// </remarks>
+    [Fact]
+    public void Serialize_ThenDeserialize_PreservesRelativeSteps()
+    {
+        var withoutSteps = new FailureReport
+        {
+            Step = FailureSteps.Invoke,
+            Selector = FailureReportSelector.FromSelector(Selector.ByAutomationId("Root")),
+        };
+        using (var doc = JsonDocument.Parse(FailureReportJson.Serialize(withoutSteps)))
+        {
+            Assert.False(doc.RootElement.GetProperty("selector").TryGetProperty("relativeSteps", out _));
+        }
+
+        var withSteps = new FailureReport
+        {
+            Step = FailureSteps.Invoke,
+            Selector = new FailureReportSelector
+            {
+                AutomationId = "Panel",
+                RelativeSteps =
+                [
+                    new FailureReportRelativeStep { Kind = "child", Selector = FailureReportSelector.FromSelector(Selector.ByName("Row")) },
+                    new FailureReportRelativeStep
+                    {
+                        Kind = "sibling",
+                        Selector = FailureReportSelector.FromSelector(Selector.ByControlType("Button")),
+                    },
+                    new FailureReportRelativeStep { Kind = "nth", Index = 2 },
+                ],
+            },
+        };
+
+        var decoded = FailureReportJson.Deserialize(FailureReportJson.Serialize(withSteps));
+        Assert.NotNull(decoded.Selector.RelativeSteps);
+        Assert.Equal(3, decoded.Selector.RelativeSteps.Count);
+        Assert.Equal("child", decoded.Selector.RelativeSteps[0].Kind);
+        Assert.Equal("Row", decoded.Selector.RelativeSteps[0].Selector?.Name);
+        Assert.Equal("sibling", decoded.Selector.RelativeSteps[1].Kind);
+        Assert.Equal("Button", decoded.Selector.RelativeSteps[1].Selector?.ControlType);
+        Assert.Equal("nth", decoded.Selector.RelativeSteps[2].Kind);
+        Assert.Equal(2, decoded.Selector.RelativeSteps[2].Index);
+    }
+
+    /// <summary>
     /// HealingCandidates round-trip through FailureReport JSON.
     /// </summary>
     /// <remarks>
@@ -251,6 +309,89 @@ public sealed class FailureReportTests
 
             await session.DisposeAsync();
             await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// FailureReportFactory preserves the original GraftException when healing candidates throw or diagnostics stall.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent stalls on getTree and screenshot without responding
+    /// - proposeHealingCandidates throws InvalidOperationException
+    ///
+    /// Steps:
+    /// - Call FailureReportFactory.CreateAsync with code expect.failed and message "original failure"
+    ///
+    /// Expected:
+    /// - Returns GraftException with code expect.failed, message "original failure", null Tree, null ScreenshotPath, and null HealingCandidates
+    /// - Completes near DiagnosticTimeout without hanging indefinitely
+    /// </remarks>
+    [Fact]
+    public async Task CreateAsync_HealingThrowsAndAgentStalls_PreservesOriginalFailureAndTimesOut()
+    {
+        var pipeName = "graft-fail-guard-" + Guid.NewGuid().ToString("N");
+        var releaseServer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = RunStallingAgentAsync(pipeName, releaseServer.Task);
+        await using var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var factory = new FailureReportFactory(connection, new OperationLog(), new TreeBaseline(), timeline: null);
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            var ex = await factory.CreateAsync(
+                GraftErrorCodes.ExpectFailed,
+                "original failure",
+                FailureSteps.ExpectName,
+                new FailureReportSelector { AutomationId = "StatusText" },
+                proposeHealingCandidates: _ => throw new InvalidOperationException("healing failed")
+            );
+            sw.Stop();
+
+            Assert.Equal(GraftErrorCodes.ExpectFailed, ex.Code);
+            Assert.Equal("original failure", ex.Message);
+            Assert.NotNull(ex.Report);
+            Assert.Null(ex.Report.Tree);
+            Assert.Null(ex.Report.ScreenshotPath);
+            Assert.Null(ex.Report.HealingCandidates);
+            Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15), $"Expected bounded diagnostic timeout, took {sw.Elapsed}.");
+        }
+        finally
+        {
+            releaseServer.TrySetResult();
+            await connection.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private static async Task RunStallingAgentAsync(string pipeName, Task release)
+    {
+        await using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await server.WaitForConnectionAsync();
+
+        try
+        {
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            await release;
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Client disconnected.
         }
     }
 
