@@ -116,13 +116,15 @@ internal static class WpfInputInjection
         WpfElementResolve.RequireHitTestVisible(from);
         WpfElementResolve.RequireHitTestVisible(to);
         ActivateWindow(from);
-        return (ResolveClickScreenPoint(from), ResolveClickScreenPoint(to));
+        return ResolveDragScreenPoints(from, to);
     }
 
     public static void CompleteDrag(FrameworkElement to) => FlushIdle(to);
 
     public static void ClickAtElement(FrameworkElement element, double offsetXDip, double offsetYDip)
     {
+        InputInjector.ValidateFinite(offsetXDip, "offsetX");
+        InputInjector.ValidateFinite(offsetYDip, "offsetY");
         WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element, offsetXDip, offsetYDip);
@@ -247,10 +249,18 @@ internal static class WpfInputInjection
 
     internal static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
 
-    internal static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0)
+    internal static (Point FromPoint, Point ToPoint) ResolveDragScreenPoints(FrameworkElement from, FrameworkElement to)
+    {
+        _ = ResolveClickScreenPoint(from);
+        var toPoint = ResolveClickScreenPoint(to);
+        var fromPoint = ResolveClickScreenPoint(from, allowScroll: false);
+        return (fromPoint, toPoint);
+    }
+
+    internal static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0, bool allowScroll = true)
     {
         var rootVisual = PresentationSource.FromVisual(element)?.RootVisual;
-        var visibleRect = rootVisual is null ? Rect.Empty : EnsureVisibleViewportRect(element, rootVisual);
+        var visibleRect = rootVisual is null ? Rect.Empty : EnsureVisibleViewportRect(element, rootVisual, allowScroll);
         var basePoint = ResolveBaseClickScreenPoint(element, rootVisual, visibleRect);
 
         Point targetPoint;
@@ -275,11 +285,11 @@ internal static class WpfInputInjection
         return targetPoint;
     }
 
-    private static Rect EnsureVisibleViewportRect(FrameworkElement element, Visual rootVisual)
+    private static Rect EnsureVisibleViewportRect(FrameworkElement element, Visual rootVisual, bool allowScroll)
     {
         var elementBounds = GetElementBoundsInRoot(element, rootVisual);
         var visibleRect = ComputeVisibleViewportRect(element, rootVisual, elementBounds);
-        if (visibleRect.IsEmpty || !ApproximatelyContains(visibleRect, elementBounds))
+        if (allowScroll && (visibleRect.IsEmpty || !ApproximatelyContains(visibleRect, elementBounds)))
         {
             element.BringIntoView();
             if (rootVisual is UIElement rootUi)
@@ -328,35 +338,60 @@ internal static class WpfInputInjection
         DependencyObject? current = element;
         while (current is not null)
         {
-            if (current is FrameworkElement fe && !ReferenceEquals(current, element))
+            if (current is Visual visual && VisualTreeHelper.GetClip(visual) is Geometry clipGeometry)
+            {
+                var clipBounds = ReferenceEquals(visual, rootVisual)
+                    ? clipGeometry.Bounds
+                    : visual.TransformToAncestor(rootVisual).TransformBounds(clipGeometry.Bounds);
+                visible.Intersect(clipBounds);
+            }
+
+            if (current is FrameworkElement fe && !ReferenceEquals(current, element) && (fe is ScrollContentPresenter || fe.ClipToBounds))
             {
                 // Use ScrollContentPresenter RenderSize (DIPs), not ScrollViewer.ViewportWidth/Height (which can be item units).
-                if (fe is ScrollContentPresenter || fe.ClipToBounds)
+                if (fe.ActualWidth <= 0 || fe.ActualHeight <= 0)
                 {
-                    if (fe.ActualWidth <= 0 || fe.ActualHeight <= 0)
+                    return Rect.Empty;
+                }
+
+                var ancestorBounds = ReferenceEquals(fe, rootVisual)
+                    ? new Rect(0, 0, fe.ActualWidth, fe.ActualHeight)
+                    : fe.TransformToAncestor(rootVisual).TransformBounds(new Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
+                visible.Intersect(ancestorBounds);
+            }
+
+            if (ReferenceEquals(current, rootVisual))
+            {
+                if (current is FrameworkElement rootFe)
+                {
+                    if (rootFe.ActualWidth <= 0 || rootFe.ActualHeight <= 0)
                     {
                         return Rect.Empty;
                     }
 
-                    var ancestorBounds = fe.TransformToAncestor(rootVisual).TransformBounds(new Rect(0, 0, fe.ActualWidth, fe.ActualHeight));
-                    visible.Intersect(ancestorBounds);
+                    visible.Intersect(new Rect(0, 0, rootFe.ActualWidth, rootFe.ActualHeight));
                 }
-
-                if (VisualTreeHelper.GetClip(fe) is Geometry clipGeometry)
+                else if (current is UIElement rootUi)
                 {
-                    var clipBounds = fe.TransformToAncestor(rootVisual).TransformBounds(clipGeometry.Bounds);
-                    visible.Intersect(clipBounds);
+                    if (rootUi.RenderSize.Width <= 0 || rootUi.RenderSize.Height <= 0)
+                    {
+                        return Rect.Empty;
+                    }
+
+                    visible.Intersect(new Rect(0, 0, rootUi.RenderSize.Width, rootUi.RenderSize.Height));
                 }
 
                 if (visible.IsEmpty || visible.Width <= 0 || visible.Height <= 0)
                 {
                     return Rect.Empty;
                 }
+
+                break;
             }
 
-            if (ReferenceEquals(current, rootVisual))
+            if (visible.IsEmpty || visible.Width <= 0 || visible.Height <= 0)
             {
-                break;
+                return Rect.Empty;
             }
 
             current = VisualTreeHelper.GetParent(current);
@@ -397,8 +432,8 @@ internal static class WpfInputInjection
             {
                 var clickable = peer.GetClickablePoint();
                 if (
-                    !double.IsNaN(clickable.X)
-                    && !double.IsNaN(clickable.Y)
+                    double.IsFinite(clickable.X)
+                    && double.IsFinite(clickable.Y)
                     && (rootVisual is null || IsPointWithinVisibleRect(rootVisual, visibleRect, clickable))
                 )
                 {

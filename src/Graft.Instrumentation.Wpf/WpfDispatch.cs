@@ -178,22 +178,53 @@ internal static class WpfDispatch
     /// </summary>
     /// <param name="dispatcher">UI dispatcher.</param>
     /// <param name="duration">Wait duration.</param>
-    internal static void Delay(Dispatcher dispatcher, TimeSpan duration)
+    /// <param name="cancellationToken">Optional cancellation token; defaults to <see cref="Agent.ShutdownToken"/> when not cancelable.</param>
+    internal static void Delay(Dispatcher dispatcher, TimeSpan duration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
-        if (duration <= TimeSpan.Zero)
+        if (duration <= TimeSpan.Zero || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        var effectiveToken = cancellationToken.CanBeCanceled ? cancellationToken : Agent.ShutdownToken;
+        if (effectiveToken.IsCancellationRequested)
         {
             return;
         }
 
         if (!dispatcher.CheckAccess())
         {
+            if (effectiveToken.CanBeCanceled)
+            {
+                _ = effectiveToken.WaitHandle.WaitOne(duration);
+                return;
+            }
+
             Thread.Sleep(duration);
             return;
         }
 
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(duration, DispatcherPriority.Background, (_, _) => frame.Continue = false, dispatcher);
+        var timer = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = duration };
+
+        void Stop()
+        {
+            timer.Stop();
+            frame.Continue = false;
+        }
+
+        timer.Tick += (_, _) => Stop();
+        using var registration = effectiveToken.CanBeCanceled
+            ? effectiveToken.Register(() =>
+            {
+                if (!dispatcher.HasShutdownStarted && !dispatcher.HasShutdownFinished)
+                {
+                    _ = dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(Stop));
+                }
+            })
+            : default;
+
         timer.Start();
         try
         {

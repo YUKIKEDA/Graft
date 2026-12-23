@@ -115,17 +115,40 @@ internal static class WpfControlsHardeningTests
         var hiddenHost = new TextBlock { Visibility = Visibility.Collapsed };
         hiddenHost.Inlines.Add(hiddenLink);
 
+        var transparentLink = new Hyperlink(new Run("TransparentLink"));
+        AutomationProperties.SetAutomationId(transparentLink, "TransparentHyperlink");
+        var transparentHost = new TextBlock { Opacity = 0 };
+        transparentHost.Inlines.Add(transparentLink);
+
         var visibleLink = new Hyperlink(new Run("VisibleLink"));
         AutomationProperties.SetAutomationId(visibleLink, "VisibleHyperlink");
         var visibleHost = new TextBlock();
         visibleHost.Inlines.Add(visibleLink);
 
         panel.Children.Add(hiddenHost);
+        panel.Children.Add(transparentHost);
         panel.Children.Add(visibleHost);
         window.UpdateLayout();
 
         var hiddenEx = Assert.Throws<ElementActionException>(() => invoker.Invoke(new ElementSelector { AutomationId = "HiddenHyperlink" }));
         Assert.Equal(GraftErrorCodes.ElementNotActionable, hiddenEx.Code);
+
+        var transparentEx = Assert.Throws<ElementActionException>(() =>
+            invoker.Invoke(new ElementSelector { AutomationId = "TransparentHyperlink" })
+        );
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, transparentEx.Code);
+
+        var detachedLink = new Hyperlink(new Run("DetachedLink"));
+        var invokerType = typeof(WpfGraft).Assembly.GetType("Graft.Instrumentation.Wpf.WpfElementInvoker", throwOnError: true)!;
+        var targetType = invokerType.GetNestedType("InvokeTarget", System.Reflection.BindingFlags.NonPublic)!;
+        var validateTarget = invokerType.GetMethod(
+            "ValidateInvokeTarget",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic
+        )!;
+        var detachedTarget = Activator.CreateInstance(targetType, [detachedLink, null, "DetachedHyperlink"])!;
+        var detachedTie = Assert.Throws<System.Reflection.TargetInvocationException>(() => validateTarget.Invoke(null, [detachedTarget]));
+        var detachedEx = Assert.IsType<ElementActionException>(detachedTie.InnerException);
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, detachedEx.Code);
 
         var handlerInvoked = false;
         WpfControlActions.RegisterInvoke<Hyperlink>(link =>
