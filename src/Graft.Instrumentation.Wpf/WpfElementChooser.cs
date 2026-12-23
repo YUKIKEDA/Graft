@@ -283,33 +283,69 @@ internal sealed class WpfElementChooser : IElementChooser
 
     private static void SelectSelectorByKey(Selector selector, string key)
     {
-        int? matchIndex = null;
-
-        for (var i = 0; i < selector.Items.Count; i++)
+        var comboBox = selector as ComboBox;
+        var wasOpen = comboBox?.IsDropDownOpen ?? false;
+        if (comboBox is not null && !wasOpen)
         {
-            _ = WpfElementScroller.ScrollListItem(selector, i);
-            var container = selector.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement;
-            var displayName = ResolveItemDisplayName(container, selector.Items[i]);
-            if (!string.Equals(displayName, key, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (matchIndex is not null)
-            {
-                throw new ElementResolveException(GraftErrorCodes.ElementAmbiguous, $"Multiple items matched key '{key}'.");
-            }
-
-            matchIndex = i;
+            comboBox.IsDropDownOpen = true;
+            comboBox.UpdateLayout();
+            WpfItemContainers.WaitForContainersGenerated(comboBox);
         }
 
-        if (matchIndex is null)
+        try
         {
-            throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No item matched key '{key}'.");
-        }
+            int? matchIndex = null;
 
-        _ = WpfElementScroller.ScrollListItem(selector, matchIndex.Value);
-        selector.SelectedIndex = matchIndex.Value;
+            for (var i = 0; i < selector.Items.Count; i++)
+            {
+                FrameworkElement? container;
+                if (comboBox is not null)
+                {
+                    container = WpfItemContainers.RealizeContainer(comboBox, i);
+                }
+                else
+                {
+                    _ = WpfElementScroller.ScrollListItem(selector, i);
+                    container = selector.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement;
+                }
+
+                var displayName = ResolveItemDisplayName(container, selector.Items[i]);
+                if (!string.Equals(displayName, key, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (matchIndex is not null)
+                {
+                    throw new ElementResolveException(GraftErrorCodes.ElementAmbiguous, $"Multiple items matched key '{key}'.");
+                }
+
+                matchIndex = i;
+            }
+
+            if (matchIndex is null)
+            {
+                throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No item matched key '{key}'.");
+            }
+
+            if (comboBox is not null)
+            {
+                _ = WpfItemContainers.RealizeContainer(comboBox, matchIndex.Value);
+            }
+            else
+            {
+                _ = WpfElementScroller.ScrollListItem(selector, matchIndex.Value);
+            }
+
+            selector.SelectedIndex = matchIndex.Value;
+        }
+        finally
+        {
+            if (comboBox is not null)
+            {
+                comboBox.IsDropDownOpen = wasOpen;
+            }
+        }
     }
 
     private static string ResolveTabItemKey(TabItem? tabItem, object? item)

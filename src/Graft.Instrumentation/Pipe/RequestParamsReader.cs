@@ -55,8 +55,8 @@ internal static class RequestParamsReader
             return new GetTreeOptions();
         }
 
-        var maxDepth = parsed.Depth is >= 0 ? parsed.Depth.Value : GetTreeOptions.DefaultMaxDepth;
-        var maxNodes = parsed.MaxNodes is > 0 ? parsed.MaxNodes.Value : GetTreeOptions.DefaultMaxNodes;
+        var maxDepth = parsed.Depth is >= 0 ? Math.Min(parsed.Depth.Value, GetTreeOptions.MaxAllowedDepth) : GetTreeOptions.DefaultMaxDepth;
+        var maxNodes = parsed.MaxNodes is > 0 ? Math.Min(parsed.MaxNodes.Value, GetTreeOptions.MaxAllowedNodes) : GetTreeOptions.DefaultMaxNodes;
         return new GetTreeOptions { MaxDepth = maxDepth, MaxNodes = maxNodes };
     }
 
@@ -268,6 +268,30 @@ internal static class RequestParamsReader
     {
         var parsed = Read<DialogPathParams>(paramsElement);
         return RequireString(parsed.Value.Path, "path", allowEmpty: false);
+    }
+
+    public static string[] ReadDialogPaths(JsonElement? paramsElement)
+    {
+        var parsed = Read<DialogPathParams>(paramsElement);
+        if (parsed.Value.Paths is { Length: > 0 } paths)
+        {
+            for (var i = 0; i < paths.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(paths[i]))
+                {
+                    throw new InvalidParamsException($"params.paths[{i}] must be a non-empty string.");
+                }
+            }
+
+            return paths;
+        }
+
+        if (parsed.Value.Paths is { Length: 0 })
+        {
+            throw new InvalidParamsException("params.paths must contain at least one path.");
+        }
+
+        return [RequireString(parsed.Value.Path, "path", allowEmpty: false)];
     }
 
     public static string ReadMessageBoxResult(JsonElement? paramsElement)

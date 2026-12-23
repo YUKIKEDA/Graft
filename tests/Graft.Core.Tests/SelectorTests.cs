@@ -220,8 +220,54 @@ public sealed class SelectorTests
         );
     }
 
+    /// <summary>
+    /// ResolveSibling keeps other siblings when RuntimeId is 0 for all nodes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Parent Window contains three Button siblings whose RuntimeId is 0
+    ///
+    /// Steps:
+    /// - Call TreeSelector.ResolveSibling from the first Button targeting Name "Second"
+    ///
+    /// Expected:
+    /// - Returns the sibling named "Second" instead of dropping all RuntimeId 0 siblings
+    /// </remarks>
+    [Fact]
+    public void ResolveSibling_ZeroRuntimeIds_DoesNotDropOtherSiblings()
+    {
+        var first = ZeroIdNode("Button", "First", string.Empty);
+        var second = ZeroIdNode("Button", "Second", string.Empty);
+        var third = ZeroIdNode("Button", "Third", string.Empty);
+        var root = ZeroIdNode("Window", "Root", "Main", first, second, third);
+
+        var matched = TreeSelector.ResolveSibling(root, first, Selector.ByName("Second"));
+
+        Assert.Same(second, matched);
+    }
+
     private static TreeNode SampleTree() =>
         Node("Window", "Sample", "Main", [Node("Button", "Click Me", "SampleButton", []), Node("Text", "Idle", "StatusText", [])]);
+
+    private static TreeNode ZeroIdNode(string controlType, string name, string automationId, params TreeNode[] children) =>
+        new()
+        {
+            RuntimeId = 0,
+            ControlType = controlType,
+            Name = name,
+            AutomationId = automationId,
+            Bounds = new ElementBounds
+            {
+                X = 0,
+                Y = 0,
+                Width = 10,
+                Height = 10,
+            },
+            Enabled = true,
+            Visible = true,
+            Focused = false,
+            Children = children,
+        };
 
     private static TreeNode Node(string controlType, string name, string automationId, TreeNode[] children) =>
         new()

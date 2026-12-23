@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -92,7 +93,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             );
         }
 
-        var columnIndex = ResolveGridViewColumnIndex(gridView, column, columnKey);
+        var columnIndex = ResolveGridViewColumnIndex(listView, gridView, column, columnKey);
         EnsureListItemsIndex(listView, row);
         _ = WpfElementScroller.ScrollListItem(listView, row);
         listView.UpdateLayout();
@@ -115,6 +116,16 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             listView.ScrollIntoView(item);
             listView.UpdateLayout();
             WpfDispatch.Idle(listView);
+
+            var rowPresenter = WpfVisualTree.FindVisualChild<GridViewRowPresenter>(rowContainer);
+            if (rowPresenter is not null && columnIndex < VisualTreeHelper.GetChildrenCount(rowPresenter))
+            {
+                if (VisualTreeHelper.GetChild(rowPresenter, columnIndex) is FrameworkElement cellElement)
+                {
+                    return WpfDataGridCells.ReadTemplateText(cellElement);
+                }
+            }
+
             var cells = WpfVisualTree.FindVisualChildren<TextBlock>(rowContainer).ToList();
             if (columnIndex < cells.Count)
             {
@@ -320,7 +331,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         };
     }
 
-    private static int ResolveGridViewColumnIndex(GridView gridView, int? column, string? columnKey)
+    private static int ResolveGridViewColumnIndex(ListView listView, GridView gridView, int? column, string? columnKey)
     {
         var hasColumn = column is not null;
         var hasKey = !string.IsNullOrWhiteSpace(columnKey);
@@ -352,7 +363,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         var matches = new List<int>();
         for (var i = 0; i < gridView.Columns.Count; i++)
         {
-            if (string.Equals(WpfDataGridCells.FormatHeader(gridView.Columns[i].Header), key, StringComparison.Ordinal))
+            if (string.Equals(WpfDataGridCells.GetGridViewColumnHeaderText(listView, gridView.Columns[i]), key, StringComparison.Ordinal))
             {
                 matches.Add(i);
             }

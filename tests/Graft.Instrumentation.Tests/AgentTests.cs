@@ -148,4 +148,47 @@ public sealed class AgentTests : IDisposable
         Assert.False(Agent.IsRunning);
         Assert.Null(Agent.Current);
     }
+
+    /// <summary>
+    /// AgentSession.ConnectToken is not exposed as a public property.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - AgentSession type loaded
+    ///
+    /// Steps:
+    /// - Query public properties for ConnectToken
+    ///
+    /// Expected:
+    /// - No public ConnectToken property exists
+    /// </remarks>
+    [Fact]
+    public void AgentSession_ConnectToken_IsNotPublic()
+    {
+        var property = typeof(AgentSession).GetProperty(nameof(AgentSession.ConnectToken));
+
+        Assert.Null(property);
+    }
+
+    /// <summary>
+    /// Concurrent AgentSession.Dispose calls succeed without throwing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Active AgentSession started
+    ///
+    /// Steps:
+    /// - Invoke Dispose concurrently from multiple tasks
+    ///
+    /// Expected:
+    /// - Every call finishes cleanly without exception
+    /// </remarks>
+    [Fact]
+    public async Task AgentSession_ConcurrentDispose_IsIdempotent()
+    {
+        var pipeName = "graft-gate-" + Guid.NewGuid().ToString("N");
+        var session = new AgentSession(pipeName, "secret", backend: null);
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(session.Dispose)));
+    }
 }

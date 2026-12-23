@@ -347,7 +347,15 @@ public static class ScenarioRunner
 
                     case ArmOpenFileOperation armOpenFile:
                         EnsureSession(session);
-                        await session!.ArmOpenFileAsync(armOpenFile.Path, cancellationToken).ConfigureAwait(false);
+                        if (armOpenFile.Paths is { Count: > 0 } paths)
+                        {
+                            await session!.ArmOpenFileAsync(paths, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await session!.ArmOpenFileAsync(armOpenFile.Path, cancellationToken).ConfigureAwait(false);
+                        }
+
                         break;
 
                     case ArmOpenFileCancelOperation:

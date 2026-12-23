@@ -382,7 +382,16 @@ internal sealed partial class AgentPipeServer
                     request,
                     () =>
                     {
-                        DialogArm.OpenFile.ArmPath(RequestParamsReader.ReadDialogPath(request.Params));
+                        var paths = RequestParamsReader.ReadDialogPaths(request.Params);
+                        if (paths.Length == 1)
+                        {
+                            DialogArm.OpenFile.ArmPath(paths[0]);
+                        }
+                        else
+                        {
+                            DialogArm.OpenFile.ArmPaths(paths);
+                        }
+
                         return Ok(request.Id);
                     },
                     MapResolveOnly
@@ -446,6 +455,16 @@ internal sealed partial class AgentPipeServer
                         return Ok(request.Id);
                     },
                     MapMessageBox
+                ),
+            [ProtocolMethods.GetLastMessageBox] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var capture = MessageBoxArm.LastCapture;
+                        return Ok(request.Id, capture is null ? null : JsonMessageCodec.SerializeParams(capture));
+                    },
+                    MapAllFailed
                 ),
         };
     }

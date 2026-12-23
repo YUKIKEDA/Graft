@@ -177,6 +177,100 @@ public sealed class OperationTimelineTests
         }
     }
 
+    /// <summary>
+    /// OnFailure discard deletes only files created by the timeline and leaves pre-existing user files intact.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Existing OutputDirectory contains an unrelated user file (keep.txt) and a user file in frames/ (user.png)
+    /// - Retention is OnFailure and MarkFailed is never called
+    ///
+    /// Steps:
+    /// - Capture one frame
+    /// - Call FinalizeArtifactsAsync
+    ///
+    /// Expected:
+    /// - Returns null
+    /// - Timeline frame 0001.png is deleted
+    /// - Pre-existing keep.txt and frames/user.png remain intact
+    /// </remarks>
+    [Fact]
+    public async Task Finalize_OnFailure_DoesNotDeleteUnrelatedUserFiles()
+    {
+        var dir = NewTempDir();
+        try
+        {
+            var framesDir = Path.Combine(dir, "frames");
+            Directory.CreateDirectory(framesDir);
+            var keepFile = Path.Combine(dir, "keep.txt");
+            var userFrame = Path.Combine(framesDir, "user.png");
+            await File.WriteAllTextAsync(keepFile, "do not delete");
+            await File.WriteAllBytesAsync(userFrame, [1, 2, 3]);
+
+            var png = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' };
+            var timeline = new OperationTimeline(
+                new TimelineOptions { OutputDirectory = dir, Retention = TimelineRetention.OnFailure },
+                _ => Task.FromResult(png)
+            );
+
+            await timeline.CaptureAfterAsync("invoke", "x");
+            var index = await timeline.FinalizeArtifactsAsync();
+
+            Assert.Null(index);
+            Assert.False(File.Exists(Path.Combine(framesDir, "0001.png")));
+            Assert.True(File.Exists(keepFile));
+            Assert.True(File.Exists(userFrame));
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
+    /// <summary>
+    /// MaxFrames caps stored frames and skips additional captures under concurrent calls.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - TimelineOptions.MaxFrames is 3 and Retention is Always
+    ///
+    /// Steps:
+    /// - Fire 10 concurrent CaptureAfterAsync calls with pngBytes
+    /// - Call FinalizeArtifactsAsync
+    ///
+    /// Expected:
+    /// - Exactly 3 PNG frames (0001.png..0003.png) exist and are listed in timeline.json
+    /// </remarks>
+    [Fact]
+    public async Task CaptureAfter_ConcurrentAndOverMaxFrames_SerializesAndCapsAtMaxFrames()
+    {
+        var dir = NewTempDir();
+        try
+        {
+            var png = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' };
+            var timeline = new OperationTimeline(
+                new TimelineOptions
+                {
+                    OutputDirectory = dir,
+                    Retention = TimelineRetention.Always,
+                    MaxFrames = 3,
+                },
+                _ => Task.FromResult(png)
+            );
+
+            await Task.WhenAll(Enumerable.Range(0, 10).Select(i => timeline.CaptureAfterAsync("invoke", $"btn-{i}", CancellationToken.None, png)));
+            var index = await timeline.FinalizeArtifactsAsync();
+
+            Assert.NotNull(index);
+            var files = Directory.GetFiles(Path.Combine(dir, "frames"), "*.png");
+            Assert.Equal(3, files.Length);
+        }
+        finally
+        {
+            TryDelete(dir);
+        }
+    }
+
     private static string NewTempDir() => Path.Combine(Path.GetTempPath(), "graft-timeline-tests", Guid.NewGuid().ToString("N"));
 
     private static void TryDelete(string dir)
