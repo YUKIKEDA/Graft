@@ -130,6 +130,9 @@ public static class ScenarioActions
     /// <summary>Wait until an element is gone or not visible.</summary>
     public const string ExpectGone = FailureSteps.ExpectGone;
 
+    /// <summary>Expect the number of elements matching a selector.</summary>
+    public const string ExpectCount = FailureSteps.ExpectCount;
+
     /// <summary>Read a DataGrid cell display text.</summary>
     public const string GetCellText = FailureSteps.GetCellText;
 

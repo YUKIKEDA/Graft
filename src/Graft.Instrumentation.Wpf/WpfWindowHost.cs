@@ -23,6 +23,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
     private readonly Dictionary<int, Window> _windowsById = new();
     private int _nextId = 1;
     private Window? _target;
+    private int? _targetWindowId;
 
     /// <inheritdoc />
     public ListWindowsResult ListWindows() =>
@@ -55,6 +56,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
             }
 
             _target = window;
+            _targetWindowId = windowId;
         });
 
     /// <summary>
@@ -69,6 +71,14 @@ internal sealed class WpfWindowHost : IWindowCatalog
                 return _target;
             }
 
+            if (_targetWindowId is int closedId)
+            {
+                throw new ElementResolveException(
+                    GraftErrorCodes.WindowNotFound,
+                    $"Target window id {closedId} was closed or is no longer available."
+                );
+            }
+
             var main =
                 Application.Current?.MainWindow ?? throw new ElementResolveException(GraftErrorCodes.WindowNotFound, "Main window was not found.");
             EnsureId_NoLock(main);
@@ -79,15 +89,6 @@ internal sealed class WpfWindowHost : IWindowCatalog
     private T InvokeOnUi<T>(Func<T> action)
     {
         var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
-
-        if (dispatcher.CheckAccess())
-        {
-            lock (_gate)
-            {
-                return action();
-            }
-        }
-
         return dispatcher.InvokeWithTimeout(() =>
         {
             lock (_gate)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Graft.Core.Selectors;
 using Graft.McpServer.Tools;
@@ -102,5 +103,31 @@ public sealed class McpSelectorsTests
         Assert.Equal("Row3", scrollPayload["automationId"]?.GetValue<string>());
         Assert.Equal("ItemsList", scrollPayload["listAutomationId"]?.GetValue<string>());
         Assert.Equal("ItemsList", scrollPayload["target"]?["automationId"]?.GetValue<string>());
+    }
+
+    /// <summary>
+    /// Selector serialization omits Core-only Has and HasText fields so MCP tool schemas stay flat per Q145.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selector with Name, Has, and HasText populated
+    ///
+    /// Steps:
+    /// - Serialize Selector with System.Text.Json.JsonSerializer
+    ///
+    /// Expected:
+    /// - Output JSON contains name and omits has and hasText
+    /// </remarks>
+    [Fact]
+    public void Selector_JsonSerialization_OmitsCoreOnlyFilters()
+    {
+        var selector = Selector.ByName("Row").Filter(has: Selector.ByName("Delete"), hasText: "Milk");
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(selector));
+
+        Assert.Equal("Row", doc.RootElement.GetProperty("Name").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("Has", out _));
+        Assert.False(doc.RootElement.TryGetProperty("has", out _));
+        Assert.False(doc.RootElement.TryGetProperty("HasText", out _));
+        Assert.False(doc.RootElement.TryGetProperty("hasText", out _));
     }
 }
