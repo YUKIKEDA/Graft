@@ -13,7 +13,8 @@ namespace Graft.Instrumentation.Wpf.Dialogs;
 internal static class MessageBoxPatch
 {
     private const string HarmonyId = "Graft.Instrumentation.Wpf.MessageBox";
-    private static int _applied;
+    private static readonly object Gate = new();
+    private static bool _applied;
 
     /// <summary>
     /// Applies MessageBox.Show prefixes once per process, rolling back partial patches if patching throws.
@@ -22,6 +23,7 @@ internal static class MessageBoxPatch
     {
         Harmony? harmony = null;
         HarmonyPatchOnce.Run(
+            Gate,
             ref _applied,
             apply: () =>
             {

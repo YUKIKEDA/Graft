@@ -426,6 +426,51 @@ public sealed class AgentConnectionProtocolTests
         await server.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>
+    /// SelectManyAsync accepts an empty index list and sends it on the wire to clear selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent captures the selectMany request payload and replies ok=true
+    ///
+    /// Steps:
+    /// - ConnectAsync, then call SelectManyAsync with an empty array
+    ///
+    /// Expected:
+    /// - Call succeeds and the wire params contain "indexes":[]
+    /// </remarks>
+    [Fact]
+    public async Task SelectManyAsync_EmptyIndexes_SendsEmptyArrayAndSucceeds()
+    {
+        var pipeName = NewPipeName();
+        string? capturedParams = null;
+        var server = RunFakeAgentAsync(
+            pipeName,
+            async (stream, request) =>
+            {
+                capturedParams = request.Params?.GetRawText();
+                await JsonMessageCodec.WriteResponseAsync(
+                    stream,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = request.Id,
+                        Ok = true,
+                    }
+                );
+            }
+        );
+
+        await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
+        await connection.SelectManyAsync(new SelectorQuery { AutomationId = "List" }, []);
+
+        Assert.NotNull(capturedParams);
+        Assert.Contains("\"indexes\":[]", capturedParams, StringComparison.Ordinal);
+
+        await connection.DisposeAsync();
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private static string NewPipeName() => "graft-proto-" + Guid.NewGuid().ToString("N");
 
     /// <summary>

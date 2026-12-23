@@ -74,4 +74,20 @@
       <FileWrites Include="$(_GraftTestStateFile)" />
     </ItemGroup>
   </Target>
+  <!--
+    _CopyResolvedFilesToPublishPreserveNewest compares only timestamps, so a swapped
+    lib/ or grafttest/ DLL with an older LastWriteTimeUtc is skipped on incremental publish.
+    Force Always (which also checks file size via SkipUnchangedFiles) in both directions.
+  -->
+  <Target
+    Name="_ForceGraftInstrumentationPublishCopy"
+    AfterTargets="ComputeResolvedFilesToPublishList"
+    BeforeTargets="_ComputeResolvedFilesToPublishTypes"
+  >
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Graft.Instrumentation' AND '%(ResolvedFileToPublish.Filename)' == 'Graft.Instrumentation' AND '%(ResolvedFileToPublish.Extension)' == '.dll'">
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

@@ -1,3 +1,4 @@
+using Graft.Instrumentation.Diagnostics;
 using Graft.Instrumentation.Pipe;
 
 namespace Graft.Instrumentation;
@@ -10,6 +11,7 @@ namespace Graft.Instrumentation;
 public sealed class AgentSession : IDisposable
 {
     private readonly AgentPipeServer _server;
+    private readonly IAppDiagnosticsLifecycle? _diagnosticsLifecycle;
     private int _disposed;
 
     /// <summary>
@@ -24,7 +26,17 @@ public sealed class AgentSession : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(connectToken);
         PipeName = pipeName;
         ConnectToken = connectToken;
-        _server = new AgentPipeServer(PipeName, ConnectToken, backend);
+        _diagnosticsLifecycle = backend?.AppDiagnostics as IAppDiagnosticsLifecycle;
+        _diagnosticsLifecycle?.Attach();
+        try
+        {
+            _server = new AgentPipeServer(PipeName, ConnectToken, backend);
+        }
+        catch
+        {
+            _diagnosticsLifecycle?.Detach();
+            throw;
+        }
     }
 
     /// <summary>
@@ -46,6 +58,7 @@ public sealed class AgentSession : IDisposable
         }
 
         _server.Dispose();
+        _diagnosticsLifecycle?.Detach();
     }
 }
 
