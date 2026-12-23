@@ -730,6 +730,254 @@ public sealed class McpPathPolicyTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// CanonicalizeScenario recursively rewrites relative paths inside single and nested GroupOperation blocks.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Server Environment.CurrentDirectory temporarily set to temp root\a\b
+    /// - Scenario wraps relative ..\..\ screenshot and dialog operations inside single and nested GroupOperation blocks
+    ///
+    /// Steps:
+    /// - Call McpPathPolicy.CanonicalizeScenario without appPathOverride
+    /// - Call McpPathPolicy.CanonicalizeScenario with appPathOverride for a nested LaunchOperation
+    ///
+    /// Expected:
+    /// - Every nested screenshot, armOpenFile (single and paths), armSaveFile, armOpenFolder, and launch path is rewritten to a canonical full path under temp root
+    /// - When appPathOverride is supplied, the nested launch.AppPath is left untouched while WorkingDirectory is canonicalized
+    /// </remarks>
+    [Fact]
+    public void CanonicalizeScenario_NestedGroupWithRelativePaths_RewritesToCanonicalPaths()
+    {
+        var nestedCwd = Path.Combine(_root, "a", "b");
+        Directory.CreateDirectory(nestedCwd);
+        var previousCwd = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = nestedCwd;
+            var document = new ScenarioDocument
+            {
+                Version = ScenarioDocument.CurrentVersion,
+                Name = "nested-relative",
+                Operations =
+                [
+                    new GroupOperation(
+                        "outer",
+                        [
+                            new ScreenshotOperation(@"..\..\outer-shot.png"),
+                            new GroupOperation(
+                                "inner",
+                                [
+                                    new ArmOpenFileOperation(@"..\..\single.txt"),
+                                    new ArmOpenFileOperation(@"..\..\m1.txt", [@"..\..\m1.txt", @"..\..\m2.txt"]),
+                                    new ArmSaveFileOperation(@"..\..\save.txt"),
+                                    new ArmOpenFolderOperation(@"..\..\folder"),
+                                ]
+                            ),
+                        ]
+                    ),
+                ],
+            };
+
+            var canonical = McpPathPolicy.CanonicalizeScenario(document, appPathOverride: null);
+            var outer = Assert.IsType<GroupOperation>(Assert.Single(canonical.Operations));
+            var outerShot = Assert.IsType<ScreenshotOperation>(outer.Steps[0]);
+            Assert.Equal(Path.Combine(_root, "outer-shot.png"), outerShot.Path);
+            var inner = Assert.IsType<GroupOperation>(outer.Steps[1]);
+            var openSingle = Assert.IsType<ArmOpenFileOperation>(inner.Steps[0]);
+            Assert.Equal(Path.Combine(_root, "single.txt"), openSingle.Path);
+            Assert.Null(openSingle.Paths);
+            var openMulti = Assert.IsType<ArmOpenFileOperation>(inner.Steps[1]);
+            Assert.Equal(Path.Combine(_root, "m1.txt"), openMulti.Path);
+            Assert.Equal([Path.Combine(_root, "m1.txt"), Path.Combine(_root, "m2.txt")], openMulti.Paths);
+            var save = Assert.IsType<ArmSaveFileOperation>(inner.Steps[2]);
+            Assert.Equal(Path.Combine(_root, "save.txt"), save.Path);
+            var folder = Assert.IsType<ArmOpenFolderOperation>(inner.Steps[3]);
+            Assert.Equal(Path.Combine(_root, "folder"), folder.Path);
+
+            var overridden = McpPathPolicy.CanonicalizeScenario(
+                new ScenarioDocument
+                {
+                    Version = ScenarioDocument.CurrentVersion,
+                    Operations = [new GroupOperation("outer", [new LaunchOperation(@"C:\ignored\override.exe", WorkingDirectory: @"..\..\")])],
+                },
+                appPathOverride: Path.Combine(_root, "Override.exe")
+            );
+            var overriddenGroup = Assert.IsType<GroupOperation>(Assert.Single(overridden.Operations));
+            var overriddenLaunch = Assert.IsType<LaunchOperation>(Assert.Single(overriddenGroup.Steps));
+            Assert.Equal(@"C:\ignored\override.exe", overriddenLaunch.AppPath);
+            Assert.NotNull(overriddenLaunch.WorkingDirectory);
+            Assert.Equal(Path.GetFullPath(_root), Path.TrimEndingDirectorySeparator(overriddenLaunch.WorkingDirectory));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previousCwd;
+        }
+    }
+
+    /// <summary>
+    /// CanonicalizeScenario rejects paths outside the allowed root inside nested GroupOperation blocks.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Outside temp directory path
+    ///
+    /// Steps:
+    /// - Wrap screenshot, armOpenFile (path and paths), armSaveFile, armOpenFolder, and launch (appPath and workingDirectory) inside two levels of GroupOperation
+    /// - Call McpPathPolicy.CanonicalizeScenario on each document
+    ///
+    /// Expected:
+    /// - Each throws GraftException action.failed naming the offending field
+    /// </remarks>
+    [Fact]
+    public void CanonicalizeScenario_NestedGroupOutsideRoot_Throws()
+    {
+        var outside = CreateTempDirectory("graft-mcp-nested-outside-");
+        try
+        {
+            var outsideFile = Path.Combine(outside, "escape.txt");
+            var insideFile = Path.Combine(_root, "inside.txt");
+            var cases = new (string Purpose, ScenarioOperation Operation)[]
+            {
+                ("screenshot.path", new ScreenshotOperation(Path.Combine(outside, "evil.png"))),
+                ("armOpenFile.path", new ArmOpenFileOperation(outsideFile)),
+                ("armOpenFile.paths", new ArmOpenFileOperation(insideFile, [insideFile, outsideFile])),
+                ("armSaveFile.path", new ArmSaveFileOperation(outsideFile)),
+                ("armOpenFolder.path", new ArmOpenFolderOperation(outside)),
+                ("launch.appPath", new LaunchOperation(Path.Combine(outside, "App.exe"))),
+                ("launch.workingDirectory", new LaunchOperation(Path.Combine(_root, "App.exe"), WorkingDirectory: outside)),
+            };
+
+            foreach (var (purpose, operation) in cases)
+            {
+                var document = new ScenarioDocument
+                {
+                    Version = ScenarioDocument.CurrentVersion,
+                    Operations = [new GroupOperation("outer", [new GroupOperation("inner", [operation])])],
+                };
+
+                var ex = Assert.Throws<GraftException>(() => McpPathPolicy.CanonicalizeScenario(document, appPathOverride: null));
+                Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+                Assert.Contains(purpose, ex.Message, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            TryDeleteDirectory(outside);
+        }
+    }
+
+    /// <summary>
+    /// graft_run_scenario rejects a Scenario whose screenshot path inside nested groups escapes through a junction.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - NTFS directory junction inside temp root targeting an outside directory
+    ///
+    /// Steps:
+    /// - RunScenario with inline JSON placing screenshot to junction/evil.png inside nested group blocks
+    ///
+    /// Expected:
+    /// - IsError; code action.failed; message mentions screenshot.path
+    /// </remarks>
+    [Fact]
+    public async Task RunScenario_NestedGroupScreenshotThroughJunctionOutsideRoot_IsRejected()
+    {
+        var outside = CreateTempDirectory("graft-mcp-nested-junc-");
+        var junction = Path.Combine(_root, "escape");
+        try
+        {
+            CreateJunction(junction, outside);
+            var app = JsonSerializer.Serialize(Path.Combine(_root, "App.exe"));
+            var evil = JsonSerializer.Serialize(Path.Combine(junction, "evil.png"));
+            var json = $$"""
+                {
+                  "v": 1,
+                  "name": "escape-nested-junction",
+                  "steps": [
+                    { "action": "launch", "appPath": {{app}} },
+                    {
+                      "action": "group",
+                      "name": "outer",
+                      "steps": [
+                        {
+                          "action": "group",
+                          "name": "inner",
+                          "steps": [
+                            { "action": "screenshot", "path": {{evil}} }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """;
+
+            var result = await new GraftRunScenarioTool(new GraftSessionHub()).RunScenario(scenarioJson: json);
+
+            Assert.True(result.IsError);
+            using var doc = JsonDocument.Parse(GetText(result));
+            Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+            Assert.Contains("screenshot.path", doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteJunction(junction);
+            TryDeleteDirectory(outside);
+        }
+    }
+
+    /// <summary>
+    /// CanonicalizeScenario rejects Windows NTFS alternate data streams inside nested GroupOperation blocks.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Running on Windows
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    ///
+    /// Steps:
+    /// - Wrap screenshot, armOpenFile (path and paths), armSaveFile, and armOpenFolder with ADS paths inside nested GroupOperation blocks
+    /// - Call McpPathPolicy.CanonicalizeScenario on each document
+    ///
+    /// Expected:
+    /// - Each throws GraftException action.failed mentioning alternate data streams
+    /// </remarks>
+    [Fact]
+    public void CanonicalizeScenario_NestedGroupAlternateDataStream_ThrowsActionFailed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var adsPath = Path.Combine(_root, "shot.png:ads");
+        var insideFile = Path.Combine(_root, "inside.txt");
+        ScenarioOperation[] operations =
+        [
+            new ScreenshotOperation(adsPath),
+            new ArmOpenFileOperation(adsPath),
+            new ArmOpenFileOperation(insideFile, [insideFile, adsPath]),
+            new ArmSaveFileOperation(adsPath),
+            new ArmOpenFolderOperation(adsPath),
+        ];
+
+        foreach (var operation in operations)
+        {
+            var document = new ScenarioDocument
+            {
+                Version = ScenarioDocument.CurrentVersion,
+                Operations = [new GroupOperation("outer", [new GroupOperation("inner", [operation])])],
+            };
+
+            var ex = Assert.Throws<GraftException>(() => McpPathPolicy.CanonicalizeScenario(document, appPathOverride: null));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            Assert.Contains("alternate data streams", ex.Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private static string CreateTempDirectory(string prefix)
     {
         var path = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));

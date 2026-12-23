@@ -21,6 +21,12 @@ public sealed class FailureReport
     public required string Step { get; init; }
 
     /// <summary>
+    /// Gets the active structured step breadcrumb (outermost to innermost), when the failure occurred inside <c>StepAsync</c> / <c>BeginStep</c>.
+    /// </summary>
+    [JsonPropertyName("stepPath")]
+    public IReadOnlyList<string>? StepPath { get; init; }
+
+    /// <summary>
     /// Gets the expected value description when applicable.
     /// </summary>
     [JsonPropertyName("expected")]

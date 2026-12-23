@@ -13,6 +13,7 @@ internal sealed class OperationTimeline
 
     private readonly TimelineOptions _options;
     private readonly Func<CancellationToken, Task<byte[]>> _capturePng;
+    private readonly StepTracker? _stepTracker;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly List<TimelineFrame> _frames = [];
@@ -28,13 +29,15 @@ internal sealed class OperationTimeline
     /// </summary>
     /// <param name="options">Output and retention options.</param>
     /// <param name="capturePng">Captures PNG bytes of the current target window.</param>
-    public OperationTimeline(TimelineOptions options, Func<CancellationToken, Task<byte[]>> capturePng)
+    /// <param name="stepTracker">Optional step tracker used to group captured frames into logical steps.</param>
+    public OperationTimeline(TimelineOptions options, Func<CancellationToken, Task<byte[]>> capturePng, StepTracker? stepTracker = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.OutputDirectory);
         ArgumentNullException.ThrowIfNull(capturePng);
         _options = options;
         _capturePng = capturePng;
+        _stepTracker = stepTracker;
     }
 
     /// <summary>
@@ -87,6 +90,7 @@ internal sealed class OperationTimeline
             }
         }
 
+        var (stepId, stepPath) = _stepTracker?.GetCurrentContext() ?? (null, null);
         try
         {
             var png = pngBytes is { Length: > 0 } ? pngBytes : await _capturePng(cancellationToken).ConfigureAwait(false);
@@ -158,6 +162,7 @@ internal sealed class OperationTimeline
                     }
                 }
 
+                _stepTracker?.AttachFrame(stepId, index);
                 lock (_gate)
                 {
                     _createdFiles.Add(path);
@@ -169,6 +174,8 @@ internal sealed class OperationTimeline
                             Label = label,
                             Action = action,
                             Detail = detail,
+                            StepId = stepId,
+                            StepPath = stepPath,
                         }
                     );
                 }
@@ -267,7 +274,13 @@ internal sealed class OperationTimeline
             delay = TimelineOptions.DefaultFrameDelayMilliseconds;
         }
 
-        var manifest = new TimelineManifest { FrameDelayMilliseconds = delay, Frames = snapshot };
+        var steps = _stepTracker?.Snapshot() ?? [];
+        var manifest = new TimelineManifest
+        {
+            FrameDelayMilliseconds = delay,
+            Frames = snapshot,
+            Steps = steps.Length == 0 ? null : steps,
+        };
 
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(manifest, JsonOptions), Encoding.UTF8);
         File.WriteAllText(indexPath, TimelineHtml.Build(manifest), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -357,6 +370,10 @@ internal sealed class OperationTimeline
         public string Action { get; init; } = string.Empty;
 
         public string? Detail { get; init; }
+
+        public int? StepId { get; init; }
+
+        public IReadOnlyList<string>? StepPath { get; init; }
     }
 
     private sealed class TimelineManifest
@@ -364,6 +381,8 @@ internal sealed class OperationTimeline
         public int FrameDelayMilliseconds { get; init; }
 
         public TimelineFrame[] Frames { get; init; } = [];
+
+        public StepTracker.TimelineStepSnapshot[]? Steps { get; init; }
     }
 
     private static class TimelineHtml
@@ -371,6 +390,7 @@ internal sealed class OperationTimeline
         public static string Build(TimelineManifest manifest)
         {
             var framesJson = JsonSerializer.Serialize(manifest.Frames, JsonOptions);
+            var stepsJson = JsonSerializer.Serialize(manifest.Steps ?? [], JsonOptions);
             var delay = manifest.FrameDelayMilliseconds.ToString(CultureInfo.InvariantCulture);
             return $$"""
                 <!DOCTYPE html>
@@ -380,31 +400,47 @@ internal sealed class OperationTimeline
                   <title>Graft operation timeline</title>
                   <style>
                     body { font-family: Segoe UI, sans-serif; margin: 16px; background: #111; color: #eee; }
+                    .layout { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+                    .sidebar { min-width: 260px; max-width: 340px; flex: 0 0 auto; }
+                    .viewer { flex: 1 1 520px; }
                     img { max-width: 100%; border: 1px solid #444; background: #222; }
                     .label { font-size: 18px; margin: 8px 0; min-height: 1.4em; }
                     .meta { color: #aaa; margin-bottom: 12px; }
                     .controls button, .controls select { margin-right: 8px; padding: 6px 10px; }
+                    details.step-group { border: 1px solid #333; border-radius: 4px; margin-bottom: 6px; padding: 4px 8px; background: #181818; }
+                    details.step-group summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+                    .step-passed { color: #6ee7b7; }
+                    .step-failed { color: #fca5a5; }
+                    .step-running { color: #fcd34d; }
+                    .step-frames button { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 3px 6px; background: #222; color: #ddd; border: 1px solid #333; cursor: pointer; }
+                    .step-frames button.active { border-color: #60a5fa; background: #1e3a5f; }
                   </style>
                 </head>
                 <body>
                   <h1>Graft operation timeline</h1>
-                  <div class="meta" id="meta"></div>
-                  <div class="label" id="label"></div>
-                  <div class="controls">
-                    <button type="button" id="prev">Prev</button>
-                    <button type="button" id="play">Play</button>
-                    <button type="button" id="next">Next</button>
-                    <label>Speed
-                      <select id="speed">
-                        <option value="0.5">0.5x</option>
-                        <option value="1" selected>1x</option>
-                        <option value="2">2x</option>
-                      </select>
-                    </label>
+                  <div class="layout">
+                    <aside class="sidebar" id="steps"></aside>
+                    <main class="viewer">
+                      <div class="meta" id="meta"></div>
+                      <div class="label" id="label"></div>
+                      <div class="controls">
+                        <button type="button" id="prev">Prev</button>
+                        <button type="button" id="play">Play</button>
+                        <button type="button" id="next">Next</button>
+                        <label>Speed
+                          <select id="speed">
+                            <option value="0.5">0.5x</option>
+                            <option value="1" selected>1x</option>
+                            <option value="2">2x</option>
+                          </select>
+                        </label>
+                      </div>
+                      <p><img id="frame" alt="timeline frame" /></p>
+                    </main>
                   </div>
-                  <p><img id="frame" alt="timeline frame" /></p>
                   <script>
                     const frames = {{framesJson}};
+                    const steps = {{stepsJson}};
                     const baseDelay = {{delay}};
                     let i = 0;
                     let timer = null;
@@ -412,14 +448,57 @@ internal sealed class OperationTimeline
                     const label = document.getElementById('label');
                     const meta = document.getElementById('meta');
                     const speedEl = document.getElementById('speed');
+                    const stepsEl = document.getElementById('steps');
+
+                    function renderSteps() {
+                      if (!steps.length) { stepsEl.style.display = 'none'; return; }
+                      const byParent = new Map();
+                      for (const s of steps) {
+                        const key = s.parentId ?? 0;
+                        if (!byParent.has(key)) byParent.set(key, []);
+                        byParent.get(key).push(s);
+                      }
+                      function appendChildren(container, parentId) {
+                        for (const s of byParent.get(parentId) || []) {
+                          const det = document.createElement('details');
+                          det.className = 'step-group';
+                          det.open = true;
+                          const sum = document.createElement('summary');
+                          sum.className = 'step-' + (s.status || 'passed');
+                          const ms = typeof s.durationMs === 'number' ? ' (' + s.durationMs + 'ms)' : '';
+                          sum.textContent = s.name + ' [' + (s.status || 'passed') + ']' + ms;
+                          det.appendChild(sum);
+                          const list = document.createElement('div');
+                          list.className = 'step-frames';
+                          frames.forEach((f, idx) => {
+                            if (f.stepId === s.id) {
+                              const btn = document.createElement('button');
+                              btn.type = 'button';
+                              btn.dataset.frameIndex = String(idx);
+                              btn.textContent = '#' + f.index + ' ' + f.label;
+                              btn.onclick = () => { stop(); show(idx); };
+                              list.appendChild(btn);
+                            }
+                          });
+                          det.appendChild(list);
+                          appendChildren(det, s.id);
+                          container.appendChild(det);
+                        }
+                      }
+                      appendChildren(stepsEl, 0);
+                    }
 
                     function show(idx) {
                       if (!frames.length) return;
                       i = (idx + frames.length) % frames.length;
                       const f = frames[i];
                       img.src = 'frames/' + f.fileName;
-                      label.textContent = f.label;
+                      const crumb = Array.isArray(f.stepPath) && f.stepPath.length ? '[' + f.stepPath.join(' > ') + '] ' : '';
+                      label.textContent = crumb + f.label;
                       meta.textContent = 'Frame ' + (i + 1) + ' / ' + frames.length;
+                      stepsEl.querySelectorAll('button[data-frame-index]').forEach(btn => {
+                        btn.classList.toggle('active', Number(btn.dataset.frameIndex) === i);
+                      });
                     }
 
                     function stop() {
@@ -443,6 +522,7 @@ internal sealed class OperationTimeline
                       if (timer) { stop(); } else { schedule(); }
                     };
                     speedEl.onchange = () => { if (timer) schedule(); };
+                    renderSteps();
                     show(0);
                     if (frames.length) schedule();
                   </script>
