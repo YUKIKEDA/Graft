@@ -96,6 +96,101 @@ public sealed class ScreenshotDispatchTests : IDisposable
         Assert.True(raw.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature));
     }
 
+    /// <summary>
+    /// screenshot with an empty object payload still returns a full-window capture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake IScreenshotProvider registered
+    ///
+    /// Steps:
+    /// - Handshake then send screenshot with params={}
+    ///
+    /// Expected:
+    /// - ok=true with full PNG frame
+    /// </remarks>
+    [Fact]
+    public async Task Screenshot_EmptyObjectParams_ReturnsMetaAndPngFrame()
+    {
+        var png = BuildMinimalPngBytes();
+        Agent.Use(new AgentBackend { ScreenshotProvider = new FakeScreenshotProvider(png) });
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse("{}");
+        var request = new RequestMessage
+        {
+            V = ProtocolVersion.Current,
+            Id = "2",
+            Method = ProtocolMethods.Screenshot,
+            Params = doc.RootElement.Clone(),
+        };
+        var (response, raw) = await PipeTestClient.ExchangeAsync(client, request);
+
+        Assert.True(response.Ok, response.Error?.Message);
+        Assert.NotNull(raw);
+        Assert.Equal(png.Length, raw.Length);
+    }
+
+    /// <summary>
+    /// screenshot rejects empty PNG captures and byteLength mismatches before sending ok=true.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake IScreenshotProvider returning empty bytes or mismatched Meta.ByteLength
+    ///
+    /// Steps:
+    /// - Handshake then send screenshot
+    ///
+    /// Expected:
+    /// - ok=false with action.failed and no follow-up binary frame
+    /// </remarks>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(16, 8)]
+    public async Task Screenshot_EmptyOrMismatchedBytes_ReturnsActionFailed(int metaLength, int actualLength)
+    {
+        var png = new byte[actualLength];
+        Agent.Use(new AgentBackend { ScreenshotProvider = new FixedScreenshotProvider(metaLength, png) });
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        var (response, raw) = await PipeTestClient.ExchangeAsync(client, ScreenshotRequest());
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+        Assert.Null(raw);
+    }
+
+    private sealed class FixedScreenshotProvider : IScreenshotProvider
+    {
+        private readonly int _metaLength;
+        private readonly byte[] _png;
+
+        public FixedScreenshotProvider(int metaLength, byte[] png)
+        {
+            _metaLength = metaLength;
+            _png = png;
+        }
+
+        public ScreenshotCapture Capture(ScreenshotOptions options) =>
+            new()
+            {
+                Meta = new ScreenshotResult
+                {
+                    Format = "png",
+                    Width = 16,
+                    Height = 12,
+                    ByteLength = _metaLength,
+                },
+                PngBytes = _png,
+            };
+    }
+
     private static RequestMessage ScreenshotRequest() =>
         new()
         {

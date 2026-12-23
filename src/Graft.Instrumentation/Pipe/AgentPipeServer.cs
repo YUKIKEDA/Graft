@@ -206,7 +206,7 @@ internal sealed partial class AgentPipeServer : IDisposable
             {
                 await JsonMessageCodec.WriteResponseAsync(server, response, cancellationToken).ConfigureAwait(false);
 
-                if (binaryFollowUp is { Length: > 0 })
+                if (binaryFollowUp is not null)
                 {
                     await FrameIO.WriteAsync(server, binaryFollowUp, cancellationToken: cancellationToken).ConfigureAwait(false);
                 }

@@ -44,17 +44,17 @@ public sealed class WireParamsDispatchTests : IDisposable
     /// Expected error code for omitted params and for a wrong JSON type. Null means the call succeeds.
     /// </summary>
     /// <remarks>
-    /// getTree, screenshot, and handshake swallow a bad payload. listWindows and the arm-cancel methods do not read params.
-    /// Methods whose only target is an optional selector succeed when params are omitted and reject a wrong JSON type.
+    /// handshake swallows a bad payload and rejects with handshake.rejected. listWindows and the arm-cancel methods do not read params.
+    /// Methods whose only target is an optional selector (plus getTree and screenshot) succeed when params are omitted and reject a wrong JSON type.
     /// </remarks>
     private static readonly Dictionary<string, (string? Missing, string? WrongType)> Expected = new(StringComparer.Ordinal)
     {
         [ProtocolMethods.Handshake] = (GraftErrorCodes.HandshakeRejected, GraftErrorCodes.HandshakeRejected),
-        [ProtocolMethods.GetTree] = (null, null),
+        [ProtocolMethods.GetTree] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ListWindows] = (null, null),
         [ProtocolMethods.SwitchWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.InvokeOpeningWindow] = (null, GraftErrorCodes.SelectorInvalid),
-        [ProtocolMethods.Screenshot] = (null, null),
+        [ProtocolMethods.Screenshot] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Invoke] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.RightClick] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.DoubleClick] = (null, GraftErrorCodes.SelectorInvalid),
@@ -164,6 +164,143 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         Assert.False(response.Ok);
         Assert.Equal(code, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// Requests with null or whitespace id or method are rejected with selector.invalid instead of throwing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken
+    ///
+    /// Steps:
+    /// - Send raw JSON requests with explicit null id, whitespace id, null method, and empty method
+    ///
+    /// Expected:
+    /// - Every response has ok=false, code selector.invalid, and a non-null Id
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"v":1,"id":null,"method":"listWindows"}""", "")]
+    [InlineData("""{"v":1,"id":"   ","method":"listWindows"}""", "")]
+    [InlineData("""{"v":1,"id":"3","method":null}""", "3")]
+    [InlineData("""{"v":1,"id":"4","method":""}""", "4")]
+    public async Task NullOrWhitespaceIdOrMethod_ReturnsSelectorInvalid(string rawJson, string expectedId)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        await Graft.Protocol.Framing.FrameIO.WriteAsync(client, System.Text.Encoding.UTF8.GetBytes(rawJson));
+        var response = await Graft.Protocol.Framing.JsonMessageCodec.ReadResponseAsync(client);
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+        Assert.Equal(expectedId, response.Id);
+    }
+
+    /// <summary>
+    /// Non-object JSON params are rejected with selector.invalid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken
+    ///
+    /// Steps:
+    /// - Send screenshot with a JSON array payload
+    ///
+    /// Expected:
+    /// - Response ok=false with selector.invalid
+    /// </remarks>
+    [Fact]
+    public async Task NonObjectParams_ReturnsSelectorInvalid()
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse("[1, 2, 3]");
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.Screenshot, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// Negative indexes, negative row/column values, and empty selectMany indexes are rejected with selector.invalid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Each case supplies a JSON payload with a negative index/row/column or empty indexes array
+    ///
+    /// Steps:
+    /// - Handshake then send the method with the invalid payload
+    ///
+    /// Expected:
+    /// - Every case returns ok=false with selector.invalid
+    /// </remarks>
+    [Theory]
+    [InlineData(ProtocolMethods.ScrollIntoView, """{"automationId":"List","index":-1}""")]
+    [InlineData(ProtocolMethods.Select, """{"automationId":"List","index":-1}""")]
+    [InlineData(ProtocolMethods.SelectMany, """{"automationId":"List","indexes":[]}""")]
+    [InlineData(ProtocolMethods.SelectMany, """{"automationId":"List","indexes":[0,-2]}""")]
+    [InlineData(ProtocolMethods.GetCellText, """{"automationId":"Grid","row":-1,"column":0}""")]
+    [InlineData(ProtocolMethods.GetCellText, """{"automationId":"Grid","row":0,"column":-1}""")]
+    public async Task NegativeIndexOrEmptyIndexes_ReturnsSelectorInvalid(string method, string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(method, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// selectRow accepts an empty string value to match empty DataGrid cells.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - JSON payload with columnKey="Name" and value=""
+    ///
+    /// Steps:
+    /// - Call RequestParamsReader.ReadSelectRow
+    ///
+    /// Expected:
+    /// - Parsed value is string.Empty without throwing
+    /// </remarks>
+    [Fact]
+    public void ReadSelectRow_AllowsEmptyValue()
+    {
+        using var doc = JsonDocument.Parse("""{"automationId":"Grid","columnKey":"Name","value":""}""");
+
+        var (_, columnKey, value) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadSelectRow(doc.RootElement);
+
+        Assert.Equal("Name", columnKey);
+        Assert.Equal(string.Empty, value);
+    }
+
+    /// <summary>
+    /// drag accepts toRuntimeId as the destination target without requiring text selector fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - JSON payload setting runtimeId and toRuntimeId only
+    ///
+    /// Steps:
+    /// - Call RequestParamsReader.ReadDrag
+    ///
+    /// Expected:
+    /// - Destination selector carries RuntimeId=42
+    /// </remarks>
+    [Fact]
+    public void ReadDrag_AcceptsToRuntimeId()
+    {
+        using var doc = JsonDocument.Parse("""{"runtimeId":7,"toRuntimeId":42}""");
+
+        var (from, to) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(doc.RootElement);
+
+        Assert.Equal(7, from.RuntimeId);
+        Assert.Equal(42, to.RuntimeId);
     }
 
     private static RequestMessage Request(string method, JsonElement? parameters, string id) =>
