@@ -983,6 +983,87 @@ public sealed class ElementQuery
     public Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default) => WaitForCoreAsync(recordSuccess: true, cancellationToken);
 
     /// <summary>
+    /// Waits until the element is present and returns its display text (<see cref="TreeNode.Name"/>).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The element name/text.</returns>
+    public async Task<string> GetTextAsync(CancellationToken cancellationToken = default)
+    {
+        var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
+        return node.Name;
+    }
+
+    /// <summary>
+    /// Waits until the element is present and returns its value (<see cref="TreeNode.Value"/>).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The element value, or <see langword="null"/> when unavailable.</returns>
+    public async Task<string?> GetValueAsync(CancellationToken cancellationToken = default)
+    {
+        var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
+        return node.Value;
+    }
+
+    /// <summary>
+    /// Counts all elements currently matching this query (including chained relative steps).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The number of matched nodes in the current visual tree snapshot.</returns>
+    public async Task<int> CountAsync(CancellationToken cancellationToken = default)
+    {
+        var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
+        return ResolveAllNodes(tree.Root).Count;
+    }
+
+    /// <summary>
+    /// Returns whether the element is currently present and visible (without waiting).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if found and visible; <see langword="false"/> if not found or hidden.</returns>
+    public async Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default)
+    {
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => IsVisibleAsync(cancellationToken)).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
+            var node = ResolveNode(tree.Root);
+            return node.Visible;
+        }
+        catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the element is currently present and enabled (without waiting).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if found and enabled; <see langword="false"/> if not found or disabled.</returns>
+    public async Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default)
+    {
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => IsEnabledAsync(cancellationToken)).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
+            var node = ResolveNode(tree.Root);
+            return node.Enabled;
+        }
+        catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Waits until the element is present (<see cref="WaitForAsync"/> / ExpectTimeout), then captures a PNG clip of it.
     /// Open ToolTips and Popup overlays of this element or its descendants are composited in screen space.
     /// </summary>
@@ -1807,6 +1888,52 @@ public sealed class ElementQuery
         }
 
         return node;
+    }
+
+    private IReadOnlyList<TreeNode> ResolveAllNodes(TreeNode root)
+    {
+        var nodes = TreeSelector.ResolveAll(root, _selector);
+        for (var i = 0; i < _relativeSteps.Count && nodes.Count > 0; )
+        {
+            var step = _relativeSteps[i];
+            var nth = i + 1 < _relativeSteps.Count && _relativeSteps[i + 1] is NthStep n ? n.Index : (int?)null;
+            var next = new List<TreeNode>();
+            switch (step)
+            {
+                case ChildStep child:
+                    foreach (var current in nodes)
+                    {
+                        next.AddRange(TreeSelector.ResolveChildren(current, child.Selector, nth));
+                    }
+
+                    i += nth is null ? 1 : 2;
+                    break;
+                case SiblingStep sibling:
+                    foreach (var current in nodes)
+                    {
+                        next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector, nth));
+                    }
+
+                    i += nth is null ? 1 : 2;
+                    break;
+                case NthStep alone:
+                    if (alone.Index >= 0 && alone.Index < nodes.Count)
+                    {
+                        next.Add(nodes[alone.Index]);
+                    }
+
+                    i++;
+                    break;
+                default:
+                    next.AddRange(nodes);
+                    i++;
+                    break;
+            }
+
+            nodes = next;
+        }
+
+        return nodes;
     }
 
     private ElementQuery ReplaceLastRelative(RelativeStep step)

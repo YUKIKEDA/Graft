@@ -38,6 +38,32 @@ public static class SelectorScoring
     }
 
     /// <summary>
+    /// Returns all nodes tied for the best score at or above the threshold in tree order,
+    /// or an empty list when nothing matches (or <see cref="SelectorQuery.Nth"/> is out of range).
+    /// </summary>
+    /// <param name="root">Tree root.</param>
+    /// <param name="query">Selector fields.</param>
+    /// <returns>Matching nodes in tree order.</returns>
+    /// <exception cref="SelectorMatchException">The query is invalid.</exception>
+    public static IReadOnlyList<TreeNode> ResolveAll(TreeNode root, SelectorQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(query);
+        var tied = FindBestTies(root, query);
+        if (tied.Count == 0)
+        {
+            return [];
+        }
+
+        if (query.Nth is { } nth)
+        {
+            return nth < tied.Count ? [tied[nth].Node] : [];
+        }
+
+        return tied.Select(t => t.Node).ToList();
+    }
+
+    /// <summary>
     /// Returns where <paramref name="node"/> sits among the best-score ties, in tree order.
     /// </summary>
     /// <param name="root">Tree root.</param>
@@ -125,6 +151,17 @@ public static class SelectorScoring
 
     private static List<(TreeNode Node, int Score)> BestTies(TreeNode root, SelectorQuery query)
     {
+        var tied = FindBestTies(root, query);
+        if (tied.Count == 0)
+        {
+            throw new SelectorMatchException(GraftErrorCodes.ElementNotFound, "No element scored at or above the selector threshold.");
+        }
+
+        return tied;
+    }
+
+    private static List<(TreeNode Node, int Score)> FindBestTies(TreeNode root, SelectorQuery query)
+    {
         if (!query.HasCriterion)
         {
             throw new SelectorMatchException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
@@ -140,7 +177,7 @@ public static class SelectorScoring
         var qualifying = candidates.Where(c => c.Score >= SelectorWeights.Threshold).OrderByDescending(c => c.Score).ToList();
         if (qualifying.Count == 0)
         {
-            throw new SelectorMatchException(GraftErrorCodes.ElementNotFound, "No element scored at or above the selector threshold.");
+            return [];
         }
 
         var bestScore = qualifying[0].Score;
