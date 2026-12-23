@@ -46,10 +46,8 @@ public sealed class WindowsE2ETests
             try
             {
                 await app.GetByName(name).Nth(0).InvokeAsync();
-                await Task.Delay(1000);
+                var extra = await GalleryNav.WaitForExtraWindowAsync(app, TimeSpan.FromSeconds(5));
                 await GalleryNav.ShotAsync(app);
-                var windows = await app.ListWindowsAsync();
-                var extra = windows.Windows.FirstOrDefault(w => w.AutomationId != "MainWindow");
                 if (extra is not null)
                 {
                     await app.SwitchToWindowAsync(extra.WindowId);
@@ -111,7 +109,7 @@ public sealed class WindowsE2ETests
         try
         {
             await app.GetByName("Sandbox").Nth(0).InvokeAsync();
-            await Task.Delay(800);
+            _ = await GalleryNav.WaitForExtraWindowAsync(app, TimeSpan.FromSeconds(5));
             await GalleryNav.ShotAsync(app);
         }
         catch (GraftException)

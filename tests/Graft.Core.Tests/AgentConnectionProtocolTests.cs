@@ -110,13 +110,16 @@ public sealed class AgentConnectionProtocolTests
     {
         var pipeName = NewPipeName();
         var calls = 0;
+        var slowRequestReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowSlowResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = RunFakeAgentAsync(
             pipeName,
             async (stream, request) =>
             {
                 if (Interlocked.Increment(ref calls) == 1)
                 {
-                    await Task.Delay(500);
+                    slowRequestReceived.TrySetResult();
+                    await allowSlowResponse.Task.WaitAsync(TimeSpan.FromSeconds(5));
                     await JsonMessageCodec.WriteResponseAsync(
                         stream,
                         new ResponseMessage
@@ -144,11 +147,15 @@ public sealed class AgentConnectionProtocolTests
 
         await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
 
-        using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+        using (var cts = new CancellationTokenSource())
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.InvokeAsync("slow", cts.Token));
+            var slowTask = connection.InvokeAsync("slow", cts.Token);
+            await slowRequestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cts.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slowTask);
         }
 
+        allowSlowResponse.TrySetResult();
         await connection.InvokeAsync("fast");
 
         await connection.DisposeAsync();
