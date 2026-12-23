@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: Mandatory grill-if-needed → Issue → branch → work → PR → human merge workflow
-alwaysApply: true
 ---
 
 # Workflow
@@ -9,7 +9,7 @@ Human source of truth: `CONTRIBUTING.md`.
 
 ## Required order
 
-1. **Grill if needed (before the first Issue):** when the work has branching design or API decisions. Skill: [`.agents/skills/grilling/SKILL.md`](../../.agents/skills/grilling/SKILL.md). Skip when the Issue already has acceptance criteria and matches `docs/design.md`
+1. **Grill if needed (before the first Issue):** when the work has branching design or API decisions. Skill: [`.agents/skills/grilling/SKILL.md`](../skills/grilling/SKILL.md). Skip when the Issue already has acceptance criteria and matches `docs/design.md`
 2. Create a GitHub Issue from a template (blank issues are disabled). Pick the template by the Conventional Commits type of the work; the template sets the label (see "Issue templates and labels" below)
 3. **Grill again if needed** and fold answers into the Issue body, or checklists
 4. Create branch `type/<issue-number>-<slug>`

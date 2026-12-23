@@ -1,14 +1,14 @@
 ---
+trigger: always_on
 description: Engineering standards — layout, TFM, analyzers, local build gate
-alwaysApply: true
 ---
 
 # Engineering
 
 Coding details: [`docs/conventions.md`](../../docs/conventions.md), and:
 
-- [`.cursor/rules/csharp-tooling.mdc`](csharp-tooling.mdc)
-- [`.cursor/rules/testing.mdc`](testing.mdc)
+- [`.agents/rules/csharp-tooling.md`](csharp-tooling.md)
+- [`.agents/rules/testing.md`](testing.md)
 
 Human process: `CONTRIBUTING.md`. Local gate: `./build.ps1`.
 
@@ -26,9 +26,9 @@ Human process: `CONTRIBUTING.md`. Local gate: `./build.ps1`.
 - Libraries default to `net8.0`. WPF projects use `net8.0-windows`
 - Nullable is enabled. `TreatWarningsAsErrors` is false. StyleCop stays at warning severity
 - Format with CSharpier (`dotnet csharpier`). Do not switch the gate to `dotnet format`
-- Public API under `src/` needs XML docs (warning). See `csharp-tooling.mdc`
-- Every Fact/Theory has `summary` and `remarks` with the headings Preconditions / Steps / Expected, written in English. See `testing.mdc`
-- Comments and XML docs are English. See [`.cursor/skills/english-writing/SKILL.md`](../skills/english-writing/SKILL.md)
+- Public API under `src/` needs XML docs (warning). See `csharp-tooling.md`
+- Every Fact/Theory has `summary` and `remarks` with the headings Preconditions / Steps / Expected, written in English. See `testing.md`
+- Comments and XML docs are English. See [`.agents/skills/english-writing/SKILL.md`](../skills/english-writing/SKILL.md)
 
 ## Verification gate
 

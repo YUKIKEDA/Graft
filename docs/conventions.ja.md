@@ -2,7 +2,7 @@
 
 # 規約
 
-エージェントも強制するコーディングの詳細は [`.cursor/rules/csharp-tooling.mdc`](../.cursor/rules/csharp-tooling.mdc) と [`.cursor/rules/testing.mdc`](../.cursor/rules/testing.mdc) にある。製品の振る舞いは [`docs/design.md`](design.md) にある。
+エージェントも強制するコーディングの詳細は [`.agents/rules/csharp-tooling.md`](../.agents/rules/csharp-tooling.md) と [`.agents/rules/testing.md`](../.agents/rules/testing.md) にある。製品の振る舞いは [`docs/design.md`](design.md) にある。
 
 ## 配置
 

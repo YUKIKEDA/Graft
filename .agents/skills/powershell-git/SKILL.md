@@ -14,7 +14,7 @@ Any `git commit`, `git push`, or `gh pr create` in this repository on Windows.
 
 ## Rules
 
-1. Read `.cursor/rules/powershell-shell.mdc`, `.cursor/rules/conventional-commits.mdc`, and `.cursor/rules/pull-requests.mdc`.
+1. Read `.agents/rules/powershell-shell.md`, `.agents/rules/conventional-commits.md`, and `.agents/rules/pull-requests.md`.
 2. Never use bash heredoc (`cat <<'EOF'`).
 3. Always quote `'@{u}'` if you need upstream ref.
 4. Draft Conventional Commits messages (`type(scope): subject`, English subject).

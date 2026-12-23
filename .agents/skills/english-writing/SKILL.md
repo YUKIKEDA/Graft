@@ -12,7 +12,7 @@ description: >-
 
 Read this before writing. When a review corrects wording, add the general rule here in the same change. Do not leave it in chat. Do not repeat a finding that is already written here.
 
-The language policy is [`docs/language.md`](../../../docs/language.md) and [`.cursor/rules/language.mdc`](../../rules/language.mdc).
+The language policy is [`docs/language.md`](../../../docs/language.md) and [`.agents/rules/language.md`](../../rules/language.md).
 
 ## Sentence shape
 
@@ -30,7 +30,7 @@ The language policy is [`docs/language.md`](../../../docs/language.md) and [`.cu
 ## Test names and remarks
 
 - Method names: `{Target}_{Scenario}_{Expected}` in PascalCase
-- Remarks use the headings Preconditions, Steps, and Expected. See [`.cursor/rules/testing.mdc`](../../rules/testing.mdc)
+- Remarks use the headings Preconditions, Steps, and Expected. See [`.agents/rules/testing.md`](../../rules/testing.md)
 - Write the remarks in English. Name the actual input and the actual check
 
 ## Exception messages
@@ -63,7 +63,7 @@ Words to avoid:
 
 ## Writing the Japanese translations
 
-The Japanese `*.ja.md` files use the Japanese column of the terminology table above. Use plain form (常体), natural Japanese, and keep identifiers and code in English. The vendored skill [`.agents/skills/natural-japanese`](../../../.agents/skills/natural-japanese/SKILL.md) can check the wording.
+The Japanese `*.ja.md` files use the Japanese column of the terminology table above. Use plain form (常体), natural Japanese, and keep identifiers and code in English. The vendored skill [`.agents/skills/natural-japanese`](../natural-japanese/SKILL.md) can check the wording.
 
 ## After a review
 

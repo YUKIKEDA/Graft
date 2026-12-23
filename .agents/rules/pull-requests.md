@@ -1,6 +1,6 @@
 ---
+trigger: always_on
 description: PR title/body must follow the repo pull request template
-alwaysApply: true
 ---
 
 # Pull requests
@@ -19,7 +19,7 @@ Follow `.github/pull_request_template.md` exactly — same section headings:
 4. `## Risk / Rollback`
 5. `## Checklist`
 
-- Write the title and body in **English** (`.cursor/rules/language.mdc`).
+- Write the title and body in **English** (`.agents/rules/language.md`).
 - Empty optional fields: write `N/A`, do not delete the section.
 - When using `gh pr create`, pass a body that matches this template (PowerShell here-string; see `powershell-shell` rule).
 - Do not invent alternate section names.
