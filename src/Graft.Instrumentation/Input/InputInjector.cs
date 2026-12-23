@@ -92,13 +92,7 @@ public static class InputInjector
         MoveTo(fromScreenX, fromScreenY);
         var (fromAbsX, fromAbsY) = ToAbsolute(fromScreenX, fromScreenY);
         var (toAbsX, toAbsY) = ToAbsolute(toScreenX, toScreenY);
-        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
-
-        Send([CreateMouse(fromAbsX, fromAbsY, moveAbsolute | NativeMethods.MouseEventFLeftDown)]);
-        Thread.Sleep(30);
-        Send([CreateMouse(toAbsX, toAbsY, moveAbsolute)]);
-        Thread.Sleep(30);
-        Send([CreateMouse(toAbsX, toAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
+        DragCore(fromAbsX, fromAbsY, toAbsX, toAbsY, Send, Thread.Sleep);
     }
 
     /// <summary>
@@ -127,15 +121,7 @@ public static class InputInjector
             return;
         }
 
-        var inputs = new NativeMethods.INPUT[text.Length * 2];
-        var index = 0;
-        foreach (var ch in text)
-        {
-            inputs[index++] = CreateUnicodeKey(ch, keyUp: false);
-            inputs[index++] = CreateUnicodeKey(ch, keyUp: true);
-        }
-
-        Send(inputs);
+        Send(BuildTypeTextInputs(text));
     }
 
     /// <summary>
@@ -173,6 +159,103 @@ public static class InputInjector
         Send(inputs);
     }
 
+    /// <summary>
+    /// Sends the drag mouse sequence and releases the left button in a best-effort <see langword="finally"/> block if it was pressed.
+    /// </summary>
+    internal static void DragCore(int fromAbsX, int fromAbsY, int toAbsX, int toAbsY, Action<NativeMethods.INPUT[]> send, Action<int> sleep)
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        var leftDownSent = false;
+        var currentAbsX = fromAbsX;
+        var currentAbsY = fromAbsY;
+
+        send([CreateMouse(fromAbsX, fromAbsY, moveAbsolute | NativeMethods.MouseEventFLeftDown)]);
+        leftDownSent = true;
+        try
+        {
+            sleep(30);
+            send([CreateMouse(toAbsX, toAbsY, moveAbsolute)]);
+            currentAbsX = toAbsX;
+            currentAbsY = toAbsY;
+            sleep(30);
+            send([CreateMouse(toAbsX, toAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
+            leftDownSent = false;
+        }
+        finally
+        {
+            if (leftDownSent)
+            {
+                try
+                {
+                    send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
+                }
+                catch
+                {
+                    // Best-effort release so the original exception is never masked.
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Builds Win32 keyboard input events for <paramref name="text"/>, normalizing line endings to
+    /// <c>VK_RETURN</c> and keeping UTF-16 surrogate pairs paired as high-down, low-down, high-up, low-up.
+    /// </summary>
+    internal static NativeMethods.INPUT[] BuildTypeTextInputs(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var inputs = new List<NativeMethods.INPUT>(text.Length * 2);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch is '\r' or '\n')
+            {
+                if (ch == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    i++;
+                }
+
+                inputs.Add(CreateVk(NativeMethods.VkReturn, keyUp: false, extended: false));
+                inputs.Add(CreateVk(NativeMethods.VkReturn, keyUp: true, extended: false));
+                continue;
+            }
+
+            if (char.IsHighSurrogate(ch) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                var low = text[i + 1];
+                inputs.Add(CreateUnicodeKey(ch, keyUp: false));
+                inputs.Add(CreateUnicodeKey(low, keyUp: false));
+                inputs.Add(CreateUnicodeKey(ch, keyUp: true));
+                inputs.Add(CreateUnicodeKey(low, keyUp: true));
+                i++;
+                continue;
+            }
+
+            inputs.Add(CreateUnicodeKey(ch, keyUp: false));
+            inputs.Add(CreateUnicodeKey(ch, keyUp: true));
+        }
+
+        return inputs.ToArray();
+    }
+
+    /// <summary>
+    /// Maps a screen pixel to the 0..65535 range used by <c>MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK</c>,
+    /// relative to the whole virtual desktop (secondary monitors and negative origins included).
+    /// </summary>
+    internal static (int AbsX, int AbsY) NormalizeToVirtualDesktop(int screenX, int screenY, int left, int top, int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+        {
+            throw CreateFailed($"Virtual desktop dimensions are invalid ({width}x{height}).");
+        }
+
+        var spanX = Math.Max(1, width - 1);
+        var spanY = Math.Max(1, height - 1);
+        var absX = (int)Math.Round((screenX - left) * 65535.0 / spanX);
+        var absY = (int)Math.Round((screenY - top) * 65535.0 / spanY);
+        return (Math.Clamp(absX, 0, 65535), Math.Clamp(absY, 0, 65535));
+    }
+
     private static void Click(int screenX, int screenY, uint downFlag, uint upFlag)
     {
         if (!NativeMethods.SetCursorPos(screenX, screenY))
@@ -197,19 +280,6 @@ public static class InputInjector
             NativeMethods.GetSystemMetrics(NativeMethods.SmCxVirtualScreen),
             NativeMethods.GetSystemMetrics(NativeMethods.SmCyVirtualScreen)
         );
-
-    /// <summary>
-    /// Maps a screen pixel to the 0..65535 range used by <c>MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK</c>,
-    /// relative to the whole virtual desktop (secondary monitors and negative origins included).
-    /// </summary>
-    internal static (int AbsX, int AbsY) NormalizeToVirtualDesktop(int screenX, int screenY, int left, int top, int width, int height)
-    {
-        var spanX = Math.Max(1, width - 1);
-        var spanY = Math.Max(1, height - 1);
-        var absX = (int)Math.Round((screenX - left) * 65535.0 / spanX);
-        var absY = (int)Math.Round((screenY - top) * 65535.0 / spanY);
-        return (Math.Clamp(absX, 0, 65535), Math.Clamp(absY, 0, 65535));
-    }
 
     private static void Send(NativeMethods.INPUT[] inputs)
     {
