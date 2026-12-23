@@ -95,7 +95,18 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Tree result from the agent.</returns>
     /// <exception cref="GraftException">RPC failed or result missing.</exception>
-    public async Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default)
+    public Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default) =>
+        GetTreeAsync(maxDepth: null, maxNodes: null, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>getTree</c> with optional depth / maxNodes limits.
+    /// </summary>
+    /// <param name="maxDepth">Maximum visual-tree depth, or <see langword="null"/> to use the agent default.</param>
+    /// <param name="maxNodes">Maximum node count, or <see langword="null"/> to use the agent default.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Tree result from the agent.</returns>
+    /// <exception cref="GraftException">RPC failed or result missing.</exception>
+    public async Task<GetTreeResult> GetTreeAsync(int? maxDepth, int? maxNodes, CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         var response = await SendAsync(
@@ -104,7 +115,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     V = ProtocolVersion.Current,
                     Id = NextId(),
                     Method = ProtocolMethods.GetTree,
-                    Params = JsonMessageCodec.SerializeParams(new GetTreeParams { Depth = 25, MaxNodes = 2000 }),
+                    Params = JsonMessageCodec.SerializeParams(new GetTreeParams { Depth = maxDepth, MaxNodes = maxNodes }),
                 },
                 cancellationToken
             )
