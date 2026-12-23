@@ -23,6 +23,16 @@ internal sealed partial class AgentPipeServer
 
     private DispatchResult Dispatch(RequestMessage request, bool handshaken)
     {
+        if (string.IsNullOrWhiteSpace(request.Id))
+        {
+            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), false, null);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Method))
+        {
+            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), false, null);
+        }
+
         if (request.V != ProtocolVersion.Current)
         {
             var message =
@@ -71,12 +81,30 @@ internal sealed partial class AgentPipeServer
         {
             var options = RequestParamsReader.ReadScreenshotOptions(request.Params);
             var capture = provider.Capture(options);
+            if (capture.PngBytes is not { Length: > 0 })
+            {
+                return (Error(request.Id, GraftErrorCodes.ActionFailed, "Screenshot capture returned empty image data."), false, null);
+            }
+
+            if (capture.Meta.ByteLength != capture.PngBytes.Length)
+            {
+                return (
+                    Error(
+                        request.Id,
+                        GraftErrorCodes.ActionFailed,
+                        $"Screenshot byteLength mismatch: meta={capture.Meta.ByteLength}, frame={capture.PngBytes.Length}."
+                    ),
+                    false,
+                    null
+                );
+            }
+
             var resultJson = JsonSerializer.SerializeToElement(capture.Meta, JsonMessageCodec.Options);
             return (Ok(request.Id, resultJson), false, capture.PngBytes);
         }
         catch (Exception ex)
         {
-            return (MapScreenshot(request, ex), false, null);
+            return (MapStandard(request, ex), false, null);
         }
     }
 
@@ -171,7 +199,7 @@ internal sealed partial class AgentPipeServer
                     invoker =>
                     {
                         var (from, to) = RequestParamsReader.ReadDrag(request.Params);
-                        invoker.Drag(from, ElementSelector.FromQuery(to));
+                        invoker.Drag(from, to);
                     }
                 ),
             [ProtocolMethods.ClickAt] = (server, request) =>
@@ -382,7 +410,16 @@ internal sealed partial class AgentPipeServer
                     request,
                     () =>
                     {
-                        DialogArm.OpenFile.ArmPath(RequestParamsReader.ReadDialogPath(request.Params));
+                        var paths = RequestParamsReader.ReadDialogPaths(request.Params);
+                        if (paths.Length == 1)
+                        {
+                            DialogArm.OpenFile.ArmPath(paths[0]);
+                        }
+                        else
+                        {
+                            DialogArm.OpenFile.ArmPaths(paths);
+                        }
+
                         return Ok(request.Id);
                     },
                     MapResolveOnly
@@ -446,6 +483,16 @@ internal sealed partial class AgentPipeServer
                         return Ok(request.Id);
                     },
                     MapMessageBox
+                ),
+            [ProtocolMethods.GetLastMessageBox] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var capture = MessageBoxArm.LastCapture;
+                        return Ok(request.Id, capture is null ? null : JsonMessageCodec.SerializeParams(capture));
+                    },
+                    MapAllFailed
                 ),
         };
     }
@@ -534,10 +581,11 @@ internal sealed partial class AgentPipeServer
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
 
-    // getTree reports resolve failures as action.failed. ReadGetTreeOptions already swallows a bad payload.
+    // getTree reports resolve failures as action.failed, while invalid params return selector.invalid.
     private static ResponseMessage MapActionOnly(RequestMessage request, Exception ex) =>
         ex switch
         {
+            InvalidParamsException invalid => Error(request.Id, GraftErrorCodes.SelectorInvalid, invalid.Message),
             ElementActionException action => Error(request.Id, action.Code, action.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
@@ -553,16 +601,6 @@ internal sealed partial class AgentPipeServer
 
     // listWindows and arm-cancel report every failure as action.failed.
     private static ResponseMessage MapAllFailed(RequestMessage request, Exception ex) => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message);
-
-    private static ResponseMessage MapScreenshot(RequestMessage request, Exception ex)
-    {
-        if (ex is InvalidOperationException && ex.Message.Contains("Main window", StringComparison.OrdinalIgnoreCase))
-        {
-            return Error(request.Id, GraftErrorCodes.WindowNotFound, ex.Message);
-        }
-
-        return MapStandard(request, ex);
-    }
 
     private static ResponseMessage MapMessageBox(RequestMessage request, Exception ex) =>
         ex switch

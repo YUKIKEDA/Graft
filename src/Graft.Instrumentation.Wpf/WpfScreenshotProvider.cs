@@ -54,16 +54,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private ScreenshotCapture CaptureOnUiThread(ScreenshotOptions options)
     {
-        Window window;
-        try
-        {
-            window = _windows.GetTargetWindow();
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new InvalidOperationException(ex.Message, ex);
-        }
-
+        var window = _windows.GetTargetWindow();
         window.UpdateLayout();
 
         if (!options.HasElementSelector)

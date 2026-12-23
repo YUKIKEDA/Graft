@@ -65,7 +65,7 @@ public static class TreeSelector
             throw new GraftException(GraftErrorCodes.ElementNotFound, "Current element has no parent; cannot resolve sibling.");
         }
 
-        var siblings = parent.Children.Where(c => !ReferenceEquals(c, node) && c.RuntimeId != node.RuntimeId).ToList();
+        var siblings = parent.Children.Where(c => !SameNode(c, node)).ToList();
         return ResolveAmong(siblings, selector, nth, "sibling");
     }
 
@@ -83,6 +83,37 @@ public static class TreeSelector
 
         return SelectorScoring.Score(node, selector.ToQuery(), ancestorAutomationIds);
     }
+
+    internal static IReadOnlyList<string>? FindAncestors(TreeNode root, TreeNode target)
+    {
+        List<string>? found = null;
+        void Walk(TreeNode node, List<string> ancestors)
+        {
+            if (found is not null)
+            {
+                return;
+            }
+
+            if (SameNode(node, target))
+            {
+                found = ancestors;
+                return;
+            }
+
+            var next = new List<string>(ancestors) { node.AutomationId };
+            foreach (var child in node.Children)
+            {
+                Walk(child, next);
+            }
+        }
+
+        Walk(root, []);
+        return found;
+    }
+
+    internal static bool SameNode(TreeNode a, TreeNode b) =>
+        ReferenceEquals(a, b)
+        || (a.RuntimeId != 0 && a.RuntimeId == b.RuntimeId && string.Equals(a.AutomationId, b.AutomationId, StringComparison.Ordinal));
 
     private static TreeNode ResolveAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth, string label)
     {
@@ -143,8 +174,4 @@ public static class TreeSelector
 
         return false;
     }
-
-    private static bool SameNode(TreeNode a, TreeNode b) =>
-        ReferenceEquals(a, b)
-        || (a.RuntimeId != 0 && a.RuntimeId == b.RuntimeId && string.Equals(a.AutomationId, b.AutomationId, StringComparison.Ordinal));
 }
