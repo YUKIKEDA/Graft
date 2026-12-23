@@ -76,6 +76,32 @@ public sealed class MainWindowE2ETests
     }
 
     /// <summary>
+    /// setValue flushes a LostFocus-bound TextBox source immediately without moving focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - SampleBoundTextBox binds Text TwoWay with UpdateSourceTrigger=LostFocus to LostFocusBindingHost DataContext
+    /// - SampleBoundTextMirror binds Text to the same property
+    ///
+    /// Steps:
+    /// - Launch sample
+    /// - GetByAutomationId("SampleBoundTextBox").SetValueAsync("flushed-via-graft")
+    /// - GetByAutomationId("SampleBoundTextMirror").ExpectNameAsync("flushed-via-graft")
+    ///
+    /// Expected:
+    /// - Bound mirror updates immediately without moving focus away from SampleBoundTextBox
+    /// </remarks>
+    [Fact]
+    public async Task SetValue_LostFocusBoundTextBox_UpdatesBindingSourceWithoutFocusChange()
+    {
+        await using var app = await SampleWpfLaunch.LaunchAsync();
+
+        const string value = "flushed-via-graft";
+        await app.GetByAutomationId("SampleBoundTextBox").SetValueAsync(value);
+        await app.GetByAutomationId("SampleBoundTextMirror").ExpectNameAsync(value);
+    }
+
+    /// <summary>
     /// toggle flips SampleCheckBox Content from Off to On.
     /// </summary>
     /// <remarks>

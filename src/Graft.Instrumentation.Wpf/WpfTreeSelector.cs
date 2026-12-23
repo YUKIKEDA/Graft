@@ -1,7 +1,5 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -74,7 +72,7 @@ internal sealed class WpfTreeSelector : ITreeSelector
             {
                 item.IsSelected = true;
                 item.BringIntoView();
-                item.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+                WpfDispatch.Idle(item);
                 return;
             }
 
@@ -87,7 +85,8 @@ internal sealed class WpfTreeSelector : ITreeSelector
             }
 
             item.IsExpanded = true;
-            item.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+            item.UpdateLayout();
+            WpfItemContainers.WaitForContainersGenerated(item);
             current = item;
         }
     }
@@ -104,28 +103,8 @@ internal sealed class WpfTreeSelector : ITreeSelector
         return treeView;
     }
 
-    private static TreeViewItem FindTreeItem(ItemsControl parent, string automationId, string path)
-    {
-        foreach (var item in parent.Items)
-        {
-            var container = item as TreeViewItem ?? parent.ItemContainerGenerator.ContainerFromItem(item) as TreeViewItem;
-            if (container is null)
-            {
-                continue;
-            }
-
-            var id = AutomationProperties.GetAutomationId(container);
-            if (string.Equals(id, automationId, StringComparison.Ordinal))
-            {
-                return container;
-            }
-        }
-
-        throw new ElementResolveException(
-            GraftErrorCodes.ElementNotFound,
-            $"Tree item '{automationId}' was not found under current node for path '{path}'."
-        );
-    }
+    private static TreeViewItem FindTreeItem(ItemsControl parent, string automationId, string path) =>
+        WpfItemContainers.FindUniqueContainer<TreeViewItem>(parent, automationId, "Tree", path);
 
     private static string[] SplitPath(string path)
     {

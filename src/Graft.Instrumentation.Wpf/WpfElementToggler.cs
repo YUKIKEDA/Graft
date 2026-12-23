@@ -56,10 +56,33 @@ internal sealed class WpfElementToggler : IElementToggler
             return;
         }
 
-        // Radio: select (do not flip off). Prefer native before peer Toggle.
+        // Radio: select (do not flip off). Fire Click and Command so MVVM bindings run.
         if (element is RadioButton radioButton)
         {
-            radioButton.IsChecked = true;
+            if (radioButton.IsChecked != true)
+            {
+                radioButton.IsChecked = true;
+                FireClickAndCommand(radioButton);
+            }
+
+            WpfDispatch.Idle(radioButton);
+            return;
+        }
+
+        // ToggleButton (including CheckBox): IToggleProvider.Toggle() calls OnToggle() without
+        // OnClick(), bypassing Click handlers and Command bindings. Update IsChecked and fire both.
+        if (element is ToggleButton toggleButton)
+        {
+            toggleButton.IsChecked = toggleButton.IsThreeState
+                ? toggleButton.IsChecked switch
+                {
+                    false => true,
+                    true => null,
+                    null => false,
+                }
+                : toggleButton.IsChecked != true;
+            FireClickAndCommand(toggleButton);
+            WpfDispatch.Idle(toggleButton);
             return;
         }
 
@@ -68,13 +91,16 @@ internal sealed class WpfElementToggler : IElementToggler
             return;
         }
 
-        if (element is ToggleButton toggleButton)
-        {
-            toggleButton.IsChecked = toggleButton.IsChecked != true;
-            return;
-        }
-
         WpfInputInjection.LeftClickElement(element);
+    }
+
+    private static void FireClickAndCommand(ButtonBase button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+        if (button.Command is { } command && command.CanExecute(button.CommandParameter))
+        {
+            command.Execute(button.CommandParameter);
+        }
     }
 
     private static bool TryToggleViaAutomationPeer(FrameworkElement element)

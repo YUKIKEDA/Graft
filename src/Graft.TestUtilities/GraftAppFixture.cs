@@ -32,6 +32,7 @@ namespace Graft.TestUtilities;
 public abstract class GraftAppFixture : IAsyncLifetime
 {
     private IAsyncDisposable? _owned;
+    private Func<GraftSession, CancellationToken, Task>? _resetHandler;
 
     /// <summary>
     /// Gets the launched session. Available after the collection has started.
@@ -51,6 +52,29 @@ public abstract class GraftAppFixture : IAsyncLifetime
         var options = CreateLaunchOptions();
         ArgumentNullException.ThrowIfNull(options);
         _owned = await LaunchAsync(options, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Registers an opt-in callback executed by <see cref="ResetAsync"/> between tests sharing this fixture.
+    /// </summary>
+    /// <param name="resetHandler">Reset callback, or <see langword="null"/> to clear it.</param>
+    public void ConfigureReset(Func<GraftSession, CancellationToken, Task>? resetHandler) => _resetHandler = resetHandler;
+
+    /// <summary>
+    /// Resets application state between test cases sharing this fixture.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when reset finishes.</returns>
+    /// <exception cref="InvalidOperationException">The fixture has no active <see cref="GraftSession"/>.</exception>
+    public async Task ResetAsync(CancellationToken cancellationToken = default)
+    {
+        var session = Session;
+        if (_resetHandler is { } handler)
+        {
+            await handler(session, cancellationToken).ConfigureAwait(false);
+        }
+
+        await OnResetAsync(session, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -78,6 +102,14 @@ public abstract class GraftAppFixture : IAsyncLifetime
     /// </summary>
     /// <returns>Options passed to <see cref="Application.LaunchAsync"/>.</returns>
     protected abstract LaunchOptions CreateLaunchOptions();
+
+    /// <summary>
+    /// Override to reset application state when <see cref="ResetAsync"/> is called.
+    /// </summary>
+    /// <param name="session">The active shared session.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A completed task by default.</returns>
+    protected virtual Task OnResetAsync(GraftSession session, CancellationToken cancellationToken) => Task.CompletedTask;
 
     /// <summary>
     /// Starts the app. Tests override this to avoid a real process.

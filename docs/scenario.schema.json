@@ -217,6 +217,33 @@
         "timeoutSeconds": {
           "type": "number",
           "exclusiveMinimum": 0
+        },
+        "workingDirectory": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "noBuild": {
+          "type": "boolean"
+        },
+        "initialWindowWidth": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "initialWindowHeight": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "initialWindowX": {
+          "type": "integer"
+        },
+        "initialWindowY": {
+          "type": "integer"
         }
       }
     },

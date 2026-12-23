@@ -21,14 +21,19 @@ internal static class RequestParamsReader
     public static Parsed<T> Read<T>(JsonElement? paramsElement)
         where T : class, new()
     {
-        if (paramsElement is not { ValueKind: JsonValueKind.Object } element)
+        if (paramsElement is not { } elem || elem.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
             return new Parsed<T>(new T(), false);
         }
 
+        if (elem.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidParamsException("params must be a JSON object.");
+        }
+
         try
         {
-            var value = element.Deserialize<T>(JsonMessageCodec.Options) ?? new T();
+            var value = elem.Deserialize<T>(JsonMessageCodec.Options) ?? new T();
             return new Parsed<T>(value, true);
         }
         catch (JsonException ex)
@@ -45,18 +50,9 @@ internal static class RequestParamsReader
 
     public static GetTreeOptions ReadGetTreeOptions(JsonElement? paramsElement)
     {
-        GetTreeParams parsed;
-        try
-        {
-            parsed = Read<GetTreeParams>(paramsElement).Value;
-        }
-        catch (Exception ex) when (ex is ElementResolveException or InvalidParamsException)
-        {
-            return new GetTreeOptions();
-        }
-
-        var maxDepth = parsed.Depth is >= 0 ? parsed.Depth.Value : GetTreeOptions.DefaultMaxDepth;
-        var maxNodes = parsed.MaxNodes is > 0 ? parsed.MaxNodes.Value : GetTreeOptions.DefaultMaxNodes;
+        var parsed = Read<GetTreeParams>(paramsElement).Value;
+        var maxDepth = parsed.Depth is >= 0 ? Math.Min(parsed.Depth.Value, GetTreeOptions.MaxAllowedDepth) : GetTreeOptions.DefaultMaxDepth;
+        var maxNodes = parsed.MaxNodes is > 0 ? Math.Min(parsed.MaxNodes.Value, GetTreeOptions.MaxAllowedNodes) : GetTreeOptions.DefaultMaxNodes;
         return new GetTreeOptions { MaxDepth = maxDepth, MaxNodes = maxNodes };
     }
 
@@ -74,16 +70,7 @@ internal static class RequestParamsReader
 
     public static ScreenshotOptions ReadScreenshotOptions(JsonElement? paramsElement)
     {
-        ElementTargetParams target;
-        try
-        {
-            target = Read<ElementTargetParams>(paramsElement).Value;
-        }
-        catch (Exception ex) when (ex is ElementResolveException or InvalidParamsException)
-        {
-            return ScreenshotOptions.Default;
-        }
-
+        var target = Read<ElementTargetParams>(paramsElement).Value;
         if (!target.ToQuery().HasCriterion && target.RuntimeId is null)
         {
             return ScreenshotOptions.Default;
@@ -92,15 +79,25 @@ internal static class RequestParamsReader
         return new ScreenshotOptions { Selector = ToSelector(target) };
     }
 
-    public static (ElementSelector Selector, SelectorQuery To) ReadDrag(JsonElement? paramsElement)
+    public static (ElementSelector Selector, ElementSelector To) ReadDrag(JsonElement? paramsElement)
     {
         var parsed = Read<DragParams>(paramsElement);
-        var to = parsed.Value.ToTargetQuery();
-        if (!to.HasCriterion)
+        var toQuery = parsed.Value.ToTargetQuery();
+        if (!toQuery.HasCriterion && parsed.Value.ToRuntimeId is null)
         {
-            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
+            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, nearAutomationId, or runtimeId.");
         }
 
+        var baseTo = ElementSelector.FromQuery(toQuery);
+        var to = new ElementSelector
+        {
+            AutomationId = baseTo.AutomationId,
+            Name = baseTo.Name,
+            ControlType = baseTo.ControlType,
+            NearAutomationId = baseTo.NearAutomationId,
+            Nth = baseTo.Nth,
+            RuntimeId = parsed.Value.ToRuntimeId,
+        };
         return (ToSelector(parsed.Value), to);
     }
 
@@ -168,6 +165,11 @@ internal static class RequestParamsReader
     public static (ElementSelector Selector, int? Index) ReadScrollIntoView(JsonElement? paramsElement)
     {
         var parsed = Read<ScrollIntoViewParams>(paramsElement);
+        if (parsed.Value.Index is < 0)
+        {
+            throw new InvalidParamsException("params.index must be a non-negative integer.");
+        }
+
         return (ToSelector(parsed.Value), parsed.Value.Index);
     }
 
@@ -183,6 +185,11 @@ internal static class RequestParamsReader
 
         if (hasIndex)
         {
+            if (parsed.Value.Index < 0)
+            {
+                throw new InvalidParamsException("params.index must be a non-negative integer.");
+            }
+
             return (ToSelector(parsed.Value), parsed.Value.Index, null);
         }
 
@@ -202,6 +209,19 @@ internal static class RequestParamsReader
             throw new InvalidParamsException("params.indexes is required.");
         }
 
+        if (parsed.Value.Indexes.Count == 0)
+        {
+            throw new InvalidParamsException("params.indexes must not be empty.");
+        }
+
+        foreach (var index in parsed.Value.Indexes)
+        {
+            if (index < 0)
+            {
+                throw new InvalidParamsException("params.indexes entries must be non-negative integers.");
+            }
+        }
+
         return (ToSelector(parsed.Value), parsed.Value.Indexes);
     }
 
@@ -214,32 +234,14 @@ internal static class RequestParamsReader
 
     public static (ElementSelector Selector, int Row, int? Column, string? ColumnKey) ReadCell(JsonElement? paramsElement)
     {
-        var parsed = Read<CellParams>(paramsElement);
-        if (!parsed.HadObject)
-        {
-            throw new InvalidParamsException("params.row and exactly one of params.column or params.columnKey are required.");
-        }
-
-        if (parsed.Value.Row is not int row)
-        {
-            throw new InvalidParamsException("params.row must be an integer.");
-        }
-
-        var hasColumn = parsed.Value.Column is not null;
-        var hasKey = !string.IsNullOrWhiteSpace(parsed.Value.ColumnKey);
-        if (hasColumn == hasKey)
-        {
-            throw new InvalidParamsException("Exactly one of params.column or params.columnKey is required.");
-        }
-
-        return (ToSelector(parsed.Value), row, hasColumn ? parsed.Value.Column : null, hasKey ? parsed.Value.ColumnKey : null);
+        var (selector, row, column, columnKey, _) = ReadCellCore(paramsElement);
+        return (selector, row, column, columnKey);
     }
 
     public static (ElementSelector Selector, int Row, int? Column, string? ColumnKey, string Value) ReadSetCellValue(JsonElement? paramsElement)
     {
-        var (selector, row, column, columnKey) = ReadCell(paramsElement);
-        var parsed = Read<CellParams>(paramsElement);
-        var value = RequireString(parsed.Value.Value, "value", allowEmpty: true);
+        var (selector, row, column, columnKey, cellParams) = ReadCellCore(paramsElement);
+        var value = RequireString(cellParams.Value, "value", allowEmpty: true);
         return (selector, row, column, columnKey, value);
     }
 
@@ -247,7 +249,7 @@ internal static class RequestParamsReader
     {
         var parsed = Read<SelectRowParams>(paramsElement);
         var columnKey = RequireString(parsed.Value.ColumnKey, "columnKey", allowEmpty: false);
-        var value = RequireString(parsed.Value.Value, "value", allowEmpty: false);
+        var value = RequireString(parsed.Value.Value, "value", allowEmpty: true);
         return (ToSelector(parsed.Value), columnKey, value);
     }
 
@@ -270,10 +272,62 @@ internal static class RequestParamsReader
         return RequireString(parsed.Value.Path, "path", allowEmpty: false);
     }
 
+    public static string[] ReadDialogPaths(JsonElement? paramsElement)
+    {
+        var parsed = Read<DialogPathParams>(paramsElement);
+        if (parsed.Value.Paths is { Length: > 0 } paths)
+        {
+            for (var i = 0; i < paths.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(paths[i]))
+                {
+                    throw new InvalidParamsException($"params.paths[{i}] must be a non-empty string.");
+                }
+            }
+
+            return paths;
+        }
+
+        if (parsed.Value.Paths is { Length: 0 })
+        {
+            throw new InvalidParamsException("params.paths must contain at least one path.");
+        }
+
+        return [RequireString(parsed.Value.Path, "path", allowEmpty: false)];
+    }
+
     public static string ReadMessageBoxResult(JsonElement? paramsElement)
     {
         var parsed = Read<MessageBoxArmParams>(paramsElement);
         return RequireString(parsed.Value.Result, "result", allowEmpty: false);
+    }
+
+    private static (ElementSelector Selector, int Row, int? Column, string? ColumnKey, CellParams Raw) ReadCellCore(JsonElement? paramsElement)
+    {
+        var parsed = Read<CellParams>(paramsElement);
+        if (!parsed.HadObject)
+        {
+            throw new InvalidParamsException("params.row and exactly one of params.column or params.columnKey are required.");
+        }
+
+        if (parsed.Value.Row is not int row || row < 0)
+        {
+            throw new InvalidParamsException("params.row must be a non-negative integer.");
+        }
+
+        var hasColumn = parsed.Value.Column is not null;
+        var hasKey = !string.IsNullOrWhiteSpace(parsed.Value.ColumnKey);
+        if (hasColumn == hasKey)
+        {
+            throw new InvalidParamsException("Exactly one of params.column or params.columnKey is required.");
+        }
+
+        if (hasColumn && parsed.Value.Column < 0)
+        {
+            throw new InvalidParamsException("params.column must be a non-negative integer.");
+        }
+
+        return (ToSelector(parsed.Value), row, hasColumn ? parsed.Value.Column : null, hasKey ? parsed.Value.ColumnKey : null, parsed.Value);
     }
 
     private static ElementSelector ToSelector(ElementTargetParams target)
