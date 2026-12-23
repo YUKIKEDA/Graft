@@ -168,6 +168,35 @@ await app.GetByAutomationId("StatusText").ExpectNameAsync("Clicked 1");
 
 A `.csproj` in `AppPath` launches the equivalent of `dotnet run -c GraftTest`. An exe path works too.
 
+### Connect to an already-running process
+
+`Application.LaunchAsync` is the main path. Use `Application.ConnectAsync` when the target process is already running with the agent enabled and you know its pipe name and connect token (for example, when another launcher started the app).
+
+Start the app (built with `GraftTest=true` or `-c GraftTest`) with these environment variables:
+
+```powershell
+$env:GRAFT_ENABLE = "1"
+$env:GRAFT_PIPE_NAME = "my-app-pipe"
+$env:GRAFT_CONNECT_TOKEN = "your-secret-token"
+```
+
+Then connect from the test project:
+
+```csharp
+using Graft.Core;
+
+await using var connection = await Application.ConnectAsync(
+    pipeName: "my-app-pipe",
+    token: "your-secret-token",
+    timeout: TimeSpan.FromSeconds(10)
+);
+
+var tree = await connection.GetTreeAsync();
+await connection.InvokeAsync("SampleButton");
+```
+
+`ConnectAsync` returns `AgentConnection` (the low-level RPC surface), not `GraftSession`. It does not include `GetBy*`, Wait/Expect polling, self-heal, `treeDiff`, `SoftAssert`, or `Timeline`. The agent accepts one client at a time (same-user ACL), and reconnecting with Handshake is allowed after the previous client disconnects. Disposing `AgentConnection` closes only the pipe; it does not stop the target process.
+
 ## Common actions
 
 ```csharp

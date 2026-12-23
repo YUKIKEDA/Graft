@@ -14,6 +14,9 @@
     <Compile Include="WpfInstrumentationAssembly.cs" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Instrumentation.Wpf.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!--
       Solution builds map this project to Debug. A GraftTest build must not
       inherit that mapping for the agent, or the agent lands in bin/Debug.
@@ -21,7 +24,7 @@
     <ProjectReference Include="..\Graft.Instrumentation\Graft.Instrumentation.csproj">
       <AdditionalProperties Condition="'$(GraftTest)' == 'true' OR '$(Configuration)' == 'GraftTest'">Configuration=GraftTest</AdditionalProperties>
     </ProjectReference>
-    <!-- Consumers of the WPF package get GRAFT001 automatically (project.md Q33). -->
+    <!-- Consumers of the WPF package get GRAFT001 automatically (docs/design.md Q33). -->
     <ProjectReference
       Include="..\Graft.Instrumentation.Analyzer\Graft.Instrumentation.Analyzer.csproj"
       OutputItemType="Analyzer"
