@@ -97,11 +97,10 @@ public static class McpPathPolicy
             return canonicalPath;
         }
 
-        throw new GraftException(
-            GraftErrorCodes.ActionFailed,
+        var message =
             $"{purpose} '{canonicalPath}' is outside the allowed roots ({string.Join(", ", roots)}). "
-                + $"Set {AllowedRootsEnvironmentVariable} on the MCP server to allow more directories."
-        );
+            + $"Set {AllowedRootsEnvironmentVariable} on the MCP server to allow more directories.";
+        throw new GraftException(GraftErrorCodes.ActionFailed, message);
     }
 
     /// <summary>

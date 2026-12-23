@@ -41,6 +41,7 @@ public partial class App : Application
 #if GRAFT_TEST
         Graft.Instrumentation.Agent.Stop();
 #endif
+
         // Singleton IDisposable (incl. MainWindowViewModel) is disposed with the container.
         _services?.Dispose();
         _services = null;

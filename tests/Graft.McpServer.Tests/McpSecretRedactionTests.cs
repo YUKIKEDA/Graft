@@ -321,14 +321,14 @@ public sealed class McpSecretRedactionTests
                     UseShellExecute = false,
                 }
             ) ?? throw new InvalidOperationException("Failed to start the placeholder process.");
-        return (GraftSession)
-            Activator.CreateInstance(
-                typeof(GraftSession),
-                BindingFlags.Instance | BindingFlags.NonPublic,
-                binder: null,
-                args: [process, connection, null],
-                culture: null
-            )!;
+        var instance = Activator.CreateInstance(
+            typeof(GraftSession),
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            args: [process, connection, null],
+            culture: null
+        );
+        return (GraftSession)instance!;
     }
 
     private static async Task RunFakeAgentAsync(string pipeName, List<string> receivedValues, bool failWithEchoedValue = false)

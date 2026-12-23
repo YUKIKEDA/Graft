@@ -50,6 +50,7 @@ public static class Application
 
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
+
         // The connect token is the handshake secret: use a CSPRNG (128 bits, hex) rather than Guid.NewGuid().
         var token = string.IsNullOrWhiteSpace(options.Token)
             ? System.Security.Cryptography.RandomNumberGenerator.GetHexString(32, lowercase: true)
@@ -109,6 +110,25 @@ public static class Application
             throw;
         }
     }
+
+    /// <summary>
+    /// Connects to an already-running agent pipe and completes Handshake.
+    /// </summary>
+    /// <remarks>
+    /// Low-level API. Prefer <see cref="LaunchAsync"/> for the main path.
+    /// </remarks>
+    /// <param name="pipeName">Named pipe name (<c>GRAFT_PIPE_NAME</c>).</param>
+    /// <param name="token">Connect token (<c>GRAFT_CONNECT_TOKEN</c>).</param>
+    /// <param name="timeout">Overall connect + handshake budget (both phases share this).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>An open, handshaken <see cref="AgentConnection"/>.</returns>
+    /// <exception cref="GraftException">Connection, handshake, or overall timeout failed.</exception>
+    public static Task<AgentConnection> ConnectAsync(
+        string pipeName,
+        string token,
+        TimeSpan timeout,
+        CancellationToken cancellationToken = default
+    ) => AgentConnection.ConnectAsync(pipeName, token, timeout, cancellationToken);
 
     /// <summary>
     /// Connect + Handshake, failing fast with diagnostics when the launched process exits first.
@@ -190,23 +210,4 @@ public static class Application
 
         return message.ToString().TrimEnd();
     }
-
-    /// <summary>
-    /// Connects to an already-running agent pipe and completes Handshake.
-    /// </summary>
-    /// <remarks>
-    /// Low-level API. Prefer <see cref="LaunchAsync"/> for the main path.
-    /// </remarks>
-    /// <param name="pipeName">Named pipe name (<c>GRAFT_PIPE_NAME</c>).</param>
-    /// <param name="token">Connect token (<c>GRAFT_CONNECT_TOKEN</c>).</param>
-    /// <param name="timeout">Overall connect + handshake budget (both phases share this).</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>An open, handshaken <see cref="AgentConnection"/>.</returns>
-    /// <exception cref="GraftException">Connection, handshake, or overall timeout failed.</exception>
-    public static Task<AgentConnection> ConnectAsync(
-        string pipeName,
-        string token,
-        TimeSpan timeout,
-        CancellationToken cancellationToken = default
-    ) => AgentConnection.ConnectAsync(pipeName, token, timeout, cancellationToken);
 }

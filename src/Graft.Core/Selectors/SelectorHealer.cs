@@ -70,6 +70,7 @@ public static class SelectorHealer
         ArgumentNullException.ThrowIfNull(failedSelector);
 
         healed = null!;
+
         // Filtered selectors express relational intent that cannot be safely relaxed by dropping criteria.
         if (failedSelector.HasFilter)
         {
@@ -117,7 +118,7 @@ public static class SelectorHealer
     private static List<(Selector Selector, int Score, string Reason)> CollectSuccessful(TreeNode root, Selector failedSelector)
     {
         var results = new List<(Selector Selector, int Score, string Reason)>();
-        var seen = new HashSet<(string?, string?, string?, string?, int?)>();
+        var seen = new HashSet<(string? AutomationId, string? Name, string? ControlType, string? NearAutomationId, int? Nth)>();
 
         foreach (var variant in EnumerateRelaxedVariants(failedSelector))
         {
@@ -299,7 +300,7 @@ public static class SelectorHealer
         }
     }
 
-    private static (string?, string?, string?, string?, int?) SelectorKey(Selector s) =>
+    private static (string? AutomationId, string? Name, string? ControlType, string? NearAutomationId, int? Nth) SelectorKey(Selector s) =>
         (NullIfWhiteSpace(s.AutomationId), NullIfWhiteSpace(s.Name), NullIfWhiteSpace(s.ControlType), NullIfWhiteSpace(s.NearAutomationId), s.Nth);
 
     private static bool SelectorEquals(Selector a, Selector b) =>

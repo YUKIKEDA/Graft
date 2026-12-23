@@ -341,7 +341,7 @@ public sealed class GraftSession : IAsyncDisposable
         var poll = WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
 
-        do
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
@@ -394,7 +394,11 @@ public sealed class GraftSession : IAsyncDisposable
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        } while (Stopwatch.GetElapsedTime(started) < timeout);
+            if (Stopwatch.GetElapsedTime(started) >= timeout)
+            {
+                break;
+            }
+        }
 
         var criteria =
             hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
@@ -433,7 +437,7 @@ public sealed class GraftSession : IAsyncDisposable
         var poll = WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
 
-        do
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
@@ -459,7 +463,11 @@ public sealed class GraftSession : IAsyncDisposable
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        } while (Stopwatch.GetElapsedTime(started) < timeout);
+            if (Stopwatch.GetElapsedTime(started) >= timeout)
+            {
+                break;
+            }
+        }
 
         var criteria =
             hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
