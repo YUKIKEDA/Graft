@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
@@ -1258,8 +1259,8 @@ public sealed class ElementQuery
     private async Task<bool> PollUntilAsync(TimeSpan timeout, Func<CancellationToken, Task<bool>> attempt, CancellationToken cancellationToken)
     {
         var poll = _session.WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        var started = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(started) < timeout)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (await attempt(cancellationToken).ConfigureAwait(false))
@@ -1267,7 +1268,7 @@ public sealed class ElementQuery
                 return true;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;

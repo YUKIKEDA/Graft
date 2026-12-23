@@ -108,7 +108,7 @@ internal sealed class WpfElementScroller : IElementScroller
         var item = listBox.Items[index]!;
         listBox.ScrollIntoView(item);
         listBox.UpdateLayout();
-        listBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfItemContainers.WaitForContainersGenerated(listBox);
 
         var container = listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
         if (container is null)
@@ -127,7 +127,7 @@ internal sealed class WpfElementScroller : IElementScroller
         var item = dataGrid.Items[index]!;
         dataGrid.ScrollIntoView(item);
         dataGrid.UpdateLayout();
-        dataGrid.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfItemContainers.WaitForContainersGenerated(dataGrid);
 
         var container = dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
         if (container is null)
@@ -146,7 +146,7 @@ internal sealed class WpfElementScroller : IElementScroller
         var wasOpen = comboBox.IsDropDownOpen;
         comboBox.IsDropDownOpen = true;
         comboBox.UpdateLayout();
-        comboBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfItemContainers.WaitForContainersGenerated(comboBox);
 
         try
         {
