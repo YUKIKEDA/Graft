@@ -534,10 +534,11 @@ internal sealed partial class AgentPipeServer
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
 
-    // getTree reports resolve failures as action.failed. ReadGetTreeOptions already swallows a bad payload.
+    // getTree reports element-resolve failures as action.failed, except a closed/missing target window.
     private static ResponseMessage MapActionOnly(RequestMessage request, Exception ex) =>
         ex switch
         {
+            ElementResolveException resolve when resolve.Code == GraftErrorCodes.WindowNotFound => Error(request.Id, resolve.Code, resolve.Message),
             ElementActionException action => Error(request.Id, action.Code, action.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };

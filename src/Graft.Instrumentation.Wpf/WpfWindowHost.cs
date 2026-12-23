@@ -23,6 +23,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
     private readonly Dictionary<int, Window> _windowsById = new();
     private int _nextId = 1;
     private Window? _target;
+    private int? _targetWindowId;
 
     /// <inheritdoc />
     public ListWindowsResult ListWindows() =>
@@ -55,6 +56,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
             }
 
             _target = window;
+            _targetWindowId = windowId;
         });
 
     /// <summary>
@@ -67,6 +69,14 @@ internal sealed class WpfWindowHost : IWindowCatalog
             if (_target is not null && Application.Current.Windows.OfType<Window>().Contains(_target))
             {
                 return _target;
+            }
+
+            if (_targetWindowId is int closedId)
+            {
+                throw new ElementResolveException(
+                    GraftErrorCodes.WindowNotFound,
+                    $"Target window id {closedId} was closed or is no longer available."
+                );
             }
 
             var main = Application.Current?.MainWindow ?? throw new InvalidOperationException("Main window was not found.");

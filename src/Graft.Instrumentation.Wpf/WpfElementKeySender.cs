@@ -41,6 +41,15 @@ internal sealed class WpfElementKeySender : IElementKeySender
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman delay must be zero or positive.");
         }
 
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"WPF Application.Current is not available; cannot {ProtocolMethods.TypeHuman}."
+            );
+        }
+
         FrameworkElement element = null!;
         RunOnUiThread(
             () =>
@@ -56,7 +65,7 @@ internal sealed class WpfElementKeySender : IElementKeySender
         {
             if (started && delay > TimeSpan.Zero)
             {
-                Thread.Sleep(delay);
+                WpfDispatch.Delay(dispatcher, delay);
             }
 
             started = true;

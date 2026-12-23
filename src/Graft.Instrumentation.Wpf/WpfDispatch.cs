@@ -74,6 +74,71 @@ internal static class WpfDispatch
     internal static void Idle(DispatcherObject element) => element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
 
     /// <summary>
+    /// Waits for <paramref name="duration"/> without stalling the WPF UI thread message pump.
+    /// </summary>
+    /// <param name="dispatcher">UI dispatcher.</param>
+    /// <param name="duration">Wait duration.</param>
+    internal static void Delay(Dispatcher dispatcher, TimeSpan duration)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        if (duration <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        if (!dispatcher.CheckAccess())
+        {
+            Thread.Sleep(duration);
+            return;
+        }
+
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(duration, DispatcherPriority.Background, (_, _) => frame.Continue = false, dispatcher);
+        timer.Start();
+        try
+        {
+            Dispatcher.PushFrame(frame);
+        }
+        finally
+        {
+            timer.Stop();
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/> off the UI thread while keeping the dispatcher responsive if called from the UI thread.
+    /// </summary>
+    /// <param name="dispatcher">UI dispatcher.</param>
+    /// <param name="action">Blocking or delayed work (for example Win32 input injection).</param>
+    internal static void RunOffUiThread(Dispatcher dispatcher, Action action)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(action);
+
+        if (!dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        var task = Task.Run(action);
+        var frame = new DispatcherFrame();
+        _ = task.ContinueWith(
+            _ => dispatcher.BeginInvoke(() => frame.Continue = false, DispatcherPriority.Send),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+
+        if (!task.IsCompleted)
+        {
+            Dispatcher.PushFrame(frame);
+        }
+
+        task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
     /// Runs <paramref name="action"/> on the WPF application dispatcher.
     /// </summary>
     /// <typeparam name="T">Result type.</typeparam>
