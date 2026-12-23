@@ -392,6 +392,7 @@ public sealed class WpfUiCaptureTests
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
             WpfActionabilityCheckerTests.Exercise(window);
+            WpfAppDiagnosticsTests.Exercise(window);
         }
         finally
         {

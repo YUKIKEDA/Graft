@@ -155,6 +155,9 @@
           "$ref": "#/$defs/expectCount"
         },
         {
+          "$ref": "#/$defs/expectNoBindingErrors"
+        },
+        {
           "$ref": "#/$defs/getCellText"
         },
         {
@@ -2200,6 +2203,18 @@
           }
         }
       ]
+    },
+    "expectNoBindingErrors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "expectNoBindingErrors"
+        }
+      }
     },
     "expectGone": {
       "type": "object",

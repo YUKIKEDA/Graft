@@ -10,9 +10,10 @@ public static class WpfGraft
 {
     private static readonly object Gate = new();
     private static bool _registered;
+    private static WpfAppDiagnostics? _diagnostics;
 
     /// <summary>
-    /// Registers WPF providers for tree, screenshot, resolve, windows, and element actions.
+    /// Registers WPF providers for tree, screenshot, resolve, windows, diagnostics, and element actions.
     /// </summary>
     /// <remarks>
     /// Call once before <see cref="Agent.Start"/> (typically from <c>OnStartup</c>).
@@ -35,10 +36,13 @@ public static class WpfGraft
 
             var windows = new WpfWindowHost();
             var resolver = new WpfElementResolver(windows);
+            var diagnostics = new WpfAppDiagnostics();
+            _diagnostics = diagnostics;
             Agent.Use(
                 new AgentBackend
                 {
                     WindowCatalog = windows,
+                    AppDiagnostics = diagnostics,
                     TreeProvider = new WpfUiTreeProvider(windows),
                     ScreenshotProvider = new WpfScreenshotProvider(windows),
                     ElementResolver = resolver,
@@ -68,6 +72,8 @@ public static class WpfGraft
         lock (Gate)
         {
             _registered = false;
+            _diagnostics?.Dispose();
+            _diagnostics = null;
             Agent.Reset();
             WpfControlActions.Clear();
         }

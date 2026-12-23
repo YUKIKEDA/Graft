@@ -62,5 +62,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.ArmOpenFolderCancel] = typeof(EmptyParams),
             [ProtocolMethods.ArmMessageBox] = typeof(MessageBoxArmParams),
             [ProtocolMethods.GetLastMessageBox] = typeof(EmptyParams),
+            [ProtocolMethods.GetDiagnostics] = typeof(EmptyParams),
+            [ProtocolMethods.ClearDiagnostics] = typeof(EmptyParams),
         };
 }

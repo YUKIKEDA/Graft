@@ -136,6 +136,9 @@ public static class ScenarioActions
     /// <summary>Expect the number of elements matching a selector.</summary>
     public const string ExpectCount = FailureSteps.ExpectCount;
 
+    /// <summary>Assert that no WPF data-binding errors have been captured.</summary>
+    public const string ExpectNoBindingErrors = FailureSteps.ExpectNoBindingErrors;
+
     /// <summary>Read a DataGrid cell display text.</summary>
     public const string GetCellText = FailureSteps.GetCellText;
 
