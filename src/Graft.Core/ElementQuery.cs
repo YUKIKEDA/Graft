@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
@@ -191,13 +192,25 @@ public sealed class ElementQuery
     /// <param name="offsetY">Vertical DIP offset from the clickable point.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when clickAt succeeds.</returns>
-    public Task ClickAtAsync(double offsetX, double offsetY, CancellationToken cancellationToken = default) =>
-        RunActionAsync(
+    public Task ClickAtAsync(double offsetX, double offsetY, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(offsetX))
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetX), offsetX, "Offset must be a finite number.");
+        }
+
+        if (!double.IsFinite(offsetY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(offsetY), offsetY, "Offset must be a finite number.");
+        }
+
+        return RunActionAsync(
             FailureSteps.ClickAt,
             id => _session.Connection.ClickAtAsync(id, offsetX, offsetY, cancellationToken),
             cancellationToken,
-            detail: id => $"{id}@({offsetX},{offsetY})"
+            detail: id => string.Create(CultureInfo.InvariantCulture, $"{id}@({offsetX},{offsetY})")
         );
+    }
 
     /// <summary>
     /// Waits until the element is actionable, then scrolls the mouse wheel over it (SendInput).
@@ -316,7 +329,10 @@ public sealed class ElementQuery
 
         throw await CreateFailureAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for a new window after invokeOpeningWindow.",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Timed out after {timeout.TotalSeconds:0.###}s waiting for a new window after invokeOpeningWindow."
+                ),
                 FailureSteps.InvokeOpeningWindow,
                 timedOut: true,
                 cancellationToken: cancellationToken
@@ -449,8 +465,11 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Identity of the realized list item.</returns>
     /// <exception cref="GraftException">Wait, resolve, or scrollIntoView failed.</exception>
-    public Task<ElementIdentity> ScrollIntoViewAsync(int index, CancellationToken cancellationToken = default) =>
-        ScrollIntoViewCoreAsync(index, cancellationToken);
+    public Task<ElementIdentity> ScrollIntoViewAsync(int index, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return ScrollIntoViewCoreAsync(index, cancellationToken);
+    }
 
     /// <summary>
     /// Waits until the list/combo is actionable, then selects the item at
@@ -460,13 +479,16 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when select succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or select failed.</exception>
-    public Task SelectAsync(int index, CancellationToken cancellationToken = default) =>
-        RunActionAsync(
+    public Task SelectAsync(int index, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return RunActionAsync(
             FailureSteps.Select,
             id => _session.Connection.SelectAsync(id, index, cancellationToken),
             cancellationToken,
             detail: id => $"{id}[{index}]"
         );
+    }
 
     /// <summary>
     /// Waits until the list/combo is actionable, then selects the item whose name equals
@@ -551,8 +573,12 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Cell display text.</returns>
     /// <exception cref="GraftException">Wait, resolve, or getCellText failed.</exception>
-    public Task<string> GetCellTextAsync(int row, int column, CancellationToken cancellationToken = default) =>
-        GetCellTextCoreAsync(row, column, columnKey: null, cancellationToken);
+    public Task<string> GetCellTextAsync(int row, int column, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        return GetCellTextCoreAsync(row, column, columnKey: null, cancellationToken);
+    }
 
     /// <summary>
     /// Waits until the DataGrid is actionable, then returns cell display text by column Header.
@@ -564,6 +590,7 @@ public sealed class ElementQuery
     /// <exception cref="GraftException">Wait, resolve, or getCellText failed.</exception>
     public Task<string> GetCellTextAsync(int row, string columnKey, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
         return GetCellTextCoreAsync(row, column: null, columnKey, cancellationToken);
     }
@@ -577,8 +604,12 @@ public sealed class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when setCellValue succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or setCellValue failed.</exception>
-    public Task SetCellValueAsync(int row, int column, string value, CancellationToken cancellationToken = default) =>
-        SetCellValueCoreAsync(row, column, columnKey: null, value, cancellationToken);
+    public Task SetCellValueAsync(int row, int column, string value, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        return SetCellValueCoreAsync(row, column, columnKey: null, value, cancellationToken);
+    }
 
     /// <summary>
     /// Waits until the DataGrid is actionable, then sets a cell by column Header.
@@ -591,6 +622,7 @@ public sealed class ElementQuery
     /// <exception cref="GraftException">Wait, resolve, or setCellValue failed.</exception>
     public Task SetCellValueAsync(int row, string columnKey, string value, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
         return SetCellValueCoreAsync(row, column: null, columnKey, value, cancellationToken);
     }
@@ -602,8 +634,12 @@ public sealed class ElementQuery
     /// <param name="column">Zero-based column index.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when selectCell succeeds.</returns>
-    public Task SelectCellAsync(int row, int column, CancellationToken cancellationToken = default) =>
-        SelectCellCoreAsync(row, column, columnKey: null, cancellationToken);
+    public Task SelectCellAsync(int row, int column, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        return SelectCellCoreAsync(row, column, columnKey: null, cancellationToken);
+    }
 
     /// <summary>
     /// Waits until the DataGrid is actionable, then selects a cell by column Header.
@@ -614,6 +650,7 @@ public sealed class ElementQuery
     /// <returns>A task that completes when selectCell succeeds.</returns>
     public Task SelectCellAsync(int row, string columnKey, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
         return SelectCellCoreAsync(row, column: null, columnKey, cancellationToken);
     }
@@ -683,8 +720,12 @@ public sealed class ElementQuery
     /// <c>expect.failed</c> when the text differs;
     /// <c>action.timeout</c> when the cell never matches in time.
     /// </exception>
-    public Task ExpectCellTextAsync(int row, int column, string expectedText, CancellationToken cancellationToken = default) =>
-        ExpectCellTextCoreAsync(row, column, columnKey: null, expectedText, cancellationToken);
+    public Task ExpectCellTextAsync(int row, int column, string expectedText, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
+        return ExpectCellTextCoreAsync(row, column, columnKey: null, expectedText, cancellationToken);
+    }
 
     /// <summary>
     /// Waits until the DataGrid cell text equals <paramref name="expectedText"/> (column Header).
@@ -700,6 +741,7 @@ public sealed class ElementQuery
     /// </exception>
     public Task ExpectCellTextAsync(int row, string columnKey, string expectedText, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
         return ExpectCellTextCoreAsync(row, column: null, columnKey, expectedText, cancellationToken);
     }
@@ -741,7 +783,7 @@ public sealed class ElementQuery
             expectedName,
             node => (string.Equals(node.Name, expectedName, StringComparison.Ordinal), node.Name),
             actual => $"Expected name '{expectedName}' but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for name '{expectedName}'.",
+            seconds => string.Create(CultureInfo.InvariantCulture, $"Timed out after {seconds:0.###}s waiting for name '{expectedName}'."),
             cancellationToken
         );
     }
@@ -829,7 +871,7 @@ public sealed class ElementQuery
             substring,
             node => (node.Name.Contains(substring, StringComparison.Ordinal), node.Name),
             actual => $"Expected name to contain '{substring}' but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for name containing '{substring}'.",
+            seconds => string.Create(CultureInfo.InvariantCulture, $"Timed out after {seconds:0.###}s waiting for name containing '{substring}'."),
             cancellationToken
         );
     }
@@ -856,7 +898,8 @@ public sealed class ElementQuery
                     pattern,
                     node => (regex.IsMatch(node.Name), node.Name),
                     actual => $"Expected name to match /{pattern}/ but was '{actual}'.",
-                    seconds => $"Timed out after {seconds:0.###}s waiting for name matching /{pattern}/.",
+                    seconds =>
+                        string.Create(CultureInfo.InvariantCulture, $"Timed out after {seconds:0.###}s waiting for name matching /{pattern}/."),
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -865,7 +908,10 @@ public sealed class ElementQuery
         {
             throw await CreateFailureAsync(
                     GraftErrorCodes.ActionTimeout,
-                    $"Regex /{pattern}/ timed out after {NameMatchTimeout.TotalSeconds:0.###}s while matching element name.",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Regex /{pattern}/ timed out after {NameMatchTimeout.TotalSeconds:0.###}s while matching element name."
+                    ),
                     FailureSteps.ExpectNameMatches,
                     expected: pattern,
                     actual: ex.Input,
@@ -896,7 +942,7 @@ public sealed class ElementQuery
             expectedValue,
             node => (node.Value is not null && string.Equals(node.Value, expectedValue, StringComparison.Ordinal), node.Value ?? "n/a"),
             actual => $"Expected value '{expectedValue}' but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for value '{expectedValue}'.",
+            seconds => string.Create(CultureInfo.InvariantCulture, $"Timed out after {seconds:0.###}s waiting for value '{expectedValue}'."),
             cancellationToken
         );
     }
@@ -919,7 +965,7 @@ public sealed class ElementQuery
             expectedToolTip,
             node => (node.ToolTip is not null && string.Equals(node.ToolTip, expectedToolTip, StringComparison.Ordinal), node.ToolTip ?? "n/a"),
             actual => $"Expected toolTip '{expectedToolTip}' but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for toolTip '{expectedToolTip}'.",
+            seconds => string.Create(CultureInfo.InvariantCulture, $"Timed out after {seconds:0.###}s waiting for toolTip '{expectedToolTip}'."),
             cancellationToken
         );
     }
@@ -1022,7 +1068,8 @@ public sealed class ElementQuery
         }
 
         var goneTimeoutMessage =
-            $"Timed out after {timeout.TotalSeconds:0.###}s waiting for element to be gone" + (lastActual is null ? "." : $" ({lastActual}).");
+            string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for element to be gone")
+            + (lastActual is null ? "." : $" ({lastActual}).");
         throw await CreateFailureAsync(
                 GraftErrorCodes.ActionTimeout,
                 goneTimeoutMessage,
@@ -1140,7 +1187,7 @@ public sealed class ElementQuery
 
         throw await CreateFailureAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for cell text '{expectedText}'.",
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for cell text '{expectedText}'."),
                 FailureSteps.ExpectCellText,
                 expected: expectedText,
                 timedOut: true,
@@ -1168,7 +1215,7 @@ public sealed class ElementQuery
                 return (actual is { } value && value == expected, text);
             },
             actual => $"Expected {propertyName} '{expectedText}' but was '{actual}'.",
-            seconds => $"Timed out after {seconds:0.###}s waiting for {propertyName} '{expectedText}'.",
+            seconds => string.Create(CultureInfo.InvariantCulture, $"Timed out after {seconds:0.###}s waiting for {propertyName} '{expectedText}'."),
             cancellationToken
         );
     }
@@ -1324,7 +1371,7 @@ public sealed class ElementQuery
 
         throw await CreateFailureAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for element to appear.",
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for element to appear."),
                 FailureSteps.WaitFor,
                 timedOut: true,
                 treeRoot: lastRoot,
@@ -1576,7 +1623,7 @@ public sealed class ElementQuery
 
         throw await CreateFailureAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for an actionable element.",
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for an actionable element."),
                 FailureSteps.Wait,
                 timedOut: true,
                 treeRoot: lastRoot,

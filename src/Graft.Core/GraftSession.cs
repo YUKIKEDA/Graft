@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
@@ -261,7 +262,7 @@ public sealed class GraftSession : IAsyncDisposable
 
         throw await FailAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window ({criteria}).",
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window ({criteria})."),
                 FailureSteps.WaitForWindow,
                 cancellationToken,
                 timedOut: true
@@ -326,7 +327,10 @@ public sealed class GraftSession : IAsyncDisposable
 
         throw await FailAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window to close ({criteria}).",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window to close ({criteria})."
+                ),
                 FailureSteps.WaitForWindowClosed,
                 cancellationToken,
                 timedOut: true

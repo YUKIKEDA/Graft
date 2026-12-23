@@ -16,13 +16,7 @@ public static class ScenarioJson
     /// <summary>
     /// Shared serializer options for Scenario JSON.
     /// </summary>
-    public static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = null,
-        PropertyNameCaseInsensitive = false,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
+    public static readonly JsonSerializerOptions Options = CreateOptions();
 
     /// <summary>
     /// Parses Scenario JSON text into a compiled scenario.
@@ -928,4 +922,17 @@ public static class ScenarioJson
     }
 
     private static GraftException Invalid(string message) => new(GraftErrorCodes.ActionFailed, message);
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = null,
+            PropertyNameCaseInsensitive = false,
+            ReadCommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
+    }
 }

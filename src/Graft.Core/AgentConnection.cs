@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text.Json;
 using Graft.Protocol;
@@ -82,7 +83,10 @@ public sealed partial class AgentConnection : IAsyncDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new GraftException(GraftErrorCodes.ActionTimeout, $"Connect + handshake timed out after {timeout.TotalSeconds:0.###}s.");
+            throw new GraftException(
+                GraftErrorCodes.ActionTimeout,
+                string.Create(CultureInfo.InvariantCulture, $"Connect + handshake timed out after {timeout.TotalSeconds:0.###}s.")
+            );
         }
         finally
         {
@@ -1755,7 +1759,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
         return await readTask.ConfigureAwait(false);
     }
 
-    private string NextId() => Interlocked.Increment(ref _nextId).ToString();
+    private string NextId() => Interlocked.Increment(ref _nextId).ToString(CultureInfo.InvariantCulture);
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
