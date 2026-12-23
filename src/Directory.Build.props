@@ -22,10 +22,57 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageTags>graft;wpf;ui-testing;e2e</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup Condition="'$(IsPackable)' == 'true'">
-    <None Include="$(MSBuildThisFileDirectory)..\README.md" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)..\assets\icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
+  <UsingTask TaskName="GenerateNuGetReadmeTask" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourcePath ParameterType="System.String" Required="true" />
+      <OutputPath ParameterType="System.String" Required="true" />
+      <BaseUrl ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+        var content = File.ReadAllText(SourcePath, Encoding.UTF8).Replace("\r\n", "\n");
+        var normalizedBaseUrl = BaseUrl.EndsWith("/", StringComparison.Ordinal) ? BaseUrl : BaseUrl + "/";
+        var rewritten = Regex.Replace(
+            content,
+            @"\]\((?!https?://|#|mailto:)(?:\./)?([^)\s""]+)",
+            match => "](" + normalizedBaseUrl + match.Groups[1].Value
+        );
+        var dir = Path.GetDirectoryName(OutputPath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+        var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        if (!File.Exists(OutputPath) || !string.Equals(File.ReadAllText(OutputPath, utf8NoBom), rewritten, StringComparison.Ordinal))
+        {
+            File.WriteAllText(OutputPath, rewritten, utf8NoBom);
+        }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+  <Target Name="GenerateNuGetReadme" BeforeTargets="_GetPackageFiles;GenerateNuspec" Condition="'$(IsPackable)' == 'true'">
+    <PropertyGroup>
+      <_NuGetReadmePath>$(IntermediateOutputPath)NuGet.README.md</_NuGetReadmePath>
+      <_NuGetReadmeBaseUrl>$(RepositoryUrl)/blob/main/</_NuGetReadmeBaseUrl>
+    </PropertyGroup>
+    <GenerateNuGetReadmeTask SourcePath="$(MSBuildThisFileDirectory)..\README.md" OutputPath="$(_NuGetReadmePath)" BaseUrl="$(_NuGetReadmeBaseUrl)" />
+    <ItemGroup>
+      <None Remove="$(_NuGetReadmePath)" />
+      <None Include="$(_NuGetReadmePath)" Pack="true" PackagePath="README.md" Visible="false" />
+      <FileWrites Include="$(_NuGetReadmePath)" />
+    </ItemGroup>
+  </Target>
 </Project>

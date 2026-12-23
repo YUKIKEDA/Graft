@@ -1,4 +1,4 @@
-﻿using Graft.Core;
+using Graft.Core;
 
 namespace WpfUi.Gallery.Graft.Tests;
 

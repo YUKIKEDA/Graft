@@ -1,4 +1,4 @@
-﻿namespace WpfUi.Gallery.Graft.Tests;
+namespace WpfUi.Gallery.Graft.Tests;
 
 /// <summary>
 /// Explicit Skip ledger for product non-goals (competitive-gap / task SoT).

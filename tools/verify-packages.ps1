@@ -104,11 +104,116 @@ function Assert-NoDependency {
     }
 }
 
+function Read-ZipEntryBytes {
+    param(
+        [Parameter(Mandatory = $true)]
+        [System.IO.Compression.ZipArchiveEntry]$Entry
+    )
+
+    $stream = $Entry.Open()
+    $ms = [System.IO.MemoryStream]::new()
+    try {
+        $stream.CopyTo($ms)
+        return $ms.ToArray()
+    }
+    finally {
+        $ms.Dispose()
+        $stream.Dispose()
+    }
+}
+
+function Assert-PackagePresentation {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ArtifactsPath,
+        [Parameter(Mandatory = $true)]
+        [string]$PackageId
+    )
+
+    $nupkg = Get-ChildItem $ArtifactsPath -Filter "*.nupkg" |
+        Where-Object { $_.Name -match "^$([regex]::Escape($PackageId))\.\d" } |
+        Select-Object -First 1
+    if ($null -eq $nupkg) {
+        throw "$PackageId nupkg was not produced in $ArtifactsPath"
+    }
+
+    $pkgZip = [System.IO.Compression.ZipFile]::OpenRead($nupkg.FullName)
+    try {
+        $pkgNuspec = Read-NuspecXml -Zip $pkgZip -PackageLabel $PackageId
+        $iconNode = $pkgNuspec.SelectSingleNode("//*[local-name()='metadata']/*[local-name()='icon']")
+        if ($null -eq $iconNode -or $iconNode.InnerText -ne "icon.png") {
+            $actual = if ($null -eq $iconNode) { "<missing>" } else { $iconNode.InnerText }
+            throw "$PackageId.nuspec must declare <icon>icon.png</icon> (actual: $actual)"
+        }
+
+        $readmeNode = $pkgNuspec.SelectSingleNode("//*[local-name()='metadata']/*[local-name()='readme']")
+        if ($null -eq $readmeNode -or $readmeNode.InnerText -ne "README.md") {
+            $actual = if ($null -eq $readmeNode) { "<missing>" } else { $readmeNode.InnerText }
+            throw "$PackageId.nuspec must declare <readme>README.md</readme> (actual: $actual)"
+        }
+
+        $iconEntry = Assert-EntryExists -Zip $pkgZip -FullName "icon.png" -PackageLabel $PackageId
+        $iconBytes = Read-ZipEntryBytes -Entry $iconEntry
+        $pngSig = [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        if ($iconBytes.Length -lt 24) {
+            throw "$PackageId icon.png is too small to be a valid PNG ($($iconBytes.Length) bytes)"
+        }
+
+        for ($i = 0; $i -lt 8; $i++) {
+            if ($iconBytes[$i] -ne $pngSig[$i]) {
+                throw "$PackageId icon.png does not have a valid PNG signature"
+            }
+        }
+
+        $ihdr = [System.Text.Encoding]::ASCII.GetString($iconBytes, 12, 4)
+        if ($ihdr -ne "IHDR") {
+            throw "$PackageId icon.png is missing the leading IHDR chunk (found: $ihdr)"
+        }
+
+        $width = (([uint32]$iconBytes[16]) -shl 24) -bor (([uint32]$iconBytes[17]) -shl 16) -bor (([uint32]$iconBytes[18]) -shl 8) -bor ([uint32]$iconBytes[19])
+        $height = (([uint32]$iconBytes[20]) -shl 24) -bor (([uint32]$iconBytes[21]) -shl 16) -bor (([uint32]$iconBytes[22]) -shl 8) -bor ([uint32]$iconBytes[23])
+        if ($width -ne 128 -or $height -ne 128) {
+            throw "$PackageId icon.png must be 128x128 (actual: ${width}x${height})"
+        }
+
+        $readmeEntry = Assert-EntryExists -Zip $pkgZip -FullName "README.md" -PackageLabel $PackageId
+        $readmeBytes = Read-ZipEntryBytes -Entry $readmeEntry
+        if ($readmeBytes.Length -ge 3 -and $readmeBytes[0] -eq 0xEF -and $readmeBytes[1] -eq 0xBB -and $readmeBytes[2] -eq 0xBF) {
+            throw "$PackageId README.md must not contain a UTF-8 BOM"
+        }
+
+        $readmeText = [System.Text.Encoding]::UTF8.GetString($readmeBytes)
+        $relativeLinks = @([regex]::Matches($readmeText, '\]\((?!https?://|#|mailto:)[^)]+\)') | ForEach-Object { $_.Value })
+        if ($relativeLinks.Count -gt 0) {
+            $joined = $relativeLinks -join ", "
+            throw "$PackageId README.md contains relative Markdown links: $joined"
+        }
+    }
+    finally {
+        $pkgZip.Dispose()
+    }
+}
+
 if (-not (Test-Path $ArtifactsDir)) {
     throw "Artifacts directory does not exist: $ArtifactsDir"
 }
 
 $resolvedArtifacts = (Resolve-Path $ArtifactsDir).Path
+
+$allPackages = @(
+    "Graft.Protocol",
+    "Graft.Core",
+    "Graft.Docs",
+    "Graft.Docs.Skia",
+    "Graft.Instrumentation",
+    "Graft.Instrumentation.Analyzer",
+    "Graft.Instrumentation.Wpf",
+    "Graft.TestUtilities",
+    "Graft.McpServer"
+)
+foreach ($packageId in $allPackages) {
+    Assert-PackagePresentation -ArtifactsPath $resolvedArtifacts -PackageId $packageId
+}
 
 # Graft.Instrumentation
 $instrumentation = Get-ChildItem $resolvedArtifacts -Filter "*.nupkg" |
