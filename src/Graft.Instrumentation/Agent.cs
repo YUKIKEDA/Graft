@@ -91,12 +91,15 @@ public static class Agent
     /// </remarks>
     public static void Reset()
     {
+        AgentBackend? previousBackend;
         lock (Sync)
         {
+            previousBackend = _backend;
             _backend = null;
         }
 
         ResetDialogArms();
+        ClearHighlightsBestEffort(previousBackend);
     }
 
     /// <summary>
@@ -157,6 +160,8 @@ public static class Agent
     /// </summary>
     public static void Stop()
     {
+        AgentBackend? previousBackend;
+        AgentBackend? currentBackend;
         lock (LifecycleSync)
         {
             AgentSession? previous;
@@ -164,12 +169,19 @@ public static class Agent
             {
                 previous = _current;
                 _current = null;
+                currentBackend = _backend;
             }
 
+            previousBackend = previous?.Backend;
             previous?.Dispose();
         }
 
         ResetDialogArms();
+        ClearHighlightsBestEffort(previousBackend);
+        if (!ReferenceEquals(previousBackend, currentBackend))
+        {
+            ClearHighlightsBestEffort(currentBackend);
+        }
     }
 
     /// <summary>
@@ -181,6 +193,18 @@ public static class Agent
         DialogArm.SaveFile.Reset();
         DialogArm.OpenFolder.Reset();
         MessageBoxArm.Reset();
+    }
+
+    internal static void ClearHighlightsBestEffort(AgentBackend? backend)
+    {
+        try
+        {
+            backend?.ElementHighlighter?.ClearHighlight();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Graft agent: failed to clear highlights during cleanup: {ex.Message}");
+        }
     }
 
     internal static IDisposable PushShutdownToken(CancellationToken token)

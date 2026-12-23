@@ -26,10 +26,16 @@ public sealed class GraftSession : IAsyncDisposable
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
+        if (timeline is { HighlightDurationMs: < 0 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeline), timeline.HighlightDurationMs, "HighlightDurationMs must be zero or positive.");
+        }
+
         _process = process;
         _connection = connection;
         if (timeline is not null)
         {
+            TimelineOptions = timeline;
             _timeline = new OperationTimeline(
                 timeline,
                 async ct =>
@@ -89,6 +95,8 @@ public sealed class GraftSession : IAsyncDisposable
         set => _reports.IncludeAppDiagnostics = value;
     }
 
+    internal TimelineOptions? TimelineOptions { get; }
+
     /// <summary>
     /// Starts a scope that collects <see cref="GraftException"/> failures from <see cref="SoftAssertScope.Check"/>.
     /// </summary>
@@ -106,7 +114,10 @@ public sealed class GraftSession : IAsyncDisposable
     public ElementQuery GetBy(Selector selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new ElementQuery(new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports), selector);
+        return new ElementQuery(
+            new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports, TimelineOptions),
+            selector
+        );
     }
 
     /// <summary>
@@ -674,6 +685,13 @@ public sealed class GraftSession : IAsyncDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return _timeline?.FinalizeArtifacts();
     }
+
+    /// <summary>
+    /// Removes all active highlight overlays rendered by <c>highlight</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clearHighlight succeeds.</returns>
+    public Task ClearHighlightAsync(CancellationToken cancellationToken = default) => Connection.ClearHighlightAsync(cancellationToken);
 
     /// <summary>
     /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).

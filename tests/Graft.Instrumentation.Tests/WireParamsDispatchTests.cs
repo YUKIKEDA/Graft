@@ -44,6 +44,8 @@ public sealed class WireParamsDispatchTests : IDisposable
           "checkStability": "b",
           "checkOcclusion": "b",
           "tolerance": "t",
+          "label": 1,
+          "color": 1,
           "windowId": "w",
           "width": "w",
           "height": "h",
@@ -91,6 +93,8 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.DragHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.WheelHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.WaitForStable] = (null, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.Highlight] = (null, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.ClearHighlight] = (null, null),
         [ProtocolMethods.SetValue] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Toggle] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SendKeys] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
@@ -557,6 +561,34 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         using var doc = JsonDocument.Parse(json);
         var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.WaitForStable, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// Invalid highlight semantic parameters return action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe
+    /// - Recording fakes registered for all services
+    ///
+    /// Steps:
+    /// - Send highlight with negative durationMs
+    ///
+    /// Expected:
+    /// - Response has ok=false and Error.Code equal to action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Btn","durationMs":-1}""")]
+    public async Task Highlight_InvalidSemanticParams_ReturnsActionFailed(string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.Highlight, doc.RootElement.Clone(), "2"));
 
         Assert.False(response.Ok);
         Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);

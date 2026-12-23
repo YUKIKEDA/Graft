@@ -138,6 +138,7 @@ internal sealed partial class AgentPipeServer
         const string windowsMissing = "No window catalog is registered. " + use;
         const string diagnosticsMissing = "No app diagnostics collector is registered. " + use;
         const string actionabilityMissing = "No actionability checker is registered. " + use;
+        const string highlighterMissing = "No element highlighter is registered. " + use;
 
         return new Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>>(StringComparer.Ordinal)
         {
@@ -338,6 +339,19 @@ internal sealed partial class AgentPipeServer
                         checker.WaitForStable(selector, options);
                     }
                 ),
+            [ProtocolMethods.Highlight] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementHighlighter,
+                    highlighterMissing,
+                    highlighter =>
+                    {
+                        var (selector, durationMs, label, color) = RequestParamsReader.ReadHighlight(request.Params);
+                        highlighter.Highlight(selector, durationMs, label, color);
+                    }
+                ),
+            [ProtocolMethods.ClearHighlight] = (server, request) =>
+                Call(request, server.Backend?.ElementHighlighter, highlighterMissing, highlighter => highlighter.ClearHighlight()),
             [ProtocolMethods.SetValue] = (server, request) =>
                 Call(
                     request,

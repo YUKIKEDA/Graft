@@ -149,6 +149,12 @@
           "$ref": "#/$defs/waitForStable"
         },
         {
+          "$ref": "#/$defs/highlight"
+        },
+        {
+          "$ref": "#/$defs/clearHighlight"
+        },
+        {
           "$ref": "#/$defs/expectGone"
         },
         {
@@ -2222,6 +2228,70 @@
       "properties": {
         "action": {
           "const": "expectNoBindingErrors"
+        }
+      }
+    },
+    "highlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "highlight"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "label": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "clearHighlight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "clearHighlight"
         }
       }
     },

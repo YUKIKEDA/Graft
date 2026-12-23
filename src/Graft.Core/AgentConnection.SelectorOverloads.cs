@@ -208,6 +208,23 @@ public sealed partial class AgentConnection
         );
 
     /// <summary>
+    /// Calls <c>highlight</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="durationMs">Optional auto-removal duration in milliseconds.</param>
+    /// <param name="label">Optional caption label.</param>
+    /// <param name="color">Optional color string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when highlight succeeds.</returns>
+    public Task HighlightAsync(
+        string automationId,
+        int? durationMs = null,
+        string? label = null,
+        string? color = null,
+        CancellationToken cancellationToken = default
+    ) => HighlightAsync(ByAutomationId(automationId), durationMs, label, color, cancellationToken);
+
+    /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.
     /// </summary>
     /// <param name="automationId">Target automation id.</param>

@@ -49,6 +49,11 @@ public sealed class AgentSession : IDisposable
     /// </summary>
     internal string ConnectToken { get; }
 
+    /// <summary>
+    /// Gets the backend bound to this session's pipe server.
+    /// </summary>
+    internal AgentBackend? Backend => _server.Backend;
+
     /// <inheritdoc />
     public void Dispose()
     {

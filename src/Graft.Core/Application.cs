@@ -26,6 +26,14 @@ public static class Application
         if (options.Timeline is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(options.Timeline.OutputDirectory);
+            if (options.Timeline.HighlightDurationMs < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    options.Timeline.HighlightDurationMs,
+                    "Timeline.HighlightDurationMs must be zero or positive."
+                );
+            }
         }
 
         WindowPlacement.ValidateInitialBounds(options);

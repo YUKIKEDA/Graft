@@ -158,6 +158,20 @@ public sealed partial class ElementQuery
                     .ConfigureAwait(false);
             }
 
+            if (_session.TimelineOptions?.AutoHighlight == true && ActionabilityCheckedSteps.Contains(step))
+            {
+                try
+                {
+                    await _session
+                        .Connection.HighlightAsync(target, _session.TimelineOptions.HighlightDurationMs, step, null, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (GraftException)
+                {
+                    // Auto-highlight is purely visual and must not fail the action itself.
+                }
+            }
+
             var result = await send(target).ConfigureAwait(false);
             if (recordSuccess)
             {
