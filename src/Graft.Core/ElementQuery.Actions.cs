@@ -66,10 +66,11 @@ public sealed partial class ElementQuery
     public Task DragAsync(Selector to, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(to);
+        TreeSelector.ValidateSelector(to);
         var label = !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId : to.Name ?? to.ControlType ?? "(selector)";
         return RunActionAsync(
             FailureSteps.Drag,
-            target => _session.Connection.DragAsync(target, to.ToQuery(), cancellationToken),
+            target => _session.Connection.DragAsync(target, ResolveDragDestination(to), cancellationToken),
             cancellationToken,
             detail: id => $"{id}->{label}"
         );
@@ -240,6 +241,7 @@ public sealed partial class ElementQuery
     )
     {
         ArgumentNullException.ThrowIfNull(to);
+        TreeSelector.ValidateSelector(to);
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
         ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
         ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
@@ -247,7 +249,8 @@ public sealed partial class ElementQuery
         var label = !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId : to.Name ?? to.ControlType ?? "(selector)";
         return RunActionAsync(
             FailureSteps.DragHuman,
-            target => _session.Connection.DragHumanAsync(target, to.ToQuery(), durationMs, moveDurationMs, holdMs, opts, cancellationToken),
+            target =>
+                _session.Connection.DragHumanAsync(target, ResolveDragDestination(to), durationMs, moveDurationMs, holdMs, opts, cancellationToken),
             cancellationToken,
             detail: id => $"{id}->{label};durationMs={durationMs}"
         );
@@ -335,7 +338,7 @@ public sealed partial class ElementQuery
         HashSet<int>? knownIds = null;
         if (waitForNewWindow)
         {
-            var before = await _session.Connection.ListWindowsAsync(cancellationToken).ConfigureAwait(false);
+            var before = await ListWindowsForStepAsync(cancellationToken).ConfigureAwait(false);
             knownIds = before.Windows.Select(w => w.WindowId).ToHashSet();
         }
 
@@ -359,7 +362,7 @@ public sealed partial class ElementQuery
                 timeout,
                 async ct =>
                 {
-                    var listed = await _session.Connection.ListWindowsAsync(ct).ConfigureAwait(false);
+                    var listed = await ListWindowsForStepAsync(ct).ConfigureAwait(false);
                     var newborn = listed.Windows.FirstOrDefault(w => !knownIds!.Contains(w.WindowId));
                     if (newborn is null)
                     {
@@ -465,6 +468,25 @@ public sealed partial class ElementQuery
     /// <exception cref="GraftException">Wait, resolve, or collapse failed.</exception>
     public Task CollapseAsync(CancellationToken cancellationToken = default) =>
         RunActionAsync(FailureSteps.Collapse, id => _session.Connection.CollapseAsync(id, cancellationToken), cancellationToken);
+
+    private async Task<ListWindowsResult> ListWindowsForStepAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _session.Connection.ListWindowsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await CreateFailureAsync(
+                    ex.Code,
+                    ex.Message,
+                    FailureSteps.InvokeOpeningWindow,
+                    cancellationToken: cancellationToken,
+                    innerException: ex
+                )
+                .ConfigureAwait(false);
+        }
+    }
 
     private Task<ElementIdentity> ScrollIntoViewCoreAsync(int? index, CancellationToken cancellationToken) =>
         RunActionAsync(

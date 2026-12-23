@@ -39,7 +39,7 @@ public sealed partial class ElementQuery
     {
         var poll = pollInterval ?? _session.WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
-        while (Stopwatch.GetElapsedTime(started) < timeout)
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (await attempt(cancellationToken).ConfigureAwait(false))
@@ -54,6 +54,10 @@ public sealed partial class ElementQuery
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
+            if (Stopwatch.GetElapsedTime(started) >= timeout)
+            {
+                break;
+            }
         }
 
         return false;
@@ -294,7 +298,24 @@ public sealed partial class ElementQuery
             return Call.EffectiveSelector.ToQuery();
         }
 
-        var root = Call.SuccessRoot;
+        return QueryForNode(Call.SuccessRoot, node);
+    }
+
+    private SelectorQuery ResolveDragDestination(Selector to)
+    {
+        if (!to.HasFilter)
+        {
+            return to.ToQuery();
+        }
+
+        var root =
+            Call.SuccessRoot ?? throw new GraftException(GraftErrorCodes.ElementNotFound, "Visual tree root is unavailable for drag destination.");
+        var node = TreeSelector.Resolve(root, to);
+        return QueryForNode(root, node);
+    }
+
+    private static SelectorQuery QueryForNode(TreeNode? root, TreeNode node)
+    {
         if (!string.IsNullOrWhiteSpace(node.AutomationId))
         {
             var idQuery = new SelectorQuery { AutomationId = node.AutomationId };
@@ -372,11 +393,11 @@ public sealed partial class ElementQuery
         return baseQuery;
     }
 
-    private TreeNode ResolveNode(TreeNode root)
+    private TreeNode ResolveNode(TreeNode root, bool allowHeal = true)
     {
         Call.SuccessRoot = root;
         var baseNodes = TreeSelector.ResolveAll(root, Call.EffectiveSelector);
-        if (baseNodes.Count == 0 && !Call.HealApplied && !Call.EffectiveSelector.HasFilter)
+        if (allowHeal && baseNodes.Count == 0 && !Call.HealApplied && !Call.EffectiveSelector.HasFilter)
         {
             if (SelectorHealer.TryGetAutoHeal(root, Call.EffectiveSelector, out var healed))
             {
@@ -409,62 +430,54 @@ public sealed partial class ElementQuery
 
     private IReadOnlyList<TreeNode> ApplyRelativeSteps(TreeNode root, IReadOnlyList<TreeNode> initialNodes)
     {
-        // Validate Filter steps upfront so invalid nested selectors fail even when the base query matches nothing.
+        // Validate relative steps upfront so invalid selectors fail even when the base query matches nothing.
         foreach (var step in _relativeSteps)
         {
-            if (step is FilterStep filter)
+            switch (step)
             {
-                TreeSelector.ValidateFilter(filter.Has, filter.HasText);
+                case FilterStep filter:
+                    TreeSelector.ValidateFilter(filter.Has, filter.HasText);
+                    break;
+                case ChildStep child:
+                    TreeSelector.ValidateRelativeSelector(child.Selector);
+                    break;
+                case SiblingStep sibling:
+                    TreeSelector.ValidateRelativeSelector(sibling.Selector);
+                    break;
             }
         }
 
         var nodes = initialNodes;
-        for (var i = 0; i < _relativeSteps.Count && nodes.Count > 0; )
+        for (var i = 0; i < _relativeSteps.Count && nodes.Count > 0; i++)
         {
             var step = _relativeSteps[i];
-            var nextNth = i + 1 < _relativeSteps.Count && _relativeSteps[i + 1] is NthStep n ? n.Index : (int?)null;
             var next = new List<TreeNode>();
             switch (step)
             {
                 case ChildStep child:
-                    if (nextNth is { } childNth && child.Selector.Nth is null)
+                    foreach (var current in nodes)
                     {
-                        foreach (var current in nodes)
-                        {
-                            next.AddRange(TreeSelector.ResolveChildren(current, child.Selector));
-                        }
-
-                        next = childNth >= 0 && childNth < next.Count ? [next[childNth]] : [];
-                    }
-                    else
-                    {
-                        foreach (var current in nodes)
-                        {
-                            next.AddRange(TreeSelector.ResolveChildren(current, child.Selector, nextNth));
-                        }
+                        next.AddRange(TreeSelector.ResolveChildren(root, current, child.Selector));
                     }
 
-                    i += nextNth is null ? 1 : 2;
                     break;
                 case SiblingStep sibling:
-                    if (nextNth is { } siblingNth && sibling.Selector.Nth is null)
+                    foreach (var current in nodes)
                     {
-                        foreach (var current in nodes)
+                        foreach (var match in TreeSelector.ResolveSiblings(root, current, sibling.Selector))
                         {
-                            next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector));
-                        }
-
-                        next = siblingNth >= 0 && siblingNth < next.Count ? [next[siblingNth]] : [];
-                    }
-                    else
-                    {
-                        foreach (var current in nodes)
-                        {
-                            next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector, nextNth));
+                            if (!next.Any(existing => TreeSelector.SameNode(existing, match)))
+                            {
+                                next.Add(match);
+                            }
                         }
                     }
 
-                    i += nextNth is null ? 1 : 2;
+                    if (next.Count > 1)
+                    {
+                        next = OrderByTreeOrder(root, next);
+                    }
+
                     break;
                 case FilterStep filter:
                     foreach (var current in nodes)
@@ -475,7 +488,6 @@ public sealed partial class ElementQuery
                         }
                     }
 
-                    i++;
                     break;
                 case NthStep alone:
                     if (alone.Index >= 0 && alone.Index < nodes.Count)
@@ -483,15 +495,12 @@ public sealed partial class ElementQuery
                         next.Add(nodes[alone.Index]);
                     }
 
-                    i++;
                     break;
                 case LastStep:
                     next.Add(nodes[^1]);
-                    i++;
                     break;
                 default:
                     next.AddRange(nodes);
-                    i++;
                     break;
             }
 
@@ -499,5 +508,30 @@ public sealed partial class ElementQuery
         }
 
         return nodes;
+    }
+
+    private static List<TreeNode> OrderByTreeOrder(TreeNode root, List<TreeNode> matches)
+    {
+        var ordered = new List<TreeNode>(matches.Count);
+        Walk(root);
+        return ordered;
+
+        void Walk(TreeNode node)
+        {
+            if (ordered.Count == matches.Count)
+            {
+                return;
+            }
+
+            if (matches.Any(match => TreeSelector.SameNode(match, node)))
+            {
+                ordered.Add(node);
+            }
+
+            foreach (var child in node.Children)
+            {
+                Walk(child);
+            }
+        }
     }
 }

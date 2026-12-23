@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using Graft.Core;
+using Graft.Docs;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.Protocol;
@@ -22,15 +23,18 @@ public sealed partial class GraftAtomicTools
     internal static readonly TimeSpan MaxLaunchTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
 
     private readonly GraftSessionHub _hub;
+    private readonly IAnnotationRenderer? _annotationRenderer;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftAtomicTools"/> class.
     /// </summary>
     /// <param name="hub">Process-wide session hub.</param>
-    public GraftAtomicTools(GraftSessionHub hub)
+    /// <param name="annotationRenderer">Optional baked PNG annotation renderer (for example <c>Graft.Docs.Skia.SkiaAnnotationRenderer</c>).</param>
+    public GraftAtomicTools(GraftSessionHub hub, IAnnotationRenderer? annotationRenderer = null)
     {
         ArgumentNullException.ThrowIfNull(hub);
         _hub = hub;
+        _annotationRenderer = annotationRenderer;
     }
 
     /// <summary>

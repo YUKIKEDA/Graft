@@ -92,7 +92,7 @@ public sealed class Selector
     /// <param name="has">Optional descendant selector filter.</param>
     /// <param name="hasText">Optional ordinal substring to match against own or descendant <c>Name</c> or <c>Value</c>.</param>
     /// <returns>A new selector with the filter applied.</returns>
-    /// <exception cref="ArgumentException">Neither <paramref name="has"/> nor <paramref name="hasText"/> was provided, or <paramref name="hasText"/> is whitespace.</exception>
+    /// <exception cref="ArgumentException">Neither <paramref name="has"/> nor <paramref name="hasText"/> was provided, <paramref name="hasText"/> is whitespace, or <paramref name="has"/> or <paramref name="hasText"/> is already set on this selector.</exception>
     public Selector Filter(Selector? has = null, string? hasText = null)
     {
         if (has is null && hasText is null)
@@ -103,6 +103,22 @@ public sealed class Selector
         if (hasText is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(hasText);
+        }
+
+        if (has is not null && Has is not null)
+        {
+            throw new ArgumentException(
+                "Filter 'has' is already set on this Selector. Use ElementQuery.Filter to chain multiple 'has' predicates.",
+                nameof(has)
+            );
+        }
+
+        if (hasText is not null && HasText is not null)
+        {
+            throw new ArgumentException(
+                "Filter 'hasText' is already set on this Selector. Use ElementQuery.Filter to chain multiple 'hasText' predicates.",
+                nameof(hasText)
+            );
         }
 
         return new Selector

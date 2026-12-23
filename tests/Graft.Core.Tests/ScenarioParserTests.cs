@@ -1319,6 +1319,43 @@ public sealed class ScenarioParserTests
     }
 
     /// <summary>
+    /// ScenarioJson rejects invalid human-mouse durations, steps, easing, button, curvature, and offsets.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Invalid JSON steps for moveHuman, clickHuman, doubleClickHuman, dragHuman, and wheelHuman
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Every invalid payload throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": -1 }""")]
+    [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "steps": 0 }""")]
+    [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "easing": "bounce" }""")]
+    [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "curvature": "nan" }""")]
+    [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "offsetX": 1e309 }""")]
+    [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "offsetY": 1e309 }""")]
+    [InlineData("""{ "action": "clickHuman", "automationId": "A", "durationMs": 10, "button": "middle" }""")]
+    [InlineData("""{ "action": "clickHuman", "automationId": "A", "durationMs": 10, "pressMs": -5 }""")]
+    [InlineData("""{ "action": "doubleClickHuman", "automationId": "A", "durationMs": 10, "intervalMs": -1 }""")]
+    [InlineData("""{ "action": "doubleClickHuman", "automationId": "A", "durationMs": 10, "pressMs": -1 }""")]
+    [InlineData("""{ "action": "dragHuman", "automationId": "A", "toAutomationId": "B", "durationMs": -1 }""")]
+    [InlineData("""{ "action": "dragHuman", "automationId": "A", "toAutomationId": "B", "durationMs": 10, "moveDurationMs": -1 }""")]
+    [InlineData("""{ "action": "dragHuman", "automationId": "A", "toAutomationId": "B", "durationMs": 10, "holdMs": -1 }""")]
+    [InlineData("""{ "action": "wheelHuman", "automationId": "A", "delta": 120, "steps": 0, "intervalMs": 10 }""")]
+    [InlineData("""{ "action": "wheelHuman", "automationId": "A", "delta": 120, "steps": 2, "intervalMs": -1 }""")]
+    [InlineData("""{ "action": "wheelHuman", "automationId": "A", "delta": 120, "steps": 2, "intervalMs": 10, "moveDurationMs": -1 }""")]
+    public void Parse_HumanMouseInvalidOptions_ThrowsActionFailed(string stepJson)
+    {
+        var json = $$"""{ "v": 1, "steps": [ { "action": "launch", "appPath": "App.csproj" }, {{stepJson}} ] }""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
     /// waitForStable scenario action compiles with optional stability and occlusion settings.
     /// </summary>
     /// <remarks>

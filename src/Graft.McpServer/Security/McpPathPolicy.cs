@@ -128,12 +128,25 @@ public static class McpPathPolicy
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        var canonicalOperations = new List<ScenarioOperation>(document.Operations.Count);
-        foreach (var operation in document.Operations)
+        return new ScenarioDocument
+        {
+            Version = document.Version,
+            Name = document.Name,
+            Operations = CanonicalizeOperations(document.Operations, appPathOverride),
+        };
+    }
+
+    private static IReadOnlyList<ScenarioOperation> CanonicalizeOperations(IReadOnlyList<ScenarioOperation> operations, string? appPathOverride)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+
+        var canonicalOperations = new List<ScenarioOperation>(operations.Count);
+        foreach (var operation in operations)
         {
             canonicalOperations.Add(
                 operation switch
                 {
+                    GroupOperation group => group with { Steps = CanonicalizeOperations(group.Steps, appPathOverride) },
                     LaunchOperation launch => launch with
                     {
                         AppPath = string.IsNullOrWhiteSpace(appPathOverride) ? EnsureAllowed(launch.AppPath, "launch.appPath") : launch.AppPath,
@@ -141,7 +154,13 @@ public static class McpPathPolicy
                             ? launch.WorkingDirectory
                             : EnsureAllowed(launch.WorkingDirectory, "launch.workingDirectory"),
                     },
-                    ScreenshotOperation screenshot => screenshot with { Path = EnsureAllowed(screenshot.Path, "screenshot.path") },
+                    ScreenshotOperation screenshot => screenshot with
+                    {
+                        Path = EnsureAllowed(screenshot.Path, "screenshot.path"),
+                        SidecarPath = string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                            ? screenshot.SidecarPath
+                            : EnsureAllowed(screenshot.SidecarPath, "screenshot.sidecarPath"),
+                    },
                     ArmOpenFileOperation armOpenFile => CanonicalizeArmOpenFile(armOpenFile),
                     ArmSaveFileOperation armSaveFile => armSaveFile with { Path = EnsureAllowed(armSaveFile.Path, "armSaveFile.path") },
                     ArmOpenFolderOperation armOpenFolder => armOpenFolder with { Path = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path") },
@@ -151,12 +170,7 @@ public static class McpPathPolicy
             );
         }
 
-        return new ScenarioDocument
-        {
-            Version = document.Version,
-            Name = document.Name,
-            Operations = canonicalOperations,
-        };
+        return canonicalOperations;
     }
 
     private static ArmOpenFileOperation CanonicalizeArmOpenFile(ArmOpenFileOperation armOpenFile)

@@ -30,7 +30,7 @@ public sealed class ActionNameTests
     }
 
     /// <summary>
-    /// Scenario action names alias failure steps, except launch.
+    /// Scenario action names alias failure steps, except structural actions (launch and group).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -40,7 +40,7 @@ public sealed class ActionNameTests
     /// - Compare the two sets
     ///
     /// Expected:
-    /// - launch is a Scenario action and not a failure step
+    /// - launch and group are Scenario actions and not failure steps
     /// - every other Scenario action is a failure step
     /// </remarks>
     [Fact]
@@ -51,7 +51,11 @@ public sealed class ActionNameTests
 
         Assert.Contains(ScenarioActions.Launch, actions);
         Assert.DoesNotContain(ScenarioActions.Launch, steps);
-        Assert.Empty(actions.Where(action => action != ScenarioActions.Launch).Except(steps, StringComparer.Ordinal));
+        Assert.Contains(ScenarioActions.Group, actions);
+        Assert.DoesNotContain(ScenarioActions.Group, steps);
+        Assert.Empty(
+            actions.Where(action => action != ScenarioActions.Launch && action != ScenarioActions.Group).Except(steps, StringComparer.Ordinal)
+        );
     }
 
     private static HashSet<string> ConstStrings(Type type) =>

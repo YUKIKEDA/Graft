@@ -18,4 +18,9 @@ public sealed class ScenarioRunOptions
     /// when <see cref="AppPath"/> is not set.
     /// </summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>
+    /// Gets an optional writer handling annotated screenshot outputs (<c>svg</c>, <c>bakedPng</c>, <c>sidecarPath</c>, or <c>annotations</c>).
+    /// </summary>
+    public IScenarioAnnotationWriter? AnnotationWriter { get; init; }
 }

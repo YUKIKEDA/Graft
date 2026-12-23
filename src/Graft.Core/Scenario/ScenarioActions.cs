@@ -16,6 +16,9 @@ public static class ScenarioActions
     /// <summary>Launch the application under test.</summary>
     public const string Launch = "launch";
 
+    /// <summary>Group nested scenario steps under a named logical step label.</summary>
+    public const string Group = "group";
+
     /// <summary>Invoke (click) an element.</summary>
     public const string Invoke = FailureSteps.Invoke;
 
