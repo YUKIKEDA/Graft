@@ -39,6 +39,12 @@ public sealed class DragParams : ElementTargetParams
     public int? ToNth { get; set; }
 
     /// <summary>
+    /// Gets or sets the drop-target runtime id.
+    /// </summary>
+    [JsonPropertyName("toRuntimeId")]
+    public int? ToRuntimeId { get; set; }
+
+    /// <summary>
     /// Copies the drop target into a <see cref="SelectorQuery"/>.
     /// </summary>
     /// <returns>The drop-target query.</returns>

@@ -120,8 +120,17 @@ public static class McpPathPolicy
         {
             switch (operation)
             {
-                case LaunchOperation launch when string.IsNullOrWhiteSpace(appPathOverride):
-                    _ = EnsureAllowed(launch.AppPath, "launch.appPath");
+                case LaunchOperation launch:
+                    if (string.IsNullOrWhiteSpace(appPathOverride))
+                    {
+                        _ = EnsureAllowed(launch.AppPath, "launch.appPath");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(launch.WorkingDirectory))
+                    {
+                        _ = EnsureAllowed(launch.WorkingDirectory, "launch.workingDirectory");
+                    }
+
                     break;
                 case ScreenshotOperation screenshot:
                     _ = EnsureAllowed(screenshot.Path, "screenshot.path");

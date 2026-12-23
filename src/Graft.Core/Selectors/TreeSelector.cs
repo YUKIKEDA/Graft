@@ -33,6 +33,28 @@ public static class TreeSelector
     }
 
     /// <summary>
+    /// Returns all nodes tied for the best score at or above the threshold, or an empty list when none match.
+    /// </summary>
+    /// <param name="root">Tree root (typically getTree root).</param>
+    /// <param name="selector">Composite selector.</param>
+    /// <returns>Matching nodes in tree order.</returns>
+    /// <exception cref="GraftException"><c>selector.invalid</c>.</exception>
+    public static IReadOnlyList<TreeNode> ResolveAll(TreeNode root, Selector selector)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        try
+        {
+            return SelectorScoring.ResolveAll(root, selector.ToQuery());
+        }
+        catch (SelectorMatchException ex)
+        {
+            throw new GraftException(ex.Code, ex.Message);
+        }
+    }
+
+    /// <summary>
     /// Picks a unique child of <paramref name="parent"/> matching <paramref name="selector"/>.
     /// </summary>
     /// <param name="parent">Parent node.</param>
@@ -44,6 +66,13 @@ public static class TreeSelector
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(selector);
         return ResolveAmong(parent.Children, selector, nth, "child");
+    }
+
+    internal static IReadOnlyList<TreeNode> ResolveChildren(TreeNode parent, Selector selector, int? nth = null)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(selector);
+        return FilterAmong(parent.Children, selector, nth);
     }
 
     /// <summary>
@@ -67,6 +96,21 @@ public static class TreeSelector
 
         var siblings = parent.Children.Where(c => !SameNode(c, node)).ToList();
         return ResolveAmong(siblings, selector, nth, "sibling");
+    }
+
+    internal static IReadOnlyList<TreeNode> ResolveSiblings(TreeNode root, TreeNode node, Selector selector, int? nth = null)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (!TryFindParent(root, node, out var parent) || parent is null)
+        {
+            return [];
+        }
+
+        var siblings = parent.Children.Where(c => !SameNode(c, node)).ToList();
+        return FilterAmong(siblings, selector, nth);
     }
 
     /// <summary>
@@ -114,6 +158,24 @@ public static class TreeSelector
     internal static bool SameNode(TreeNode a, TreeNode b) =>
         ReferenceEquals(a, b)
         || (a.RuntimeId != 0 && a.RuntimeId == b.RuntimeId && string.Equals(a.AutomationId, b.AutomationId, StringComparison.Ordinal));
+
+    private static IReadOnlyList<TreeNode> FilterAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth)
+    {
+        var index = nth ?? selector.Nth;
+        var filtered = HasMatchCriterion(selector);
+        if (!filtered && index is null)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
+        }
+
+        var matches = filtered ? nodes.Where(node => Score(node, selector) > 0).ToList() : nodes.ToList();
+        if (index is { } i)
+        {
+            return i >= 0 && i < matches.Count ? [matches[i]] : [];
+        }
+
+        return matches;
+    }
 
     private static TreeNode ResolveAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth, string label)
     {

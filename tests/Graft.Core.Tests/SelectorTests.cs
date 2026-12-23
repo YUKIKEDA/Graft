@@ -184,6 +184,29 @@ public sealed class SelectorTests
     }
 
     /// <summary>
+    /// Nth-only selector is rejected as selector.invalid to match SelectorQuery.HasCriterion.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selector with only Nth set and no match fields
+    ///
+    /// Steps:
+    /// - Check Selector.HasAnyCriterion and call TreeSelector.Resolve
+    ///
+    /// Expected:
+    /// - HasAnyCriterion is false and Resolve throws GraftException with selector.invalid
+    /// </remarks>
+    [Fact]
+    public void Resolve_NthOnlySelector_ThrowsSelectorInvalid()
+    {
+        var selector = new Selector { Nth = 0 };
+
+        Assert.False(selector.HasAnyCriterion());
+        var ex = Assert.Throws<GraftException>(() => TreeSelector.Resolve(SampleTree(), selector));
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, ex.Code);
+    }
+
+    /// <summary>
     /// Score helper adds automationId / name / controlType / near weights.
     /// </summary>
     /// <remarks>

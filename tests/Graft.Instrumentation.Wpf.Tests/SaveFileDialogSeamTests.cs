@@ -68,4 +68,93 @@ public sealed class SaveFileDialogSeamTests
 
         Assert.False(result);
     }
+
+    /// <summary>
+    /// SaveFile arm is one-shot: a second TryConsume reports unarmed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - SaveFile arm reset
+    ///
+    /// Steps:
+    /// - Arm SaveFile with a path and consume twice
+    /// - Arm SaveFile for cancel and consume twice
+    ///
+    /// Expected:
+    /// - First TryConsume returns true with the armed state
+    /// - Second TryConsume returns false with null path and canceled=false
+    /// </remarks>
+    [StaFact]
+    public void TryConsume_OneShot_SecondCallReturnsUnarmed()
+    {
+        DialogArm.SaveFile.Reset();
+        try
+        {
+            DialogArm.SaveFile.ArmPath(@"C:\graft-oneshot-save.txt");
+            Assert.True(DialogArm.SaveFile.TryConsume(out var firstPath, out var firstCanceled));
+            Assert.Equal(@"C:\graft-oneshot-save.txt", firstPath);
+            Assert.False(firstCanceled);
+
+            Assert.False(DialogArm.SaveFile.TryConsume(out var secondPath, out var secondCanceled));
+            Assert.Null(secondPath);
+            Assert.False(secondCanceled);
+
+            DialogArm.SaveFile.ArmCancel();
+            Assert.True(DialogArm.SaveFile.TryConsume(out var cancelPath, out var canceled));
+            Assert.Null(cancelPath);
+            Assert.True(canceled);
+
+            Assert.False(DialogArm.SaveFile.TryConsume(out var afterCancelPath, out var afterCancel));
+            Assert.Null(afterCancelPath);
+            Assert.False(afterCancel);
+        }
+        finally
+        {
+            DialogArm.SaveFile.Reset();
+        }
+    }
+
+    /// <summary>
+    /// Arming SaveFile does not arm OpenFile, OpenFolder, or MessageBox.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - All dialog and MessageBox arms reset
+    ///
+    /// Steps:
+    /// - Arm DialogArm.SaveFile
+    /// - TryConsume on OpenFile, OpenFolder, and MessageBoxArm
+    /// - TryConsume on SaveFile
+    ///
+    /// Expected:
+    /// - Other arms report false (unarmed)
+    /// - SaveFile arm remains intact until consumed
+    /// </remarks>
+    [StaFact]
+    public void ArmSaveFile_DoesNotAffectOtherArms()
+    {
+        DialogArm.OpenFile.Reset();
+        DialogArm.SaveFile.Reset();
+        DialogArm.OpenFolder.Reset();
+        MessageBoxArm.Reset();
+        try
+        {
+            DialogArm.SaveFile.ArmPath(@"C:\graft-isolated-save.txt");
+
+            Assert.False(DialogArm.OpenFile.TryConsume(out _, out _));
+            Assert.False(DialogArm.OpenFolder.TryConsume(out _, out _));
+            Assert.False(MessageBoxArm.TryConsume(out _));
+
+            Assert.True(DialogArm.SaveFile.TryConsume(out var path, out var canceled));
+            Assert.Equal(@"C:\graft-isolated-save.txt", path);
+            Assert.False(canceled);
+        }
+        finally
+        {
+            DialogArm.OpenFile.Reset();
+            DialogArm.SaveFile.Reset();
+            DialogArm.OpenFolder.Reset();
+            MessageBoxArm.Reset();
+        }
+    }
 }

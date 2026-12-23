@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -59,8 +60,25 @@ internal sealed class WpfElementInvoker : IElementInvoker
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "WPF Application.Current is not available; cannot invoke.");
         }
 
+        // Resolve and validate actionability synchronously so selector/state errors return to the caller.
+        var target = dispatcher.CheckAccess() ? ResolveInvokeTarget(selector) : dispatcher.InvokeWithTimeout(() => ResolveInvokeTarget(selector));
+
         // Do not wait: ShowDialog inside the callback would hang a sync Invoke forever.
-        _ = dispatcher.BeginInvoke(() => InvokeOnUiThread(selector), DispatcherPriority.Normal);
+        _ = dispatcher.BeginInvoke(
+            () =>
+            {
+                try
+                {
+                    ValidateInvokeTarget(target);
+                    InvokeValidatedTarget(target);
+                }
+                catch (Exception ex)
+                {
+                    Trace.TraceWarning($"Graft WPF BeginInvoke failed for '{target.AutomationId}': {ex}");
+                }
+            },
+            DispatcherPriority.Normal
+        );
     }
 
     /// <inheritdoc />
@@ -152,22 +170,69 @@ internal sealed class WpfElementInvoker : IElementInvoker
 
     private void InvokeOnUiThread(ElementSelector selector)
     {
+        var target = ResolveInvokeTarget(selector);
+        InvokeValidatedTarget(target);
+    }
+
+    private InvokeTarget ResolveInvokeTarget(ElementSelector selector)
+    {
         var resolved = WpfElementResolve.Lookup(_resolver, selector);
         if (resolved.Target is Hyperlink hyperlink)
+        {
+            var hyperlinkTarget = new InvokeTarget(hyperlink, null, resolved.AutomationId);
+            ValidateInvokeTarget(hyperlinkTarget);
+            return hyperlinkTarget;
+        }
+
+        var (element, automationId) = WpfElementResolve.CastActionable(resolved);
+        return new InvokeTarget(null, element, automationId);
+    }
+
+    private static void ValidateInvokeTarget(InvokeTarget target)
+    {
+        if (target.Hyperlink is Hyperlink hyperlink)
         {
             if (!hyperlink.IsEnabled)
             {
                 throw new ElementActionException(
                     GraftErrorCodes.ElementNotActionable,
-                    $"Element '{resolved.AutomationId}' is not actionable (enabled=false)."
+                    $"Element '{target.AutomationId}' is not actionable (enabled=false)."
                 );
             }
 
-            hyperlink.DoClick();
+            var hostElement = FindEnclosingFrameworkElement(hyperlink);
+            if (hostElement is not null && (!hostElement.IsVisible || !hostElement.IsEnabled))
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    $"Element '{target.AutomationId}' is not actionable (visible={hostElement.IsVisible}, enabled={hostElement.IsEnabled})."
+                );
+            }
+
             return;
         }
 
-        var (element, _) = WpfElementResolve.CastActionable(resolved);
+        if (target.Element is FrameworkElement element)
+        {
+            WpfElementResolve.RequireActionable(element, target.AutomationId);
+        }
+    }
+
+    private static void InvokeValidatedTarget(InvokeTarget target)
+    {
+        if (target.Hyperlink is Hyperlink hyperlink)
+        {
+            if (WpfControlActions.TryInvoke(hyperlink))
+            {
+                return;
+            }
+
+            hyperlink.DoClick();
+            WpfDispatch.Idle(hyperlink);
+            return;
+        }
+
+        var element = target.Element!;
         if (WpfControlActions.TryInvoke(element))
         {
             return;
@@ -186,6 +251,14 @@ internal sealed class WpfElementInvoker : IElementInvoker
             return;
         }
 
+        // CheckBox, RadioButton, and ToggleButton implement IToggleProvider rather than IInvokeProvider;
+        // raising ButtonBase.ClickEvent alone skips OnToggle()/IsChecked updates.
+        if (element is ToggleButton toggleButton)
+        {
+            WpfElementToggler.ToggleControl(toggleButton);
+            return;
+        }
+
         if (element is ButtonBase buttonBase)
         {
             buttonBase.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, buttonBase));
@@ -195,6 +268,8 @@ internal sealed class WpfElementInvoker : IElementInvoker
         // Native / Peer failed — SendInput click (project.md Q40 / Q52).
         WpfInputInjection.LeftClickElement(element);
     }
+
+    private readonly record struct InvokeTarget(Hyperlink? Hyperlink, FrameworkElement? Element, string AutomationId);
 
     private static void InvokeMenuItem(MenuItem menuItem)
     {
@@ -222,6 +297,22 @@ internal sealed class WpfElementInvoker : IElementInvoker
 
     private FrameworkElement ResolveActionableFrameworkElement(ElementSelector selector) =>
         WpfElementResolve.ResolveActionable(_resolver, selector).Element;
+
+    private static FrameworkElement? FindEnclosingFrameworkElement(DependencyObject element)
+    {
+        DependencyObject? current = LogicalTreeHelper.GetParent(element);
+        while (current is not null)
+        {
+            if (current is FrameworkElement frameworkElement)
+            {
+                return frameworkElement;
+            }
+
+            current = LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
 
     private static bool TryInvokeViaAutomationPeer(FrameworkElement element)
     {

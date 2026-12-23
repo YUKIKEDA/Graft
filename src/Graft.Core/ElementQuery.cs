@@ -300,6 +300,11 @@ public sealed class ElementQuery
                     {
                         await _session.Connection.SwitchWindowAsync(newborn.WindowId, ct).ConfigureAwait(false);
                     }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.WindowNotFound)
+                    {
+                        // The newborn window closed between listWindows and switchWindow; keep polling until timeout.
+                        return false;
+                    }
                     catch (GraftException ex) when (ex.Report is null)
                     {
                         throw await CreateFailureAsync(
@@ -1020,6 +1025,87 @@ public sealed class ElementQuery
     public Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default) => WaitForCoreAsync(recordSuccess: true, cancellationToken);
 
     /// <summary>
+    /// Waits until the element is present and returns its display text (<see cref="TreeNode.Name"/>).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The element name/text.</returns>
+    public async Task<string> GetTextAsync(CancellationToken cancellationToken = default)
+    {
+        var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
+        return node.Name;
+    }
+
+    /// <summary>
+    /// Waits until the element is present and returns its value (<see cref="TreeNode.Value"/>).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The element value, or <see langword="null"/> when unavailable.</returns>
+    public async Task<string?> GetValueAsync(CancellationToken cancellationToken = default)
+    {
+        var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
+        return node.Value;
+    }
+
+    /// <summary>
+    /// Counts all elements currently matching this query (including chained relative steps).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The number of matched nodes in the current visual tree snapshot.</returns>
+    public async Task<int> CountAsync(CancellationToken cancellationToken = default)
+    {
+        var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
+        return ResolveAllNodes(tree.Root).Count;
+    }
+
+    /// <summary>
+    /// Returns whether the element is currently present and visible (without waiting).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if found and visible; <see langword="false"/> if not found or hidden.</returns>
+    public async Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default)
+    {
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => IsVisibleAsync(cancellationToken)).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
+            var node = ResolveNode(tree.Root);
+            return node.Visible;
+        }
+        catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Returns whether the element is currently present and enabled (without waiting).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> if found and enabled; <see langword="false"/> if not found or disabled.</returns>
+    public async Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default)
+    {
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => IsEnabledAsync(cancellationToken)).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
+            var node = ResolveNode(tree.Root);
+            return node.Enabled;
+        }
+        catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Waits until the element is present (<see cref="WaitForAsync"/> / ExpectTimeout), then captures a PNG clip of it.
     /// Open ToolTips and Popup overlays of this element or its descendants are composited in screen space.
     /// </summary>
@@ -1094,8 +1180,13 @@ public sealed class ElementQuery
                         await RecordSuccessAsync(FailureSteps.ExpectGone, "not-found", ct).ConfigureAwait(false);
                         return true;
                     }
-                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed)
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed or GraftErrorCodes.ElementAmbiguous)
                     {
+                        if (ex.Code is GraftErrorCodes.ElementAmbiguous)
+                        {
+                            lastActual = ex.Message;
+                        }
+
                         // Keep polling.
                         return false;
                     }
@@ -1175,9 +1266,10 @@ public sealed class ElementQuery
         }
 
         ArgumentNullException.ThrowIfNull(expectedText);
-        var host = await RequireTargetAsync(cancellationToken).ConfigureAwait(false);
         var timeout = _session.WaitOptions.ResolvedExpectTimeout;
+        SelectorQuery? host = null;
         string? lastActual = null;
+        TreeNode? lastRoot = null;
         var sawCell = false;
         var matched = await PollUntilAsync(
                 timeout,
@@ -1185,6 +1277,19 @@ public sealed class ElementQuery
                 {
                     try
                     {
+                        if (host is null)
+                        {
+                            var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
+                            lastRoot = tree.Root;
+                            var node = ResolveNode(tree.Root);
+                            if (!node.Enabled || !node.Visible)
+                            {
+                                return false;
+                            }
+
+                            host = TargetFor(node);
+                        }
+
                         var actual = columnKey is null
                             ? await _session.Connection.GetCellTextAsync(host, row, column!.Value, ct).ConfigureAwait(false)
                             : await _session.Connection.GetCellTextAsync(host, row, columnKey, ct).ConfigureAwait(false);
@@ -1200,6 +1305,11 @@ public sealed class ElementQuery
                     }
                     catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound or GraftErrorCodes.ActionFailed)
                     {
+                        if (ex.Code is GraftErrorCodes.ElementNotFound)
+                        {
+                            host = null;
+                        }
+
                         // Still waiting for the cell / grid to be ready.
                         return false;
                     }
@@ -1222,6 +1332,7 @@ public sealed class ElementQuery
                     expected: expectedText,
                     actual: lastActual,
                     timedOut: true,
+                    treeRoot: lastRoot,
                     cancellationToken: cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -1233,6 +1344,7 @@ public sealed class ElementQuery
                 FailureSteps.ExpectCellText,
                 expected: expectedText,
                 timedOut: true,
+                treeRoot: lastRoot,
                 cancellationToken: cancellationToken
             )
             .ConfigureAwait(false);
@@ -1737,7 +1849,7 @@ public sealed class ElementQuery
             code,
             message,
             step,
-            FailureReportSelector.FromSelector(_selector),
+            BuildReportSelector(),
             expected,
             actual,
             timedOut,
@@ -1755,6 +1867,42 @@ public sealed class ElementQuery
             innerException,
             cancellationToken
         );
+    }
+
+    private FailureReportSelector BuildReportSelector()
+    {
+        var baseSelector = FailureReportSelector.FromSelector(_selector);
+        if (_relativeSteps.Count == 0)
+        {
+            return baseSelector;
+        }
+
+        var steps = new List<FailureReportRelativeStep>(_relativeSteps.Count);
+        foreach (var step in _relativeSteps)
+        {
+            switch (step)
+            {
+                case ChildStep child:
+                    steps.Add(new FailureReportRelativeStep { Kind = "child", Selector = FailureReportSelector.FromSelector(child.Selector) });
+                    break;
+                case SiblingStep sibling:
+                    steps.Add(new FailureReportRelativeStep { Kind = "sibling", Selector = FailureReportSelector.FromSelector(sibling.Selector) });
+                    break;
+                case NthStep nth:
+                    steps.Add(new FailureReportRelativeStep { Kind = "nth", Index = nth.Index });
+                    break;
+            }
+        }
+
+        return new FailureReportSelector
+        {
+            AutomationId = baseSelector.AutomationId,
+            Name = baseSelector.Name,
+            ControlType = baseSelector.ControlType,
+            NearAutomationId = baseSelector.NearAutomationId,
+            Nth = baseSelector.Nth,
+            RelativeSteps = steps,
+        };
     }
 
     private Task<ElementIdentity> ScrollIntoViewCoreAsync(int? index, CancellationToken cancellationToken) =>
@@ -1828,6 +1976,52 @@ public sealed class ElementQuery
         }
 
         return node;
+    }
+
+    private IReadOnlyList<TreeNode> ResolveAllNodes(TreeNode root)
+    {
+        var nodes = TreeSelector.ResolveAll(root, _selector);
+        for (var i = 0; i < _relativeSteps.Count && nodes.Count > 0; )
+        {
+            var step = _relativeSteps[i];
+            var nth = i + 1 < _relativeSteps.Count && _relativeSteps[i + 1] is NthStep n ? n.Index : (int?)null;
+            var next = new List<TreeNode>();
+            switch (step)
+            {
+                case ChildStep child:
+                    foreach (var current in nodes)
+                    {
+                        next.AddRange(TreeSelector.ResolveChildren(current, child.Selector, nth));
+                    }
+
+                    i += nth is null ? 1 : 2;
+                    break;
+                case SiblingStep sibling:
+                    foreach (var current in nodes)
+                    {
+                        next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector, nth));
+                    }
+
+                    i += nth is null ? 1 : 2;
+                    break;
+                case NthStep alone:
+                    if (alone.Index >= 0 && alone.Index < nodes.Count)
+                    {
+                        next.Add(nodes[alone.Index]);
+                    }
+
+                    i++;
+                    break;
+                default:
+                    next.AddRange(nodes);
+                    i++;
+                    break;
+            }
+
+            nodes = next;
+        }
+
+        return nodes;
     }
 
     private ElementQuery ReplaceLastRelative(RelativeStep step)

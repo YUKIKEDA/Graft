@@ -39,17 +39,31 @@ public sealed partial class GraftAtomicTools
     /// <param name="appPath">Absolute path to exe or csproj.</param>
     /// <param name="configuration">MSBuild configuration when <paramref name="appPath"/> is a csproj.</param>
     /// <param name="timeoutSeconds">Launch + handshake budget in seconds.</param>
+    /// <param name="workingDirectory">Optional working directory under the allowed roots.</param>
+    /// <param name="arguments">Optional command-line arguments passed via ArgumentList.</param>
+    /// <param name="noBuild">When true and launching a csproj, passes --no-build.</param>
+    /// <param name="initialWindowWidth">Optional initial window width in pixels.</param>
+    /// <param name="initialWindowHeight">Optional initial window height in pixels.</param>
+    /// <param name="initialWindowX">Optional initial window X coordinate in pixels.</param>
+    /// <param name="initialWindowY">Optional initial window Y coordinate in pixels.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_launch")]
     [Description(
         "Launch an instrumented app and open a Graft session. Fails if a session is already open. "
-            + "appPath must be under the server's allowed roots (default: its working directory; see GRAFT_MCP_ALLOWED_ROOTS)."
+            + "appPath and workingDirectory must be under the server's allowed roots (default: its working directory; see GRAFT_MCP_ALLOWED_ROOTS)."
     )]
     public partial Task<CallToolResult> Launch(
         [Description("Absolute path to the app exe or csproj, inside the allowed roots.")] string appPath,
         [Description("MSBuild configuration (default GraftTest).")] string? configuration = null,
         [Description("Launch timeout in seconds (default 30).")] double? timeoutSeconds = null,
+        [Description("Optional working directory inside the allowed roots.")] string? workingDirectory = null,
+        [Description("Optional command-line arguments.")] string[]? arguments = null,
+        [Description("Pass --no-build when launching a csproj.")] bool noBuild = false,
+        [Description("Optional initial window width in pixels.")] int? initialWindowWidth = null,
+        [Description("Optional initial window height in pixels.")] int? initialWindowHeight = null,
+        [Description("Optional initial window X coordinate in pixels.")] int? initialWindowX = null,
+        [Description("Optional initial window Y coordinate in pixels.")] int? initialWindowY = null,
         CancellationToken cancellationToken = default
     ) =>
         _hub.RunAsync(
@@ -68,11 +82,21 @@ public sealed partial class GraftAtomicTools
                 return await InvokeGuardedAsync(async () =>
                     {
                         var fullAppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath");
+                        var fullWorkingDir = string.IsNullOrWhiteSpace(workingDirectory)
+                            ? null
+                            : McpPathPolicy.EnsureAllowed(workingDirectory, "workingDirectory");
                         var options = new LaunchOptions
                         {
                             AppPath = fullAppPath,
                             Configuration = LaunchOptions.NormalizeConfiguration(configuration),
                             Timeout = ResolveLaunchTimeout(timeoutSeconds),
+                            WorkingDirectory = fullWorkingDir,
+                            Arguments = arguments,
+                            NoBuild = noBuild,
+                            InitialWindowWidth = initialWindowWidth,
+                            InitialWindowHeight = initialWindowHeight,
+                            InitialWindowX = initialWindowX,
+                            InitialWindowY = initialWindowY,
                         };
 
                         var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);

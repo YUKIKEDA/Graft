@@ -331,6 +331,186 @@ public sealed class InputInjectorTests
     }
 
     /// <summary>
+    /// PressChord rejects null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None
+    ///
+    /// Steps:
+    /// - Call InputInjector.PressChord(null!)
+    ///
+    /// Expected:
+    /// - Throws ArgumentNullException
+    /// </remarks>
+    [Fact]
+    public void PressChord_Null_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => InputInjector.PressChord(null!));
+    }
+
+    /// <summary>
+    /// BuildPressChordInputs emits modifier-down, key-down, key-up, and modifier-up in reverse order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Parsed chord Control+A and deterministic scan-code mapper (vk + 0x100)
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildPressChordInputs
+    ///
+    /// Expected:
+    /// - Emits 4 keyboard events: Control down, A down, A up, Control up with mapped scan codes
+    /// </remarks>
+    [Fact]
+    public void BuildPressChordInputs_SingleModifierAndKey_OrdersDownThenUp()
+    {
+        var chord = KeyChordParser.Parse("Control+A");
+
+        var inputs = InputInjector.BuildPressChordInputs(chord, static vk => vk + 0x100u);
+
+        Assert.Equal(4, inputs.Length);
+        AssertVkKey(inputs[0], NativeMethods.VkControl, (ushort)(NativeMethods.VkControl + 0x100u), keyUp: false, extended: false);
+        AssertVkKey(inputs[1], NativeMethods.VkA, (ushort)(NativeMethods.VkA + 0x100u), keyUp: false, extended: false);
+        AssertVkKey(inputs[2], NativeMethods.VkA, (ushort)(NativeMethods.VkA + 0x100u), keyUp: true, extended: false);
+        AssertVkKey(inputs[3], NativeMethods.VkControl, (ushort)(NativeMethods.VkControl + 0x100u), keyUp: true, extended: false);
+    }
+
+    /// <summary>
+    /// BuildPressChordInputs reverses multiple modifier releases and marks extended keys.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Parsed chord Control+Shift+Delete (Delete is an extended key)
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildPressChordInputs with deterministic scan-code mapper
+    ///
+    /// Expected:
+    /// - Emits 6 events: Control down, Shift down, Delete(ext) down, Delete(ext) up, Shift up, Control up
+    /// </remarks>
+    [Fact]
+    public void BuildPressChordInputs_MultipleModifiersAndExtendedKey_ReversesModifierReleaseAndSetsExtendedFlag()
+    {
+        var chord = KeyChordParser.Parse("Control+Shift+Delete");
+
+        var inputs = InputInjector.BuildPressChordInputs(chord, static vk => vk);
+
+        Assert.Equal(6, inputs.Length);
+        AssertVkKey(inputs[0], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: false, extended: false);
+        AssertVkKey(inputs[1], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: false, extended: false);
+        AssertVkKey(inputs[2], NativeMethods.VkDelete, NativeMethods.VkDelete, keyUp: false, extended: true);
+        AssertVkKey(inputs[3], NativeMethods.VkDelete, NativeMethods.VkDelete, keyUp: true, extended: true);
+        AssertVkKey(inputs[4], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: true, extended: false);
+        AssertVkKey(inputs[5], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+    }
+
+    /// <summary>
+    /// SelectAllAndDeleteCore sends Control+A followed by Delete.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Recording chord delegate
+    ///
+    /// Steps:
+    /// - Call InputInjector.SelectAllAndDeleteCore
+    ///
+    /// Expected:
+    /// - First chord is Control+A
+    /// - Second chord is Delete with no modifiers
+    /// </remarks>
+    [Fact]
+    public void SelectAllAndDeleteCore_SendsControlAThenDelete()
+    {
+        var sent = new List<KeyChord>();
+
+        InputInjector.SelectAllAndDeleteCore(sent.Add);
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(["Control"], sent[0].Modifiers);
+        Assert.Equal("A", sent[0].Key);
+        Assert.Empty(sent[1].Modifiers);
+        Assert.Equal("Delete", sent[1].Key);
+    }
+
+    /// <summary>
+    /// BuildClickInputs emits button-down then button-up at the specified absolute coordinates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Left and right mouse button flag pairs
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildClickInputs for each button pair
+    ///
+    /// Expected:
+    /// - Returns two mouse events at (1000, 2000): down flag followed by up flag
+    /// </remarks>
+    [Theory]
+    [InlineData(NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp)]
+    [InlineData(NativeMethods.MouseEventFRightDown, NativeMethods.MouseEventFRightUp)]
+    public void BuildClickInputs_LeftAndRight_EmitsDownThenUp(uint downFlag, uint upFlag)
+    {
+        var inputs = InputInjector.BuildClickInputs(1000, 2000, downFlag, upFlag);
+
+        Assert.Equal(2, inputs.Length);
+        AssertMouseEvent(inputs[0], 1000, 2000, downFlag);
+        AssertMouseEvent(inputs[1], 1000, 2000, upFlag);
+    }
+
+    /// <summary>
+    /// BuildDoubleClickInputs emits two consecutive left-button down/up pairs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Normalized absolute coordinates (1234, 5678)
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildDoubleClickInputs
+    ///
+    /// Expected:
+    /// - Returns four mouse events: LeftDown, LeftUp, LeftDown, LeftUp at (1234, 5678)
+    /// </remarks>
+    [Fact]
+    public void BuildDoubleClickInputs_EmitsTwoDownUpPairs()
+    {
+        var inputs = InputInjector.BuildDoubleClickInputs(1234, 5678);
+
+        Assert.Equal(4, inputs.Length);
+        AssertMouseEvent(inputs[0], 1234, 5678, NativeMethods.MouseEventFLeftDown);
+        AssertMouseEvent(inputs[1], 1234, 5678, NativeMethods.MouseEventFLeftUp);
+        AssertMouseEvent(inputs[2], 1234, 5678, NativeMethods.MouseEventFLeftDown);
+        AssertMouseEvent(inputs[3], 1234, 5678, NativeMethods.MouseEventFLeftUp);
+    }
+
+    /// <summary>
+    /// BuildWheelInputs emits a move followed by a wheel event carrying the signed delta.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Positive (120) and negative (-120) wheel notch deltas
+    ///
+    /// Steps:
+    /// - Call InputInjector.BuildWheelInputs for each delta
+    ///
+    /// Expected:
+    /// - First event moves to (500, 600)
+    /// - Second event has MouseEventFWheel and unchecked uint representation of delta
+    /// </remarks>
+    [Theory]
+    [InlineData(120)]
+    [InlineData(-120)]
+    public void BuildWheelInputs_PositiveAndNegativeDelta_EmitsMoveThenWheel(int delta)
+    {
+        var inputs = InputInjector.BuildWheelInputs(500, 600, delta);
+
+        Assert.Equal(2, inputs.Length);
+        AssertMouseEvent(inputs[0], 500, 600, expectedButtonFlag: 0u);
+        AssertMouseEvent(inputs[1], 500, 600, NativeMethods.MouseEventFWheel);
+        Assert.Equal(unchecked((uint)delta), inputs[1].Data.Mouse.MouseData);
+    }
+
+    /// <summary>
     /// PressChordCore emits LIFO key-up cleanup for keys still down after a partial SendInput and preserves the original Win32 error.
     /// </summary>
     /// <remarks>
@@ -668,6 +848,15 @@ public sealed class InputInjectorTests
                 },
             },
         };
+
+    private static void AssertVkKey(NativeMethods.INPUT input, byte expectedVk, ushort expectedScan, bool keyUp, bool extended)
+    {
+        Assert.Equal(NativeMethods.InputKeyboard, input.Type);
+        Assert.Equal(expectedVk, input.Data.Keyboard.WVk);
+        Assert.Equal(expectedScan, input.Data.Keyboard.WScan);
+        var expectedFlags = (keyUp ? NativeMethods.KeyEventFKeyUp : 0u) | (extended ? NativeMethods.KeyEventFExtendedKey : 0u);
+        Assert.Equal(expectedFlags, input.Data.Keyboard.DwFlags);
+    }
 
     private static void AssertUnicodeKey(NativeMethods.INPUT input, char expectedChar, bool keyUp)
     {
