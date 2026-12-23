@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Graft.Core;
 using Graft.Core.Selectors;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.Protocol;
+using Graft.Protocol.Framing;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -16,6 +18,9 @@ namespace Graft.McpServer.Tools;
 [McpServerToolType]
 public sealed partial class GraftAtomicTools
 {
+    internal const int MaxGetTreeDepth = AgentConnection.DefaultTreeDepth;
+    internal const int MaxGetTreeMaxNodes = AgentConnection.DefaultTreeMaxNodes;
+
     private readonly GraftSessionHub _hub;
 
     /// <summary>
@@ -66,7 +71,7 @@ public sealed partial class GraftAtomicTools
                         {
                             AppPath = fullAppPath,
                             Configuration = LaunchOptions.NormalizeConfiguration(configuration),
-                            Timeout = timeoutSeconds is > 0 ? TimeSpan.FromSeconds(timeoutSeconds.Value) : LaunchOptions.DefaultTimeout,
+                            Timeout = ResolveLaunchTimeout(timeoutSeconds),
                         };
 
                         var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);
@@ -1292,6 +1297,39 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Captures the live visual tree for the current target window.
+    /// </summary>
+    /// <param name="depth">Optional maximum tree depth (0..25; defaults to 25).</param>
+    /// <param name="maxNodes">Optional maximum node count (1..2000; defaults to 2000).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result containing the serialized tree root and truncation metadata.</returns>
+    [McpServerTool(Name = "graft_get_tree")]
+    [Description("Inspect the live visual tree of the current target window without triggering a failure report.")]
+    public Task<CallToolResult> GetTree(
+        [Description("Optional maximum tree depth (0 to 25; default 25).")] int? depth = null,
+        [Description("Optional maximum node count (1 to 2000; default 2000).")] int? maxNodes = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var (resolvedDepth, resolvedMaxNodes) = ResolveGetTreeLimits(depth, maxNodes);
+                var result = await session.GetTreeAsync(resolvedDepth, resolvedMaxNodes, cancellationToken).ConfigureAwait(false);
+                var rootNode = JsonSerializer.SerializeToNode(result.Root, JsonMessageCodec.Options);
+                return ToolResults.Ok(
+                    new JsonObject
+                    {
+                        ["root"] = rootNode,
+                        ["truncated"] = result.Truncated,
+                        ["depth"] = resolvedDepth,
+                        ["maxNodes"] = resolvedMaxNodes,
+                    }
+                );
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Lists open windows in the target process.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -1571,6 +1609,38 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Arms the next Graft OpenFile seam with multiple file paths (OK, one-shot).
+    /// </summary>
+    /// <param name="paths">File paths to return when <c>Multiselect</c> is enabled.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_arm_open_files")]
+    [Description("Arm the next OpenFileDialog.ShowDialog (RunDialog seam) to return multiple paths when Multiselect is enabled (one-shot).")]
+    public partial Task<CallToolResult> ArmOpenFiles(
+        [Description("File paths to return (inside the allowed roots).")] string[] paths,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                if (paths is null || paths.Length == 0)
+                {
+                    throw new ArgumentException("At least one path is required.", nameof(paths));
+                }
+
+                var allowedPaths = new string[paths.Length];
+                for (var i = 0; i < paths.Length; i++)
+                {
+                    allowedPaths[i] = McpPathPolicy.EnsureAllowed(paths[i], $"paths[{i}]");
+                }
+
+                await session.ArmOpenFileAsync(allowedPaths, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(new JsonObject { ["paths"] = new JsonArray(allowedPaths.Select(p => JsonValue.Create(p)).ToArray()) });
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Arms the next MessageBox.Show with a MessageBoxResult (one-shot).
     /// </summary>
     /// <param name="result">MessageBoxResult name: None, OK, Cancel, Yes, or No.</param>
@@ -1587,6 +1657,34 @@ public sealed partial class GraftAtomicTools
             {
                 await session.ArmMessageBoxAsync(result, cancellationToken).ConfigureAwait(false);
                 return ToolResults.Ok(new JsonObject { ["result"] = result });
+            },
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_get_last_message_box")]
+    [Description("Return the text, caption, button, and icon captured from the most recent intercepted MessageBox.Show call.")]
+    public partial Task<CallToolResult> GetLastMessageBox(CancellationToken cancellationToken = default) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var capture = await session.GetLastMessageBoxAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(
+                    capture is null
+                        ? new JsonObject { ["captured"] = false }
+                        : new JsonObject
+                        {
+                            ["captured"] = true,
+                            ["text"] = capture.Text,
+                            ["caption"] = capture.Caption,
+                            ["button"] = capture.Button,
+                            ["icon"] = capture.Icon,
+                        }
+                );
             },
             cancellationToken
         );
@@ -1623,6 +1721,38 @@ public sealed partial class GraftAtomicTools
             },
             cancellationToken
         );
+
+    internal static TimeSpan ResolveLaunchTimeout(double? timeoutSeconds)
+    {
+        if (timeoutSeconds is not { } seconds)
+        {
+            return LaunchOptions.DefaultTimeout;
+        }
+
+        if (!double.IsFinite(seconds) || seconds <= 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), timeoutSeconds, "timeoutSeconds must be a finite positive number.");
+        }
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
+    internal static (int Depth, int MaxNodes) ResolveGetTreeLimits(int? depth, int? maxNodes)
+    {
+        var resolvedDepth = depth ?? MaxGetTreeDepth;
+        if (resolvedDepth < 0 || resolvedDepth > MaxGetTreeDepth)
+        {
+            throw new ArgumentOutOfRangeException(nameof(depth), depth, $"depth must be between 0 and {MaxGetTreeDepth}.");
+        }
+
+        var resolvedMaxNodes = maxNodes ?? MaxGetTreeMaxNodes;
+        if (resolvedMaxNodes <= 0 || resolvedMaxNodes > MaxGetTreeMaxNodes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxNodes), maxNodes, $"maxNodes must be between 1 and {MaxGetTreeMaxNodes}.");
+        }
+
+        return (resolvedDepth, resolvedMaxNodes);
+    }
 
     internal static async Task<CallToolResult> InvokeGuardedAsync(Func<Task<CallToolResult>> action)
     {

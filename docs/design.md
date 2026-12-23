@@ -213,7 +213,8 @@ Graft/
 │   │   └── Agent.cs
 │   │
 │   ├── Graft.Instrumentation.Wpf/        # WPF adapter (imports the analyzer)
-│   │   └── WpfElementAdapter.cs
+│   │   ├── WpfGraft.cs
+│   │   └── WpfElement*.cs
 │   │
 │   ├── Graft.Instrumentation.Avalonia/   # Avalonia adapter (imports the analyzer)
 │   │   └── AvaloniaElementAdapter.cs
@@ -259,7 +260,7 @@ Graft/
 - Scenario starts inside `Graft.Core`. Only MCP is split into `Graft.McpServer`
 - Selector self-heal is **on the Core side**. Instrumentation returns the current tree and hints
 - `Graft.TestUtilities` is for xUnit. `GraftAppFixture` launches and disposes per collection. The serializing `[CollectionDefinition(DisableParallelization = true)]` lives in the test assembly (the attribute is not inherited). SendInput across assemblies still uses `dotnet test -m:1`
-- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF are packed with `Configuration=GraftTest` so the DLL contains the agent. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
+- NuGet publishes every `Graft.*` package at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Published Instrumentation / WPF pack the stripped `Release` assemblies under `lib/` (with `Lib.Harmony` kept private) and place the `GraftTest` assemblies plus `0Harmony.dll` under `grafttest/`, swapped in by `buildTransitive` targets only when `GraftTest=true`. GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). Publish is a `v*` tag and NuGet.org
 
 ## 6. Product name
 

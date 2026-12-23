@@ -144,82 +144,89 @@ internal sealed partial class AgentPipeServer : IDisposable
     private async Task HandleConnectionAsync(NamedPipeServerStream server, CancellationToken cancellationToken)
     {
         var handshaken = false;
-
-        while (!cancellationToken.IsCancellationRequested && server.IsConnected)
+        try
         {
-            RequestMessage request;
-            try
+            while (!cancellationToken.IsCancellationRequested && server.IsConnected)
             {
-                if (!handshaken)
+                RequestMessage request;
+                try
                 {
-                    using var handshakeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    handshakeCts.CancelAfter(_handshakeReadTimeout);
-                    request = await JsonMessageCodec.ReadRequestAsync(server, handshakeCts.Token).ConfigureAwait(false);
+                    if (!handshaken)
+                    {
+                        using var handshakeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                        handshakeCts.CancelAfter(_handshakeReadTimeout);
+                        request = await JsonMessageCodec.ReadRequestAsync(server, handshakeCts.Token).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        request = await JsonMessageCodec.ReadRequestAsync(server, cancellationToken).ConfigureAwait(false);
+                    }
                 }
-                else
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
-                    request = await JsonMessageCodec.ReadRequestAsync(server, cancellationToken).ConfigureAwait(false);
+                    // Pre-handshake read timed out; drop the idle client so another client can connect.
+                    break;
                 }
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                // Pre-handshake read timed out; drop the idle client so another client can connect.
-                break;
-            }
-            catch (EndOfStreamException)
-            {
-                break;
-            }
-            catch (IOException)
-            {
-                break;
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                // Malformed JSON, null envelope, or an invalid / oversized length prefix. The stream
-                // position is no longer trustworthy, so drop this connection and accept a new one.
-                System.Diagnostics.Trace.TraceWarning($"Graft agent pipe: dropping connection after malformed frame: {ex.Message}");
-                break;
-            }
-
-            (ResponseMessage Response, bool CloseAfterWrite, byte[]? BinaryFollowUp) dispatched;
-            try
-            {
-                dispatched = Dispatch(request, handshaken);
-            }
-            catch (Exception ex)
-            {
-                dispatched = (
-                    Error(request.Id ?? string.Empty, GraftErrorCodes.ActionFailed, ex.Message),
-                    CloseAfterWrite: false,
-                    BinaryFollowUp: null
-                );
-            }
-
-            var (response, closeAfterWrite, binaryFollowUp) = dispatched;
-            if (response.Ok && request.Method == ProtocolMethods.Handshake)
-            {
-                handshaken = true;
-            }
-
-            try
-            {
-                await JsonMessageCodec.WriteResponseAsync(server, response, cancellationToken).ConfigureAwait(false);
-
-                if (binaryFollowUp is not null)
+                catch (EndOfStreamException)
                 {
-                    await FrameIO.WriteAsync(server, binaryFollowUp, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    break;
+                }
+                catch (IOException)
+                {
+                    break;
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+                {
+                    // Malformed JSON, null envelope, or an invalid / oversized length prefix. The stream
+                    // position is no longer trustworthy, so drop this connection and accept a new one.
+                    System.Diagnostics.Trace.TraceWarning($"Graft agent pipe: dropping connection after malformed frame: {ex.Message}");
+                    break;
+                }
+
+                (ResponseMessage Response, bool CloseAfterWrite, byte[]? BinaryFollowUp) dispatched;
+                try
+                {
+                    dispatched = Dispatch(request, handshaken);
+                }
+                catch (Exception ex)
+                {
+                    dispatched = (
+                        Error(request.Id ?? string.Empty, GraftErrorCodes.ActionFailed, ex.Message),
+                        CloseAfterWrite: false,
+                        BinaryFollowUp: null
+                    );
+                }
+
+                var (response, closeAfterWrite, binaryFollowUp) = dispatched;
+                if (response.Ok && request.Method == ProtocolMethods.Handshake)
+                {
+                    handshaken = true;
+                }
+
+                try
+                {
+                    await JsonMessageCodec.WriteResponseAsync(server, response, cancellationToken).ConfigureAwait(false);
+
+                    if (binaryFollowUp is not null)
+                    {
+                        await FrameIO.WriteAsync(server, binaryFollowUp, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                catch (IOException)
+                {
+                    break;
+                }
+
+                if (closeAfterWrite)
+                {
+                    break;
                 }
             }
-            catch (IOException)
-            {
-                break;
-            }
-
-            if (closeAfterWrite)
-            {
-                break;
-            }
+        }
+        finally
+        {
+            // Never let unconsumed one-shot dialog arms leak across client disconnects or test runs.
+            Agent.ResetDialogArms();
         }
     }
 

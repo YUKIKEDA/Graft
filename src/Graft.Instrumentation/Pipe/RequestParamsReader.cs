@@ -272,6 +272,30 @@ internal static class RequestParamsReader
         return RequireString(parsed.Value.Path, "path", allowEmpty: false);
     }
 
+    public static string[] ReadDialogPaths(JsonElement? paramsElement)
+    {
+        var parsed = Read<DialogPathParams>(paramsElement);
+        if (parsed.Value.Paths is { Length: > 0 } paths)
+        {
+            for (var i = 0; i < paths.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(paths[i]))
+                {
+                    throw new InvalidParamsException($"params.paths[{i}] must be a non-empty string.");
+                }
+            }
+
+            return paths;
+        }
+
+        if (parsed.Value.Paths is { Length: 0 })
+        {
+            throw new InvalidParamsException("params.paths must contain at least one path.");
+        }
+
+        return [RequireString(parsed.Value.Path, "path", allowEmpty: false)];
+    }
+
     public static string ReadMessageBoxResult(JsonElement? paramsElement)
     {
         var parsed = Read<MessageBoxArmParams>(paramsElement);

@@ -101,6 +101,49 @@ Behavior and limits:
 - The agent enforces a same-user ACL and accepts one client at a time; reconnecting with Handshake is allowed after the previous client disconnects
 - Disposing `AgentConnection` closes only the pipe; it does not terminate the target process
 
+## Reuse a session across tests (opt-in)
+
+The default lifetime is **launch then exit**. Each `Application.LaunchAsync` call starts a new process, and `GraftSession.DisposeAsync` finalizes any timeline artifacts, closes the pipe, kills the child process, and disposes it. Do not change this default unless your suite explicitly opts in to sharing one process across tests.
+
+To reuse one process across an xUnit collection, reference `Graft.TestUtilities` alongside `Graft.Core`, subclass `GraftAppFixture`, and declare the collection in the **test assembly** (`CollectionDefinitionAttribute` is sealed and is not inherited):
+
+```csharp
+using Graft.Core;
+using Graft.TestUtilities;
+using Xunit;
+
+public sealed class TodoAppFixture : GraftAppFixture
+{
+    protected override LaunchOptions CreateLaunchOptions() => new()
+    {
+        AppPath = @"path\to\SampleTodoApp.csproj",
+        Configuration = LaunchOptions.DefaultConfiguration,
+    };
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class TodoAppCollection : ICollectionFixture<TodoAppFixture>
+{
+    public const string Name = "TodoApp";
+}
+
+[Collection(TodoAppCollection.Name)]
+public sealed class TodoTests
+{
+    private readonly GraftSession _session;
+
+    public TodoTests(TodoAppFixture fixture) => _session = fixture.Session;
+}
+```
+
+Lifetime and caveats:
+
+- `GraftAppFixture.InitializeAsync` calls `Application.LaunchAsync` once when the xUnit collection starts (override the `protected virtual LaunchAsync` method in unit tests to avoid launching a real process).
+- `GraftAppFixture.Session` throws `InvalidOperationException` if accessed before the collection starts or after launch failed.
+- `GraftAppFixture.DisposeAsync` disposes the owned `GraftSession` when the collection finishes, which closes the pipe and terminates the child process.
+- **SendInput serialization:** `DisableParallelization = true` turns off parallelization within that test assembly so tests in the collection do not fight over the foreground window or input. It does not serialize other test projects; running across assemblies still requires `dotnet test Graft.slnx -m:1`.
+- **Shared state:** UI state, persisted data files, open modal windows, the active target window (`SwitchToWindowAsync`), the `treeDiff` baseline, and any unconsumed dialog arms remain in place across tests in the same collection. Reset app state between tests, or launch a separate session for destructive tests.
+
 ## Run
 
 ```bash

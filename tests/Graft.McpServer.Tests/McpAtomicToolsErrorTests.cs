@@ -77,5 +77,63 @@ public sealed class McpAtomicToolsErrorTests
         Assert.Equal("bad selector", doc.RootElement.GetProperty("message").GetString());
     }
 
+    /// <summary>
+    /// ResolveLaunchTimeout accepts null or finite positive durations and rejects invalid values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid cases: null (default), 12.5 seconds
+    /// - Invalid cases: 0, -5, NaN, PositiveInfinity, NegativeInfinity, double.MaxValue
+    ///
+    /// Steps:
+    /// - Call GraftAtomicTools.ResolveLaunchTimeout for valid and invalid values
+    ///
+    /// Expected:
+    /// - Null returns LaunchOptions.DefaultTimeout and 12.5 returns 12.5s
+    /// - Each invalid value throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Theory]
+    [InlineData(0d)]
+    [InlineData(-5d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.MaxValue)]
+    public void ResolveLaunchTimeout_InvalidValues_ThrowsArgumentOutOfRangeException(double seconds)
+    {
+        Assert.Equal(LaunchOptions.DefaultTimeout, GraftAtomicTools.ResolveLaunchTimeout(null));
+        Assert.Equal(TimeSpan.FromSeconds(12.5), GraftAtomicTools.ResolveLaunchTimeout(12.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveLaunchTimeout(seconds));
+    }
+
+    /// <summary>
+    /// ResolveGetTreeLimits applies defaults and enforces hard depth and maxNodes ceilings.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Server ceilings MaxGetTreeDepth=25 and MaxGetTreeMaxNodes=2000
+    ///
+    /// Steps:
+    /// - Call ResolveGetTreeLimits with null/null and valid custom limits
+    /// - Call ResolveGetTreeLimits with out-of-range depth (-1, 26) and maxNodes (0, -1, 2001)
+    ///
+    /// Expected:
+    /// - Null/null returns (25, 2000) and custom values pass through
+    /// - Out-of-range arguments throw ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public void ResolveGetTreeLimits_ValidAndOutOfRange_EnforcesCeilings()
+    {
+        Assert.Equal((GraftAtomicTools.MaxGetTreeDepth, GraftAtomicTools.MaxGetTreeMaxNodes), GraftAtomicTools.ResolveGetTreeLimits(null, null));
+        Assert.Equal((0, 1), GraftAtomicTools.ResolveGetTreeLimits(0, 1));
+        Assert.Equal((10, 500), GraftAtomicTools.ResolveGetTreeLimits(10, 500));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(-1, 100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(GraftAtomicTools.MaxGetTreeDepth + 1, 100));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, GraftAtomicTools.MaxGetTreeMaxNodes + 1));
+    }
+
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 }

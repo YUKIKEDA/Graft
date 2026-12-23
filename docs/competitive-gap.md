@@ -41,7 +41,7 @@ Inspector (F08) is **optional** for an in-house app that already has `getTree` (
 | S01 | Launch the app, connect, and start driving it | Yes         | OK    | Done         | —     | `Application.LaunchAsync`                                      |
 | S02 | Connect to a process that is already running  | Yes         | OK    | Optional     | —     | Documented low-level `Application.ConnectAsync` (`AgentConnection`); `LaunchAsync` stays the main path |
 | S03 | Exit the process when the test ends           | Yes         | OK    | Done         | —     | Session dispose                                                |
-| S04 | Reuse a session (keep the process)            | PART        | PART  | Optional     | —     | Opt-in policy only                                             |
+| S04 | Reuse a session (keep the process)            | PART        | OK    | Optional     | —     | Opt-in via `Graft.TestUtilities.GraftAppFixture`; default remains launch then exit                     |
 | S05 | Black-box control of a third-party exe        | Yes         | NO    | Out of scope | —     | Assumes the agent is embedded first                            |
 
 ---
