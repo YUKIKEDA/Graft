@@ -123,7 +123,7 @@ internal static class WpfItemContainers
         TContainer? match = null;
         var matchIndex = -1;
         var matchCount = 0;
-        VirtualizingStackPanel? virtualPanel = null;
+        VirtualizingPanel? virtualPanel = null;
         var searchedForVirtualPanel = false;
 
         for (var i = 0; i < itemCount; i++)
@@ -198,7 +198,7 @@ internal static class WpfItemContainers
         return match;
     }
 
-    private static VirtualizingStackPanel? FindItemsHostVirtualizingPanel(ItemsControl itemsControl)
+    private static VirtualizingPanel? FindItemsHostVirtualizingPanel(ItemsControl itemsControl)
     {
         var queue = new Queue<DependencyObject>();
         queue.Enqueue(itemsControl);
@@ -206,13 +206,24 @@ internal static class WpfItemContainers
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
+
+            // ComboBox items live inside a Popup whose Child is not a visual child of Popup.
+            if (current is Popup { Child: { } popupChild })
+            {
+                queue.Enqueue(popupChild);
+            }
+
             var childCount = VisualTreeHelper.GetChildrenCount(current);
             for (var i = 0; i < childCount; i++)
             {
                 var child = VisualTreeHelper.GetChild(current, i);
-                if (child is VirtualizingStackPanel vsp && vsp.IsItemsHost && ReferenceEquals(ItemsControl.GetItemsOwner(vsp), itemsControl))
+                if (
+                    child is VirtualizingPanel virtualPanel
+                    && virtualPanel.IsItemsHost
+                    && ReferenceEquals(ItemsControl.GetItemsOwner(virtualPanel), itemsControl)
+                )
                 {
-                    return vsp;
+                    return virtualPanel;
                 }
 
                 // Do not walk into nested ItemsControls; their panels belong to child items.
