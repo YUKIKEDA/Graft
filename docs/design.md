@@ -141,7 +141,8 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - The external source of truth for `bounds` is **logical coordinates (DIP) in the target window's client area**.
   Physical and screen conversion stays inside the agent (diagnostic and Inspector extension fields may expose it)
 - GetTree has a default cap (depth 25 / 2,000 nodes). Past the cap it truncates and sets `truncated: true`.
-  `GraftSession.GetTreeAsync(depth, maxNodes)` and MCP `graft_get_tree` accept `depth` 0 to 25 and `maxNodes` 1 to 2,000 (default 25 / 2,000).
+  `GraftSession.GetTreeAsync(depth, maxNodes)` accepts `depth >= 0` and `maxNodes > 0` (default 25 / 2,000).
+  MCP `graft_get_tree` enforces `depth` 0 to 25 and `maxNodes` 1 to 2,000 (default 25 / 2,000).
   The agent clamps client-requested `getTree` limits to `GetTreeOptions.MaxAllowedDepth = 100` and `MaxAllowedNodes = 50,000`.
   Internal live element resolution uses `ResolveMaxDepth = 512` and `ResolveMaxNodes = 100,000`
 - Descendants of an `HwndHost` (including `WebView2`) are outside the WPF visual tree, so they are not walked.

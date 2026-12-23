@@ -152,7 +152,8 @@ TestComplete相当の精度を狙う、という位置づけ。
 - `bounds` の外部正本は **対象ウィンドウクライアント領域の論理座標（DIP）**。
   物理/スクリーン変換はエージェント内部のみ（診断・Inspector の拡張フィールドには可）
 - GetTree はデフォルト上限あり（深さ 25 / ノード 2,000）。超過時は切り詰め＋`truncated: true`。
-  `GraftSession.GetTreeAsync(depth, maxNodes)` と MCP `graft_get_tree` は `depth` 0〜25、`maxNodes` 1〜2,000（既定 25 / 2,000）を受け取る。
+  `GraftSession.GetTreeAsync(depth, maxNodes)` は `depth >= 0`、`maxNodes > 0`（既定 25 / 2,000）を受け取る。
+  MCP `graft_get_tree` は `depth` 0〜25、`maxNodes` 1〜2,000（既定 25 / 2,000）に制限する。
   エージェントは要求値を `GetTreeOptions.MaxAllowedDepth = 100`、`MaxAllowedNodes = 50,000` にクランプする。
   内部のライブ要素解決は `ResolveMaxDepth = 512`、`ResolveMaxNodes = 100,000` を使う
 - `HwndHost` 派生（`WebView2` を含む）の配下は WPF の Visual Tree の外なので走査しない。
