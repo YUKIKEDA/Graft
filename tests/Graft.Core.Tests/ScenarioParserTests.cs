@@ -1361,4 +1361,52 @@ public sealed class ScenarioParserTests
         Assert.True(op.CheckOcclusion);
         Assert.Equal(0.25, op.Tolerance);
     }
+
+    /// <summary>
+    /// expectCount steps compile with automationId or nested target and a non-negative integer count.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid JSON with expectCount using automationId and expectCount using target
+    /// - Invalid JSONs with negative count and missing count
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each document
+    ///
+    /// Expected:
+    /// - Valid steps compile to ExpectCountOperation with expected selector and count
+    /// - Invalid steps throw GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void Parse_ExpectCount_CompilesAndValidatesCount()
+    {
+        const string validJson = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.csproj" },
+                { "action": "expectCount", "automationId": "TodoRow", "count": 0 },
+                { "action": "expectCount", "target": { "controlType": "ListBoxItem", "nearAutomationId": "TodoList" }, "count": 3 }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(validJson);
+        var zero = Assert.IsType<ExpectCountOperation>(scenario.Operations[1]);
+        Assert.Equal("TodoRow", zero.Target.AutomationId);
+        Assert.Equal(0, zero.Count);
+
+        var nested = Assert.IsType<ExpectCountOperation>(scenario.Operations[2]);
+        Assert.Equal("ListBoxItem", nested.Target.ControlType);
+        Assert.Equal("TodoList", nested.Target.NearAutomationId);
+        Assert.Equal(3, nested.Count);
+
+        const string negativeJson = """{ "v": 1, "steps": [ { "action": "expectCount", "automationId": "Row", "count": -1 } ] }""";
+        var negEx = Assert.Throws<GraftException>(() => ScenarioJson.Parse(negativeJson));
+        Assert.Equal(GraftErrorCodes.ActionFailed, negEx.Code);
+
+        const string missingJson = """{ "v": 1, "steps": [ { "action": "expectCount", "automationId": "Row" } ] }""";
+        var missingEx = Assert.Throws<GraftException>(() => ScenarioJson.Parse(missingJson));
+        Assert.Equal(GraftErrorCodes.ActionFailed, missingEx.Code);
+    }
 }

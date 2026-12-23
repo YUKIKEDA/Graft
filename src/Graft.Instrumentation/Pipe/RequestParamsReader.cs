@@ -71,13 +71,56 @@ internal static class RequestParamsReader
 
     public static ScreenshotOptions ReadScreenshotOptions(JsonElement? paramsElement)
     {
-        var target = Read<ElementTargetParams>(paramsElement).Value;
-        if (!target.ToQuery().HasCriterion && target.RuntimeId is null)
+        var parsed = Read<ScreenshotParams>(paramsElement).Value;
+        if (parsed.PaddingPx is < 0)
+        {
+            throw new InvalidParamsException("params.paddingPx must be a non-negative integer.");
+        }
+
+        if (!ScreenshotBackground.TryNormalize(parsed.Background, out var background))
+        {
+            throw new InvalidParamsException(
+                $"params.background must be '{ScreenshotBackground.Transparent}', '{ScreenshotBackground.Theme}', or '{ScreenshotBackground.White}'."
+            );
+        }
+
+        var hasSelector = parsed.ToQuery().HasCriterion || parsed.RuntimeId is not null;
+        IReadOnlyList<ScreenshotTargetSpec>? targets = null;
+        if (parsed.Targets is { Count: > 0 } rawTargets)
+        {
+            var list = new List<ScreenshotTargetSpec>(rawTargets.Count);
+            for (var i = 0; i < rawTargets.Count; i++)
+            {
+                var entry = rawTargets[i];
+                if (entry is null)
+                {
+                    throw new InvalidParamsException($"params.targets[{i}] must be an object.");
+                }
+
+                var query = entry.ToQuery();
+                if (!query.HasCriterion)
+                {
+                    throw new InvalidParamsException($"params.targets[{i}] must set automationId, name, controlType, or nearAutomationId.");
+                }
+
+                list.Add(new ScreenshotTargetSpec { Id = entry.Id, Selector = ElementSelector.FromQuery(query) });
+            }
+
+            targets = list;
+        }
+
+        if (!hasSelector && targets is null && parsed.PaddingPx is null && background is null)
         {
             return ScreenshotOptions.Default;
         }
 
-        return new ScreenshotOptions { Selector = ToSelector(target) };
+        return new ScreenshotOptions
+        {
+            Selector = hasSelector ? ToSelector(parsed) : null,
+            Targets = targets,
+            PaddingPx = parsed.PaddingPx,
+            Background = background,
+        };
     }
 
     public static (ElementSelector Selector, ElementSelector To) ReadDrag(JsonElement? paramsElement)

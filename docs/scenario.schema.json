@@ -152,6 +152,9 @@
           "$ref": "#/$defs/expectGone"
         },
         {
+          "$ref": "#/$defs/expectCount"
+        },
+        {
           "$ref": "#/$defs/getCellText"
         },
         {
@@ -2187,6 +2190,52 @@
         "automationId": {
           "type": "string",
           "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "expectCount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "count"
+      ],
+      "properties": {
+        "action": {
+          "const": "expectCount"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0
         },
         "target": {
           "$ref": "#/$defs/target"

@@ -1657,7 +1657,21 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <returns>Screenshot meta and PNG bytes.</returns>
     /// <exception cref="GraftException">RPC failed or frame mismatch.</exception>
     public Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotAsync(SelectorQuery? target, CancellationToken cancellationToken = default) =>
-        ScreenshotCoreAsync(target, runtimeId: null, cancellationToken);
+        ScreenshotCoreAsync(target, runtimeId: null, options: null, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>screenshot</c> with optional element clip, atomic target bounds measurement, padding crop, and background fill.
+    /// </summary>
+    /// <param name="target">Optional element selector. Null captures the target window.</param>
+    /// <param name="options">Optional capture options.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Screenshot meta and PNG bytes.</returns>
+    /// <exception cref="GraftException">RPC failed or frame mismatch.</exception>
+    public Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotAsync(
+        SelectorQuery? target,
+        ScreenshotCaptureOptions? options,
+        CancellationToken cancellationToken = default
+    ) => ScreenshotCoreAsync(target, runtimeId: null, options, cancellationToken);
 
     /// <summary>
     /// Calls <c>screenshot</c> for the target window, or an element clip when a selector is given.
@@ -1675,6 +1689,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
         ScreenshotCoreAsync(
             string.IsNullOrWhiteSpace(automationId) ? null : new SelectorQuery { AutomationId = automationId },
             runtimeId,
+            options: null,
             cancellationToken
         );
 
@@ -1717,18 +1732,61 @@ public sealed partial class AgentConnection : IAsyncDisposable
     private async Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotCoreAsync(
         SelectorQuery? target,
         int? runtimeId,
+        ScreenshotCaptureOptions? options,
         CancellationToken cancellationToken
     )
     {
         ThrowIfDisposed();
 
+        var hasOptions =
+            options is not null
+            && (options.Targets is { Count: > 0 } || options.PaddingPx is not null || !string.IsNullOrWhiteSpace(options.Background));
+
         JsonElement? paramsElement = null;
-        if (target?.HasCriterion == true || runtimeId is not null)
+        if (target?.HasCriterion == true || runtimeId is not null || hasOptions)
         {
-            var holder = ApplyTarget(new ElementTargetParams(), target ?? new SelectorQuery());
+            var holder = new ScreenshotParams();
+            if (target?.HasCriterion == true)
+            {
+                ApplyTarget(holder, target);
+            }
+
             if (runtimeId is not null)
             {
                 holder.RuntimeId = runtimeId;
+            }
+
+            if (options is not null)
+            {
+                if (options.PaddingPx is < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(options), options.PaddingPx, "PaddingPx must be non-negative.");
+                }
+
+                if (!ScreenshotBackground.TryNormalize(options.Background, out var background))
+                {
+                    throw new ArgumentException(
+                        $"Background must be '{ScreenshotBackground.Transparent}', '{ScreenshotBackground.Theme}', or '{ScreenshotBackground.White}'.",
+                        nameof(options)
+                    );
+                }
+
+                holder.PaddingPx = options.PaddingPx;
+                holder.Background = background;
+                if (options.Targets is { Count: > 0 } targets)
+                {
+                    holder.Targets = targets
+                        .Select(entry => new ScreenshotTargetParams
+                        {
+                            Id = entry.Id,
+                            AutomationId = entry.Selector.AutomationId,
+                            Name = entry.Selector.Name,
+                            ControlType = entry.Selector.ControlType,
+                            NearAutomationId = entry.Selector.NearAutomationId,
+                            Nth = entry.Selector.Nth,
+                        })
+                        .ToList();
+                }
             }
 
             paramsElement = JsonMessageCodec.SerializeParams(holder);

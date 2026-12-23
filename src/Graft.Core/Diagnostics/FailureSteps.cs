@@ -131,6 +131,9 @@ public static class FailureSteps
     /// <summary>Wait until element is gone / not visible failed or timed out.</summary>
     public const string ExpectGone = "expectGone";
 
+    /// <summary>Expect on matching element count failed or timed out.</summary>
+    public const string ExpectCount = "expectCount";
+
     /// <summary>getCellText action failed.</summary>
     public const string GetCellText = ProtocolMethods.GetCellText;
 

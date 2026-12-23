@@ -21,9 +21,25 @@ public sealed class ScreenshotOptions
     public ElementSelector? Selector { get; init; }
 
     /// <summary>
+    /// Gets optional target selectors to measure in the same UI dispatcher pass as the screenshot render.
+    /// </summary>
+    public IReadOnlyList<ScreenshotTargetSpec>? Targets { get; init; }
+
+    /// <summary>
+    /// Gets optional non-negative padding in pixels around an element clip, clamped to the rendered bitmap bounds.
+    /// </summary>
+    public int? PaddingPx { get; init; }
+
+    /// <summary>
+    /// Gets the optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).
+    /// </summary>
+    public string? Background { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether an element clip was requested.
     /// </summary>
-    public bool HasElementSelector => Selector is not null && (!string.IsNullOrWhiteSpace(Selector.AutomationId) || Selector.RuntimeId is not null);
+    public bool HasElementSelector =>
+        Selector is not null && (!string.IsNullOrWhiteSpace(Selector.AutomationId) || Selector.HasScoringField || Selector.RuntimeId is not null);
 }
 
 #endif
