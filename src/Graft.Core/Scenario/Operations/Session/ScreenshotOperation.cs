@@ -3,8 +3,21 @@ using Graft.Core.Selectors;
 namespace Graft.Core.Scenario;
 
 /// <summary>
-/// Scenario step: capture a window or element screenshot to a file path.
+/// Scenario step: capture a window or element screenshot (optionally annotated with sidecar output) to a file path.
 /// </summary>
-/// <param name="Path">Destination PNG path.</param>
+/// <param name="Path">Destination output path (PNG or SVG depending on <paramref name="Format"/>).</param>
 /// <param name="Target">Optional element to clip; window when omitted.</param>
-public sealed record ScreenshotOperation(string Path, Selector? Target = null) : ScenarioOperation(ScenarioActions.Screenshot);
+/// <param name="PaddingPx">Optional non-negative pixel padding around an element clip.</param>
+/// <param name="Background">Optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).</param>
+/// <param name="Format">Optional output format (<c>png</c>, <c>svg</c>, or <c>bakedPng</c>).</param>
+/// <param name="SidecarPath">Optional path for the versioned (<c>v: 1</c>) sidecar JSON file.</param>
+/// <param name="Annotations">Optional declarative annotations to render.</param>
+public sealed record ScreenshotOperation(
+    string Path,
+    Selector? Target = null,
+    int? PaddingPx = null,
+    string? Background = null,
+    string? Format = null,
+    string? SidecarPath = null,
+    IReadOnlyList<ScreenshotAnnotationSpec>? Annotations = null
+) : ScenarioOperation(ScenarioActions.Screenshot);

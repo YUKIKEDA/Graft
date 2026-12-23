@@ -337,22 +337,23 @@ public sealed class PollingEdgeCaseTests
     }
 
     /// <summary>
-    /// WaitForWindowAsync and WaitForWindowClosedAsync execute at least one poll when ExpectTimeout is zero.
+    /// WaitForWindowAsync, WaitForWindowClosedAsync, and ElementQuery.WaitForAsync execute at least one poll with a minimal positive timeout.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Fake agent lists a matching window "Now" for WaitForWindowAsync and no matching window for WaitForWindowClosedAsync
-    /// - WaitOptions.ExpectTimeout is TimeSpan.Zero
+    /// - Fake agent lists a matching window "Now" for WaitForWindowAsync, no matching window for WaitForWindowClosedAsync, and a matching Button "NowBtn" for getTree
+    /// - WaitOptions.ExpectTimeout is TimeSpan.FromTicks(1), which bypasses WaitOptions.PositiveOrDefault fallback to 10s
     ///
     /// Steps:
     /// - Call WaitForWindowAsync(title: "Now", switchTo: false)
     /// - Call WaitForWindowClosedAsync(title: "Gone")
+    /// - Call GetByAutomationId("NowBtn").WaitForAsync()
     ///
     /// Expected:
-    /// - Both succeed on the initial poll instead of exiting before polling
+    /// - All three succeed on the initial poll instead of exiting before polling
     /// </remarks>
     [Fact]
-    public async Task WindowWaits_WithZeroTimeout_PerformAtLeastOnePoll()
+    public async Task WindowWaits_WithMinimalPositiveTimeout_PerformAtLeastOnePoll()
     {
         var (session, server) = await CreateSessionAsync(request =>
         {
@@ -375,15 +376,45 @@ public sealed class PollingEdgeCaseTests
                 );
             }
 
+            if (request.Method == ProtocolMethods.GetTree)
+            {
+                return OkResponse(
+                    request.Id,
+                    new GetTreeResult
+                    {
+                        Root = new TreeNode
+                        {
+                            ControlType = "Window",
+                            Name = "Now",
+                            AutomationId = "Now",
+                            Bounds = new ElementBounds(),
+                            Children =
+                            [
+                                new TreeNode
+                                {
+                                    ControlType = "Button",
+                                    Name = "NowBtn",
+                                    AutomationId = "NowBtn",
+                                    Bounds = new ElementBounds(),
+                                    Children = [],
+                                },
+                            ],
+                        },
+                    }
+                );
+            }
+
             return ErrorResponse(request.Id, GraftErrorCodes.ActionFailed, $"Unexpected {request.Method}");
         });
 
-        session.WaitOptions = new WaitOptions { ExpectTimeout = TimeSpan.Zero, PollInterval = TimeSpan.FromMilliseconds(20) };
+        session.WaitOptions = new WaitOptions { ExpectTimeout = TimeSpan.FromTicks(1), PollInterval = TimeSpan.FromMilliseconds(20) };
         try
         {
             var found = await session.WaitForWindowAsync(title: "Now", switchTo: false);
             Assert.Equal(7, found.WindowId);
             await session.WaitForWindowClosedAsync(title: "Gone");
+            var button = await session.GetByAutomationId("NowBtn").WaitForAsync();
+            Assert.Equal("NowBtn", button.AutomationId);
         }
         finally
         {
