@@ -630,6 +630,16 @@
         Margin="0,0,0,8"
         Click="MessageBoxButton_OnClick"
       />
+      <StackPanel x:Name="LostFocusBindingHost" Margin="0,8,0,8">
+        <TextBlock Text="LostFocus binding flush" Margin="0,0,0,4" />
+        <TextBox
+          x:Name="SampleBoundTextBox"
+          AutomationProperties.AutomationId="SampleBoundTextBox"
+          Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+          Margin="0,0,0,4"
+        />
+        <TextBlock x:Name="SampleBoundTextMirror" AutomationProperties.AutomationId="SampleBoundTextMirror" Text="{Binding Value}" />
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </Window>

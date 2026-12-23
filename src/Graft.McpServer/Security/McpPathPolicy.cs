@@ -43,12 +43,29 @@ public static class McpPathPolicy
         }
 
         var configured = Environment.GetEnvironmentVariable(AllowedRootsEnvironmentVariable);
-        var roots = string.IsNullOrWhiteSpace(configured)
-            ? [Environment.CurrentDirectory]
-            : configured.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] roots;
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            roots = [Environment.CurrentDirectory];
+        }
+        else
+        {
+            roots = configured.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (roots.Length == 0)
+            {
+                throw new GraftException(
+                    GraftErrorCodes.ActionFailed,
+                    $"{AllowedRootsEnvironmentVariable} is set but contains no valid root directories."
+                );
+            }
+        }
 
         return roots
-            .Select(r => Path.TrimEndingDirectorySeparator(ResolveCanonicalPath(Path.GetFullPath(r), AllowedRootsEnvironmentVariable)))
+            .Select(r =>
+                Path.TrimEndingDirectorySeparator(
+                    ResolveCanonicalPath(NormalizePath(r, AllowedRootsEnvironmentVariable), AllowedRootsEnvironmentVariable)
+                )
+            )
             .ToArray();
     }
 
@@ -58,7 +75,7 @@ public static class McpPathPolicy
     /// <param name="path">Caller-supplied path (absolute or relative to the current directory).</param>
     /// <param name="purpose">Short label for the error message (e.g. <c>appPath</c>).</param>
     /// <returns>The normalized canonical full path.</returns>
-    /// <exception cref="GraftException">The path is empty, cannot resolve links, or lies outside every allowed root (<c>action.failed</c>).</exception>
+    /// <exception cref="GraftException">The path is empty, invalid, uses disallowed Windows syntax, cannot resolve links, or lies outside every allowed root (<c>action.failed</c>).</exception>
     public static string EnsureAllowed(string? path, string purpose)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -66,15 +83,7 @@ public static class McpPathPolicy
             throw new GraftException(GraftErrorCodes.ActionFailed, $"{purpose} must be non-empty.");
         }
 
-        string fullPath;
-        try
-        {
-            fullPath = Path.GetFullPath(path);
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            throw new GraftException(GraftErrorCodes.ActionFailed, $"{purpose} is not a valid path: {ex.Message}");
-        }
+        var fullPath = NormalizePath(path, purpose);
 
         if (Environment.GetEnvironmentVariable(AllowAnyPathEnvironmentVariable) == "1")
         {
@@ -137,6 +146,52 @@ public static class McpPathPolicy
                 case ArmOpenFolderOperation armOpenFolder:
                     _ = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path");
                     break;
+            }
+        }
+    }
+
+    private static string NormalizePath(string path, string purpose)
+    {
+        RejectUnsafeWindowsPathSyntax(path.TrimStart(), purpose);
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"{purpose} is not a valid path: {ex.Message}");
+        }
+
+        RejectUnsafeWindowsPathSyntax(fullPath, purpose);
+        return fullPath;
+    }
+
+    private static void RejectUnsafeWindowsPathSyntax(string path, string purpose)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var normalizedSlashes = path.Replace('/', '\\');
+        if (normalizedSlashes.StartsWith(@"\\?\", StringComparison.Ordinal) || normalizedSlashes.StartsWith(@"\\.\", StringComparison.Ordinal))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"{purpose} '{path}' must not use a Windows device path prefix.");
+        }
+
+        // Only a single leading ASCII drive letter specifier (e.g. "C:") is permitted; any other ':' targets NTFS alternate data streams.
+        var colonIndex = normalizedSlashes.IndexOf(':');
+        if (colonIndex >= 0)
+        {
+            var isDriveLetter = colonIndex == 1 && char.IsAsciiLetter(normalizedSlashes[0]);
+            if (!isDriveLetter || normalizedSlashes.IndexOf(':', colonIndex + 1) >= 0)
+            {
+                throw new GraftException(
+                    GraftErrorCodes.ActionFailed,
+                    $"{purpose} '{path}' must not contain ':' outside a drive-letter prefix (NTFS alternate data streams are not allowed)."
+                );
             }
         }
     }

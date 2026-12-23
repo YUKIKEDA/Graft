@@ -1,10 +1,12 @@
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Graft.Core;
 using Graft.Core.Selectors;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.Protocol;
+using Graft.Protocol.Framing;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -16,6 +18,9 @@ namespace Graft.McpServer.Tools;
 [McpServerToolType]
 public sealed partial class GraftAtomicTools
 {
+    internal const int MaxGetTreeDepth = AgentConnection.DefaultTreeDepth;
+    internal const int MaxGetTreeMaxNodes = AgentConnection.DefaultTreeMaxNodes;
+
     private readonly GraftSessionHub _hub;
 
     /// <summary>
@@ -59,24 +64,21 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "appPath must be non-empty.");
                 }
 
-                try
-                {
-                    var fullAppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath");
-                    var options = new LaunchOptions
+                return await InvokeGuardedAsync(async () =>
                     {
-                        AppPath = fullAppPath,
-                        Configuration = LaunchOptions.NormalizeConfiguration(configuration),
-                        Timeout = timeoutSeconds is > 0 ? TimeSpan.FromSeconds(timeoutSeconds.Value) : LaunchOptions.DefaultTimeout,
-                    };
+                        var fullAppPath = McpPathPolicy.EnsureAllowed(appPath, "appPath");
+                        var options = new LaunchOptions
+                        {
+                            AppPath = fullAppPath,
+                            Configuration = LaunchOptions.NormalizeConfiguration(configuration),
+                            Timeout = ResolveLaunchTimeout(timeoutSeconds),
+                        };
 
-                    var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);
-                    _hub.SetSession(launched);
-                    return ToolResults.Ok(new JsonObject { ["processId"] = launched.ProcessId, ["appPath"] = fullAppPath });
-                }
-                catch (GraftException ex)
-                {
-                    return ToolResults.FromException(ex);
-                }
+                        var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);
+                        _hub.SetSession(launched);
+                        return ToolResults.Ok(new JsonObject { ["processId"] = launched.ProcessId, ["appPath"] = fullAppPath });
+                    })
+                    .ConfigureAwait(false);
             },
             cancellationToken
         );
@@ -98,8 +100,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).InvokeAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).InvokeAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -121,8 +124,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).RightClickAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).RightClickAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -144,8 +148,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).DoubleClickAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).DoubleClickAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -167,8 +172,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).HoverAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).HoverAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -194,11 +200,13 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .DragAsync(McpSelectors.RequireSide(toAutomationId, to, "toAutomationId", "to"), cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["toAutomationId"] = toAutomationId });
+                var source = McpSelectors.Require(automationId, target);
+                var destination = McpSelectors.RequireSide(toAutomationId, to, "toAutomationId", "to");
+                await session.GetBy(source).DragAsync(destination, cancellationToken).ConfigureAwait(false);
+                var payload = new JsonObject();
+                McpSelectors.ApplyTarget(payload, source);
+                McpSelectors.ApplyTarget(payload, destination, "toAutomationId", "to");
+                return ToolResults.Ok(payload);
             },
             cancellationToken
         );
@@ -224,18 +232,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ClickAtAsync(offsetX, offsetY, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(
-                    new JsonObject
-                    {
-                        ["automationId"] = automationId,
-                        ["offsetX"] = offsetX,
-                        ["offsetY"] = offsetY,
-                    }
-                );
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ClickAtAsync(offsetX, offsetY, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["offsetX"] = offsetX, ["offsetY"] = offsetY }, selector));
             },
             cancellationToken
         );
@@ -259,8 +258,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).WheelAsync(delta, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["delta"] = delta });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).WheelAsync(delta, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["delta"] = delta }, selector));
             },
             cancellationToken
         );
@@ -284,8 +284,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).SetValueAsync(value, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["value"] = value });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SetValueAsync(value, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["value"] = value }, selector));
             },
             cancellationToken
         );
@@ -307,8 +308,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ToggleAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ToggleAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -332,8 +334,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).SendKeysAsync(text, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["text"] = text });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SendKeysAsync(text, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = text }, selector));
             },
             cancellationToken
         );
@@ -359,18 +362,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .TypeHumanAsync(text, TimeSpan.FromMilliseconds(delayMs), cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(
-                    new JsonObject
-                    {
-                        ["automationId"] = automationId,
-                        ["text"] = text,
-                        ["delayMs"] = delayMs,
-                    }
-                );
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).TypeHumanAsync(text, TimeSpan.FromMilliseconds(delayMs), cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = text, ["delayMs"] = delayMs }, selector));
             },
             cancellationToken
         );
@@ -394,8 +388,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).PressAsync(keys, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["keys"] = keys });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).PressAsync(keys, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["keys"] = keys }, selector));
             },
             cancellationToken
         );
@@ -419,11 +414,12 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                var query = session.GetBy(McpSelectors.Require(automationId, target));
+                var selector = McpSelectors.Require(automationId, target);
+                var query = session.GetBy(selector);
                 var identity = index is null
                     ? await query.ScrollIntoViewAsync(cancellationToken).ConfigureAwait(false)
                     : await query.ScrollIntoViewAsync(index.Value, cancellationToken).ConfigureAwait(false);
-                var payload = new JsonObject { ["automationId"] = identity.AutomationId, ["listAutomationId"] = automationId };
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["automationId"] = identity.AutomationId }, selector, "listAutomationId");
                 if (identity.RuntimeId is { } runtimeId)
                 {
                     payload["runtimeId"] = runtimeId;
@@ -458,8 +454,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).SelectAsync(index, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["index"] = index });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SelectAsync(index, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["index"] = index }, selector));
             },
             cancellationToken
         );
@@ -483,8 +480,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).SelectAsync(key, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["key"] = key });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SelectAsync(key, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["key"] = key }, selector));
             },
             cancellationToken
         );
@@ -508,8 +506,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).SelectTreeAsync(path, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["path"] = path });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SelectTreeAsync(path, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["path"] = path }, selector));
             },
             cancellationToken
         );
@@ -534,14 +533,15 @@ public sealed partial class GraftAtomicTools
             async session =>
             {
                 ArgumentNullException.ThrowIfNull(indexes);
-                await session.GetBy(McpSelectors.Require(automationId, target)).SelectManyAsync(indexes, cancellationToken).ConfigureAwait(false);
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SelectManyAsync(indexes, cancellationToken).ConfigureAwait(false);
                 var indexesJson = new JsonArray();
                 foreach (var index in indexes)
                 {
                     indexesJson.Add(index);
                 }
 
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["indexes"] = indexesJson });
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["indexes"] = indexesJson }, selector));
             },
             cancellationToken
         );
@@ -565,8 +565,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).SelectMenuAsync(path, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["path"] = path });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SelectMenuAsync(path, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["path"] = path }, selector));
             },
             cancellationToken
         );
@@ -595,21 +596,11 @@ public sealed partial class GraftAtomicTools
             async session =>
             {
                 EnsureColumnXor(column, columnKey);
+                var selector = McpSelectors.Require(automationId, target);
                 var text = columnKey is null
-                    ? await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .GetCellTextAsync(row, column!.Value, cancellationToken)
-                        .ConfigureAwait(false)
-                    : await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .GetCellTextAsync(row, columnKey, cancellationToken)
-                        .ConfigureAwait(false);
-                var payload = new JsonObject
-                {
-                    ["automationId"] = automationId,
-                    ["row"] = row,
-                    ["text"] = text,
-                };
+                    ? await session.GetBy(selector).GetCellTextAsync(row, column!.Value, cancellationToken).ConfigureAwait(false)
+                    : await session.GetBy(selector).GetCellTextAsync(row, columnKey, cancellationToken).ConfigureAwait(false);
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["text"] = text }, selector);
                 if (columnKey is null)
                 {
                     payload["column"] = column;
@@ -650,27 +641,17 @@ public sealed partial class GraftAtomicTools
             async session =>
             {
                 EnsureColumnXor(column, columnKey);
+                var selector = McpSelectors.Require(automationId, target);
                 if (columnKey is null)
                 {
-                    await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .SetCellValueAsync(row, column!.Value, value, cancellationToken)
-                        .ConfigureAwait(false);
+                    await session.GetBy(selector).SetCellValueAsync(row, column!.Value, value, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .SetCellValueAsync(row, columnKey, value, cancellationToken)
-                        .ConfigureAwait(false);
+                    await session.GetBy(selector).SetCellValueAsync(row, columnKey, value, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = new JsonObject
-                {
-                    ["automationId"] = automationId,
-                    ["row"] = row,
-                    ["value"] = value,
-                };
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["value"] = value }, selector);
                 if (columnKey is null)
                 {
                     payload["column"] = column;
@@ -709,22 +690,17 @@ public sealed partial class GraftAtomicTools
             async session =>
             {
                 EnsureColumnXor(column, columnKey);
+                var selector = McpSelectors.Require(automationId, target);
                 if (columnKey is null)
                 {
-                    await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .SelectCellAsync(row, column!.Value, cancellationToken)
-                        .ConfigureAwait(false);
+                    await session.GetBy(selector).SelectCellAsync(row, column!.Value, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .SelectCellAsync(row, columnKey, cancellationToken)
-                        .ConfigureAwait(false);
+                    await session.GetBy(selector).SelectCellAsync(row, columnKey, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = new JsonObject { ["automationId"] = automationId, ["row"] = row };
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row }, selector);
                 if (columnKey is null)
                 {
                     payload["column"] = column;
@@ -760,18 +736,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .SelectRowAsync(columnKey, value, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(
-                    new JsonObject
-                    {
-                        ["automationId"] = automationId,
-                        ["columnKey"] = columnKey,
-                        ["value"] = value,
-                    }
-                );
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).SelectRowAsync(columnKey, value, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["columnKey"] = columnKey, ["value"] = value }, selector));
             },
             cancellationToken
         );
@@ -795,11 +762,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ClickColumnHeaderAsync(columnKey, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["columnKey"] = columnKey });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ClickColumnHeaderAsync(columnKey, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["columnKey"] = columnKey }, selector));
             },
             cancellationToken
         );
@@ -821,8 +786,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).AddRowAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).AddRowAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -844,8 +810,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).DeleteSelectedRowsAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).DeleteSelectedRowsAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -876,27 +843,17 @@ public sealed partial class GraftAtomicTools
             async session =>
             {
                 EnsureColumnXor(column, columnKey);
+                var selector = McpSelectors.Require(automationId, target);
                 if (columnKey is null)
                 {
-                    await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .ExpectCellTextAsync(row, column!.Value, text, cancellationToken)
-                        .ConfigureAwait(false);
+                    await session.GetBy(selector).ExpectCellTextAsync(row, column!.Value, text, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session
-                        .GetBy(McpSelectors.Require(automationId, target))
-                        .ExpectCellTextAsync(row, columnKey, text, cancellationToken)
-                        .ConfigureAwait(false);
+                    await session.GetBy(selector).ExpectCellTextAsync(row, columnKey, text, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = new JsonObject
-                {
-                    ["automationId"] = automationId,
-                    ["row"] = row,
-                    ["text"] = text,
-                };
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["text"] = text }, selector);
                 if (columnKey is null)
                 {
                     payload["column"] = column;
@@ -928,8 +885,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpandAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpandAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -951,8 +909,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).CollapseAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).CollapseAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -976,8 +935,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectNameAsync(name, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["name"] = name });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectNameAsync(name, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["name"] = name }, selector));
             },
             cancellationToken
         );
@@ -1001,11 +961,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ExpectSelectedAsync(selected, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["selected"] = selected });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectSelectedAsync(selected, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["selected"] = selected }, selector));
             },
             cancellationToken
         );
@@ -1029,11 +987,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ExpectExpandedAsync(expanded, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["expanded"] = expanded });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectExpandedAsync(expanded, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["expanded"] = expanded }, selector));
             },
             cancellationToken
         );
@@ -1057,11 +1013,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ExpectCheckedAsync(checkedState, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["checked"] = checkedState });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectCheckedAsync(checkedState, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["checked"] = checkedState }, selector));
             },
             cancellationToken
         );
@@ -1085,8 +1039,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["enabled"] = enabled });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectEnabledAsync(enabled, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["enabled"] = enabled }, selector));
             },
             cancellationToken
         );
@@ -1110,8 +1065,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectVisibleAsync(visible, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["visible"] = visible });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectVisibleAsync(visible, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["visible"] = visible }, selector));
             },
             cancellationToken
         );
@@ -1133,8 +1089,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectFocusedAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectFocusedAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -1158,8 +1115,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectToolTipAsync(toolTip, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["toolTip"] = toolTip });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectToolTipAsync(toolTip, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["toolTip"] = toolTip }, selector));
             },
             cancellationToken
         );
@@ -1183,11 +1141,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ExpectNameContainsAsync(substring, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["substring"] = substring });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectNameContainsAsync(substring, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["substring"] = substring }, selector));
             },
             cancellationToken
         );
@@ -1211,11 +1167,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .ExpectNameMatchesAsync(pattern, cancellationToken)
-                    .ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["pattern"] = pattern });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectNameMatchesAsync(pattern, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["pattern"] = pattern }, selector));
             },
             cancellationToken
         );
@@ -1239,8 +1193,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectValueAsync(value, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["value"] = value });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectValueAsync(value, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["value"] = value }, selector));
             },
             cancellationToken
         );
@@ -1262,8 +1217,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).WaitForAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).WaitForAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -1285,8 +1241,9 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                await session.GetBy(McpSelectors.Require(automationId, target)).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(new JsonObject { ["automationId"] = automationId });
+                var selector = McpSelectors.Require(automationId, target);
+                await session.GetBy(selector).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject(), selector));
             },
             cancellationToken
         );
@@ -1321,14 +1278,51 @@ public sealed partial class GraftAtomicTools
                     ? await session.ScreenshotAsync(cancellationToken).ConfigureAwait(false)
                     : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false);
                 await shot.SaveAsync(dest, cancellationToken).ConfigureAwait(false);
+                var payload = new JsonObject
+                {
+                    ["format"] = shot.Format,
+                    ["width"] = shot.Width,
+                    ["height"] = shot.Height,
+                    ["byteLength"] = shot.PngBytes.Length,
+                    ["path"] = Path.GetFullPath(dest),
+                };
+                if (clip is not null)
+                {
+                    McpSelectors.ApplyTarget(payload, clip);
+                }
+
+                return ToolResults.Ok(payload);
+            },
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Captures the live visual tree for the current target window.
+    /// </summary>
+    /// <param name="depth">Optional maximum tree depth (0..25; defaults to 25).</param>
+    /// <param name="maxNodes">Optional maximum node count (1..2000; defaults to 2000).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result containing the serialized tree root and truncation metadata.</returns>
+    [McpServerTool(Name = "graft_get_tree")]
+    [Description("Inspect the live visual tree of the current target window without triggering a failure report.")]
+    public Task<CallToolResult> GetTree(
+        [Description("Optional maximum tree depth (0 to 25; default 25).")] int? depth = null,
+        [Description("Optional maximum node count (1 to 2000; default 2000).")] int? maxNodes = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var (resolvedDepth, resolvedMaxNodes) = ResolveGetTreeLimits(depth, maxNodes);
+                var result = await session.GetTreeAsync(resolvedDepth, resolvedMaxNodes, cancellationToken).ConfigureAwait(false);
+                var rootNode = JsonSerializer.SerializeToNode(result.Root, JsonMessageCodec.Options);
                 return ToolResults.Ok(
                     new JsonObject
                     {
-                        ["format"] = shot.Format,
-                        ["width"] = shot.Width,
-                        ["height"] = shot.Height,
-                        ["byteLength"] = shot.PngBytes.Length,
-                        ["path"] = Path.GetFullPath(dest),
+                        ["root"] = rootNode,
+                        ["truncated"] = result.Truncated,
+                        ["depth"] = resolvedDepth,
+                        ["maxNodes"] = resolvedMaxNodes,
                     }
                 );
             },
@@ -1474,24 +1468,24 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                var window = await session
-                    .GetBy(McpSelectors.Require(automationId, target))
-                    .InvokeOpeningWindowAsync(waitForNewWindow, cancellationToken)
-                    .ConfigureAwait(false);
+                var selector = McpSelectors.Require(automationId, target);
+                var window = await session.GetBy(selector).InvokeOpeningWindowAsync(waitForNewWindow, cancellationToken).ConfigureAwait(false);
                 if (window is null)
                 {
-                    return ToolResults.Ok(new JsonObject { ["automationId"] = automationId, ["waitForNewWindow"] = false });
+                    return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["waitForNewWindow"] = false }, selector));
                 }
 
                 return ToolResults.Ok(
-                    new JsonObject
-                    {
-                        ["automationId"] = automationId,
-                        ["windowId"] = window.WindowId,
-                        ["title"] = window.Title,
-                        ["windowAutomationId"] = window.AutomationId,
-                        ["isModal"] = window.IsModal,
-                    }
+                    McpSelectors.ApplyTarget(
+                        new JsonObject
+                        {
+                            ["windowId"] = window.WindowId,
+                            ["title"] = window.Title,
+                            ["windowAutomationId"] = window.AutomationId,
+                            ["isModal"] = window.IsModal,
+                        },
+                        selector
+                    )
                 );
             },
             cancellationToken
@@ -1711,12 +1705,70 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "No open session to dispose.");
                 }
 
-                await session.DisposeAsync().ConfigureAwait(false);
-                _hub.SetSession(null);
-                return ToolResults.Ok(new JsonObject { ["disposed"] = true });
+                try
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                    return ToolResults.Ok(new JsonObject { ["disposed"] = true });
+                }
+                catch (GraftException ex)
+                {
+                    return ToolResults.FromException(ex);
+                }
+                finally
+                {
+                    _hub.SetSession(null);
+                }
             },
             cancellationToken
         );
+
+    internal static TimeSpan ResolveLaunchTimeout(double? timeoutSeconds)
+    {
+        if (timeoutSeconds is not { } seconds)
+        {
+            return LaunchOptions.DefaultTimeout;
+        }
+
+        if (!double.IsFinite(seconds) || seconds <= 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), timeoutSeconds, "timeoutSeconds must be a finite positive number.");
+        }
+
+        return TimeSpan.FromSeconds(seconds);
+    }
+
+    internal static (int Depth, int MaxNodes) ResolveGetTreeLimits(int? depth, int? maxNodes)
+    {
+        var resolvedDepth = depth ?? MaxGetTreeDepth;
+        if (resolvedDepth < 0 || resolvedDepth > MaxGetTreeDepth)
+        {
+            throw new ArgumentOutOfRangeException(nameof(depth), depth, $"depth must be between 0 and {MaxGetTreeDepth}.");
+        }
+
+        var resolvedMaxNodes = maxNodes ?? MaxGetTreeMaxNodes;
+        if (resolvedMaxNodes <= 0 || resolvedMaxNodes > MaxGetTreeMaxNodes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxNodes), maxNodes, $"maxNodes must be between 1 and {MaxGetTreeMaxNodes}.");
+        }
+
+        return (resolvedDepth, resolvedMaxNodes);
+    }
+
+    internal static async Task<CallToolResult> InvokeGuardedAsync(Func<Task<CallToolResult>> action)
+    {
+        try
+        {
+            return await action().ConfigureAwait(false);
+        }
+        catch (GraftException ex)
+        {
+            return ToolResults.FromException(ex);
+        }
+        catch (ArgumentException ex)
+        {
+            return ToolResults.Error(GraftErrorCodes.ActionFailed, ex.Message);
+        }
+    }
 
     private static void EnsureColumnXor(int? column, string? columnKey)
     {
@@ -1737,14 +1789,7 @@ public sealed partial class GraftAtomicTools
                     return ToolResults.Error(GraftErrorCodes.ActionFailed, "No open session. Call graft_launch first.");
                 }
 
-                try
-                {
-                    return await action(session).ConfigureAwait(false);
-                }
-                catch (GraftException ex)
-                {
-                    return ToolResults.FromException(ex);
-                }
+                return await InvokeGuardedAsync(() => action(session)).ConfigureAwait(false);
             },
             cancellationToken
         );
