@@ -51,6 +51,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise invoke on ToggleButton/CheckBox/RadioButton and setValue validation for MaxLength, Slider bounds/ticks, and DatePicker range/blackout dates
     /// - Exercise TabItem visibility guards, virtualized ComboBox scrolling/key selection, and read-only ValuePattern diagnostics
     /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
+    /// - Exercise WpfWindowHost resize/move/state on shown SizeToContent windows and closed-window handling
     /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
     ///
@@ -382,6 +383,7 @@ public sealed class WpfUiCaptureTests
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
             WpfScreenshotGeometryTests.Exercise();
+            WpfWindowGeometryTests.Exercise(window);
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
         }

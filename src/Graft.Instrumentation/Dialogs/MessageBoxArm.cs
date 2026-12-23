@@ -23,7 +23,7 @@ public static class MessageBoxArm
     private static MessageBoxCapture? _lastCapture;
 
     /// <summary>
-    /// Gets the payload captured from the most recent intercepted <c>MessageBox.Show</c> call, or <see langword="null"/> if none was captured since the last reset.
+    /// Gets the payload captured from the most recent intercepted <c>MessageBox.Show</c> call, or <see langword="null"/> if none was captured since the last arm or reset.
     /// </summary>
     public static MessageBoxCapture? LastCapture
     {
@@ -37,7 +37,7 @@ public static class MessageBoxArm
     }
 
     /// <summary>
-    /// Arms the next <c>MessageBox.Show</c> to return <paramref name="result"/> (one-shot).
+    /// Arms the next <c>MessageBox.Show</c> to return <paramref name="result"/> (one-shot) and clears any previous capture.
     /// </summary>
     /// <param name="result">
     /// Result name matching <see cref="MessageBoxArmResult"/>: <c>None</c>, <c>OK</c>, <c>Cancel</c>,
@@ -54,6 +54,7 @@ public static class MessageBoxArm
         lock (Gate)
         {
             _result = parsed;
+            _lastCapture = null;
         }
     }
 

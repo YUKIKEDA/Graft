@@ -137,24 +137,85 @@ internal static class WpfVisualTreeWalkerTests
                 AutomationProperties.SetAutomationId(accessTextButton, "AccessTextButton");
                 var accessText = new AccessText { Text = "_Label" };
                 AutomationProperties.SetAutomationId(accessText, "StandaloneAccessText");
+                var label = new Label { Content = "_Username" };
+                AutomationProperties.SetAutomationId(label, "MnemonicLabel");
+                var tabControl = new TabControl();
+                var tabItem = new TabItem { Header = "_General" };
+                AutomationProperties.SetAutomationId(tabItem, "MnemonicTab");
+                tabControl.Items.Add(tabItem);
+                var groupBox = new GroupBox { Header = "_Options" };
+                AutomationProperties.SetAutomationId(groupBox, "MnemonicGroupBox");
+                var expander = new Expander { Header = "_Details" };
+                AutomationProperties.SetAutomationId(expander, "MnemonicExpander");
+                var listBox = new ListBox();
+                var listBoxItem = new ListBoxItem { Content = "foo_bar" };
+                AutomationProperties.SetAutomationId(listBoxItem, "LiteralListBoxItem");
+                listBox.Items.Add(listBoxItem);
+                var comboBox = new ComboBox();
+                var comboBoxItem = new ComboBoxItem { Content = "my_choice" };
+                AutomationProperties.SetAutomationId(comboBoxItem, "LiteralComboBoxItem");
+                comboBox.Items.Add(comboBoxItem);
+                var treeView = new TreeView();
+                var treeViewItem = new TreeViewItem { Header = "node_one" };
+                AutomationProperties.SetAutomationId(treeViewItem, "LiteralTreeViewItem");
+                treeView.Items.Add(treeViewItem);
+                var plainContent = new ContentControl { Content = "my_file.txt" };
+                AutomationProperties.SetAutomationId(plainContent, "LiteralContentControl");
+                var toolTipHost = new Button { Content = "TipHost" };
+                var literalToolTip = new ToolTip { Content = "tip_text" };
+                AutomationProperties.SetAutomationId(literalToolTip, "LiteralToolTip");
+                toolTipHost.ToolTip = literalToolTip;
                 panel.Children.Add(saveButton);
                 panel.Children.Add(escapedButton);
                 panel.Children.Add(mixedButton);
                 panel.Children.Add(accessTextButton);
                 panel.Children.Add(accessText);
+                panel.Children.Add(label);
+                panel.Children.Add(tabControl);
+                panel.Children.Add(groupBox);
+                panel.Children.Add(expander);
+                panel.Children.Add(listBox);
+                panel.Children.Add(comboBox);
+                panel.Children.Add(treeView);
+                panel.Children.Add(plainContent);
+                panel.Children.Add(toolTipHost);
                 return (panel, (object)saveButton);
             },
-            (saveButton, _) =>
+            (saveButton, window) =>
             {
-                var tree = treeProvider.GetTree(new GetTreeOptions());
-                Assert.Equal("Save", FindByAutomationId(tree.Root, "SaveMnemonicButton")?.Name);
-                Assert.Equal("_Literal", FindByAutomationId(tree.Root, "EscapedMnemonicButton")?.Name);
-                Assert.Equal("Save_As", FindByAutomationId(tree.Root, "MixedMnemonicButton")?.Name);
-                Assert.Equal("Open", FindByAutomationId(tree.Root, "AccessTextButton")?.Name);
-                Assert.Equal("Label", FindByAutomationId(tree.Root, "StandaloneAccessText")?.Name);
+                var children = ((StackPanel)window.Content).Children;
+                var literalCombo = children.OfType<ComboBox>().Single();
+                var literalTip = ((Button)children[^1]).ToolTip as ToolTip;
+                Assert.NotNull(literalTip);
+                literalCombo.IsDropDownOpen = true;
+                literalTip.IsOpen = true;
+                window.UpdateLayout();
+                try
+                {
+                    var tree = treeProvider.GetTree(new GetTreeOptions());
+                    Assert.Equal("Save", FindByAutomationId(tree.Root, "SaveMnemonicButton")?.Name);
+                    Assert.Equal("_Literal", FindByAutomationId(tree.Root, "EscapedMnemonicButton")?.Name);
+                    Assert.Equal("Save_As", FindByAutomationId(tree.Root, "MixedMnemonicButton")?.Name);
+                    Assert.Equal("Open", FindByAutomationId(tree.Root, "AccessTextButton")?.Name);
+                    Assert.Equal("Label", FindByAutomationId(tree.Root, "StandaloneAccessText")?.Name);
+                    Assert.Equal("Username", FindByAutomationId(tree.Root, "MnemonicLabel")?.Name);
+                    Assert.Equal("General", FindByAutomationId(tree.Root, "MnemonicTab")?.Name);
+                    Assert.Equal("Options", FindByAutomationId(tree.Root, "MnemonicGroupBox")?.Name);
+                    Assert.Equal("Details", FindByAutomationId(tree.Root, "MnemonicExpander")?.Name);
+                    Assert.Equal("foo_bar", FindByAutomationId(tree.Root, "LiteralListBoxItem")?.Name);
+                    Assert.Equal("my_choice", FindByAutomationId(tree.Root, "LiteralComboBoxItem")?.Name);
+                    Assert.Equal("node_one", FindByAutomationId(tree.Root, "LiteralTreeViewItem")?.Name);
+                    Assert.Equal("my_file.txt", FindByAutomationId(tree.Root, "LiteralContentControl")?.Name);
+                    Assert.Equal("tip_text", FindByAutomationId(tree.Root, "LiteralToolTip")?.Name);
 
-                var resolved = resolver.Resolve(new ElementSelector { Name = "Save", ControlType = nameof(Button) });
-                Assert.Same(saveButton, resolved.Target);
+                    var resolved = resolver.Resolve(new ElementSelector { Name = "Save", ControlType = nameof(Button) });
+                    Assert.Same(saveButton, resolved.Target);
+                }
+                finally
+                {
+                    literalTip.IsOpen = false;
+                    literalCombo.IsDropDownOpen = false;
+                }
             }
         );
 
@@ -416,6 +477,173 @@ internal static class WpfVisualTreeWalkerTests
             windows.SwitchWindow(originalId);
             unshown.Close();
         }
+
+        ExerciseHandleInvalidationAndMaxDepth(windows, originalId);
+    }
+
+    private static void ExerciseHandleInvalidationAndMaxDepth(Graft.Instrumentation.Windows.IWindowCatalog windows, int originalId)
+    {
+        var panel = new StackPanel();
+        var tipHost = new Button { Content = "TipOwner" };
+        var tip = new ToolTip { Content = "OverlayTip" };
+        AutomationProperties.SetAutomationId(tip, "ClosedTipId");
+        tipHost.ToolTip = tip;
+
+        var cmHost = new Button { Content = "MenuOwner" };
+        var cm = new ContextMenu();
+        var cmItem = new MenuItem { Header = "Item" };
+        AutomationProperties.SetAutomationId(cmItem, "ClosedMenuItemId");
+        cm.Items.Add(cmItem);
+        cmHost.ContextMenu = cm;
+
+        var link = new Hyperlink(new Run("Docs"));
+        AutomationProperties.SetAutomationId(link, "DetachedHyperlinkId");
+        var textBlock = new TextBlock(link);
+
+        var movedButton = new Button { Content = "Movable" };
+        AutomationProperties.SetAutomationId(movedButton, "MovedButtonId");
+
+        panel.Children.Add(tipHost);
+        panel.Children.Add(cmHost);
+        panel.Children.Add(textBlock);
+        panel.Children.Add(movedButton);
+
+        var window = new Window
+        {
+            Title = "Graft Handle Invalidation Test",
+            Width = 240,
+            Height = 200,
+            Content = panel,
+        };
+        var otherWindow = new Window
+        {
+            Title = "Graft Handle Other Window",
+            Width = 120,
+            Height = 100,
+            Content = new StackPanel(),
+        };
+
+        try
+        {
+            window.Show();
+            otherWindow.Show();
+            tip.IsOpen = true;
+            cm.IsOpen = true;
+            window.UpdateLayout();
+
+            // MaxDepth=0 must truncate open ToolTip on the root Window (before capturing handles on window).
+            window.ToolTip = new ToolTip { Content = "RootTip", IsOpen = true };
+            var rootDepthZero = WpfVisualTreeWalker.Capture(window, new GetTreeOptions { MaxDepth = 0, MaxNodes = 100 });
+            Assert.True(rootDepthZero.Truncated);
+            Assert.Empty(rootDepthZero.Root.Children);
+            ((ToolTip)window.ToolTip).IsOpen = false;
+            window.ToolTip = null;
+
+            // MaxDepth equal to TextBlock depth must truncate its Hyperlink children.
+            var tbContent = new TextBlock(new Hyperlink(new Run("Link")));
+            AutomationProperties.SetAutomationId(tbContent, "DepthLimitedTextBlock");
+            var tbWindow = new Window
+            {
+                Title = "Graft Depth Limited Hyperlink Test",
+                Width = 120,
+                Height = 80,
+                Content = tbContent,
+            };
+            tbWindow.Show();
+            tbWindow.UpdateLayout();
+            try
+            {
+                var fullTbTree = WpfVisualTreeWalker.Capture(tbWindow, new GetTreeOptions());
+                var tbDepth = FindDepthByAutomationId(fullTbTree.Root, "DepthLimitedTextBlock", 0);
+                Assert.True(tbDepth >= 0);
+
+                var limitedTbTree = WpfVisualTreeWalker.Capture(tbWindow, new GetTreeOptions { MaxDepth = tbDepth, MaxNodes = 100 });
+                var limitedTbNode = FindByAutomationId(limitedTbTree.Root, "DepthLimitedTextBlock");
+                Assert.NotNull(limitedTbNode);
+                Assert.True(limitedTbTree.Truncated);
+                Assert.Empty(limitedTbNode.Children);
+            }
+            finally
+            {
+                tbWindow.Close();
+            }
+
+            // Walk path (window with no prior Capture handle cache) preserves target AutomationId when resolving by RuntimeId alone.
+            var uncachedButton = new Button { Content = "WalkTarget" };
+            AutomationProperties.SetAutomationId(uncachedButton, "WalkAutomationId");
+            var uncachedWindow = new Window
+            {
+                Title = "Graft Walk AutomationId Test",
+                Width = 120,
+                Height = 80,
+                Content = uncachedButton,
+            };
+            uncachedWindow.Show();
+            uncachedWindow.UpdateLayout();
+            try
+            {
+                var walkRuntimeId = WpfVisualTreeWalker.FindRuntimeId(uncachedWindow, uncachedButton);
+                Assert.NotNull(walkRuntimeId);
+                var walkResolved = WpfVisualTreeWalker.ResolveForScreenshot(uncachedWindow, new ElementSelector { RuntimeId = walkRuntimeId });
+                Assert.Equal("WalkAutomationId", walkResolved.AutomationId);
+            }
+            finally
+            {
+                uncachedWindow.Close();
+            }
+
+            tip.IsOpen = true;
+            cm.IsOpen = true;
+            window.UpdateLayout();
+            var tree = WpfVisualTreeWalker.Capture(window, new GetTreeOptions());
+            var tipNode = FindByAutomationId(tree.Root, "ClosedTipId");
+            var cmItemNode = FindByAutomationId(tree.Root, "ClosedMenuItemId");
+            var linkNode = FindByAutomationId(tree.Root, "DetachedHyperlinkId");
+            var movedNode = FindByAutomationId(tree.Root, "MovedButtonId");
+            Assert.NotNull(tipNode);
+            Assert.NotNull(cmItemNode);
+            Assert.NotNull(linkNode);
+            Assert.NotNull(movedNode);
+
+            // Close overlays, detach Hyperlink, and reparent movedButton to another Window.
+            tip.IsOpen = false;
+            cm.IsOpen = false;
+            textBlock.Inlines.Remove(link);
+            panel.Children.Remove(movedButton);
+            ((StackPanel)otherWindow.Content).Children.Add(movedButton);
+            window.UpdateLayout();
+            otherWindow.UpdateLayout();
+
+            var tipSelector = new ElementSelector { RuntimeId = tipNode.RuntimeId };
+            var cmItemSelector = new ElementSelector { RuntimeId = cmItemNode.RuntimeId };
+            var linkSelector = new ElementSelector { RuntimeId = linkNode.RuntimeId };
+            var movedSelector = new ElementSelector { RuntimeId = movedNode.RuntimeId };
+
+            Assert.Equal(
+                GraftErrorCodes.ElementNotFound,
+                Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, tipSelector)).Code
+            );
+            Assert.Equal(
+                GraftErrorCodes.ElementNotFound,
+                Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, cmItemSelector)).Code
+            );
+            Assert.Equal(
+                GraftErrorCodes.ElementNotFound,
+                Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, linkSelector)).Code
+            );
+            Assert.Equal(
+                GraftErrorCodes.ElementNotFound,
+                Assert.Throws<ElementResolveException>(() => WpfVisualTreeWalker.ResolveForScreenshot(window, movedSelector)).Code
+            );
+        }
+        finally
+        {
+            tip.IsOpen = false;
+            cm.IsOpen = false;
+            windows.SwitchWindow(originalId);
+            otherWindow.Close();
+            window.Close();
+        }
     }
 
     private static TreeNode? FindByAutomationId(TreeNode node, string automationId)
@@ -435,6 +663,25 @@ internal static class WpfVisualTreeWalkerTests
         }
 
         return null;
+    }
+
+    private static int FindDepthByAutomationId(TreeNode node, string automationId, int depth)
+    {
+        if (string.Equals(node.AutomationId, automationId, StringComparison.Ordinal))
+        {
+            return depth;
+        }
+
+        foreach (var child in node.Children)
+        {
+            var found = FindDepthByAutomationId(child, automationId, depth + 1);
+            if (found >= 0)
+            {
+                return found;
+            }
+        }
+
+        return -1;
     }
 
     private static int CountByAutomationId(TreeNode node, string automationId)
