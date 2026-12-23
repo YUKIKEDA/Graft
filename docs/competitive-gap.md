@@ -298,4 +298,4 @@ Remaining Must: **none** (P02 / H02 / X04 / D06 are Done).
 - [x] P02 was promoted to Must (Phase 35. Avalonia blocked again until it landed)
 - [x] Inspector is optional (outside the gate)
 - [x] Agreed the Avalonia resume gate (every Must green)
-- [x] The Phase 24 acceptance line is fixed in (and each later `task_phaseN.md`)
+- [x] The Phase 24+ acceptance lines are recorded in [`docs/design.md`](design.md) (Q128 onward)
