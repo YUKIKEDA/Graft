@@ -37,6 +37,11 @@ public sealed class GraftSessionHub : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets a value indicating whether disposal has started or completed.
+    /// </summary>
+    internal bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+    /// <summary>
     /// Replaces the current session (caller must hold the lock via <see cref="RunAsync{T}"/> and dispose the previous session when needed).
     /// </summary>
     /// <param name="session">New session, or <see langword="null"/> to clear.</param>
@@ -46,6 +51,11 @@ public sealed class GraftSessionHub : IAsyncDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         Volatile.Write(ref _session, session);
     }
+
+    /// <summary>
+    /// Clears the current session while holding the hub lock, even if <see cref="DisposeAsync"/> has started waiting.
+    /// </summary>
+    internal void ClearSession() => Volatile.Write(ref _session, null);
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()

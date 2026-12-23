@@ -1,7 +1,15 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Graft.Core;
+using Graft.McpServer.Session;
 using Graft.McpServer.Tools;
 using Graft.Protocol;
+using Graft.Protocol.Framing;
+using Graft.Protocol.Messages;
 using ModelContextProtocol.Protocol;
 
 namespace Graft.McpServer.Tests;
@@ -95,6 +103,9 @@ public sealed class McpAtomicToolsErrorTests
     [Theory]
     [InlineData(0d)]
     [InlineData(-5d)]
+    [InlineData(1e-10)]
+    [InlineData(4_294_967.295)]
+    [InlineData(5_000_000d)]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
@@ -134,6 +145,273 @@ public sealed class McpAtomicToolsErrorTests
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, GraftAtomicTools.MaxGetTreeMaxNodes + 1));
     }
+
+    /// <summary>
+    /// GraftAtomicTools rejects a null GraftSessionHub in its constructor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Null hub reference
+    ///
+    /// Steps:
+    /// - Construct GraftAtomicTools with null
+    ///
+    /// Expected:
+    /// - Throws ArgumentNullException
+    /// </remarks>
+    [Fact]
+    public void Constructor_NullHub_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new GraftAtomicTools(null!));
+    }
+
+    /// <summary>
+    /// InvokeGuardedAsync converts operational I/O, Win32, unauthorized-access, and non-hub ObjectDisposedException errors into action.failed payloads.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Delegates throwing Win32Exception, IOException, UnauthorizedAccessException, and session ObjectDisposedException
+    ///
+    /// Steps:
+    /// - Call InvokeGuardedAsync for each exception with an active hub and a disposed hub (for non-hub ObjectDisposedException)
+    ///
+    /// Expected:
+    /// - Each returns IsError true with ok=false and code=action.failed
+    /// </remarks>
+    [Fact]
+    public async Task InvokeGuardedAsync_OperationalExceptions_ReturnsStructuredError()
+    {
+        var disposedHub = new GraftSessionHub();
+        await disposedHub.DisposeAsync();
+
+        Exception[] cases =
+        [
+            new Win32Exception("not executable"),
+            new IOException("file locked"),
+            new UnauthorizedAccessException("access denied"),
+            new ObjectDisposedException("GraftSession", "session disposed"),
+        ];
+
+        foreach (var ex in cases)
+        {
+            var result = await GraftAtomicTools.InvokeGuardedAsync(() => Task.FromException<CallToolResult>(ex), disposedHub);
+            Assert.True(result.IsError);
+            using var doc = JsonDocument.Parse(GetText(result));
+            Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+            Assert.Contains(ex.Message, doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// InvokeGuardedAsync rethrows OperationCanceledException and ObjectDisposedException originating from a disposed GraftSessionHub.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A disposed GraftSessionHub instance
+    ///
+    /// Steps:
+    /// - Call InvokeGuardedAsync with delegates throwing OperationCanceledException and ObjectDisposedException from hub.SetSession(null)
+    ///
+    /// Expected:
+    /// - Both exceptions propagate instead of being wrapped into ToolResults.Error
+    /// </remarks>
+    [Fact]
+    public async Task InvokeGuardedAsync_CancellationAndHubDisposed_Rethrows()
+    {
+        var hub = new GraftSessionHub();
+        await hub.DisposeAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            GraftAtomicTools.InvokeGuardedAsync(() => Task.FromException<CallToolResult>(new OperationCanceledException()), hub)
+        );
+        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+            GraftAtomicTools.InvokeGuardedAsync(
+                () =>
+                {
+                    hub.SetSession(null);
+                    return Task.FromResult(ToolResults.Ok(new JsonObject()));
+                },
+                hub
+            )
+        );
+    }
+
+    /// <summary>
+    /// All four DataGrid column tools use the column index branch when column is set alongside an empty or whitespace columnKey.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent serves a DataGrid (Grid) and handles getCellText, setCellValue, and selectCell by column index
+    ///
+    /// Steps:
+    /// - Call GetCellText, SetCellValue, SelectCell, and ExpectCellText with column=0 and blank columnKey values ("" and "   ")
+    ///
+    /// Expected:
+    /// - Each call succeeds without ArgumentException, emits "column": 0, and omits "columnKey"
+    /// </remarks>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task DataGridTools_ColumnWithBlankColumnKey_UsesColumnIndex(string blankColumnKey)
+    {
+        var pipeName = "graft-mcp-dg-xor-" + Guid.NewGuid().ToString("N");
+        var server = RunDataGridFakeAgentAsync(pipeName);
+
+        await using var hub = new GraftSessionHub();
+        var session = await CreateFakeSessionAsync(pipeName);
+        hub.SetSession(session);
+        var tools = new GraftAtomicTools(hub);
+
+        try
+        {
+            var results = new[]
+            {
+                await tools.GetCellText(0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.SetCellValue(0, "ok", automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.SelectCell(0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.ExpectCellText(0, "cell-0", automationId: "Grid", column: 0, columnKey: blankColumnKey),
+            };
+
+            foreach (var result in results)
+            {
+                Assert.False(result.IsError, GetText(result));
+                using var doc = JsonDocument.Parse(GetText(result));
+                Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(0, doc.RootElement.GetProperty("column").GetInt32());
+                Assert.False(doc.RootElement.TryGetProperty("columnKey", out _));
+            }
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private static async Task<GraftSession> CreateFakeSessionAsync(string pipeName)
+    {
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var process =
+            Process.Start(
+                new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c ping -n 60 127.0.0.1 >NUL",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                }
+            ) ?? throw new InvalidOperationException("Failed to start the placeholder process.");
+        return (GraftSession)
+            Activator.CreateInstance(
+                typeof(GraftSession),
+                BindingFlags.Instance | BindingFlags.NonPublic,
+                binder: null,
+                args: [process, connection, null],
+                culture: null
+            )!;
+    }
+
+    private static async Task RunDataGridFakeAgentAsync(string pipeName)
+    {
+        await using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await server.WaitForConnectionAsync();
+
+        try
+        {
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            while (true)
+            {
+                var request = await JsonMessageCodec.ReadRequestAsync(server);
+                switch (request.Method)
+                {
+                    case ProtocolMethods.GetTree:
+                        await WriteOkAsync(
+                            server,
+                            request.Id,
+                            new GetTreeResult
+                            {
+                                Root = new TreeNode
+                                {
+                                    ControlType = "Window",
+                                    Name = "Main",
+                                    AutomationId = "Main",
+                                    Bounds = new ElementBounds(),
+                                    Children =
+                                    [
+                                        new TreeNode
+                                        {
+                                            ControlType = "DataGrid",
+                                            Name = "Grid",
+                                            AutomationId = "Grid",
+                                            Enabled = true,
+                                            Visible = true,
+                                            Bounds = new ElementBounds(),
+                                            Children = [],
+                                        },
+                                    ],
+                                },
+                            }
+                        );
+                        break;
+
+                    case ProtocolMethods.GetCellText:
+                        await WriteOkAsync(server, request.Id, new CellTextResult { Text = "cell-0" });
+                        break;
+
+                    case ProtocolMethods.SetCellValue:
+                    case ProtocolMethods.SelectCell:
+                        await WriteOkAsync(server, request.Id, new { });
+                        break;
+
+                    default:
+                        await JsonMessageCodec.WriteResponseAsync(
+                            server,
+                            new ResponseMessage
+                            {
+                                V = ProtocolVersion.Current,
+                                Id = request.Id,
+                                Ok = false,
+                                Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = $"Unexpected method '{request.Method}'." },
+                            }
+                        );
+                        break;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Client disconnected.
+        }
+    }
+
+    private static Task WriteOkAsync<T>(Stream stream, string id, T result) =>
+        JsonMessageCodec.WriteResponseAsync(
+            stream,
+            new ResponseMessage
+            {
+                V = ProtocolVersion.Current,
+                Id = id,
+                Ok = true,
+                Result = JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options),
+            }
+        );
 
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 }
