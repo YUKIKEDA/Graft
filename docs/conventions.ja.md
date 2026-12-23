@@ -14,15 +14,15 @@
 
 ## ターゲットとアナライザー
 
-- ライブラリの既定は `net8.0`。WPF プロジェクトは `net8.0-windows`
-- Nullable は有効。`TreatWarningsAsErrors` は false。StyleCop は警告のまま
+- ライブラリパッケージは `net8.0;net10.0` をマルチターゲットする（`Graft.Instrumentation.Wpf` は `net8.0-windows;net10.0-windows`）。`Graft.Instrumentation.Analyzer` は `netstandard2.0` のままにする。`Graft.McpServer` は `net8.0` のまま `RollForward=Major` を設定し、.NET 10 のみのランタイムでも `graft-mcp` が動くようにする。テストとツールの既定は `net8.0`（WPF は `net8.0-windows`）
+- Nullable は有効。`Directory.Build.props` の `TreatWarningsAsErrors` は `true`。StyleCop のルールは `.editorconfig` では警告のままにし、`TreatWarningsAsErrors` でビルドエラーにする
 - 整形は CSharpier（`dotnet csharpier`）。ローカルツールは `.config/dotnet-tools.json` で固定する
 - `src/` の公開 API には XML ドキュメントが要る（`summary`、必要なら `param` / `returns`）。`tools/` とサンプルアプリには要らない
 - Fact と Theory には、英語の `summary` と `remarks` が要る。見出しは Preconditions、Steps、Expected。Theory はメソッドにつき remarks 一つ
 
 ## 確認
 
-- ビルドやテストに効く変更の PR の前に、Windows では `./build.ps1` を実行する（tool restore、CSharpier の check、`Graft.slnx` の build、アプリを起動しない単位テスト）。pack はこのスクリプトに入らない
+- ビルドやテストに効く変更の PR の前に、Windows では `./build.ps1` を実行する（tool restore、CSharpier の check、`Graft.slnx` の restore と build、アプリを起動しない単位テスト、`GraftTest` build、Analyzer を先頭にした依存順での全 9 パッケージの Release pack、`tools/verify-packages.ps1 -ExpectSymbols`）
 - アプリ起動と SendInput のテストは `dotnet test Graft.slnx -m:1`。`./build.ps1` には入らない
 - ホスト CI は `.github/workflows/ci.yml`。対話的な UI CI は `.github/workflows/ui.yml` で、オプトインのまま
 

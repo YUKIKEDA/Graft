@@ -32,7 +32,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Pack
         env:
@@ -52,8 +54,8 @@ jobs:
             "src/Graft.Core/Graft.Core.csproj",
             "src/Graft.Docs/Graft.Docs.csproj",
             "src/Graft.Docs.Skia/Graft.Docs.Skia.csproj",
-            "src/Graft.Instrumentation/Graft.Instrumentation.csproj",
             "src/Graft.Instrumentation.Analyzer/Graft.Instrumentation.Analyzer.csproj",
+            "src/Graft.Instrumentation/Graft.Instrumentation.csproj",
             "src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj",
             "src/Graft.TestUtilities/Graft.TestUtilities.csproj",
             "src/Graft.McpServer/Graft.McpServer.csproj"
@@ -89,7 +91,9 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Download packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

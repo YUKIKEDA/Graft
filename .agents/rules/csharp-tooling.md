@@ -22,7 +22,7 @@ globs: "**/*.cs, **/*.csproj, **/*.props, **/*.targets"
 - `src/Directory.Build.props` sets `GenerateDocumentationFile=true`.
 - `tests/`, `tools/`, sample-apps: documentation rules stay off.
 - File-header rules stay off. `SA1101`, `SA1502`, `SA1009`, `SA1111` stay off (CSharpier / modern C#).
-- Severity is **warning** for now; do not treat StyleCop as build-breaking unless explicitly upgrading later.
+- Severity stays **warning** in `.editorconfig`, and `TreatWarningsAsErrors=true` in `Directory.Build.props` fails builds on warnings.
 - When adding/changing public members under `src/`, include XML docs in the same change.
 
 ## Interaction

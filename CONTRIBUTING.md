@@ -7,7 +7,7 @@ Thanks for contributing to Graft. The design source is [`docs/design.md`](docs/d
 ## Requirements
 
 - Windows (an interactive desktop session)
-- [.NET 8 SDK](https://dotnet.microsoft.com/download)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download) and [.NET 10 SDK](https://dotnet.microsoft.com/download) (libraries multi-target `net8.0;net10.0`)
 - Do not lock the screen for UI / SendInput tests
 
 ## Build and test
@@ -17,7 +17,7 @@ dotnet tool restore
 dotnet csharpier format .
 dotnet build Graft.slnx
 
-# Hosted CI equivalent (no launched app, no pack)
+# Hosted CI equivalent (includes Release pack and package checks; no launched app)
 ./build.ps1
 
 # Full solution. SendInput flakes when apps launch in parallel, so -m:1 is required
