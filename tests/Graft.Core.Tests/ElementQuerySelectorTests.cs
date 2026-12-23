@@ -1,0 +1,270 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text.Json;
+using Graft.Core.Selectors;
+using Graft.Protocol;
+using Graft.Protocol.Framing;
+using Graft.Protocol.Messages;
+
+namespace Graft.Core.Tests;
+
+public sealed class ElementQuerySelectorTests
+{
+    /// <summary>
+    /// ScreenshotAsync preserves SuccessRoot and sends disambiguating NearAutomationId and Nth for duplicate unnamed children.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent returns Main containing Panel with two unnamed Buttons (empty AutomationId)
+    ///
+    /// Steps:
+    /// - Call GetByAutomationId("Panel").Child(ByControlType("Button")).Nth(1).ScreenshotAsync()
+    ///
+    /// Expected:
+    /// - Wire screenshot params include controlType Button, nearAutomationId Panel, and nth 1
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotAsync_DuplicateUnnamedChild_PreservesSuccessRootAndSendsNth()
+    {
+        var tree = Node(
+            "Window",
+            "Sample",
+            "Main",
+            [Node("Panel", string.Empty, "Panel", [Node("Button", string.Empty, string.Empty, []), Node("Button", string.Empty, string.Empty, [])])]
+        );
+
+        var captured = await RunWithFakeAgentAsync(
+            tree,
+            ProtocolMethods.Screenshot,
+            session => session.GetByAutomationId("Panel").Child(Selector.ByControlType("Button")).Nth(1).ScreenshotAsync()
+        );
+
+        Assert.Equal("Button", captured.GetProperty("controlType").GetString());
+        Assert.Equal("Panel", captured.GetProperty("nearAutomationId").GetString());
+        Assert.Equal(1, captured.GetProperty("nth").GetInt32());
+    }
+
+    /// <summary>
+    /// Chained relative actions disambiguate duplicate AutomationIds with NearAutomationId.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent returns Main with PanelA and PanelB each containing a Button with AutomationId "Item"
+    ///
+    /// Steps:
+    /// - Call GetByAutomationId("PanelB").ChildByAutomationId("Item").InvokeAsync()
+    ///
+    /// Expected:
+    /// - Wire invoke params include automationId "Item" and nearAutomationId "PanelB"
+    /// </remarks>
+    [Fact]
+    public async Task InvokeAsync_DuplicateAutomationIdAcrossPanels_SendsNearAutomationId()
+    {
+        var tree = Node(
+            "Window",
+            "Sample",
+            "Main",
+            [
+                Node("Panel", string.Empty, "PanelA", [Node("Button", "A", "Item", [])]),
+                Node("Panel", string.Empty, "PanelB", [Node("Button", "B", "Item", [])]),
+            ]
+        );
+
+        var captured = await RunWithFakeAgentAsync(
+            tree,
+            ProtocolMethods.Invoke,
+            session => session.GetByAutomationId("PanelB").ChildByAutomationId("Item").InvokeAsync()
+        );
+
+        Assert.Equal("Item", captured.GetProperty("automationId").GetString());
+        Assert.Equal("PanelB", captured.GetProperty("nearAutomationId").GetString());
+        Assert.False(captured.TryGetProperty("nth", out _));
+    }
+
+    /// <summary>
+    /// Chained Nth calls fuse onto the preceding Child step and replace the earlier index.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent returns Main containing Panel with two Buttons (Item0 and Item1)
+    ///
+    /// Steps:
+    /// - Call GetByAutomationId("Panel").Child(ByControlType("Button")).Nth(1).Nth(0).InvokeAsync()
+    ///
+    /// Expected:
+    /// - Wire invoke targets Item0 (index 0) instead of falling through to a standalone sibling step
+    /// </remarks>
+    [Fact]
+    public async Task InvokeAsync_ChainedNthAfterChild_ReplacesFusedNthIndex()
+    {
+        var tree = Node(
+            "Window",
+            "Sample",
+            "Main",
+            [Node("Panel", string.Empty, "Panel", [Node("Button", "First", "Item0", []), Node("Button", "Second", "Item1", [])])]
+        );
+
+        var captured = await RunWithFakeAgentAsync(
+            tree,
+            ProtocolMethods.Invoke,
+            session => session.GetByAutomationId("Panel").Child(Selector.ByControlType("Button")).Nth(1).Nth(0).InvokeAsync()
+        );
+
+        Assert.Equal("Item0", captured.GetProperty("automationId").GetString());
+    }
+
+    private static async Task<JsonElement> RunWithFakeAgentAsync(TreeNode root, string expectedMethod, Func<GraftSession, Task> action)
+    {
+        var pipeName = "graft-sel-" + Guid.NewGuid().ToString("N");
+        var captured = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = RunFakeAgentAsync(pipeName, root, expectedMethod, captured);
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var process =
+            Process.Start(
+                new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c ping -n 60 127.0.0.1 >NUL",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                }
+            ) ?? throw new InvalidOperationException("Failed to start the placeholder process.");
+        var session = new GraftSession(process, connection)
+        {
+            WaitOptions = new WaitOptions
+            {
+                ActionTimeout = TimeSpan.FromSeconds(5),
+                ExpectTimeout = TimeSpan.FromSeconds(5),
+                PollInterval = TimeSpan.FromMilliseconds(20),
+            },
+        };
+        try
+        {
+            await action(session);
+            return await captured.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    private static async Task RunFakeAgentAsync(string pipeName, TreeNode root, string expectedMethod, TaskCompletionSource<JsonElement> captured)
+    {
+        await using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await server.WaitForConnectionAsync();
+
+        try
+        {
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            while (true)
+            {
+                var request = await JsonMessageCodec.ReadRequestAsync(server);
+                if (request.Method == ProtocolMethods.GetTree)
+                {
+                    await WriteOkAsync(server, request.Id, new GetTreeResult { Root = root });
+                    continue;
+                }
+
+                if (request.Method == expectedMethod)
+                {
+                    captured.TrySetResult(request.Params?.Clone() ?? default);
+                    if (expectedMethod == ProtocolMethods.Screenshot)
+                    {
+                        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47 };
+                        await WriteOkAsync(
+                            server,
+                            request.Id,
+                            new ScreenshotResult
+                            {
+                                Format = "png",
+                                Width = 1,
+                                Height = 1,
+                                ByteLength = png.Length,
+                            }
+                        );
+                        await FrameIO.WriteAsync(server, png);
+                    }
+                    else
+                    {
+                        await JsonMessageCodec.WriteResponseAsync(
+                            server,
+                            new ResponseMessage
+                            {
+                                V = ProtocolVersion.Current,
+                                Id = request.Id,
+                                Ok = true,
+                            }
+                        );
+                    }
+
+                    continue;
+                }
+
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = request.Id,
+                        Ok = false,
+                        Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = $"Unexpected method '{request.Method}'." },
+                    }
+                );
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Client disconnected.
+        }
+    }
+
+    private static Task WriteOkAsync<T>(Stream stream, string id, T result) =>
+        JsonMessageCodec.WriteResponseAsync(
+            stream,
+            new ResponseMessage
+            {
+                V = ProtocolVersion.Current,
+                Id = id,
+                Ok = true,
+                Result = JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options),
+            }
+        );
+
+    private static TreeNode Node(string controlType, string name, string automationId, TreeNode[] children) =>
+        new()
+        {
+            RuntimeId = 0,
+            ControlType = controlType,
+            Name = name,
+            AutomationId = automationId,
+            Bounds = new ElementBounds
+            {
+                X = 0,
+                Y = 0,
+                Width = 10,
+                Height = 10,
+            },
+            Enabled = true,
+            Visible = true,
+            Focused = false,
+            Children = children,
+        };
+}

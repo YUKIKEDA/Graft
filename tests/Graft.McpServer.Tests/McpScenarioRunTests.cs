@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Graft.McpServer.Security;
+using Graft.McpServer.Session;
 using Graft.McpServer.Tools;
 using Graft.TestSupport;
 using ModelContextProtocol.Client;
@@ -26,7 +27,7 @@ public sealed class McpScenarioRunTests
     [Fact]
     public async Task RunScenario_MissingInput_ReturnsErrorJson()
     {
-        var result = await GraftRunScenarioTool.RunScenario();
+        var result = await new GraftRunScenarioTool(new GraftSessionHub()).RunScenario();
         Assert.True(result.IsError);
         var text = GetText(result);
         using var doc = JsonDocument.Parse(text);
@@ -84,6 +85,70 @@ public sealed class McpScenarioRunTests
         using var doc = JsonDocument.Parse(text);
         Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal("sample-main-window", doc.RootElement.GetProperty("name").GetString());
+    }
+
+    /// <summary>
+    /// GraftRunScenarioTool rejects a null GraftSessionHub.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Null hub reference
+    ///
+    /// Steps:
+    /// - Construct GraftRunScenarioTool with null
+    ///
+    /// Expected:
+    /// - Throws ArgumentNullException
+    /// </remarks>
+    [Fact]
+    public void Constructor_NullHub_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new GraftRunScenarioTool(null!));
+    }
+
+    /// <summary>
+    /// RunScenario waits for an in-flight GraftSessionHub operation before proceeding.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GraftSessionHub lock held by an in-flight RunAsync call
+    /// - Invalid scenario JSON so RunScenario completes without launching a WPF app
+    ///
+    /// Steps:
+    /// - Start RunScenario while the hub lock is held
+    /// - Verify RunScenario has not completed before the holder releases the lock
+    /// - Release the holder and await RunScenario
+    ///
+    /// Expected:
+    /// - RunScenario blocks until the lock is released and then returns IsError=true
+    /// </remarks>
+    [Fact]
+    public async Task RunScenario_HubBusy_WaitsForLock()
+    {
+        await using var hub = new GraftSessionHub();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var holder = hub.RunAsync(async _ =>
+        {
+            entered.SetResult();
+            await release.Task;
+            return true;
+        });
+
+        await entered.Task;
+
+        var tool = new GraftRunScenarioTool(hub);
+        var runTask = tool.RunScenario(scenarioJson: "{}");
+
+        await Task.Delay(50);
+        Assert.False(runTask.IsCompleted);
+
+        release.SetResult();
+        Assert.True(await holder);
+
+        var result = await runTask;
+        Assert.True(result.IsError);
     }
 
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));

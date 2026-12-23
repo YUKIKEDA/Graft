@@ -9,7 +9,7 @@ public sealed class GraftSessionHub : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private GraftSession? _session;
-    private bool _disposed;
+    private int _disposed;
 
     /// <summary>
     /// Runs <paramref name="action"/> under the session lock.
@@ -18,13 +18,17 @@ public sealed class GraftSessionHub : IAsyncDisposable
     /// <param name="action">Work that may read or replace the current session.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The action result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="action"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ObjectDisposedException">The hub has already been disposed.</exception>
     public async Task<T> RunAsync<T>(Func<GraftSession?, Task<T>> action, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(action);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await action(_session).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            return await action(Volatile.Read(ref _session)).ConfigureAwait(false);
         }
         finally
         {
@@ -33,33 +37,38 @@ public sealed class GraftSessionHub : IAsyncDisposable
     }
 
     /// <summary>
-    /// Replaces the current session (caller must dispose the previous one when needed).
+    /// Replaces the current session (caller must hold the lock via <see cref="RunAsync{T}"/> and dispose the previous session when needed).
     /// </summary>
     /// <param name="session">New session, or <see langword="null"/> to clear.</param>
-    public void SetSession(GraftSession? session) => _session = session;
+    /// <exception cref="ObjectDisposedException">The hub has already been disposed.</exception>
+    public void SetSession(GraftSession? session)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        Volatile.Write(ref _session, session);
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
+        // Do not dispose _gate because concurrent RunAsync callers may still be waiting on or releasing it.
+        // SemaphoreSlim allocates no unmanaged wait handle unless AvailableWaitHandle is accessed.
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_session is not null)
+            var session = Interlocked.Exchange(ref _session, null);
+            if (session is not null)
             {
-                await _session.DisposeAsync().ConfigureAwait(false);
-                _session = null;
+                await session.DisposeAsync().ConfigureAwait(false);
             }
         }
         finally
         {
             _gate.Release();
-            _gate.Dispose();
         }
     }
 }

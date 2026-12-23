@@ -20,10 +20,9 @@ public sealed partial class AgentConnection : IAsyncDisposable
     // Serializes each write-request / read-response exchange so concurrent callers cannot interleave frames.
     private readonly SemaphoreSlim _ioLock = new(1, 1);
 
-    // Requests whose response was never read because the caller cancelled after the write.
+    // Requests whose response was never read because the caller cancelled before reading began.
     // Value: whether an OK response is followed by a binary frame (screenshot). Guarded by _ioLock.
     private readonly Dictionary<string, bool> _abandoned = new(StringComparer.Ordinal);
-    private int _pendingBinaryFrames;
 
     // A read started with CancellationToken.None and parked when the caller cancelled.
     // The next send awaits this instead of starting a second read on the same pipe.
@@ -32,7 +31,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     private Task<ResponseMessage>? _parkedResponse;
     private bool _broken;
     private int _nextId = 1;
-    private bool _disposed;
+
+    // Starts at 1 (owned by the connection until DisposeAsync releases it).
+    // Whichever thread decrements this to 0 disposes _ioLock.
+    private int _ioLockRefs = 1;
+    private int _disposed;
+    private int _streamDisposed;
 
     private AgentConnection(NamedPipeClientStream stream)
     {
@@ -90,24 +94,45 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Default maximum depth requested by <see cref="GetTreeAsync(CancellationToken)"/>.
+    /// </summary>
+    public const int DefaultTreeDepth = 25;
+
+    /// <summary>
+    /// Default maximum node count requested by <see cref="GetTreeAsync(CancellationToken)"/>.
+    /// </summary>
+    public const int DefaultTreeMaxNodes = 2000;
+
+    /// <summary>
     /// Calls <c>getTree</c> with default depth / maxNodes limits.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Tree result from the agent.</returns>
     /// <exception cref="GraftException">RPC failed or result missing.</exception>
     public Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default) =>
-        GetTreeAsync(maxDepth: null, maxNodes: null, cancellationToken);
+        GetTreeAsync(DefaultTreeDepth, DefaultTreeMaxNodes, cancellationToken);
 
     /// <summary>
-    /// Calls <c>getTree</c> with optional depth / maxNodes limits.
+    /// Calls <c>getTree</c> with optional depth and maxNodes limits.
     /// </summary>
-    /// <param name="maxDepth">Maximum visual-tree depth, or <see langword="null"/> to use the agent default.</param>
-    /// <param name="maxNodes">Maximum node count, or <see langword="null"/> to use the agent default.</param>
+    /// <param name="depth">Optional maximum tree depth (&gt;= 0). Uses <see cref="DefaultTreeDepth"/> when <see langword="null"/>.</param>
+    /// <param name="maxNodes">Optional maximum node count (&gt; 0). Uses <see cref="DefaultTreeMaxNodes"/> when <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Tree result from the agent.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is negative or <paramref name="maxNodes"/> is not positive.</exception>
     /// <exception cref="GraftException">RPC failed or result missing.</exception>
-    public async Task<GetTreeResult> GetTreeAsync(int? maxDepth, int? maxNodes, CancellationToken cancellationToken = default)
+    public async Task<GetTreeResult> GetTreeAsync(int? depth, int? maxNodes, CancellationToken cancellationToken = default)
     {
+        if (depth is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(depth), depth, "Depth must be zero or positive.");
+        }
+
+        if (maxNodes is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxNodes), maxNodes, "MaxNodes must be positive.");
+        }
+
         ThrowIfDisposed();
         var response = await SendAsync(
                 new RequestMessage
@@ -115,7 +140,9 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     V = ProtocolVersion.Current,
                     Id = NextId(),
                     Method = ProtocolMethods.GetTree,
-                    Params = JsonMessageCodec.SerializeParams(new GetTreeParams { Depth = maxDepth, MaxNodes = maxNodes }),
+                    Params = JsonMessageCodec.SerializeParams(
+                        new GetTreeParams { Depth = depth ?? DefaultTreeDepth, MaxNodes = maxNodes ?? DefaultTreeMaxNodes }
+                    ),
                 },
                 cancellationToken
             )
@@ -1193,24 +1220,37 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
-        if (_parkedResponse is { } parked)
+        // Close the pipe first so any in-flight read/write holding _ioLock unblocks instead of deadlocking.
+        await DisposeStreamOnceAsync().ConfigureAwait(false);
+
+        if (TryAcquireIoLockRef())
         {
-            _parkedResponse = null;
-            _ = parked.ContinueWith(
-                static task => _ = task.Exception,
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted,
-                TaskScheduler.Default
-            );
+            var lockAcquired = false;
+            try
+            {
+                await _ioLock.WaitAsync().ConfigureAwait(false);
+                lockAcquired = true;
+                ObserveAndClearParkedResponse();
+                _abandoned.Clear();
+                _broken = true;
+            }
+            finally
+            {
+                if (lockAcquired)
+                {
+                    _ioLock.Release();
+                }
+
+                ReleaseIoLockRef();
+            }
         }
 
-        await _stream.DisposeAsync().ConfigureAwait(false);
+        ReleaseIoLockRef();
     }
 
     private async Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotCoreAsync(
@@ -1431,7 +1471,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     await stream.ConnectAsync(200, cancellationToken).ConfigureAwait(false);
                     return stream;
                 }
-                catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+                catch (Exception ex) when (ex is TimeoutException or IOException)
                 {
                     await Task.Delay(50, cancellationToken).ConfigureAwait(false);
                 }
@@ -1465,9 +1505,18 @@ public sealed partial class AgentConnection : IAsyncDisposable
         CancellationToken cancellationToken
     )
     {
-        await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (!TryAcquireIoLockRef())
+        {
+            throw new ObjectDisposedException(nameof(AgentConnection));
+        }
+
+        var lockAcquired = false;
         try
         {
+            await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lockAcquired = true;
+            ThrowIfDisposed();
+
             if (_broken)
             {
                 throw new GraftException(
@@ -1476,18 +1525,44 @@ public sealed partial class AgentConnection : IAsyncDisposable
                 );
             }
 
+            // Reject pre-cancelled tokens before touching the stream so we never fault a healthy connection.
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var writingRequest = false;
+            var readingBinary = false;
             var written = false;
             ResponseMessage? response = null;
             try
             {
-                await JsonMessageCodec.WriteRequestAsync(_stream, request, cancellationToken).ConfigureAwait(false);
-                written = true;
-
-                while (_pendingBinaryFrames > 0)
+                // Drain any response left parked by an earlier cancellation before writing a new request.
+                // Writing while a parked read is still pending can deadlock a zero-buffer Windows named pipe.
+                while (_parkedResponse is not null)
                 {
-                    _ = await FrameIO.ReadAsync(_stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-                    _pendingBinaryFrames--;
+                    var stale = await ReadResponseOrParkAsync(cancellationToken).ConfigureAwait(false);
+                    if (stale.Id is not null && _abandoned.Remove(stale.Id, out var staleHasBinary))
+                    {
+                        if (staleHasBinary && stale.Ok)
+                        {
+                            readingBinary = true;
+                            _ = await FrameIO.ReadAsync(_stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                            readingBinary = false;
+                        }
+
+                        continue;
+                    }
+
+                    _broken = true;
+                    throw new GraftException(
+                        GraftErrorCodes.PipeDisconnected,
+                        $"Unexpected response id '{stale.Id}' while draining a cancelled request before {request.Method}. "
+                            + "The connection was marked unusable."
+                    );
                 }
+
+                writingRequest = true;
+                await JsonMessageCodec.WriteRequestAsync(_stream, request, cancellationToken).ConfigureAwait(false);
+                writingRequest = false;
+                written = true;
 
                 while (true)
                 {
@@ -1502,7 +1577,9 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     {
                         if (staleHasBinary && candidate.Ok)
                         {
+                            readingBinary = true;
                             _ = await FrameIO.ReadAsync(_stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                            readingBinary = false;
                         }
 
                         continue;
@@ -1519,20 +1596,24 @@ public sealed partial class AgentConnection : IAsyncDisposable
                 byte[]? binary = null;
                 if (expectsBinaryFollowUp && response.Ok)
                 {
+                    readingBinary = true;
                     binary = await FrameIO.ReadAsync(_stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    readingBinary = false;
                 }
 
                 return (response, binary);
+            }
+            catch (OperationCanceledException) when (writingRequest || readingBinary)
+            {
+                // A cancelled mid-stream write or binary read may leave partial frame bytes on the pipe.
+                await FaultLockedAsync().ConfigureAwait(false);
+                throw;
             }
             catch (OperationCanceledException) when (written)
             {
                 if (response is null)
                 {
                     _abandoned[request.Id] = expectsBinaryFollowUp;
-                }
-                else if (expectsBinaryFollowUp && response.Ok)
-                {
-                    _pendingBinaryFrames++;
                 }
 
                 throw;
@@ -1555,7 +1636,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
         }
         finally
         {
-            _ioLock.Release();
+            if (lockAcquired)
+            {
+                _ioLock.Release();
+            }
+
+            ReleaseIoLockRef();
         }
     }
 
@@ -1597,7 +1683,57 @@ public sealed partial class AgentConnection : IAsyncDisposable
 
     private string NextId() => Interlocked.Increment(ref _nextId).ToString();
 
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+    private void ObserveAndClearParkedResponse()
+    {
+        if (_parkedResponse is { } parked)
+        {
+            _parkedResponse = null;
+            _ = parked.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted,
+                TaskScheduler.Default
+            );
+        }
+    }
+
+    private async Task FaultLockedAsync()
+    {
+        _broken = true;
+        _abandoned.Clear();
+        ObserveAndClearParkedResponse();
+        await DisposeStreamOnceAsync().ConfigureAwait(false);
+    }
+
+    private ValueTask DisposeStreamOnceAsync() =>
+        Interlocked.Exchange(ref _streamDisposed, 1) == 0 ? _stream.DisposeAsync() : ValueTask.CompletedTask;
+
+    private bool TryAcquireIoLockRef()
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _ioLockRefs);
+            if (current == 0)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _ioLockRefs, current + 1, current) == current)
+            {
+                return true;
+            }
+        }
+    }
+
+    private void ReleaseIoLockRef()
+    {
+        if (Interlocked.Decrement(ref _ioLockRefs) == 0)
+        {
+            _ioLock.Dispose();
+        }
+    }
 
     private static void EnsureOk(ResponseMessage response, string fallbackMessage)
     {
