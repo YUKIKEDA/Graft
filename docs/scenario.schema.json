@@ -56,6 +56,21 @@
           "$ref": "#/$defs/wheel"
         },
         {
+          "$ref": "#/$defs/moveHuman"
+        },
+        {
+          "$ref": "#/$defs/clickHuman"
+        },
+        {
+          "$ref": "#/$defs/doubleClickHuman"
+        },
+        {
+          "$ref": "#/$defs/dragHuman"
+        },
+        {
+          "$ref": "#/$defs/wheelHuman"
+        },
+        {
           "$ref": "#/$defs/setValue"
         },
         {
@@ -568,6 +583,385 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "moveHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "moveHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "clickHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "clickHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right"
+          ]
+        },
+        "pressMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "doubleClickHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "doubleClickHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "offsetX": {
+          "type": "number"
+        },
+        "offsetY": {
+          "type": "number"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        },
+        "pressMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "dragHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "durationMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "dragHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toAutomationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "to": {
+          "$ref": "#/$defs/target"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "moveDurationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holdMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "easing": {
+          "type": "string",
+          "enum": [
+            "easeInOut",
+            "linear"
+          ]
+        },
+        "curvature": {
+          "type": "number"
+        }
+      },
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "automationId"
+              ],
+              "not": {
+                "required": [
+                  "target"
+                ]
+              }
+            },
+            {
+              "required": [
+                "target"
+              ],
+              "not": {
+                "required": [
+                  "automationId"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "toAutomationId"
+              ],
+              "not": {
+                "required": [
+                  "to"
+                ]
+              }
+            },
+            {
+              "required": [
+                "to"
+              ],
+              "not": {
+                "required": [
+                  "toAutomationId"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "wheelHuman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "delta",
+        "steps",
+        "intervalMs"
+      ],
+      "properties": {
+        "action": {
+          "const": "wheelHuman"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "delta": {
+          "type": "integer"
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "moveDurationMs": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "oneOf": [

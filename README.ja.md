@@ -248,6 +248,8 @@ await using (var soft = app.SoftAssert())
 await app.GetByAutomationId("SearchBox").TypeHumanAsync("tokyo", TimeSpan.FromMilliseconds(40));
 ```
 
+UI スレッドを止めずに滑らかなカーソル移動・長押しクリック・段階的ホイール操作を行いたいときは、`MoveHumanAsync` / `ClickHumanAsync` / `DoubleClickHumanAsync` / `DragHumanAsync` / `WheelHumanAsync` を使います。既存の即時操作（`InvokeAsync` / `RightClickAsync` / `DoubleClickAsync` / `HoverAsync` / `DragAsync` / `ClickAtAsync` / `WheelAsync`）は変更しません。
+
 ### 操作タイムライン（任意）
 
 ```csharp

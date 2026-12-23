@@ -257,6 +257,61 @@ internal sealed partial class AgentPipeServer
                         invoker.Wheel(selector, delta);
                     }
                 ),
+            [ProtocolMethods.MoveHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion) = RequestParamsReader.ReadMoveHuman(request.Params);
+                        invoker.MoveHuman(selector, motion);
+                    }
+                ),
+            [ProtocolMethods.ClickHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion, button, pressMs) = RequestParamsReader.ReadClickHuman(request.Params);
+                        invoker.ClickHuman(selector, motion, button, pressMs);
+                    }
+                ),
+            [ProtocolMethods.DoubleClickHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion, pressMs, intervalMs) = RequestParamsReader.ReadDoubleClickHuman(request.Params);
+                        invoker.DoubleClickHuman(selector, motion, pressMs, intervalMs);
+                    }
+                ),
+            [ProtocolMethods.DragHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (from, to, motion, moveDurationMs, holdMs) = RequestParamsReader.ReadDragHuman(request.Params);
+                        invoker.DragHuman(from, to, motion, moveDurationMs, holdMs);
+                    }
+                ),
+            [ProtocolMethods.WheelHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, delta, steps, intervalMs, moveDurationMs) = RequestParamsReader.ReadWheelHuman(request.Params);
+                        invoker.WheelHuman(selector, delta, steps, intervalMs, moveDurationMs);
+                    }
+                ),
             [ProtocolMethods.SetValue] = (server, request) =>
                 Call(
                     request,

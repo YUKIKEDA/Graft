@@ -139,6 +139,23 @@ internal static class WpfInputInjection
         FlushIdle(element);
     }
 
+    public static (int X, int Y) PrepareScreenPoint(
+        FrameworkElement element,
+        double offsetXDip = 0,
+        double offsetYDip = 0,
+        bool activateWindow = true
+    )
+    {
+        WpfElementResolve.RequireHitTestVisible(element);
+        if (activateWindow)
+        {
+            ActivateWindow(element);
+        }
+
+        var point = ResolveClickScreenPoint(element, offsetXDip, offsetYDip);
+        return ((int)Math.Round(point.X), (int)Math.Round(point.Y));
+    }
+
     public static void FocusAndType(FrameworkElement element, string text, bool clearFirst)
     {
         ActivateWindow(element);
@@ -228,6 +245,8 @@ internal static class WpfInputInjection
         }
     }
 
+    internal static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
+
     internal static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0)
     {
         var rootVisual = PresentationSource.FromVisual(element)?.RootVisual;
@@ -255,8 +274,6 @@ internal static class WpfInputInjection
 
         return targetPoint;
     }
-
-    private static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
 
     private static Rect EnsureVisibleViewportRect(FrameworkElement element, Visual rootVisual)
     {

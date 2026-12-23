@@ -29,6 +29,15 @@ public sealed class WireParamsDispatchTests : IDisposable
           "offsetY": "y",
           "delta": "d",
           "delayMs": "d",
+          "durationMs": "d",
+          "steps": "s",
+          "intervalMs": "i",
+          "pressMs": "p",
+          "holdMs": "h",
+          "moveDurationMs": "m",
+          "easing": 1,
+          "button": 1,
+          "curvature": "c",
           "windowId": "w",
           "width": "w",
           "height": "h",
@@ -70,6 +79,11 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.Drag] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ClickAt] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Wheel] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.MoveHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.ClickHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.DoubleClickHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.DragHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.WheelHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SetValue] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Toggle] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SendKeys] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
@@ -358,6 +372,41 @@ public sealed class WireParamsDispatchTests : IDisposable
     [InlineData(ProtocolMethods.SetWindowState, """{"state":"fullscreen"}""")]
     [InlineData(ProtocolMethods.SetWindowState, """{"state":"Normal"}""")]
     public async Task WindowGeometry_InvalidValue_ReturnsActionFailed(string method, string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(method, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// Invalid durations, non-positive steps, and unsupported easing/button on human mouse methods return action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe
+    /// - Recording fakes registered for all services
+    ///
+    /// Steps:
+    /// - Send human mouse wire methods with negative durationMs, steps=0, negative intervalMs, invalid easing, or invalid button
+    ///
+    /// Expected:
+    /// - Every response has ok=false and Error.Code equal to action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":-1}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"steps":0}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"easing":"bounce"}""")]
+    [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"button":"middle"}""")]
+    [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":-5}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":-10}""")]
+    [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":0,"intervalMs":10}""")]
+    [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":-1}""")]
+    public async Task HumanMouse_InvalidSemanticParams_ReturnsActionFailed(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);
         Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
