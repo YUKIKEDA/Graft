@@ -551,14 +551,15 @@ internal static class SvgRenderer
         }
 
         var trimmed = imagePath.Trim();
-        if (trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith(@"\\", StringComparison.Ordinal))
+        var normalized = trimmed.Replace('\\', '/');
+        if (normalized.StartsWith("//", StringComparison.Ordinal))
         {
             throw new ArgumentException($"Protocol-relative image path is not allowed: '{trimmed}'.", nameof(imagePath));
         }
 
-        // Per RFC 3986 section 3.1, ':' denotes a scheme only before the first '/', '\\', '?', or '#'.
-        var firstSeparator = trimmed.IndexOfAny(['/', '\\', '?', '#']);
-        var colonIndex = trimmed.IndexOf(':');
+        // Per RFC 3986 section 3.1, ':' denotes a scheme only before the first '/', '?', or '#'.
+        var firstSeparator = normalized.IndexOfAny(['/', '?', '#']);
+        var colonIndex = normalized.IndexOf(':');
         if (colonIndex > 0 && (firstSeparator < 0 || colonIndex < firstSeparator))
         {
             if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
@@ -569,7 +570,6 @@ internal static class SvgRenderer
             throw new ArgumentException($"Image path uses an unsupported or unsafe URI scheme: '{trimmed}'.", nameof(imagePath));
         }
 
-        var normalized = trimmed.Replace('\\', '/');
         var segments = normalized.Split('/');
         for (var i = 0; i < segments.Length; i++)
         {

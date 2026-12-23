@@ -192,7 +192,7 @@ public sealed class GraftDocsTests
     /// <remarks>
     /// Preconditions:
     /// - Sample Screenshot
-    /// - Unsafe URI inputs (javascript, data, vbscript, file, protocol-relative, drive letter, control char)
+    /// - Unsafe URI inputs (javascript, data, vbscript, file, protocol-relative including mixed-slash and UNC forms, drive letter, control char)
     /// - Valid relative Windows path with spaces, #, and ? plus an https URL
     ///
     /// Steps:
@@ -217,6 +217,10 @@ public sealed class GraftDocsTests
             "vbscript:msgbox(1)",
             "file:///C:/secret.png",
             "//example.com/image.png",
+            @"\\evil.com\x.png",
+            @"\/evil.com/x.png",
+            @"/\evil.com/x.png",
+            "///evil.com/x.png",
             @"C:\images\shot.png",
             "images/shot\n.png",
         ];
