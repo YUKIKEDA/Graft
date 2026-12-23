@@ -93,6 +93,152 @@ public sealed class ScenarioSchemaSyncTests
         }
     }
 
+    /// <summary>
+    /// ScenarioJson allowlists match the root, step, and armMessageBox.result constraints in docs/scenario.schema.json.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Compare root property keys, every action's property keys, and armMessageBox.result enum values
+    ///
+    /// Expected:
+    /// - Parser allowlists match the schema exactly
+    /// </remarks>
+    [Fact]
+    public void ParserAllowlists_MatchSchema()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        var rootProps = schema.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(rootProps), Order(ScenarioJson.AllowedRootProperties));
+
+        var defs = schema.RootElement.GetProperty("$defs");
+        var schemaActions = ActionConstants(defs);
+        Assert.Equal(Order(schemaActions), Order(ScenarioJson.AllowedStepProperties.Keys.ToHashSet(StringComparer.Ordinal)));
+
+        foreach (var action in schemaActions)
+        {
+            var expectedProps = defs.GetProperty(action)
+                .GetProperty("properties")
+                .EnumerateObject()
+                .Select(p => p.Name)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(expectedProps), Order(ScenarioJson.AllowedStepProperties[action]));
+        }
+
+        var messageBoxEnum = defs.GetProperty("armMessageBox")
+            .GetProperty("properties")
+            .GetProperty("result")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(messageBoxEnum), Order(ScenarioJson.AllowedMessageBoxResults));
+    }
+
+    /// <summary>
+    /// ScenarioJson rejects unknown properties on both root and step objects.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON with an unknown root property and a scenario JSON with an unknown step property
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Both throw GraftException with code action.failed mentioning unknown property
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "v": 1, "extra": true, "steps": [ { "action": "listWindows" } ] }""")]
+    [InlineData("""{ "v": 1, "steps": [ { "action": "invoke", "automationId": "Btn", "typo": 1 } ] }""")]
+    public void Parse_UnknownRootOrStepProperty_ThrowsGraftException(string json)
+    {
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("unknown property", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// ScenarioJson rejects armMessageBox.result values outside the schema enum.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON armMessageBox step with result "Retry"
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed listing valid enum values
+    /// </remarks>
+    [Fact]
+    public void Parse_ArmMessageBoxInvalidResult_ThrowsGraftException()
+    {
+        const string json = """{ "v": 1, "steps": [ { "action": "armMessageBox", "result": "Retry" } ] }""";
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("result", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// ScenarioJson rejects overflowing launch.timeoutSeconds values cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON launch step with timeoutSeconds exceeding double/TimeSpan bounds
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed instead of OverflowException
+    /// </remarks>
+    [Theory]
+    [InlineData("1e309")]
+    [InlineData("1e20")]
+    public void Parse_LaunchOverflowOrNonFiniteTimeout_ThrowsGraftException(string timeoutLiteral)
+    {
+        var json = $$"""{ "v": 1, "steps": [ { "action": "launch", "appPath": "App.exe", "timeoutSeconds": {{timeoutLiteral}} } ] }""";
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// AppProcessLauncher does not let extraEnvironment overwrite reserved GRAFT_* variables.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - extraEnvironment attempts to override GRAFT_ENABLE, GRAFT_PIPE_NAME, and GRAFT_CONNECT_TOKEN alongside a custom variable
+    ///
+    /// Steps:
+    /// - Call AppProcessLauncher.BuildStartInfo
+    ///
+    /// Expected:
+    /// - Reserved GRAFT_* variables match launcher arguments and custom variable is preserved
+    /// </remarks>
+    [Fact]
+    public void BuildStartInfo_PreservesReservedGraftEnvironmentVariables()
+    {
+        var extra = new Dictionary<string, string>
+        {
+            [Graft.Protocol.GraftEnvironmentNames.Enable] = "0",
+            [Graft.Protocol.GraftEnvironmentNames.PipeName] = "hijacked",
+            [Graft.Protocol.GraftEnvironmentNames.ConnectToken] = "bad",
+            ["CUSTOM_FLAG"] = "1",
+        };
+
+        var psi = AppProcessLauncher.BuildStartInfo("App.exe", "real-pipe", "real-token", "GraftTest", extra);
+
+        Assert.Equal("1", psi.Environment[Graft.Protocol.GraftEnvironmentNames.Enable]);
+        Assert.Equal("real-pipe", psi.Environment[Graft.Protocol.GraftEnvironmentNames.PipeName]);
+        Assert.Equal("real-token", psi.Environment[Graft.Protocol.GraftEnvironmentNames.ConnectToken]);
+        Assert.Equal("1", psi.Environment["CUSTOM_FLAG"]);
+    }
+
     private static HashSet<string> ActionConstants(JsonElement defs)
     {
         var actions = new HashSet<string>(StringComparer.Ordinal);

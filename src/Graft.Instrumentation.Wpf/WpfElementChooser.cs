@@ -98,12 +98,29 @@ internal sealed class WpfElementChooser : IElementChooser
                 SelectTab(tab, index);
                 break;
             default:
+                if (element is DataGrid { SelectionUnit: DataGridSelectionUnit.Cell })
+                {
+                    throw new ElementActionException(
+                        GraftErrorCodes.ElementNotActionable,
+                        $"select requires DataGrid SelectionUnit FullRow or CellOrRowHeader (got Cell on '{selector.AutomationId}')."
+                    );
+                }
+
                 // Realize / scroll first (virtualized lists).
                 _ = WpfElementScroller.ScrollListItem(element, index);
 
                 // DataGrid : MultiSelector : Selector — SelectedIndex covers FullRow single-select.
                 if (element is Selector sel)
                 {
+                    var container = sel.Items[index] as FrameworkElement ?? sel.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+                    if (container is not null && !container.IsEnabled)
+                    {
+                        throw new ElementActionException(
+                            GraftErrorCodes.ElementNotActionable,
+                            $"Item at index {index} is disabled and not actionable."
+                        );
+                    }
+
                     sel.SelectedIndex = index;
                 }
                 else
@@ -175,13 +192,32 @@ internal sealed class WpfElementChooser : IElementChooser
 
         ValidateIndexes(indexes, listBox.Items.Count, "List");
 
+        var previousSelection = listBox.SelectedItems.Cast<object>().ToList();
         listBox.UnselectAll();
 
-        // Stable order; duplicates collapse via SelectedItems.Add no-op when already selected.
-        foreach (var index in indexes.Distinct().OrderBy(static i => i))
+        try
         {
-            _ = WpfElementScroller.ScrollListItem(listBox, index);
-            listBox.SelectedItems.Add(listBox.Items[index]);
+            // Stable order; duplicates collapse via SelectedItems.Add no-op when already selected.
+            foreach (var index in indexes.Distinct().OrderBy(static i => i))
+            {
+                _ = WpfElementScroller.ScrollListItem(listBox, index);
+                var container =
+                    listBox.Items[index] as FrameworkElement ?? listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+                if (container is not null && !container.IsEnabled)
+                {
+                    throw new ElementActionException(
+                        GraftErrorCodes.ElementNotActionable,
+                        $"List item at index {index} is disabled and not actionable."
+                    );
+                }
+
+                listBox.SelectedItems.Add(listBox.Items[index]);
+            }
+        }
+        catch
+        {
+            RestoreSelection(listBox.UnselectAll, listBox.SelectedItems, previousSelection);
+            throw;
         }
 
         listBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
@@ -192,7 +228,7 @@ internal sealed class WpfElementChooser : IElementChooser
         if (dataGrid.SelectionUnit != DataGridSelectionUnit.FullRow)
         {
             throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
+                GraftErrorCodes.ElementNotActionable,
                 $"selectMany requires SelectionUnit FullRow (got {dataGrid.SelectionUnit} on '{selector.AutomationId}')."
             );
         }
@@ -207,15 +243,50 @@ internal sealed class WpfElementChooser : IElementChooser
 
         ValidateIndexes(indexes, dataGrid.Items.Count, "DataGrid row");
 
+        var previousSelection = dataGrid.SelectedItems.Cast<object>().ToList();
         dataGrid.UnselectAll();
 
-        foreach (var index in indexes.Distinct().OrderBy(static i => i))
+        try
         {
-            _ = WpfElementScroller.ScrollListItem(dataGrid, index);
-            dataGrid.SelectedItems.Add(dataGrid.Items[index]);
+            foreach (var index in indexes.Distinct().OrderBy(static i => i))
+            {
+                _ = WpfElementScroller.ScrollListItem(dataGrid, index);
+                var container =
+                    dataGrid.Items[index] as FrameworkElement ?? dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+                if (container is not null && !container.IsEnabled)
+                {
+                    throw new ElementActionException(
+                        GraftErrorCodes.ElementNotActionable,
+                        $"DataGrid row at index {index} is disabled and not actionable."
+                    );
+                }
+
+                dataGrid.SelectedItems.Add(dataGrid.Items[index]);
+            }
+        }
+        catch
+        {
+            RestoreSelection(dataGrid.UnselectAll, dataGrid.SelectedItems, previousSelection);
+            throw;
         }
 
         dataGrid.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+    }
+
+    private static void RestoreSelection(Action clear, System.Collections.IList selectedItems, List<object> previousSelection)
+    {
+        try
+        {
+            clear();
+            foreach (var item in previousSelection)
+            {
+                selectedItems.Add(item);
+            }
+        }
+        catch
+        {
+            // Best-effort rollback.
+        }
     }
 
     private static void ValidateIndexes(IReadOnlyList<int> indexes, int count, string label)
@@ -248,6 +319,12 @@ internal sealed class WpfElementChooser : IElementChooser
             throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Tab index {index} is out of range (count={tab.Items.Count}).");
         }
 
+        var tabItem = tab.Items[index] as TabItem ?? tab.ItemContainerGenerator.ContainerFromIndex(index) as TabItem;
+        if (tabItem is not null && !tabItem.IsEnabled)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Tab item at index {index} is disabled and not actionable.");
+        }
+
         tab.SelectedIndex = index;
     }
 
@@ -276,6 +353,12 @@ internal sealed class WpfElementChooser : IElementChooser
         if (matchIndex is null)
         {
             throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No tab item matched key '{key}'.");
+        }
+
+        var matchedTab = tab.Items[matchIndex.Value] as TabItem ?? tab.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as TabItem;
+        if (matchedTab is not null && !matchedTab.IsEnabled)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Tab item '{key}' is disabled and not actionable.");
         }
 
         tab.SelectedIndex = matchIndex.Value;
@@ -328,13 +411,20 @@ internal sealed class WpfElementChooser : IElementChooser
                 throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No item matched key '{key}'.");
             }
 
+            FrameworkElement? matchedContainer;
             if (comboBox is not null)
             {
-                _ = WpfItemContainers.RealizeContainer(comboBox, matchIndex.Value);
+                matchedContainer = WpfItemContainers.RealizeContainer(comboBox, matchIndex.Value);
             }
             else
             {
                 _ = WpfElementScroller.ScrollListItem(selector, matchIndex.Value);
+                matchedContainer = selector.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as FrameworkElement;
+            }
+
+            if (matchedContainer is not null && !matchedContainer.IsEnabled)
+            {
+                throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Item '{key}' is disabled and not actionable.");
             }
 
             selector.SelectedIndex = matchIndex.Value;

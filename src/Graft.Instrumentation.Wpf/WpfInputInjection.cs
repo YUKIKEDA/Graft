@@ -46,6 +46,7 @@ internal static class WpfInputInjection
 
     public static void LeftClickElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.LeftClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -54,6 +55,7 @@ internal static class WpfInputInjection
 
     public static void RightClickElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.RightClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -62,6 +64,7 @@ internal static class WpfInputInjection
 
     public static void DoubleClickElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.DoubleClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -70,6 +73,7 @@ internal static class WpfInputInjection
 
     public static void HoverElement(FrameworkElement element)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -82,6 +86,8 @@ internal static class WpfInputInjection
 
     public static void DragElement(FrameworkElement from, FrameworkElement to)
     {
+        WpfElementResolve.RequireHitTestVisible(from);
+        WpfElementResolve.RequireHitTestVisible(to);
         ActivateWindow(from);
         var fromPoint = ResolveClickScreenPoint(from);
         var toPoint = ResolveClickScreenPoint(to);
@@ -91,6 +97,7 @@ internal static class WpfInputInjection
 
     public static void ClickAtElement(FrameworkElement element, double offsetXDip, double offsetYDip)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element, offsetXDip, offsetYDip);
         InputInjector.LeftClick((int)Math.Round(point.X), (int)Math.Round(point.Y));
@@ -99,6 +106,7 @@ internal static class WpfInputInjection
 
     public static void WheelElement(FrameworkElement element, int delta)
     {
+        WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
         var point = ResolveClickScreenPoint(element);
         InputInjector.Wheel((int)Math.Round(point.X), (int)Math.Round(point.Y), delta);

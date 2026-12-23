@@ -94,6 +94,8 @@
           Margin="0,0,12,0"
           Cursor="Hand"
           AllowDrop="False"
+          MouseLeftButtonDown="DragSource_OnMouseLeftButtonDown"
+          MouseLeftButtonUp="DragSource_OnMouseLeftButtonUp"
           MouseMove="DragSource_OnMouseMove"
         >
           <TextBlock Text="Drag source" VerticalAlignment="Center" HorizontalAlignment="Center" />

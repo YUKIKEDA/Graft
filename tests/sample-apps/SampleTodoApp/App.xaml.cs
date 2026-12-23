@@ -33,7 +33,7 @@ public partial class App : Application
         var window = new MainWindow { DataContext = mainVm };
         MainWindow = window;
         window.Show();
-        _ = mainVm.InitializeAsync();
+        _ = InitializeMainViewModelAsync(mainVm);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -45,5 +45,17 @@ public partial class App : Application
         _services?.Dispose();
         _services = null;
         base.OnExit(e);
+    }
+
+    private static async Task InitializeMainViewModelAsync(MainWindowViewModel mainVm)
+    {
+        try
+        {
+            await mainVm.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine($"MainWindowViewModel.InitializeAsync failed: {ex}");
+        }
     }
 }
