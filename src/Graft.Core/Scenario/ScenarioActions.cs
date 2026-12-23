@@ -37,6 +37,21 @@ public static class ScenarioActions
     /// <summary>Scroll the mouse wheel over an element.</summary>
     public const string Wheel = FailureSteps.Wheel;
 
+    /// <summary>Move the cursor to an element along an eased trajectory.</summary>
+    public const string MoveHuman = FailureSteps.MoveHuman;
+
+    /// <summary>Move the cursor to an element along an eased trajectory and click.</summary>
+    public const string ClickHuman = FailureSteps.ClickHuman;
+
+    /// <summary>Move the cursor to an element along an eased trajectory and double-click.</summary>
+    public const string DoubleClickHuman = FailureSteps.DoubleClickHuman;
+
+    /// <summary>Drag from one element to another along an eased trajectory.</summary>
+    public const string DragHuman = FailureSteps.DragHuman;
+
+    /// <summary>Scroll the mouse wheel over an element in paced steps.</summary>
+    public const string WheelHuman = FailureSteps.WheelHuman;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 

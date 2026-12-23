@@ -228,6 +228,165 @@ public sealed class ElementQuery
         );
 
     /// <summary>
+    /// Waits until the element is actionable, then moves the cursor to it along a deterministic eased trajectory (SendInput).
+    /// </summary>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and DIP offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when moveHuman succeeds.</returns>
+    public Task MoveHumanAsync(int durationMs, HumanMouseOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        var opts = AgentConnection.ValidateHumanMouseOptions(options);
+        return RunActionAsync(
+            FailureSteps.MoveHuman,
+            id => _session.Connection.MoveHumanAsync(id, durationMs, opts, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id};durationMs={durationMs}"
+        );
+    }
+
+    /// <summary>
+    /// Waits until the element is actionable, then moves the cursor along an eased trajectory and clicks (SendInput).
+    /// </summary>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> default, or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and DIP offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clickHuman succeeds.</returns>
+    public Task ClickHumanAsync(
+        int durationMs,
+        string button = MouseButtons.Left,
+        int pressMs = 50,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
+        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        {
+            throw new ArgumentOutOfRangeException(nameof(button), button, $"Button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+        }
+
+        var opts = AgentConnection.ValidateHumanMouseOptions(options);
+        return RunActionAsync(
+            FailureSteps.ClickHuman,
+            id => _session.Connection.ClickHumanAsync(id, durationMs, button, pressMs, opts, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id};button={button};durationMs={durationMs}"
+        );
+    }
+
+    /// <summary>
+    /// Waits until the element is actionable, then moves the cursor along an eased trajectory and double-clicks (SendInput).
+    /// </summary>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
+    /// <param name="intervalMs">Pause between the two clicks in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and DIP offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when doubleClickHuman succeeds.</returns>
+    public Task DoubleClickHumanAsync(
+        int durationMs,
+        int pressMs = 50,
+        int intervalMs = 80,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(intervalMs);
+        var opts = AgentConnection.ValidateHumanMouseOptions(options);
+        return RunActionAsync(
+            FailureSteps.DoubleClickHuman,
+            id => _session.Connection.DoubleClickHumanAsync(id, durationMs, pressMs, intervalMs, opts, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id};durationMs={durationMs}"
+        );
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags to <paramref name="toAutomationId"/> along an eased trajectory (SendInput).
+    /// </summary>
+    /// <param name="toAutomationId">Drop target automation id.</param>
+    /// <param name="durationMs">Drag duration in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional duration to move to the source before pressing (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after pressing and before releasing (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        string toAutomationId,
+        int durationMs,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(toAutomationId);
+        return DragHumanAsync(Selector.ByAutomationId(toAutomationId), durationMs, moveDurationMs, holdMs, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags to <paramref name="to"/> along an eased trajectory (SendInput).
+    /// </summary>
+    /// <param name="to">Drop target selector.</param>
+    /// <param name="durationMs">Drag duration in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional duration to move to the source before pressing (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after pressing and before releasing (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        Selector to,
+        int durationMs,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
+        var opts = AgentConnection.ValidateHumanMouseOptions(options);
+        var label = !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId : to.Name ?? to.ControlType ?? "(selector)";
+        return RunActionAsync(
+            FailureSteps.DragHuman,
+            target => _session.Connection.DragHumanAsync(target, to.ToQuery(), durationMs, moveDurationMs, holdMs, opts, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id}->{label};durationMs={durationMs}"
+        );
+    }
+
+    /// <summary>
+    /// Waits until the element is actionable, then scrolls the mouse wheel over it in paced steps (SendInput).
+    /// </summary>
+    /// <param name="delta">Total wheel delta.</param>
+    /// <param name="steps">Number of wheel steps (must be positive).</param>
+    /// <param name="intervalMs">Pause between wheel steps in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional duration to move to the element before scrolling (must be non-negative).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when wheelHuman succeeds.</returns>
+    public Task WheelHumanAsync(int delta, int steps, int intervalMs, int moveDurationMs = 0, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
+        ArgumentOutOfRangeException.ThrowIfNegative(intervalMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        return RunActionAsync(
+            FailureSteps.WheelHuman,
+            id => _session.Connection.WheelHumanAsync(id, delta, steps, intervalMs, moveDurationMs, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id}:{delta}x{steps}"
+        );
+    }
+
+    /// <summary>
     /// Invokes the element via <c>invokeOpeningWindow</c> (BeginInvoke), optionally waiting for a new window.
     /// </summary>
     /// <remarks>

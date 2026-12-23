@@ -50,6 +50,47 @@ public static class ScenarioJson
         [ScenarioActions.Drag] = Props("action", "automationId", "target", "to", "toAutomationId"),
         [ScenarioActions.ClickAt] = Props("action", "automationId", "offsetX", "offsetY", "target"),
         [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "target"),
+        [ScenarioActions.MoveHuman] = Props("action", "automationId", "curvature", "durationMs", "easing", "offsetX", "offsetY", "steps", "target"),
+        [ScenarioActions.ClickHuman] = Props(
+            "action",
+            "automationId",
+            "button",
+            "curvature",
+            "durationMs",
+            "easing",
+            "offsetX",
+            "offsetY",
+            "pressMs",
+            "steps",
+            "target"
+        ),
+        [ScenarioActions.DoubleClickHuman] = Props(
+            "action",
+            "automationId",
+            "curvature",
+            "durationMs",
+            "easing",
+            "intervalMs",
+            "offsetX",
+            "offsetY",
+            "pressMs",
+            "steps",
+            "target"
+        ),
+        [ScenarioActions.DragHuman] = Props(
+            "action",
+            "automationId",
+            "curvature",
+            "durationMs",
+            "easing",
+            "holdMs",
+            "moveDurationMs",
+            "steps",
+            "target",
+            "to",
+            "toAutomationId"
+        ),
+        [ScenarioActions.WheelHuman] = Props("action", "automationId", "delta", "intervalMs", "moveDurationMs", "steps", "target"),
         [ScenarioActions.SetValue] = Props("action", "automationId", "target", "value"),
         [ScenarioActions.Toggle] = Props("action", "automationId", "target"),
         [ScenarioActions.SendKeys] = Props("action", "automationId", "target", "text"),
@@ -252,6 +293,11 @@ public static class ScenarioJson
             ScenarioActions.Drag => CompileDrag(step, index),
             ScenarioActions.ClickAt => CompileClickAt(step, index),
             ScenarioActions.Wheel => CompileWheel(step, index),
+            ScenarioActions.MoveHuman => CompileMoveHuman(step, index),
+            ScenarioActions.ClickHuman => CompileClickHuman(step, index),
+            ScenarioActions.DoubleClickHuman => CompileDoubleClickHuman(step, index),
+            ScenarioActions.DragHuman => CompileDragHuman(step, index),
+            ScenarioActions.WheelHuman => CompileWheelHuman(step, index),
             ScenarioActions.SetValue => CompileSetValue(step, index),
             ScenarioActions.Toggle => CompileToggle(step, index),
             ScenarioActions.SendKeys => CompileSendKeys(step, index),
@@ -441,6 +487,125 @@ public static class ScenarioJson
     {
         var automationId = RequireTarget(step, index);
         return new WheelOperation(automationId, RequireInt(step, "delta", index));
+    }
+
+    private static MoveHumanOperation CompileMoveHuman(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var durationMs = RequireNonNegativeInt(step, "durationMs", index);
+        var offsetX = TryReadFiniteDouble(step, "offsetX", index) ?? 0;
+        var offsetY = TryReadFiniteDouble(step, "offsetY", index) ?? 0;
+        var steps = TryReadPositiveOptionalInt(step, "steps", index);
+        var easing = TryReadEasing(step, index);
+        var curvature = TryReadFiniteDouble(step, "curvature", index) ?? 0;
+        return new MoveHumanOperation(target, durationMs, offsetX, offsetY, steps, easing, curvature);
+    }
+
+    private static ClickHumanOperation CompileClickHuman(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var durationMs = RequireNonNegativeInt(step, "durationMs", index);
+        string? button = null;
+        if (step.TryGetProperty("button", out var buttonEl))
+        {
+            if (buttonEl.ValueKind != JsonValueKind.String || buttonEl.GetString() is not (MouseButtons.Left or MouseButtons.Right))
+            {
+                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+            }
+
+            button = buttonEl.GetString();
+        }
+
+        var pressMs = TryReadNonNegativeOptionalInt(step, "pressMs", index);
+        var offsetX = TryReadFiniteDouble(step, "offsetX", index) ?? 0;
+        var offsetY = TryReadFiniteDouble(step, "offsetY", index) ?? 0;
+        var steps = TryReadPositiveOptionalInt(step, "steps", index);
+        var easing = TryReadEasing(step, index);
+        var curvature = TryReadFiniteDouble(step, "curvature", index) ?? 0;
+        return new ClickHumanOperation(target, durationMs, button, pressMs, offsetX, offsetY, steps, easing, curvature);
+    }
+
+    private static DoubleClickHumanOperation CompileDoubleClickHuman(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var durationMs = RequireNonNegativeInt(step, "durationMs", index);
+        var pressMs = TryReadNonNegativeOptionalInt(step, "pressMs", index);
+        var intervalMs = TryReadNonNegativeOptionalInt(step, "intervalMs", index);
+        var offsetX = TryReadFiniteDouble(step, "offsetX", index) ?? 0;
+        var offsetY = TryReadFiniteDouble(step, "offsetY", index) ?? 0;
+        var steps = TryReadPositiveOptionalInt(step, "steps", index);
+        var easing = TryReadEasing(step, index);
+        var curvature = TryReadFiniteDouble(step, "curvature", index) ?? 0;
+        return new DoubleClickHumanOperation(target, durationMs, pressMs, intervalMs, offsetX, offsetY, steps, easing, curvature);
+    }
+
+    private static DragHumanOperation CompileDragHuman(JsonElement step, int index)
+    {
+        var from = RequireTarget(step, index);
+        var to = RequireSide(step, index, "toAutomationId", "to", required: true)!;
+        var durationMs = RequireNonNegativeInt(step, "durationMs", index);
+        var moveDurationMs = TryReadNonNegativeOptionalInt(step, "moveDurationMs", index) ?? 0;
+        var holdMs = TryReadNonNegativeOptionalInt(step, "holdMs", index);
+        var steps = TryReadPositiveOptionalInt(step, "steps", index);
+        var easing = TryReadEasing(step, index);
+        var curvature = TryReadFiniteDouble(step, "curvature", index) ?? 0;
+        return new DragHumanOperation(from, to, durationMs, moveDurationMs, holdMs, steps, easing, curvature);
+    }
+
+    private static WheelHumanOperation CompileWheelHuman(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var delta = RequireInt(step, "delta", index);
+        var steps = RequireInt(step, "steps", index);
+        if (steps <= 0)
+        {
+            throw Invalid($"steps[{index}].steps must be a positive integer.");
+        }
+
+        var intervalMs = RequireNonNegativeInt(step, "intervalMs", index);
+        var moveDurationMs = TryReadNonNegativeOptionalInt(step, "moveDurationMs", index) ?? 0;
+        return new WheelHumanOperation(target, delta, steps, intervalMs, moveDurationMs);
+    }
+
+    private static int? TryReadNonNegativeOptionalInt(JsonElement step, string propertyName, int index)
+    {
+        var value = TryReadOptionalInt(step, propertyName, index);
+        if (value is < 0)
+        {
+            throw Invalid($"steps[{index}].{propertyName} must be a non-negative integer.");
+        }
+
+        return value;
+    }
+
+    private static double? TryReadFiniteDouble(JsonElement step, string propertyName, int index)
+    {
+        if (!step.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var value) || !double.IsFinite(value))
+        {
+            throw Invalid($"steps[{index}].{propertyName} must be a finite number.");
+        }
+
+        return value;
+    }
+
+    private static string? TryReadEasing(JsonElement step, int index)
+    {
+        if (!step.TryGetProperty("easing", out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.String || element.GetString() is not (MouseEasings.EaseInOut or MouseEasings.Linear))
+        {
+            throw Invalid($"steps[{index}].easing must be '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'.");
+        }
+
+        return element.GetString();
     }
 
     private static SetValueOperation CompileSetValue(JsonElement step, int index)

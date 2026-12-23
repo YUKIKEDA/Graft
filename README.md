@@ -246,6 +246,8 @@ await using (var soft = app.SoftAssert())
 await app.GetByAutomationId("SearchBox").TypeHumanAsync("tokyo", TimeSpan.FromMilliseconds(40));
 ```
 
+For smooth cursor trajectories, dwell presses, or stepped scrolling without blocking the UI thread, use the human-paced mouse actions: `MoveHumanAsync`, `ClickHumanAsync`, `DoubleClickHumanAsync`, `DragHumanAsync`, and `WheelHumanAsync`. Immediate mouse actions (`InvokeAsync`, `RightClickAsync`, `DoubleClickAsync`, `HoverAsync`, `DragAsync`, `ClickAtAsync`, `WheelAsync`) stay unchanged.
+
 ### Action timeline (optional)
 
 ```csharp

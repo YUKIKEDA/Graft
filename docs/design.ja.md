@@ -180,6 +180,10 @@ TestComplete相当の精度を狙う、という位置づけ。
   `append` は後付け。`typeHuman` は `TypeHumanAsync(text, delay)`（wire `typeHuman`、`delayMs`）。
   1 Unicode スカラーずつ SendInput し、間隔の待ちはエージェントの要求スレッドで行うので UI のデバウンスが文字の間に動く。
   既存文字は消さない。`SetValueAsync` / `SendKeysAsync` は即時のまま
+- 人間ペースのマウス操作: `moveHuman` / `clickHuman` / `doubleClickHuman` / `dragHuman` / `wheelHuman`（#252）。
+  ターゲット解決とウィンドウ前面化は UI スレッドで行い、`SendInput` の補間とスリープのループはエージェントの要求スレッドで実行する。これにより途中の `MouseMove` / `DragOver` / `ToolTipService` / ホイールイベントがリアルタイムに処理され、完了時に `ContextIdle` をフラッシュする。
+  軌道は決定論的（既定 `easeInOut` または `linear`、任意の 2 次ベジェ `curvature`）。`dragHuman` は失敗時にベストエフォートで `finally` にて `LeftUp` を送る。
+  既存の即時マウス操作（`invoke`、`rightClick`、`doubleClick`、`hover`、`drag`、`clickAt`、`wheel`）は変更しない
 - SendInput クリック点: Peer のクリック可能点 → なければ bounds 中心。オフセットはオプション
 - DPI/座標変換はエージェント側で一元化し、外部には論理座標系のみを見せる
 - ツリー走査・パターン・スクショを含む操作は **UI ディスパッチャへマーシャリングし同期待機**。

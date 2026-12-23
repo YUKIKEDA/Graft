@@ -42,6 +42,66 @@ public sealed class RequestParamsRoundTripTests
             "offsetX"
         );
         AssertRoundTrip(new WheelParams { AutomationId = "List", Delta = 120 }, "delta");
+        AssertRoundTrip(
+            new MoveHumanParams
+            {
+                AutomationId = "Target",
+                OffsetX = 4.5,
+                OffsetY = -1.5,
+                DurationMs = 240,
+                Steps = 12,
+                Easing = MouseEasings.EaseInOut,
+                Curvature = 0.2,
+            },
+            "curvature"
+        );
+        AssertRoundTrip(
+            new ClickHumanParams
+            {
+                AutomationId = "Target",
+                DurationMs = 200,
+                Steps = 10,
+                Easing = MouseEasings.Linear,
+                Button = MouseButtons.Right,
+                PressMs = 55,
+            },
+            "pressMs"
+        );
+        AssertRoundTrip(
+            new DoubleClickHumanParams
+            {
+                AutomationId = "Target",
+                DurationMs = 180,
+                PressMs = 45,
+                IntervalMs = 85,
+            },
+            "intervalMs"
+        );
+        AssertRoundTrip(
+            new DragHumanParams
+            {
+                AutomationId = "From",
+                ToAutomationId = "To",
+                DurationMs = 300,
+                MoveDurationMs = 120,
+                HoldMs = 40,
+                Steps = 15,
+                Easing = MouseEasings.EaseInOut,
+                Curvature = -0.15,
+            },
+            "moveDurationMs"
+        );
+        AssertRoundTrip(
+            new WheelHumanParams
+            {
+                AutomationId = "List",
+                Delta = -360,
+                Steps = 3,
+                IntervalMs = 40,
+                MoveDurationMs = 100,
+            },
+            "intervalMs"
+        );
         AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value");
         AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text");
         AssertRoundTrip(
