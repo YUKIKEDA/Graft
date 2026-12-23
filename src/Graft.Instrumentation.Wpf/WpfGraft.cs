@@ -8,7 +8,8 @@ namespace Graft.Instrumentation.Wpf;
 /// </summary>
 public static class WpfGraft
 {
-    private static int _registered;
+    private static readonly object Gate = new();
+    private static bool _registered;
 
     /// <summary>
     /// Registers WPF providers for tree, screenshot, resolve, windows, and element actions.
@@ -22,36 +23,40 @@ public static class WpfGraft
     /// </remarks>
     public static void Use()
     {
-        CommonItemDialogPatch.Apply();
-        MessageBoxPatch.Apply();
-
-        if (Interlocked.Exchange(ref _registered, 1) != 0)
+        lock (Gate)
         {
-            return;
-        }
+            CommonItemDialogPatch.Apply();
+            MessageBoxPatch.Apply();
 
-        var windows = new WpfWindowHost();
-        var resolver = new WpfElementResolver(windows);
-        Agent.Use(
-            new AgentBackend
+            if (_registered)
             {
-                WindowCatalog = windows,
-                TreeProvider = new WpfUiTreeProvider(windows),
-                ScreenshotProvider = new WpfScreenshotProvider(windows),
-                ElementResolver = resolver,
-                ElementInvoker = new WpfElementInvoker(resolver),
-                ElementValueSetter = new WpfElementValueSetter(resolver),
-                ElementToggler = new WpfElementToggler(resolver),
-                ElementKeySender = new WpfElementKeySender(resolver),
-                ElementScroller = new WpfElementScroller(resolver),
-                ElementChooser = new WpfElementChooser(resolver),
-                MenuSelector = new WpfMenuSelector(resolver),
-                TreeSelector = new WpfTreeSelector(resolver),
-                ElementExpander = new WpfElementExpander(resolver),
-                ElementCellAccessor = new WpfDataGridCellAccessor(resolver),
-                DataGridOperator = new WpfDataGridOperator(resolver),
+                return;
             }
-        );
+
+            var windows = new WpfWindowHost();
+            var resolver = new WpfElementResolver(windows);
+            Agent.Use(
+                new AgentBackend
+                {
+                    WindowCatalog = windows,
+                    TreeProvider = new WpfUiTreeProvider(windows),
+                    ScreenshotProvider = new WpfScreenshotProvider(windows),
+                    ElementResolver = resolver,
+                    ElementInvoker = new WpfElementInvoker(resolver),
+                    ElementValueSetter = new WpfElementValueSetter(resolver),
+                    ElementToggler = new WpfElementToggler(resolver),
+                    ElementKeySender = new WpfElementKeySender(resolver),
+                    ElementScroller = new WpfElementScroller(resolver),
+                    ElementChooser = new WpfElementChooser(resolver),
+                    MenuSelector = new WpfMenuSelector(resolver),
+                    TreeSelector = new WpfTreeSelector(resolver),
+                    ElementExpander = new WpfElementExpander(resolver),
+                    ElementCellAccessor = new WpfDataGridCellAccessor(resolver),
+                    DataGridOperator = new WpfDataGridOperator(resolver),
+                }
+            );
+            _registered = true;
+        }
     }
 
     /// <summary>
@@ -59,8 +64,11 @@ public static class WpfGraft
     /// </summary>
     public static void ResetForTests()
     {
-        _registered = 0;
-        Agent.Reset();
-        WpfControlActions.Clear();
+        lock (Gate)
+        {
+            _registered = false;
+            Agent.Reset();
+            WpfControlActions.Clear();
+        }
     }
 }
