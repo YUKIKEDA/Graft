@@ -105,6 +105,22 @@ public sealed class Selector
             ArgumentException.ThrowIfNullOrWhiteSpace(hasText);
         }
 
+        if (has is not null && Has is not null)
+        {
+            throw new ArgumentException(
+                "Filter 'has' is already set on this Selector. Use ElementQuery.Filter to chain multiple 'has' predicates.",
+                nameof(has)
+            );
+        }
+
+        if (hasText is not null && HasText is not null)
+        {
+            throw new ArgumentException(
+                "Filter 'hasText' is already set on this Selector. Use ElementQuery.Filter to chain multiple 'hasText' predicates.",
+                nameof(hasText)
+            );
+        }
+
         return new Selector
         {
             AutomationId = AutomationId,

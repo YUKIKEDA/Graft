@@ -218,6 +218,14 @@ public sealed partial class ElementQuery
     public Task SelectManyAsync(IReadOnlyList<int> indexes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(indexes);
+        foreach (var index in indexes)
+        {
+            if (index < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(indexes), index, "Indexes must be zero or positive.");
+            }
+        }
+
         return RunActionAsync(
             FailureSteps.SelectMany,
             id => _session.Connection.SelectManyAsync(id, indexes, cancellationToken),

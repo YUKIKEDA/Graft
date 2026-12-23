@@ -265,6 +265,12 @@ public sealed partial class ElementQuery
 
                             host = TargetFor(node);
                         }
+                        else
+                        {
+                            // Clear poll-1 tree snapshots so success baselines and timeout reports never reuse stale trees.
+                            lastRoot = null;
+                            Call.SuccessRoot = null;
+                        }
 
                         var actual = columnKey is null
                             ? await _session.Connection.GetCellTextAsync(host, row, column!.Value, ct).ConfigureAwait(false)
