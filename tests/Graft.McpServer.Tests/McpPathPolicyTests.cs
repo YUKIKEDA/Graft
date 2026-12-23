@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Graft.Core;
 using Graft.McpServer.Security;
@@ -184,6 +185,357 @@ public sealed class McpPathPolicyTests : IDisposable
         using var doc = JsonDocument.Parse(GetText(result));
         Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
         Assert.Contains("outside the allowed roots", doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Paths through an NTFS directory junction pointing outside the allowed root are rejected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Outside temp directory with an existing file and an existing subdirectory
+    /// - NTFS directory junction inside temp root targeting the outside directory
+    ///
+    /// Steps:
+    /// - EnsureAllowed for an existing file, a non-existent file, a non-existent file under an existing subdirectory, and a nested non-existent path through the junction
+    ///
+    /// Expected:
+    /// - Each throws GraftException action.failed naming GRAFT_MCP_ALLOWED_ROOTS
+    /// </remarks>
+    [Fact]
+    public void EnsureAllowed_JunctionPointingOutsideRoot_Throws()
+    {
+        var outside = CreateTempDirectory("graft-mcp-outside-");
+        var junction = Path.Combine(_root, "escape");
+        try
+        {
+            var existingFile = Path.Combine(outside, "existing.txt");
+            File.WriteAllText(existingFile, "data");
+            Directory.CreateDirectory(Path.Combine(outside, "real-sub"));
+            CreateJunction(junction, outside);
+
+            var candidates = new[]
+            {
+                Path.Combine(junction, "existing.txt"),
+                Path.Combine(junction, "new-shot.png"),
+                Path.Combine(junction, "real-sub", "new-shot.png"),
+                Path.Combine(junction, "nested", "dir", "new-shot.png"),
+            };
+
+            foreach (var candidate in candidates)
+            {
+                var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(candidate, "path"));
+                Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+                Assert.Contains(McpPathPolicy.AllowedRootsEnvironmentVariable, ex.Message, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            DeleteJunction(junction);
+            TryDeleteDirectory(outside);
+        }
+    }
+
+    /// <summary>
+    /// Paths through an NTFS directory junction targeting another directory inside the allowed root are permitted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Directory real-inside inside temp root and junction alias-inside targeting real-inside
+    ///
+    /// Steps:
+    /// - EnsureAllowed for an existing file and a non-existent file through alias-inside
+    ///
+    /// Expected:
+    /// - Both return the canonical path under real-inside
+    /// </remarks>
+    [Fact]
+    public void EnsureAllowed_JunctionPointingInsideRoot_ReturnsCanonicalPath()
+    {
+        var realInside = Path.Combine(_root, "real-inside");
+        Directory.CreateDirectory(realInside);
+        var existingFile = Path.Combine(realInside, "existing.txt");
+        File.WriteAllText(existingFile, "data");
+        var junction = Path.Combine(_root, "alias-inside");
+        try
+        {
+            CreateJunction(junction, realInside);
+
+            var throughExisting = Path.Combine(junction, "existing.txt");
+            var throughMissing = Path.Combine(junction, "sub", "shot.png");
+
+            Assert.Equal(Path.GetFullPath(existingFile), McpPathPolicy.EnsureAllowed(throughExisting, "path"));
+            Assert.Equal(Path.GetFullPath(Path.Combine(realInside, "sub", "shot.png")), McpPathPolicy.EnsureAllowed(throughMissing, "path"));
+        }
+        finally
+        {
+            DeleteJunction(junction);
+        }
+    }
+
+    /// <summary>
+    /// Allowed roots that traverse an NTFS directory junction are canonicalized so target paths match.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Temp target directory outside temp root
+    /// - NTFS directory junction inside temp root targeting that directory
+    /// - GRAFT_MCP_ALLOWED_ROOTS set to the junction path
+    ///
+    /// Steps:
+    /// - Read GetAllowedRoots and call EnsureAllowed for both the junction path and the target path
+    ///
+    /// Expected:
+    /// - GetAllowedRoots returns the canonical target path, and both EnsureAllowed calls return the canonical file path
+    /// </remarks>
+    [Fact]
+    public void EnsureAllowed_AllowedRootViaJunction_MatchesCanonicalTarget()
+    {
+        var targetRoot = CreateTempDirectory("graft-mcp-target-");
+        var rootAlias = Path.Combine(_root, "root-alias");
+        try
+        {
+            CreateJunction(rootAlias, targetRoot);
+            Environment.SetEnvironmentVariable(McpPathPolicy.AllowedRootsEnvironmentVariable, rootAlias);
+
+            var expectedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetRoot));
+            var expectedFile = Path.GetFullPath(Path.Combine(targetRoot, "sub", "shot.png"));
+
+            Assert.Equal([expectedRoot], McpPathPolicy.GetAllowedRoots());
+            Assert.Equal(expectedFile, McpPathPolicy.EnsureAllowed(Path.Combine(rootAlias, "sub", "shot.png"), "path"));
+            Assert.Equal(expectedFile, McpPathPolicy.EnsureAllowed(Path.Combine(targetRoot, "sub", "shot.png"), "path"));
+        }
+        finally
+        {
+            DeleteJunction(rootAlias);
+            TryDeleteDirectory(targetRoot);
+        }
+    }
+
+    /// <summary>
+    /// Chained intermediate junctions that ultimately escape the allowed root are rejected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Temp root contains junction alias targeting mid, and mid contains junction escape targeting outside
+    ///
+    /// Steps:
+    /// - EnsureAllowed for a non-existent file traversing alias/escape/shot.png
+    ///
+    /// Expected:
+    /// - Throws GraftException action.failed naming GRAFT_MCP_ALLOWED_ROOTS
+    /// </remarks>
+    [Fact]
+    public void EnsureAllowed_ChainedJunctionPointingOutsideRoot_Throws()
+    {
+        var outside = CreateTempDirectory("graft-mcp-outside-");
+        var mid = Path.Combine(_root, "mid");
+        var innerEscape = Path.Combine(mid, "escape");
+        var outerAlias = Path.Combine(_root, "alias");
+        try
+        {
+            Directory.CreateDirectory(mid);
+            CreateJunction(innerEscape, outside);
+            CreateJunction(outerAlias, mid);
+
+            var candidate = Path.Combine(outerAlias, "escape", "shot.png");
+            var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(candidate, "path"));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            Assert.Contains(McpPathPolicy.AllowedRootsEnvironmentVariable, ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteJunction(outerAlias);
+            DeleteJunction(innerEscape);
+            TryDeleteDirectory(outside);
+        }
+    }
+
+    /// <summary>
+    /// A dangling junction whose target no longer exists is rejected with action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - NTFS directory junction created to an outside directory that is then deleted
+    ///
+    /// Steps:
+    /// - EnsureAllowed for a file path under the dangling junction
+    ///
+    /// Expected:
+    /// - Throws GraftException action.failed
+    /// </remarks>
+    [Fact]
+    public void EnsureAllowed_DanglingJunctionPointingOutsideRoot_Throws()
+    {
+        var vanished = CreateTempDirectory("graft-mcp-vanished-");
+        var dangling = Path.Combine(_root, "dangling");
+        try
+        {
+            CreateJunction(dangling, vanished);
+            Directory.Delete(vanished);
+
+            var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(Path.Combine(dangling, "shot.png"), "path"));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+        finally
+        {
+            DeleteJunction(dangling);
+            TryDeleteDirectory(vanished);
+        }
+    }
+
+    /// <summary>
+    /// A deep directory junction cycle exceeding the resolution hop limit throws GraftException with action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Directory cycle-a contains junction to-b targeting cycle-b, and cycle-b contains junction to-a targeting cycle-a
+    ///
+    /// Steps:
+    /// - EnsureAllowed for a path traversing to-b and to-a repeatedly beyond the hop limit
+    ///
+    /// Expected:
+    /// - Throws GraftException action.failed
+    /// </remarks>
+    [Fact]
+    public void EnsureAllowed_JunctionCycle_ThrowsActionFailed()
+    {
+        var dirA = Path.Combine(_root, "cycle-a");
+        var dirB = Path.Combine(_root, "cycle-b");
+        var toB = Path.Combine(dirA, "to-b");
+        var toA = Path.Combine(dirB, "to-a");
+        try
+        {
+            Directory.CreateDirectory(dirA);
+            Directory.CreateDirectory(dirB);
+            CreateJunction(toB, dirB);
+            CreateJunction(toA, dirA);
+
+            var segments = new List<string> { toB };
+            for (var i = 0; i < 18; i++)
+            {
+                segments.Add("to-a");
+                segments.Add("to-b");
+            }
+
+            segments.Add("file.txt");
+            var cyclicPath = Path.Combine([.. segments]);
+
+            var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureAllowed(cyclicPath, "path"));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+        finally
+        {
+            DeleteJunction(toB);
+            DeleteJunction(toA);
+        }
+    }
+
+    /// <summary>
+    /// graft_run_scenario rejects a Scenario whose screenshot path escapes the allowed root through a junction.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - NTFS directory junction inside temp root targeting an outside directory
+    ///
+    /// Steps:
+    /// - RunScenario with inline JSON: launch (app inside root) + screenshot to junction/evil.png
+    ///
+    /// Expected:
+    /// - IsError; code action.failed; message mentions screenshot.path
+    /// </remarks>
+    [Fact]
+    public async Task RunScenario_ScreenshotPathThroughJunctionOutsideRoot_IsRejected()
+    {
+        var outside = CreateTempDirectory("graft-mcp-outside-");
+        var junction = Path.Combine(_root, "escape");
+        try
+        {
+            CreateJunction(junction, outside);
+            var app = JsonSerializer.Serialize(Path.Combine(_root, "App.exe"));
+            var evil = JsonSerializer.Serialize(Path.Combine(junction, "evil.png"));
+            var json = $$"""
+                {
+                  "v": 1,
+                  "name": "escape-junction",
+                  "steps": [
+                    { "action": "launch", "appPath": {{app}} },
+                    { "action": "screenshot", "path": {{evil}} }
+                  ]
+                }
+                """;
+
+            var result = await GraftRunScenarioTool.RunScenario(scenarioJson: json);
+
+            Assert.True(result.IsError);
+            using var doc = JsonDocument.Parse(GetText(result));
+            Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+            Assert.Contains("screenshot.path", doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteJunction(junction);
+            TryDeleteDirectory(outside);
+        }
+    }
+
+    private static string CreateTempDirectory(string prefix)
+    {
+        var path = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    private static void CreateJunction(string linkPath, string targetPath)
+    {
+        using var process = Process.Start(
+            new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{linkPath}\" \"{targetPath}\"")
+            {
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+            }
+        )!;
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, $"mklink /J failed ({process.ExitCode}): {stdout} {stderr}");
+    }
+
+    private static void DeleteJunction(string linkPath)
+    {
+        try
+        {
+            if (Directory.Exists(linkPath))
+            {
+                Directory.Delete(linkPath, recursive: false);
+            }
+        }
+        catch (IOException)
+        {
+            // Best-effort junction cleanup.
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // Best-effort temp cleanup.
+        }
     }
 
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));
