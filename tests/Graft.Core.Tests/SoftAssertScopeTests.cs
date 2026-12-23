@@ -149,6 +149,116 @@ public sealed class SoftAssertScopeTests
         Assert.False(nested.TimedOut);
     }
 
+    /// <summary>
+    /// Concurrent failing checks record every failure without corruption or loss.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A fresh soft-assert scope
+    /// - 200 concurrent tasks that each fault with a distinct GraftException after yielding
+    ///
+    /// Steps:
+    /// - Run all Check calls concurrently with Task.WhenAll
+    /// - Verify FailureCount and dispose the scope
+    ///
+    /// Expected:
+    /// - All 200 failures are counted in FailureCount
+    /// - Dispose throws expect.failed with 200 nested failure reports
+    /// </remarks>
+    [Fact]
+    public async Task Check_ConcurrentFailures_RecordsEveryFailure()
+    {
+        const int count = 200;
+        var soft = new SoftAssertScope();
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var tasks = Enumerable
+            .Range(0, count)
+            .Select(i =>
+                soft.Check(
+                    Task.Run(async () =>
+                    {
+                        await start.Task.ConfigureAwait(false);
+                        throw Fail($"expect.item.{i}", "ok", $"fail-{i}");
+                    })
+                )
+            )
+            .ToArray();
+
+        start.SetResult();
+        await Task.WhenAll(tasks);
+
+        Assert.Equal(count, soft.FailureCount);
+        var ex = await Assert.ThrowsAsync<GraftException>(async () => await soft.DisposeAsync());
+        Assert.Equal(GraftErrorCodes.ExpectFailed, ex.Code);
+        Assert.Equal(count, ex.Report!.Failures!.Count);
+    }
+
+    /// <summary>
+    /// A check that faults after DisposeAsync throws ObjectDisposedException instead of losing the failure.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A fresh soft-assert scope
+    /// - A TaskCompletionSource representing an in-flight operation
+    ///
+    /// Steps:
+    /// - Start Check on the pending task
+    /// - Call DisposeAsync before the task faults
+    /// - Fault the task with a GraftException
+    /// - Await the Check task
+    ///
+    /// Expected:
+    /// - Check throws ObjectDisposedException containing the original GraftException as InnerException
+    /// - FailureCount remains zero
+    /// </remarks>
+    [Fact]
+    public async Task Check_FaultsAfterDispose_ThrowsObjectDisposedException()
+    {
+        var soft = new SoftAssertScope();
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkTask = soft.Check(tcs.Task);
+
+        await soft.DisposeAsync();
+        var original = Fail("expect.late", "Ready", "Busy");
+        tcs.SetException(original);
+
+        var ex = await Assert.ThrowsAsync<ObjectDisposedException>(() => checkTask);
+        Assert.Same(original, ex.InnerException);
+        Assert.Contains("expect.late", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, soft.FailureCount);
+    }
+
+    /// <summary>
+    /// A check that completes normally after DisposeAsync throws ObjectDisposedException.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A fresh soft-assert scope
+    /// - A TaskCompletionSource representing an in-flight operation
+    ///
+    /// Steps:
+    /// - Start Check on the pending task
+    /// - Call DisposeAsync before the task completes
+    /// - Complete the task normally
+    /// - Await the Check task
+    ///
+    /// Expected:
+    /// - Check throws ObjectDisposedException
+    /// </remarks>
+    [Fact]
+    public async Task Check_CompletesAfterDispose_ThrowsObjectDisposedException()
+    {
+        var soft = new SoftAssertScope();
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var checkTask = soft.Check(tcs.Task);
+
+        await soft.DisposeAsync();
+        tcs.SetResult();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => checkTask);
+    }
+
     private static GraftException Fail(string step, string expected, string actual) =>
         new(
             GraftErrorCodes.ExpectFailed,
