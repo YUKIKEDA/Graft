@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Graft.Core;
+using Graft.Core.Scenario;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.McpServer.Tools;
@@ -613,6 +614,42 @@ public sealed class McpPathPolicyTests : IDisposable
         var ex = Assert.Throws<GraftException>(() => McpPathPolicy.GetAllowedRoots());
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Contains("no valid root directories", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// EnsureScenarioAllowed rejects launch.workingDirectory outside allowed roots.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GRAFT_MCP_ALLOWED_ROOTS = temp root
+    /// - Scenario launch operation whose AppPath is inside root and WorkingDirectory is outside root
+    ///
+    /// Steps:
+    /// - Call McpPathPolicy.EnsureScenarioAllowed
+    ///
+    /// Expected:
+    /// - Throws GraftException action.failed naming launch.workingDirectory
+    /// </remarks>
+    [Fact]
+    public void EnsureScenarioAllowed_WorkingDirectoryOutsideRoot_Throws()
+    {
+        var outside = CreateTempDirectory("graft-mcp-wd-outside-");
+        try
+        {
+            var document = new ScenarioDocument
+            {
+                Version = ScenarioDocument.CurrentVersion,
+                Operations = [new LaunchOperation(Path.Combine(_root, "App.exe"), WorkingDirectory: outside)],
+            };
+
+            var ex = Assert.Throws<GraftException>(() => McpPathPolicy.EnsureScenarioAllowed(document, appPathOverride: null));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            Assert.Contains("launch.workingDirectory", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            TryDeleteDirectory(outside);
+        }
     }
 
     private static string CreateTempDirectory(string prefix)

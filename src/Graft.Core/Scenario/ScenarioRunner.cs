@@ -509,11 +509,32 @@ public static class ScenarioRunner
     private static LaunchOptions ToLaunchOptions(LaunchOperation launch, ScenarioRunOptions? options)
     {
         var appPath = ResolveAppPath(launch.AppPath, options);
+        string? workingDirectory = null;
+        if (!string.IsNullOrWhiteSpace(launch.WorkingDirectory))
+        {
+            workingDirectory =
+                Path.IsPathRooted(launch.WorkingDirectory) ? launch.WorkingDirectory
+                : !string.IsNullOrWhiteSpace(options?.WorkingDirectory)
+                    ? Path.GetFullPath(Path.Combine(options.WorkingDirectory, launch.WorkingDirectory))
+                : Path.GetFullPath(launch.WorkingDirectory);
+        }
+        else if (!string.IsNullOrWhiteSpace(options?.WorkingDirectory))
+        {
+            workingDirectory = Path.GetFullPath(options.WorkingDirectory);
+        }
+
         return new LaunchOptions
         {
             AppPath = appPath,
             Configuration = LaunchOptions.NormalizeConfiguration(launch.Configuration),
             Timeout = launch.Timeout ?? LaunchOptions.DefaultTimeout,
+            WorkingDirectory = workingDirectory,
+            Arguments = launch.Arguments,
+            NoBuild = launch.NoBuild,
+            InitialWindowWidth = launch.InitialWindowWidth,
+            InitialWindowHeight = launch.InitialWindowHeight,
+            InitialWindowX = launch.InitialWindowX,
+            InitialWindowY = launch.InitialWindowY,
         };
     }
 

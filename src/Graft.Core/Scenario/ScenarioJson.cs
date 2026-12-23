@@ -30,7 +30,19 @@ public static class ScenarioJson
         StringComparer.Ordinal
     )
     {
-        [ScenarioActions.Launch] = Props("action", "appPath", "configuration", "timeoutSeconds"),
+        [ScenarioActions.Launch] = Props(
+            "action",
+            "appPath",
+            "arguments",
+            "configuration",
+            "initialWindowHeight",
+            "initialWindowWidth",
+            "initialWindowX",
+            "initialWindowY",
+            "noBuild",
+            "timeoutSeconds",
+            "workingDirectory"
+        ),
         [ScenarioActions.Invoke] = Props("action", "automationId", "target"),
         [ScenarioActions.RightClick] = Props("action", "automationId", "target"),
         [ScenarioActions.DoubleClick] = Props("action", "automationId", "target"),
@@ -328,7 +340,86 @@ public static class ScenarioJson
             }
         }
 
-        return new LaunchOperation(appPath, configuration, timeout);
+        string? workingDirectory = null;
+        if (step.TryGetProperty("workingDirectory", out _))
+        {
+            workingDirectory = RequireNonEmptyString(step, "workingDirectory", index);
+        }
+
+        List<string>? arguments = null;
+        if (step.TryGetProperty("arguments", out var argsElement))
+        {
+            if (argsElement.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}].arguments must be an array of strings.");
+            }
+
+            arguments = new List<string>(argsElement.GetArrayLength());
+            foreach (var entry in argsElement.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.String)
+                {
+                    throw Invalid($"steps[{index}].arguments must contain only strings.");
+                }
+
+                arguments.Add(entry.GetString() ?? string.Empty);
+            }
+        }
+
+        var noBuild = false;
+        if (step.TryGetProperty("noBuild", out var noBuildElement))
+        {
+            if (noBuildElement.ValueKind != JsonValueKind.True && noBuildElement.ValueKind != JsonValueKind.False)
+            {
+                throw Invalid($"steps[{index}].noBuild must be a boolean.");
+            }
+
+            noBuild = noBuildElement.GetBoolean();
+        }
+
+        int? initialWindowWidth = TryReadPositiveOptionalInt(step, "initialWindowWidth", index);
+        int? initialWindowHeight = TryReadPositiveOptionalInt(step, "initialWindowHeight", index);
+        int? initialWindowX = TryReadOptionalInt(step, "initialWindowX", index);
+        int? initialWindowY = TryReadOptionalInt(step, "initialWindowY", index);
+
+        return new LaunchOperation(
+            appPath,
+            configuration,
+            timeout,
+            workingDirectory,
+            arguments,
+            noBuild,
+            initialWindowWidth,
+            initialWindowHeight,
+            initialWindowX,
+            initialWindowY
+        );
+    }
+
+    private static int? TryReadOptionalInt(JsonElement step, string propertyName, int index)
+    {
+        if (!step.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value))
+        {
+            throw Invalid($"steps[{index}].{propertyName} must be an integer.");
+        }
+
+        return value;
+    }
+
+    private static int? TryReadPositiveOptionalInt(JsonElement step, string propertyName, int index)
+    {
+        var value = TryReadOptionalInt(step, propertyName, index);
+        if (value is <= 0)
+        {
+            throw Invalid($"steps[{index}].{propertyName} must be positive.");
+        }
+
+        return value;
     }
 
     private static InvokeOperation CompileInvoke(JsonElement step, int index) => new(RequireTarget(step, index));

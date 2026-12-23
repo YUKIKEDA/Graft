@@ -27,7 +27,10 @@ internal static class AppProcessLauncher
         string token,
         string configuration,
         IReadOnlyDictionary<string, string>? extraEnvironment,
-        out OutputTail outputTail
+        out OutputTail outputTail,
+        string? workingDirectory = null,
+        IReadOnlyList<string>? arguments = null,
+        bool noBuild = false
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appPath);
@@ -40,7 +43,12 @@ internal static class AppProcessLauncher
             throw new GraftException(GraftErrorCodes.ActionFailed, $"App path not found: {appPath}");
         }
 
-        var psi = BuildStartInfo(appPath, pipeName, token, configuration, extraEnvironment);
+        if (!string.IsNullOrWhiteSpace(workingDirectory) && !Directory.Exists(workingDirectory))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"Working directory not found: {workingDirectory}");
+        }
+
+        var psi = BuildStartInfo(appPath, pipeName, token, configuration, extraEnvironment, workingDirectory, arguments, noBuild);
 
         var process = Process.Start(psi) ?? throw new GraftException(GraftErrorCodes.ActionFailed, "Failed to start application process.");
         try
@@ -84,7 +92,10 @@ internal static class AppProcessLauncher
         string pipeName,
         string token,
         string configuration,
-        IReadOnlyDictionary<string, string>? extraEnvironment = null
+        IReadOnlyDictionary<string, string>? extraEnvironment = null,
+        string? workingDirectory = null,
+        IReadOnlyList<string>? arguments = null,
+        bool noBuild = false
     )
     {
         var psi = new ProcessStartInfo
@@ -94,6 +105,11 @@ internal static class AppProcessLauncher
             RedirectStandardError = true,
             CreateNoWindow = false,
         };
+
+        if (!string.IsNullOrWhiteSpace(workingDirectory))
+        {
+            psi.WorkingDirectory = Path.GetFullPath(workingDirectory);
+        }
 
         if (extraEnvironment is not null)
         {
@@ -121,10 +137,36 @@ internal static class AppProcessLauncher
             psi.ArgumentList.Add(appPath);
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(configuration);
+            if (noBuild)
+            {
+                psi.ArgumentList.Add("--no-build");
+            }
+
+            if (arguments is { Count: > 0 })
+            {
+                psi.ArgumentList.Add("--");
+                foreach (var arg in arguments)
+                {
+                    if (arg is not null)
+                    {
+                        psi.ArgumentList.Add(arg);
+                    }
+                }
+            }
         }
         else
         {
             psi.FileName = appPath;
+            if (arguments is { Count: > 0 })
+            {
+                foreach (var arg in arguments)
+                {
+                    if (arg is not null)
+                    {
+                        psi.ArgumentList.Add(arg);
+                    }
+                }
+            }
         }
 
         return psi;
