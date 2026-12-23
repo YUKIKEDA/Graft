@@ -1,8 +1,12 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Graft.Instrumentation;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
@@ -261,6 +265,87 @@ internal static class WpfVisualTreeWalkerTests
                 );
                 Assert.True(shotByRuntime.Meta.Width > 0);
                 Assert.True(shotByRuntime.Meta.Height > 0);
+            }
+        );
+
+        WithTempWindow(
+            windows,
+            originalId,
+            "Graft Bounds Origin And Composite Background Test",
+            () =>
+            {
+                var content = new Border
+                {
+                    Margin = new Thickness(16),
+                    Background = Brushes.Black,
+                    Child = new Button
+                    {
+                        Content = "OriginBtn",
+                        Width = 80,
+                        Height = 30,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Top,
+                    },
+                };
+                var button = (Button)content.Child;
+                AutomationProperties.SetAutomationId(button, "OriginCheckButton");
+                return (content, (object)button);
+            },
+            (target, window) =>
+            {
+                window.Background = Brushes.Black;
+                window.UpdateLayout();
+
+                var button = (Button)target;
+                var expectedBounds = button.TransformToVisual(window).TransformBounds(new Rect(0, 0, button.ActualWidth, button.ActualHeight));
+                var tree = treeProvider.GetTree(new GetTreeOptions());
+                var buttonNode = FindByAutomationId(tree.Root, "OriginCheckButton");
+                Assert.NotNull(buttonNode);
+                Assert.Equal(expectedBounds.X, buttonNode.Bounds.X, precision: 2);
+                Assert.Equal(expectedBounds.Y, buttonNode.Bounds.Y, precision: 2);
+
+                var host = new Button
+                {
+                    Content = "DarkHost",
+                    Width = 60,
+                    Height = 24,
+                    Background = Brushes.Black,
+                };
+                AutomationProperties.SetAutomationId(host, "DarkPopupHost");
+                var popupChild = new Border
+                {
+                    Width = 60,
+                    Height = 40,
+                    Background = Brushes.Black,
+                };
+                var popup = new Popup
+                {
+                    PlacementTarget = host,
+                    Placement = PlacementMode.Right,
+                    HorizontalOffset = 20,
+                    VerticalOffset = 30,
+                    StaysOpen = true,
+                    Child = popupChild,
+                };
+                var grid = new Grid { Background = Brushes.Black };
+                grid.Children.Add(host);
+                grid.Children.Add(popup);
+                window.Content = grid;
+                window.UpdateLayout();
+                popup.IsOpen = true;
+                window.UpdateLayout();
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+                var capture = screenshotProvider.Capture(new ScreenshotOptions { Selector = new ElementSelector { AutomationId = "DarkPopupHost" } });
+                using var stream = new MemoryStream(capture.PngBytes);
+                var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                var frame = decoder.Frames[0];
+                var cornerPixel = new byte[4];
+                frame.CopyPixels(new Int32Rect(frame.PixelWidth - 1, 0, 1, 1), cornerPixel, 4, 0);
+
+                // Uncovered corner in composite should stay transparent (not painted solid white).
+                Assert.Equal(0, cornerPixel[3]);
+                popup.IsOpen = false;
             }
         );
     }
