@@ -352,6 +352,318 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>moveHuman</c> to move the cursor to the target element along an eased trajectory.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when moveHuman succeeds.</returns>
+    public async Task MoveHumanAsync(
+        SelectorQuery target,
+        int durationMs,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.MoveHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new MoveHumanParams
+                            {
+                                OffsetX = opts.OffsetX == 0 ? null : opts.OffsetX,
+                                OffsetY = opts.OffsetY == 0 ? null : opts.OffsetY,
+                                DurationMs = durationMs,
+                                Steps = opts.Steps,
+                                Easing = opts.Easing,
+                                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "moveHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>clickHuman</c> to move to the target element along an eased trajectory and click.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clickHuman succeeds.</returns>
+    public async Task ClickHumanAsync(
+        SelectorQuery target,
+        int durationMs,
+        string button = MouseButtons.Left,
+        int pressMs = 50,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
+        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        {
+            throw new ArgumentOutOfRangeException(nameof(button), button, $"Button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+        }
+
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClickHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new ClickHumanParams
+                            {
+                                OffsetX = opts.OffsetX == 0 ? null : opts.OffsetX,
+                                OffsetY = opts.OffsetY == 0 ? null : opts.OffsetY,
+                                DurationMs = durationMs,
+                                Steps = opts.Steps,
+                                Easing = opts.Easing,
+                                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                                Button = button,
+                                PressMs = pressMs,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clickHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>doubleClickHuman</c> to move to the target element along an eased trajectory and double-click.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
+    /// <param name="intervalMs">Pause between the two clicks in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional motion and offset settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when doubleClickHuman succeeds.</returns>
+    public async Task DoubleClickHumanAsync(
+        SelectorQuery target,
+        int durationMs,
+        int pressMs = 50,
+        int intervalMs = 80,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(intervalMs);
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.DoubleClickHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new DoubleClickHumanParams
+                            {
+                                OffsetX = opts.OffsetX == 0 ? null : opts.OffsetX,
+                                OffsetY = opts.OffsetY == 0 ? null : opts.OffsetY,
+                                DurationMs = durationMs,
+                                Steps = opts.Steps,
+                                Easing = opts.Easing,
+                                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                                PressMs = pressMs,
+                                IntervalMs = intervalMs,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "doubleClickHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>dragHuman</c> to drag from source to destination along an eased trajectory.
+    /// </summary>
+    /// <param name="target">Source selector.</param>
+    /// <param name="to">Destination selector.</param>
+    /// <param name="durationMs">Drag move duration in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional move-to-source duration in milliseconds (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after press and before release in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings (offsets are ignored for drag).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public async Task DragHumanAsync(
+        SelectorQuery target,
+        SelectorQuery to,
+        int durationMs,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(to);
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
+        var opts = ValidateHumanMouseOptions(options);
+        ThrowIfDisposed();
+
+        var drag = ApplyTarget(
+            new DragHumanParams
+            {
+                ToAutomationId = to.AutomationId,
+                ToName = to.Name,
+                ToControlType = to.ControlType,
+                ToNearAutomationId = to.NearAutomationId,
+                ToNth = to.Nth,
+                DurationMs = durationMs,
+                MoveDurationMs = moveDurationMs,
+                HoldMs = holdMs,
+                Steps = opts.Steps,
+                Easing = opts.Easing,
+                Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+            },
+            target
+        );
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.DragHuman,
+                    Params = JsonMessageCodec.SerializeParams(drag),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "dragHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>wheelHuman</c> to scroll the mouse wheel over an element in paced steps.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="delta">Total wheel delta.</param>
+    /// <param name="steps">Number of wheel steps (must be positive).</param>
+    /// <param name="intervalMs">Pause between wheel steps in milliseconds (must be non-negative).</param>
+    /// <param name="moveDurationMs">Optional move duration to target before scrolling (must be non-negative).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when wheelHuman succeeds.</returns>
+    public async Task WheelHumanAsync(
+        SelectorQuery target,
+        int delta,
+        int steps,
+        int intervalMs,
+        int moveDurationMs = 0,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
+        ArgumentOutOfRangeException.ThrowIfNegative(intervalMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.WheelHuman,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new WheelHumanParams
+                            {
+                                Delta = delta,
+                                Steps = steps,
+                                IntervalMs = intervalMs,
+                                MoveDurationMs = moveDurationMs,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "wheelHuman failed.");
+    }
+
+    internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
+    {
+        var opts = options ?? HumanMouseOptions.Default;
+        if (opts.Steps is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.Steps, "Steps must be positive.");
+        }
+
+        if (opts.Easing is not (MouseEasings.EaseInOut or MouseEasings.Linear))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                opts.Easing,
+                $"Easing must be '{MouseEasings.EaseInOut}' or '{MouseEasings.Linear}'."
+            );
+        }
+
+        if (!double.IsFinite(opts.Curvature))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.Curvature, "Curvature must be a finite number.");
+        }
+
+        if (!double.IsFinite(opts.OffsetX))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetX, "OffsetX must be a finite number.");
+        }
+
+        if (!double.IsFinite(opts.OffsetY))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), opts.OffsetY, "OffsetY must be a finite number.");
+        }
+
+        return opts;
+    }
+
+    /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.
     /// </summary>
     /// <param name="target">Target automation id.</param>

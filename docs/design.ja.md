@@ -142,9 +142,10 @@ TestComplete相当の精度を狙う、という位置づけ。
   ショートハンド API として automationId→name 相当も用意
 - セッション内 `runtimeId` は、1回の `getTree` 走査が付ける通し番号である。テストとワイヤが使うのは公開セレクタである
 - 要素操作は、既存 params の任意フィールドで公開セレクタを送る。フィールドは `automationId`、`name`、`controlType`、`nearAutomationId`、`nth`。`automationId` だけを置いた params はそのまま有効である。ドラッグのもう一方は `toAutomationId`、`toName`、`toControlType`、`toNearAutomationId`、`toNth` を使う
-- Core は待ち、その呼び出しの heal、失敗レポートのために `getTree` を見て、heal したあとのセレクタを送る。エージェントは heal しない。`getTree` と同じ順序、同じ重み、同じハードゲートでライブの木を1回解決し、その要素を操作する。automation id が無い要素も操作できる。`child` と `sibling` は送らない。スクリーンショットも同じフィールドを使う。`ProtocolVersion.Current` は 1 のまま
+- Core は待ち、その呼び出しの heal、失敗レポートのために `getTree` を見て、heal したあとのセレクタを送る。エージェントは heal しない。`getTree` と同じ順序、同じ重み、同じハードゲートでライブの木を1回解決し、その要素を操作する。automation id が無い要素も操作できる。`child`、`sibling`、`has`、`hasText` は送らない。スクリーンショットも同じフィールドを使う。`ProtocolVersion.Current` は 1 のまま
 - 採点は `Graft.Protocol` に置く。呼び出し側は `Graft.Core.Selectors.Selector` のまま書き、それをワイヤのフィールドへ写す。コード変更は #172
-- Scenario JSON と MCP は、そのセレクタを入れ子の `target` に置く。フィールドは `automationId`、`name`、`controlType`、`nearAutomationId`、`nth`。トップレベルの `automationId` は短い形として残る。同じ側にはどちらか一方だけ置く。対象が必須のステップは、どちらか一方を置く。ドラッグのもう一方は `toAutomationId` か、同じフィールドの `to` で、左右は独立する。`expectName` の `name` は期待する表示名のまま。`screenshot` は両方なければ窓全体。`waitForWindow` と `waitForWindowClosed` の `automationId` は窓の識別子のままで、`target` は足さない。`child` と `sibling` は置かない。文書の `v` は 1 のまま。コード変更は #140
+- リレーショナルフィルタ（`Selector.Has` / `Selector.HasText` / `Selector.Filter`、`ElementQuery.Filter` / `Has` / `HasText` / `First` / `Last`）と複数要素の取得・アサーション（`CountAsync`、`GetAllAsync`、`GetAllNamesAsync`、`GetAllValuesAsync`、`ExpectCountAsync`）は Core 側で `getTree` 上に評価する。操作時は一致したノードを平らな公開セレクタへ一意化してワイヤへ送る。Scenario JSON には `expectCount`（`count` >= 0）、MCP には `graft_expect_count` を追加し、いずれも既存の Q145 `target` 規約を使う
+- Scenario JSON と MCP は、そのセレクタを入れ子の `target` に置く。フィールドは `automationId`、`name`、`controlType`、`nearAutomationId`、`nth`。トップレベルの `automationId` は短い形として残る。同じ側にはどちらか一方だけ置く。対象が必須のステップは、どちらか一方を置く。ドラッグのもう一方は `toAutomationId` か、同じフィールドの `to` で、左右は独立する。`expectName` の `name` は期待する表示名のまま。`screenshot` は両方なければ窓全体。`waitForWindow` と `waitForWindowClosed` の `automationId` は窓の識別子のままで、`target` は足さない。`child`、`sibling`、`has`、`hasText` は置かない。文書の `v` は 1 のまま。コード変更は #140
 - Phase 1 必須ノード: `runtimeId`, `controlType`, `name`, `automationId`, `bounds`,
   `enabled`, `visible`, `focused`, `children`
   （パターン可否・現在値・セレクタ候補は早期追加するが Phase 1 完了条件外）
@@ -180,6 +181,10 @@ TestComplete相当の精度を狙う、という位置づけ。
   `append` は後付け。`typeHuman` は `TypeHumanAsync(text, delay)`（wire `typeHuman`、`delayMs`）。
   1 Unicode スカラーずつ SendInput し、間隔の待ちはエージェントの要求スレッドで行うので UI のデバウンスが文字の間に動く。
   既存文字は消さない。`SetValueAsync` / `SendKeysAsync` は即時のまま
+- 人間ペースのマウス操作: `moveHuman` / `clickHuman` / `doubleClickHuman` / `dragHuman` / `wheelHuman`（#252）。
+  ターゲット解決とウィンドウ前面化は UI スレッドで行い、`SendInput` の補間とスリープのループはエージェントの要求スレッドで実行する。これにより途中の `MouseMove` / `DragOver` / `ToolTipService` / ホイールイベントがリアルタイムに処理され、完了時に `ContextIdle` をフラッシュする。
+  軌道は決定論的（既定 `easeInOut` または `linear`、任意の 2 次ベジェ `curvature`）。`dragHuman` は失敗時にベストエフォートで `finally` にて `LeftUp` を送る。
+  既存の即時マウス操作（`invoke`、`rightClick`、`doubleClick`、`hover`、`drag`、`clickAt`、`wheel`）は変更しない
 - SendInput クリック点: Peer のクリック可能点 → なければ bounds 中心。オフセットはオプション
 - DPI/座標変換はエージェント側で一元化し、外部には論理座標系のみを見せる
 - ツリー走査・パターン・スクショを含む操作は **UI ディスパッチャへマーシャリングし同期待機**。

@@ -224,6 +224,61 @@ internal sealed partial class AgentPipeServer
                         invoker.Wheel(selector, delta);
                     }
                 ),
+            [ProtocolMethods.MoveHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion) = RequestParamsReader.ReadMoveHuman(request.Params);
+                        invoker.MoveHuman(selector, motion);
+                    }
+                ),
+            [ProtocolMethods.ClickHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion, button, pressMs) = RequestParamsReader.ReadClickHuman(request.Params);
+                        invoker.ClickHuman(selector, motion, button, pressMs);
+                    }
+                ),
+            [ProtocolMethods.DoubleClickHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, motion, pressMs, intervalMs) = RequestParamsReader.ReadDoubleClickHuman(request.Params);
+                        invoker.DoubleClickHuman(selector, motion, pressMs, intervalMs);
+                    }
+                ),
+            [ProtocolMethods.DragHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (from, to, motion, moveDurationMs, holdMs) = RequestParamsReader.ReadDragHuman(request.Params);
+                        invoker.DragHuman(from, to, motion, moveDurationMs, holdMs);
+                    }
+                ),
+            [ProtocolMethods.WheelHuman] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker =>
+                    {
+                        var (selector, delta, steps, intervalMs, moveDurationMs) = RequestParamsReader.ReadWheelHuman(request.Params);
+                        invoker.WheelHuman(selector, delta, steps, intervalMs, moveDurationMs);
+                    }
+                ),
             [ProtocolMethods.SetValue] = (server, request) =>
                 Call(
                     request,
@@ -581,11 +636,12 @@ internal sealed partial class AgentPipeServer
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
 
-    // getTree reports resolve failures as action.failed, while invalid params return selector.invalid.
+    // getTree reports resolve failures as action.failed, except invalid params (selector.invalid) and a closed/missing target window (window.notFound).
     private static ResponseMessage MapActionOnly(RequestMessage request, Exception ex) =>
         ex switch
         {
             InvalidParamsException invalid => Error(request.Id, GraftErrorCodes.SelectorInvalid, invalid.Message),
+            ElementResolveException resolve when resolve.Code == GraftErrorCodes.WindowNotFound => Error(request.Id, resolve.Code, resolve.Message),
             ElementActionException action => Error(request.Id, action.Code, action.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };

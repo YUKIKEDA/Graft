@@ -825,6 +825,185 @@ public sealed class InputInjectorTests
         Assert.Equal(2, sleeps);
     }
 
+    /// <summary>
+    /// BuildTrajectoryPoints starts at source, ends exactly at target, and progresses monotonically along linear and easeInOut curves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Straight horizontal segment from (0, 0) to (100, 0) with durationMs=160 and steps=11
+    ///
+    /// Steps:
+    /// - Call BuildTrajectoryPoints for both linear and easeInOut
+    ///
+    /// Expected:
+    /// - First point is (0, 0), last point is (100, 0), and X never decreases
+    /// - easeInOut starts slower than linear at step 1
+    /// </remarks>
+    [Theory]
+    [InlineData(MouseEasings.Linear)]
+    [InlineData(MouseEasings.EaseInOut)]
+    public void BuildTrajectoryPoints_MonotonicStartToEnd(string easing)
+    {
+        var points = InputInjector.BuildTrajectoryPoints(0, 0, 100, 0, durationMs: 160, steps: 11, easing: easing, curvature: 0.0);
+
+        Assert.Equal(11, points.Length);
+        Assert.Equal((0, 0), points[0]);
+        Assert.Equal((100, 0), points[^1]);
+        for (var i = 1; i < points.Length; i++)
+        {
+            Assert.True(points[i].X >= points[i - 1].X, $"Step {i} regressed from {points[i - 1].X} to {points[i].X}.");
+        }
+
+        if (easing == MouseEasings.EaseInOut)
+        {
+            Assert.True(points[1].X < 10, $"Expected easeInOut step 1 X < 10, got {points[1].X}.");
+        }
+    }
+
+    /// <summary>
+    /// Non-zero curvature adds a deterministic perpendicular midpoint offset while keeping endpoints exact.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Horizontal segment from (0, 100) to (200, 100) with curvature=0.25 and steps=5
+    ///
+    /// Steps:
+    /// - Call BuildTrajectoryPoints
+    ///
+    /// Expected:
+    /// - Endpoints remain (0, 100) and (200, 100)
+    /// - Midpoint Y shifts away from 100 by approximately 0.5 * dx * curvature (25px)
+    /// </remarks>
+    [Fact]
+    public void BuildTrajectoryPoints_CurvatureOffsetsMidpoint()
+    {
+        var points = InputInjector.BuildTrajectoryPoints(0, 100, 200, 100, durationMs: 100, steps: 5, easing: MouseEasings.Linear, curvature: 0.25);
+
+        Assert.Equal((0, 100), points[0]);
+        Assert.Equal((200, 100), points[^1]);
+        Assert.Equal(100, points[2].X);
+        Assert.Equal(125, points[2].Y);
+    }
+
+    /// <summary>
+    /// durationMs=0 or steps=1 emits a single move directly to the destination with zero sleeps.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Start (10, 20), target (50, 60)
+    ///
+    /// Steps:
+    /// - Call MoveHumanCore with durationMs=0 and with steps=1
+    ///
+    /// Expected:
+    /// - Sends exactly one move at destination and performs no sleeps
+    /// </remarks>
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(100, 1)]
+    public void MoveHumanCore_ZeroDurationOrSingleStep_MovesOnceWithoutSleep(int durationMs, int? steps)
+    {
+        var sent = new List<NativeMethods.INPUT[]>();
+        var sleeps = new List<int>();
+
+        InputInjector.MoveHumanCore(
+            10,
+            20,
+            50,
+            60,
+            new Graft.Instrumentation.Actions.HumanMouseMotion(durationMs, steps),
+            static (x, y) => (x, y),
+            sent.Add,
+            sleeps.Add
+        );
+
+        Assert.Single(sent);
+        Assert.Equal(50, sent[0][0].Data.Mouse.Dx);
+        Assert.Equal(60, sent[0][0].Data.Mouse.Dy);
+        Assert.Empty(sleeps);
+    }
+
+    /// <summary>
+    /// DragHumanCore releases the left mouse button in finally when a mid-flight move fails.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Send delegate throws on the second drag move after LeftDown has been sent
+    ///
+    /// Steps:
+    /// - Invoke DragHumanCore and assert InvalidOperationException propagates
+    ///
+    /// Expected:
+    /// - Final sent event is MouseEventFLeftUp so the button is never left stuck down
+    /// </remarks>
+    [Fact]
+    public void DragHumanCore_MoveThrowsMidFlight_SendsLeftUpInFinally()
+    {
+        var events = new List<uint>();
+        var movesAfterDown = 0;
+
+        Assert.Throws<InvalidOperationException>(() =>
+            InputInjector.DragHumanCore(
+                0,
+                0,
+                10,
+                10,
+                110,
+                10,
+                new Graft.Instrumentation.Actions.HumanMouseMotion(100, Steps: 4),
+                moveDurationMs: 0,
+                holdMs: 10,
+                static (x, y) => (x, y),
+                inputs =>
+                {
+                    var flags = inputs[0].Data.Mouse.DwFlags;
+                    events.Add(flags);
+                    if ((flags & NativeMethods.MouseEventFLeftDown) != 0)
+                    {
+                        movesAfterDown = 1;
+                    }
+                    else if (movesAfterDown > 0 && (flags & NativeMethods.MouseEventFLeftUp) == 0)
+                    {
+                        movesAfterDown++;
+                        if (movesAfterDown == 3)
+                        {
+                            throw new InvalidOperationException("injected failure");
+                        }
+                    }
+                },
+                static _ => { }
+            )
+        );
+
+        Assert.True((events[^1] & NativeMethods.MouseEventFLeftUp) != 0, "Expected compensating LeftUp event in finally.");
+    }
+
+    /// <summary>
+    /// SplitWheelDelta preserves exact total sum across steps for positive and negative deltas.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Positive, negative, and exact-multiple delta/step combinations
+    ///
+    /// Steps:
+    /// - Call SplitWheelDelta
+    ///
+    /// Expected:
+    /// - Array length equals steps and sum equals delta exactly
+    /// </remarks>
+    [Theory]
+    [InlineData(360, 3)]
+    [InlineData(100, 3)]
+    [InlineData(-100, 3)]
+    [InlineData(0, 4)]
+    public void SplitWheelDelta_SumsToExactDelta(int delta, int steps)
+    {
+        var parts = InputInjector.SplitWheelDelta(delta, steps);
+
+        Assert.Equal(steps, parts.Length);
+        Assert.Equal(delta, parts.Sum());
+    }
+
     private static NativeMethods.INPUT[] CreateCtrlShiftAChord() =>
         [
             CreateTestVk(NativeMethods.VkControl, keyUp: false, extended: false),

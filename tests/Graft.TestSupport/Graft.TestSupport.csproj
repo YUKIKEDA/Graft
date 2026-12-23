@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Graft.TestSupport</RootNamespace>
+    <AssemblyName>Graft.TestSupport</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Core.Tests" />
+    <InternalsVisibleTo Include="Graft.McpServer.Tests" />
+    <InternalsVisibleTo Include="SampleWpfApp.Tests" />
+  </ItemGroup>
+</Project>

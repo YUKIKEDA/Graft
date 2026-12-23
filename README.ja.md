@@ -200,10 +200,11 @@ await connection.InvokeAsync("SampleButton");
 ## よく使う操作
 
 ```csharp
-// 探索
+// 探索（リレーショナルな絞り込みも含む）
 app.GetByAutomationId("SaveButton");
 app.GetByName("OK");
 app.GetByControlType("Button");
+app.GetByControlType("ListBoxItem").HasText("Buy milk").ChildByName("Delete");
 
 // 操作
 await app.GetByAutomationId("NameBox").SetValueAsync("hello");
@@ -222,6 +223,7 @@ _ = await app.GetByAutomationId("ImportButton")
 
 // 期待
 await app.GetByAutomationId("StatusText").ExpectNameAsync("Saved");
+await app.GetByControlType("ListBoxItem").ExpectCountAsync(3);
 await app.GetByAutomationId("Row").WaitForAsync();
 await app.WaitForWindowAsync(automationId: "Main");
 ```
@@ -245,6 +247,8 @@ await using (var soft = app.SoftAssert())
 ```csharp
 await app.GetByAutomationId("SearchBox").TypeHumanAsync("tokyo", TimeSpan.FromMilliseconds(40));
 ```
+
+UI スレッドを止めずに滑らかなカーソル移動・長押しクリック・段階的ホイール操作を行いたいときは、`MoveHumanAsync` / `ClickHumanAsync` / `DoubleClickHumanAsync` / `DragHumanAsync` / `WheelHumanAsync` を使います。既存の即時操作（`InvokeAsync` / `RightClickAsync` / `DoubleClickAsync` / `HoverAsync` / `DragAsync` / `ClickAtAsync` / `WheelAsync`）は変更しません。
 
 ### 操作タイムライン（任意）
 

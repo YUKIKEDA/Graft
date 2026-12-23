@@ -70,6 +70,51 @@ public interface IElementInvoker
     /// <param name="selector">Element selector (automationId required).</param>
     /// <param name="delta">Wheel delta (typically multiples of 120).</param>
     void Wheel(ElementSelector selector, int delta);
+
+    /// <summary>
+    /// Moves the cursor to the element matched by <paramref name="selector"/> along an eased trajectory (SendInput).
+    /// </summary>
+    /// <param name="selector">Element selector.</param>
+    /// <param name="motion">Motion timing, easing, curvature, and DIP offsets.</param>
+    void MoveHuman(ElementSelector selector, HumanMouseMotion motion);
+
+    /// <summary>
+    /// Moves the cursor to the element matched by <paramref name="selector"/> along an eased trajectory and clicks (SendInput).
+    /// </summary>
+    /// <param name="selector">Element selector.</param>
+    /// <param name="motion">Motion timing, easing, curvature, and DIP offsets.</param>
+    /// <param name="button">Mouse button (<c>left</c> or <c>right</c>).</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
+    void ClickHuman(ElementSelector selector, HumanMouseMotion motion, string button, int pressMs);
+
+    /// <summary>
+    /// Moves the cursor to the element matched by <paramref name="selector"/> along an eased trajectory and double-clicks (SendInput).
+    /// </summary>
+    /// <param name="selector">Element selector.</param>
+    /// <param name="motion">Motion timing, easing, curvature, and DIP offsets.</param>
+    /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
+    /// <param name="intervalMs">Pause between the two clicks in milliseconds.</param>
+    void DoubleClickHuman(ElementSelector selector, HumanMouseMotion motion, int pressMs, int intervalMs);
+
+    /// <summary>
+    /// Drags from <paramref name="from"/> to <paramref name="to"/> along an eased trajectory (SendInput).
+    /// </summary>
+    /// <param name="from">Source element selector.</param>
+    /// <param name="to">Drop-target element selector.</param>
+    /// <param name="motion">Drag motion timing, easing, and curvature.</param>
+    /// <param name="moveDurationMs">Duration in milliseconds to move to the source before pressing.</param>
+    /// <param name="holdMs">Dwell duration in milliseconds after pressing and before releasing.</param>
+    void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs);
+
+    /// <summary>
+    /// Moves to the element matched by <paramref name="selector"/> and scrolls the wheel in paced steps (SendInput).
+    /// </summary>
+    /// <param name="selector">Element selector.</param>
+    /// <param name="delta">Total wheel delta.</param>
+    /// <param name="steps">Number of wheel steps (must be positive).</param>
+    /// <param name="intervalMs">Pause between wheel steps in milliseconds.</param>
+    /// <param name="moveDurationMs">Duration in milliseconds to move to the element before scrolling.</param>
+    void WheelHuman(ElementSelector selector, int delta, int steps, int intervalMs, int moveDurationMs);
 }
 
 #endif
