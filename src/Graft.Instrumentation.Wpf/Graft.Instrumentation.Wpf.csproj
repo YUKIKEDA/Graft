@@ -10,6 +10,9 @@
     <!-- grafttest/ DLLs are intentionally delivered via buildTransitive targets only when GraftTest=true. -->
     <NoWarn>$(NoWarn);NU5100</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Instrumentation.Wpf.Tests" />
+  </ItemGroup>
   <ItemGroup Condition="'$(GraftTest)' != 'true'">
     <!-- Default globs include every agent file. Keep only the marker in non-test builds. -->
     <Compile Remove="**\*.cs" />
