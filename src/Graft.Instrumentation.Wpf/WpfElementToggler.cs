@@ -47,6 +47,41 @@ internal sealed class WpfElementToggler : IElementToggler
         dispatcher.InvokeWithTimeout(() => ToggleOnUiThread(selector));
     }
 
+    /// <summary>
+    /// Toggles a <see cref="ToggleButton"/> (or selects a <see cref="RadioButton"/>) and fires <c>Click</c> and <c>Command</c>.
+    /// </summary>
+    /// <param name="toggleButton">Target toggle control.</param>
+    internal static void ToggleControl(ToggleButton toggleButton)
+    {
+        ArgumentNullException.ThrowIfNull(toggleButton);
+
+        // Radio: select (do not flip off). Fire Click and Command so MVVM bindings run.
+        if (toggleButton is RadioButton radioButton)
+        {
+            if (radioButton.IsChecked != true)
+            {
+                radioButton.IsChecked = true;
+                FireClickAndCommand(radioButton);
+            }
+
+            WpfDispatch.Idle(radioButton);
+            return;
+        }
+
+        // ToggleButton (including CheckBox): IToggleProvider.Toggle() calls OnToggle() without
+        // OnClick(), bypassing Click handlers and Command bindings. Update IsChecked and fire both.
+        toggleButton.IsChecked = toggleButton.IsThreeState
+            ? toggleButton.IsChecked switch
+            {
+                false => true,
+                true => null,
+                null => false,
+            }
+            : toggleButton.IsChecked != true;
+        FireClickAndCommand(toggleButton);
+        WpfDispatch.Idle(toggleButton);
+    }
+
     private void ToggleOnUiThread(ElementSelector selector)
     {
         var (element, _) = WpfElementResolve.ResolveActionable(_resolver, selector);
@@ -56,10 +91,10 @@ internal sealed class WpfElementToggler : IElementToggler
             return;
         }
 
-        // Radio: select (do not flip off). Prefer native before peer Toggle.
-        if (element is RadioButton radioButton)
+        // ToggleButton subclasses (RadioButton, CheckBox, ToggleButton).
+        if (element is ToggleButton toggleButton)
         {
-            radioButton.IsChecked = true;
+            ToggleControl(toggleButton);
             return;
         }
 
@@ -68,13 +103,16 @@ internal sealed class WpfElementToggler : IElementToggler
             return;
         }
 
-        if (element is ToggleButton toggleButton)
-        {
-            toggleButton.IsChecked = toggleButton.IsChecked != true;
-            return;
-        }
-
         WpfInputInjection.LeftClickElement(element);
+    }
+
+    private static void FireClickAndCommand(ButtonBase button)
+    {
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, button));
+        if (button.Command is { } command && command.CanExecute(button.CommandParameter))
+        {
+            command.Execute(button.CommandParameter);
+        }
     }
 
     private static bool TryToggleViaAutomationPeer(FrameworkElement element)

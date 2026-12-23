@@ -79,7 +79,18 @@ public sealed class RequestParamsRoundTripTests
         );
         AssertRoundTrip(new ColumnKeyParams { AutomationId = "Grid", ColumnKey = "Name" }, "columnKey");
         AssertRoundTrip(new DialogPathParams { Path = @"C:\temp\a.txt" }, "path");
+        AssertRoundTrip(new DialogPathParams { Paths = [@"C:\temp\a.txt", @"C:\temp\b.txt"] }, "paths");
         AssertRoundTrip(new MessageBoxArmParams { Result = "OK" }, "result");
+        AssertRoundTrip(
+            new MessageBoxCapture
+            {
+                Text = "Delete file?",
+                Caption = "Confirm",
+                Button = "YesNo",
+                Icon = "Warning",
+            },
+            "caption"
+        );
 
         var cellWithoutValue = JsonMessageCodec.SerializeParams(
             new CellParams
@@ -117,6 +128,29 @@ public sealed class RequestParamsRoundTripTests
         Assert.Equal(string.Empty, present.Value);
         Assert.NotNull(omitted);
         Assert.Null(omitted.Value);
+    }
+
+    /// <summary>
+    /// Non-string, non-null tokens throw JsonException naming the unexpected token type.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - JSON payloads for <see cref="SetValueParams"/> with numeric, boolean, and object values
+    ///
+    /// Steps:
+    /// - Deserialize each payload with <see cref="JsonMessageCodec.Options"/>
+    ///
+    /// Expected:
+    /// - Throws <see cref="JsonException"/> whose message includes the unexpected <see cref="JsonTokenType"/>
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Box","value":123}""", "Number")]
+    [InlineData("""{"automationId":"Box","value":true}""", "True")]
+    [InlineData("""{"automationId":"Box","value":{}}""", "StartObject")]
+    public void SetValue_UnexpectedTokenType_ThrowsJsonExceptionWithTokenType(string json, string expectedTokenName)
+    {
+        var ex = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SetValueParams>(json, JsonMessageCodec.Options));
+        Assert.Contains(expectedTokenName, ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

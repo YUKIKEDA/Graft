@@ -7,6 +7,8 @@
     <AssemblyName>Graft.Instrumentation.Wpf</AssemblyName>
     <Description>WPF adapter for the Graft in-process agent. Packed with the agent and GRAFT001.</Description>
     <GraftEmbedAnalyzer>true</GraftEmbedAnalyzer>
+    <!-- grafttest/ DLLs are intentionally delivered via buildTransitive targets only when GraftTest=true. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Graft.Instrumentation.Wpf.Tests" />
@@ -17,6 +19,9 @@
     <Compile Include="WpfInstrumentationAssembly.cs" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Instrumentation.Wpf.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!--
       Solution builds map this project to Debug. A GraftTest build must not
       inherit that mapping for the agent, or the agent lands in bin/Debug.
@@ -24,12 +29,12 @@
     <ProjectReference Include="..\Graft.Instrumentation\Graft.Instrumentation.csproj">
       <AdditionalProperties Condition="'$(GraftTest)' == 'true' OR '$(Configuration)' == 'GraftTest'">Configuration=GraftTest</AdditionalProperties>
     </ProjectReference>
-    <!-- Consumers of the WPF package get GRAFT001 automatically (project.md Q33). -->
-    <ProjectReference
-      Include="..\Graft.Instrumentation.Analyzer\Graft.Instrumentation.Analyzer.csproj"
-      OutputItemType="Analyzer"
-      ReferenceOutputAssembly="false"
-    />
+    <!-- Consumers of the WPF package get GRAFT001 automatically (docs/design.md Q33). -->
+    <ProjectReference Include="..\Graft.Instrumentation.Analyzer\Graft.Instrumentation.Analyzer.csproj">
+      <OutputItemType>Analyzer</OutputItemType>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <PrivateAssets>all</PrivateAssets>
+    </ProjectReference>
   </ItemGroup>
   <!-- NuGet: auto-import as package-id props/targets (buildTransitive). Source names stay Graft.*. -->
   <ItemGroup>
@@ -38,9 +43,34 @@
   </ItemGroup>
   <ItemGroup>
     <!--
-      Always restored so Debug and GraftTest share one assets file.
-      Non-test builds compile out the patch sources, so the assembly does not use Harmony.
+      Keep Lib.Harmony private so consumer Release builds never inherit it as a NuGet dependency.
+      GraftTest builds copy 0Harmony.dll into output/publish, and Release packs embed it under grafttest/.
     -->
-    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" PrivateAssets="all" GeneratePathProperty="true" />
   </ItemGroup>
+  <ItemGroup Condition="'$(GraftTest)' == 'true'">
+    <Content
+      Include="$(PkgLib_Harmony)\lib\net8.0\0Harmony.dll"
+      Link="0Harmony.dll"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="PreserveNewest"
+      Pack="false"
+      Visible="false"
+    />
+  </ItemGroup>
+  <Target Name="IncludeGraftTestPayloadInPackage" BeforeTargets="_GetPackageFiles" Condition="'$(Configuration)' != 'GraftTest'">
+    <PropertyGroup>
+      <_GraftTestDll>$(MSBuildProjectDirectory)\bin\GraftTest\$(TargetFramework)\$(AssemblyName).dll</_GraftTestDll>
+      <_HarmonyDll>$(PkgLib_Harmony)\lib\net8.0\0Harmony.dll</_HarmonyDll>
+    </PropertyGroup>
+    <Error
+      Condition="!Exists('$(_GraftTestDll)')"
+      Text="$(AssemblyName).dll is missing for GraftTest. Run 'dotnet build $(MSBuildProjectFile) -c GraftTest' before packing $(Configuration)."
+    />
+    <Error Condition="!Exists('$(_HarmonyDll)')" Text="0Harmony.dll is missing from Lib.Harmony package cache at '$(_HarmonyDll)'." />
+    <ItemGroup>
+      <None Include="$(_GraftTestDll)" Pack="true" PackagePath="grafttest\$(TargetFramework)\$(AssemblyName).dll" Visible="false" />
+      <None Include="$(_HarmonyDll)" Pack="true" PackagePath="grafttest\$(TargetFramework)\0Harmony.dll" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>

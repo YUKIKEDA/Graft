@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Graft.Core;
 using Graft.Core.Selectors;
 using Graft.Protocol;
@@ -61,6 +62,66 @@ internal static class McpSelectors
         }
 
         return RequireObject(target!);
+    }
+
+    /// <summary>
+    /// Builds a JSON summary object containing the specified criteria of <paramref name="selector"/>.
+    /// </summary>
+    /// <param name="selector">Resolved selector.</param>
+    /// <returns>A JSON object describing the selector.</returns>
+    public static JsonObject ToSummary(Selector selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+
+        var summary = new JsonObject();
+        if (!string.IsNullOrWhiteSpace(selector.AutomationId))
+        {
+            summary["automationId"] = selector.AutomationId;
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.Name))
+        {
+            summary["name"] = selector.Name;
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.ControlType))
+        {
+            summary["controlType"] = selector.ControlType;
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.NearAutomationId))
+        {
+            summary["nearAutomationId"] = selector.NearAutomationId;
+        }
+
+        if (selector.Nth is { } nth)
+        {
+            summary["nth"] = nth;
+        }
+
+        return summary;
+    }
+
+    /// <summary>
+    /// Adds the resolved target summary to <paramref name="payload"/>, retaining <paramref name="idProperty"/> only when known.
+    /// </summary>
+    /// <param name="payload">Tool response payload object.</param>
+    /// <param name="selector">Resolved selector.</param>
+    /// <param name="idProperty">Property name for the backward-compatible automation id field.</param>
+    /// <param name="targetProperty">Property name for the structured target summary object.</param>
+    /// <returns>The updated <paramref name="payload"/>.</returns>
+    public static JsonObject ApplyTarget(JsonObject payload, Selector selector, string idProperty = "automationId", string targetProperty = "target")
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (!string.IsNullOrWhiteSpace(selector.AutomationId))
+        {
+            payload[idProperty] = selector.AutomationId;
+        }
+
+        payload[targetProperty] = ToSummary(selector);
+        return payload;
     }
 
     private static Selector RequireObject(Selector target)

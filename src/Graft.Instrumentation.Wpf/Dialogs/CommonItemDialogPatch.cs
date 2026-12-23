@@ -13,34 +13,42 @@ namespace Graft.Instrumentation.Wpf.Dialogs;
 /// On modern .NET, these dialogs implement <c>RunDialog</c> via <c>Microsoft.Win32.CommonItemDialog</c>.
 /// Patches that <c>bool</c>-returning method instead of <c>ShowDialog</c> (<c>bool?</c>)
 /// to avoid Harmony ABI issues with nullable value-type returns.
+/// When an arm is consumed, <c>CheckFileExists</c>, <c>CheckPathExists</c>, <c>DefaultExt</c>, and
+/// <c>AddExtension</c> are intentionally bypassed as default test-seam behavior so tests can arm
+/// synthetic paths without creating files on disk.
 /// </remarks>
 internal static class CommonItemDialogPatch
 {
+    private const string HarmonyId = "Graft.Instrumentation.Wpf.CommonItemDialog";
     private static int _applied;
 
     /// <summary>
-    /// Applies the RunDialog prefix once per process.
+    /// Applies the RunDialog prefix once per process, rolling back if patching throws.
     /// </summary>
     public static void Apply()
     {
-        if (Interlocked.Exchange(ref _applied, 1) != 0)
-        {
-            return;
-        }
+        Harmony? harmony = null;
+        HarmonyPatchOnce.Run(
+            ref _applied,
+            apply: () =>
+            {
+                harmony = new Harmony(HarmonyId);
+                var runDialog = ResolveRunDialogMethod();
+                if (runDialog is null)
+                {
+                    throw new InvalidOperationException("Could not locate CommonItemDialog/FileDialog.RunDialog(IntPtr) for file dialog seam.");
+                }
 
-        var harmony = new Harmony("Graft.Instrumentation.Wpf.CommonItemDialog");
-        var runDialog = ResolveRunDialogMethod();
-        if (runDialog is null)
-        {
-            Interlocked.Exchange(ref _applied, 0);
-            throw new InvalidOperationException("Could not locate CommonItemDialog/FileDialog.RunDialog(IntPtr) for file dialog seam.");
-        }
-
-        harmony.Patch(
-            runDialog,
-            prefix: new HarmonyMethod(typeof(CommonItemDialogPatch).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)!)
+                harmony.Patch(
+                    runDialog,
+                    prefix: new HarmonyMethod(typeof(CommonItemDialogPatch).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)!)
+                );
+            },
+            rollback: () => harmony?.UnpatchAll(HarmonyId)
         );
     }
+
+    private static readonly FieldInfo? ItemNamesField = ResolveItemNamesField();
 
     private static MethodInfo? ResolveRunDialogMethod()
     {
@@ -55,6 +63,21 @@ internal static class CommonItemDialogPatch
         }
 
         return AccessTools.Method(typeof(FileDialog), "RunDialog", [typeof(IntPtr)]);
+    }
+
+    private static FieldInfo? ResolveItemNamesField()
+    {
+        var commonItemDialog = AccessTools.TypeByName("Microsoft.Win32.CommonItemDialog");
+        if (commonItemDialog is not null)
+        {
+            var field = AccessTools.Field(commonItemDialog, "_itemNames");
+            if (field is not null)
+            {
+                return field;
+            }
+        }
+
+        return AccessTools.Field(typeof(FileDialog), "_fileNames");
     }
 
     /// <summary>
@@ -75,7 +98,7 @@ internal static class CommonItemDialogPatch
     {
         if (__instance is OpenFileDialog open)
         {
-            return TryApplyFileArm(open, DialogArm.OpenFile.TryConsume, ref __result);
+            return TryApplyOpenFileArm(open, ref __result);
         }
 
         if (__instance is SaveFileDialog save)
@@ -89,6 +112,34 @@ internal static class CommonItemDialogPatch
         }
 
         return true;
+    }
+
+    private static bool TryApplyOpenFileArm(OpenFileDialog dialog, ref bool result)
+    {
+        if (!DialogArm.OpenFile.TryConsumePaths(out var paths, out var canceled))
+        {
+            return true;
+        }
+
+        if (canceled)
+        {
+            result = false;
+            return false;
+        }
+
+        dialog.FileName = paths[0];
+        if (paths.Length > 1 && dialog.Multiselect)
+        {
+            if (ItemNamesField is null)
+            {
+                throw new InvalidOperationException("Could not locate CommonItemDialog._itemNames or FileDialog._fileNames for multiselect seam.");
+            }
+
+            ItemNamesField.SetValue(dialog, (string[])paths.Clone());
+        }
+
+        result = true;
+        return false;
     }
 
     private static bool TryApplyFileArm(FileDialog dialog, TryConsumeArm tryConsume, ref bool result)

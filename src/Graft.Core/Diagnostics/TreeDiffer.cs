@@ -43,35 +43,35 @@ public static class TreeDiffer
         var afterMap = Index(after);
         var added = new List<TreeDiffEntry>();
         var changed = new List<TreeDiffChange>();
-        foreach (var (key, afterNode) in afterMap)
+        foreach (var (key, entry) in afterMap)
         {
-            if (!beforeMap.TryGetValue(key, out var beforeNode))
+            if (!beforeMap.TryGetValue(key, out var beforeEntry))
             {
-                added.Add(new TreeDiffEntry { Path = key, Node = afterNode });
+                added.Add(new TreeDiffEntry { Path = entry.Path, Node = entry.Node });
                 continue;
             }
 
-            var fields = ChangedFields(beforeNode, afterNode);
+            var fields = ChangedFields(beforeEntry.Node, entry.Node);
             if (fields.Count > 0)
             {
                 changed.Add(
                     new TreeDiffChange
                     {
-                        Path = key,
+                        Path = entry.Path,
                         Fields = fields,
-                        Before = beforeNode,
-                        After = afterNode,
+                        Before = beforeEntry.Node,
+                        After = entry.Node,
                     }
                 );
             }
         }
 
         var removed = new List<TreeDiffEntry>();
-        foreach (var (key, beforeNode) in beforeMap)
+        foreach (var (key, beforeEntry) in beforeMap)
         {
             if (!afterMap.ContainsKey(key))
             {
-                removed.Add(new TreeDiffEntry { Path = key, Node = beforeNode });
+                removed.Add(new TreeDiffEntry { Path = beforeEntry.Path, Node = beforeEntry.Node });
             }
         }
 
@@ -83,11 +83,11 @@ public static class TreeDiffer
         };
     }
 
-    private static Dictionary<string, TreeDiffNode> Index(TreeNode root)
+    private static Dictionary<(bool IsUniqueId, string Key), (string Path, TreeDiffNode Node)> Index(TreeNode root)
     {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         CountIds(root, counts);
-        var map = new Dictionary<string, TreeDiffNode>(StringComparer.Ordinal);
+        var map = new Dictionary<(bool IsUniqueId, string Key), (string Path, TreeDiffNode Node)>();
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
         Walk(root, string.Empty, siblingIndex: 0, counts, seen, map);
         return map;
@@ -113,29 +113,35 @@ public static class TreeDiffer
         int siblingIndex,
         Dictionary<string, int> counts,
         Dictionary<string, int> seen,
-        Dictionary<string, TreeDiffNode> map
+        Dictionary<(bool IsUniqueId, string Key), (string Path, TreeDiffNode Node)> map
     )
     {
-        var key = Key(node, parentPath, siblingIndex, counts, seen);
-        map[key] = TreeDiffNode.From(node);
+        var (isUniqueId, path) = Key(node, parentPath, siblingIndex, counts, seen);
+        map[(isUniqueId, path)] = (path, TreeDiffNode.From(node));
         for (var index = 0; index < node.Children.Count; index++)
         {
-            Walk(node.Children[index], key, index, counts, seen, map);
+            Walk(node.Children[index], path, index, counts, seen, map);
         }
     }
 
-    private static string Key(TreeNode node, string parentPath, int siblingIndex, Dictionary<string, int> counts, Dictionary<string, int> seen)
+    private static (bool IsUniqueId, string Path) Key(
+        TreeNode node,
+        string parentPath,
+        int siblingIndex,
+        Dictionary<string, int> counts,
+        Dictionary<string, int> seen
+    )
     {
         if (!string.IsNullOrEmpty(node.AutomationId) && counts.TryGetValue(node.AutomationId, out var count) && count == 1)
         {
-            return node.AutomationId;
+            return (true, node.AutomationId);
         }
 
         var segment = string.IsNullOrEmpty(node.AutomationId) ? "#" + node.ControlType + "@" + siblingIndex : node.AutomationId;
         var path = parentPath.Length == 0 ? segment : parentPath + "/" + segment;
         seen.TryGetValue(path, out var occurrence);
         seen[path] = occurrence + 1;
-        return occurrence == 0 ? path : path + "~" + occurrence;
+        return (false, occurrence == 0 ? path : path + "~" + occurrence);
     }
 
     private static List<string> ChangedFields(TreeDiffNode before, TreeDiffNode after)

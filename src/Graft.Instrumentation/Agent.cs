@@ -18,11 +18,21 @@ public static class Agent
     private static readonly AsyncLocal<CancellationToken> CurrentShutdownToken = new();
 
     private static AgentBackend? _backend;
+    private static AgentSession? _current;
 
     /// <summary>
     /// Gets the active session when the agent has started; otherwise <see langword="null"/>.
     /// </summary>
-    public static AgentSession? Current { get; private set; }
+    public static AgentSession? Current
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _current;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the cancellation token signaled when the active pipe server begins shutting down during a dispatched request.
@@ -32,12 +42,30 @@ public static class Agent
     /// <summary>
     /// Gets the backend passed to <see cref="Use"/>, or <see langword="null"/> when none is registered.
     /// </summary>
-    public static AgentBackend? Backend => _backend;
+    public static AgentBackend? Backend
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _backend;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets a value indicating whether a session is active.
     /// </summary>
-    public static bool IsRunning => Current is not null;
+    public static bool IsRunning
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return _current is not null;
+            }
+        }
+    }
 
     /// <summary>
     /// Registers the framework backend used by the next <see cref="Start"/>.
@@ -67,10 +95,7 @@ public static class Agent
             _backend = null;
         }
 
-        DialogArm.OpenFile.Reset();
-        DialogArm.SaveFile.Reset();
-        DialogArm.OpenFolder.Reset();
-        MessageBoxArm.Reset();
+        ResetDialogArms();
     }
 
     /// <summary>
@@ -106,21 +131,37 @@ public static class Agent
 
         lock (Sync)
         {
-            Current?.Dispose();
-            Current = new AgentSession(pipeName, token, _backend);
+            var previous = _current;
+            _current = null;
+            previous?.Dispose();
+            _current = new AgentSession(pipeName, token, _backend);
         }
     }
 
     /// <summary>
-    /// Stops the agent, closes the pipe server, and clears <see cref="Current"/>.
+    /// Stops the agent, closes the pipe server, clears <see cref="Current"/>, and resets pending dialog arms.
     /// </summary>
     public static void Stop()
     {
         lock (Sync)
         {
-            Current?.Dispose();
-            Current = null;
+            var previous = _current;
+            _current = null;
+            previous?.Dispose();
         }
+
+        ResetDialogArms();
+    }
+
+    /// <summary>
+    /// Clears all pending file, folder, and MessageBox dialog arms.
+    /// </summary>
+    internal static void ResetDialogArms()
+    {
+        DialogArm.OpenFile.Reset();
+        DialogArm.SaveFile.Reset();
+        DialogArm.OpenFolder.Reset();
+        MessageBoxArm.Reset();
     }
 
     internal static IDisposable PushShutdownToken(CancellationToken token)

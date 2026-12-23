@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 
 namespace Graft.Protocol.Framing;
@@ -25,6 +26,7 @@ public static class FrameIO
     /// <param name="maxPayloadBytes">Maximum allowed payload length.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the frame has been written.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxPayloadBytes"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the payload exceeds <paramref name="maxPayloadBytes"/>.</exception>
     public static async Task WriteAsync(
         Stream stream,
@@ -34,15 +36,24 @@ public static class FrameIO
     )
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxPayloadBytes);
 
         if (payload.Length > maxPayloadBytes)
         {
             throw new InvalidOperationException($"Payload length {payload.Length} exceeds maximum {maxPayloadBytes}.");
         }
 
-        var prefix = new byte[LengthPrefixSize];
-        BinaryPrimitives.WriteInt32LittleEndian(prefix, payload.Length);
-        await stream.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
+        var prefix = ArrayPool<byte>.Shared.Rent(LengthPrefixSize);
+        try
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(prefix, payload.Length);
+            await stream.WriteAsync(prefix.AsMemory(0, LengthPrefixSize), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(prefix);
+        }
+
         if (!payload.IsEmpty)
         {
             await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
@@ -56,6 +67,7 @@ public static class FrameIO
     /// <param name="maxPayloadBytes">Maximum allowed payload length.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The payload bytes (empty array when length is 0).</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxPayloadBytes"/> is negative.</exception>
     /// <exception cref="InvalidOperationException">Thrown when the length is negative or exceeds <paramref name="maxPayloadBytes"/>.</exception>
     /// <exception cref="EndOfStreamException">Thrown when the stream ends before the full frame is read.</exception>
     public static async Task<byte[]> ReadAsync(
@@ -65,10 +77,20 @@ public static class FrameIO
     )
     {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxPayloadBytes);
 
-        var prefix = new byte[LengthPrefixSize];
-        await ReadExactAsync(stream, prefix, cancellationToken).ConfigureAwait(false);
-        var length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
+        int length;
+        var prefix = ArrayPool<byte>.Shared.Rent(LengthPrefixSize);
+        try
+        {
+            await stream.ReadExactlyAsync(prefix.AsMemory(0, LengthPrefixSize), cancellationToken).ConfigureAwait(false);
+            length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(prefix);
+        }
+
         if (length < 0)
         {
             throw new InvalidOperationException($"Negative frame length: {length}.");
@@ -85,22 +107,7 @@ public static class FrameIO
         }
 
         var payload = new byte[length];
-        await ReadExactAsync(stream, payload, cancellationToken).ConfigureAwait(false);
+        await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
         return payload;
-    }
-
-    private static async Task ReadExactAsync(Stream stream, Memory<byte> buffer, CancellationToken cancellationToken)
-    {
-        var offset = 0;
-        while (offset < buffer.Length)
-        {
-            var read = await stream.ReadAsync(buffer[offset..], cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                throw new EndOfStreamException($"Unexpected end of stream after {offset} of {buffer.Length} bytes.");
-            }
-
-            offset += read;
-        }
     }
 }

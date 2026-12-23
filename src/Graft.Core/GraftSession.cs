@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
@@ -20,7 +22,7 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly TreeBaseline _treeBaseline = new();
     private readonly OperationTimeline? _timeline;
     private readonly FailureReportFactory _reports;
-    private bool _disposed;
+    private int _disposed;
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
@@ -119,6 +121,29 @@ public sealed class GraftSession : IAsyncDisposable
     public ElementQuery GetByControlType(string controlType) => GetBy(Selector.ByControlType(controlType));
 
     /// <summary>
+    /// Captures the live visual tree for the current target window without producing a failure report on success.
+    /// </summary>
+    /// <param name="depth">Optional maximum tree depth (&gt;= 0). Uses <see cref="AgentConnection.DefaultTreeDepth"/> when <see langword="null"/>.</param>
+    /// <param name="maxNodes">Optional maximum node count (&gt; 0). Uses <see cref="AgentConnection.DefaultTreeMaxNodes"/> when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Tree snapshot and truncation flag.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="depth"/> is negative or <paramref name="maxNodes"/> is not positive.</exception>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<GetTreeResult> GetTreeAsync(int? depth = null, int? maxNodes = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _connection.GetTreeAsync(depth, maxNodes, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.GetTree, $"truncated={result.Truncated}", cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetTree, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Lists open windows with session-local <c>windowId</c> values.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -185,9 +210,9 @@ public sealed class GraftSession : IAsyncDisposable
 
         var timeout = WaitOptions.ResolvedExpectTimeout;
         var poll = WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
+        var started = Stopwatch.GetTimestamp();
 
-        while (DateTime.UtcNow < deadline)
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
@@ -204,32 +229,43 @@ public sealed class GraftSession : IAsyncDisposable
                     {
                         await _connection.SwitchWindowAsync(match.WindowId, cancellationToken).ConfigureAwait(false);
                     }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.WindowNotFound)
+                    {
+                        // The matched window closed between listWindows and switchWindow; keep polling until timeout.
+                        match = null;
+                    }
                     catch (GraftException ex) when (ex.Report is null)
                     {
                         throw await FailAsync(ex.Code, ex.Message, FailureSteps.WaitForWindow, cancellationToken, innerException: ex)
                             .ConfigureAwait(false);
                     }
 
-                    _treeBaseline.Clear();
-                    await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId};switched", cancellationToken)
-                        .ConfigureAwait(false);
+                    if (match is not null)
+                    {
+                        _treeBaseline.Clear();
+                        await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId};switched", cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                 }
                 else
                 {
                     await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId}", cancellationToken).ConfigureAwait(false);
                 }
 
-                return match;
+                if (match is not null)
+                {
+                    return match;
+                }
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        }
+        } while (Stopwatch.GetElapsedTime(started) < timeout);
 
         var criteria =
             hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
@@ -238,7 +274,7 @@ public sealed class GraftSession : IAsyncDisposable
 
         throw await FailAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window ({criteria}).",
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window ({criteria})."),
                 FailureSteps.WaitForWindow,
                 cancellationToken,
                 timedOut: true
@@ -266,9 +302,9 @@ public sealed class GraftSession : IAsyncDisposable
 
         var timeout = WaitOptions.ResolvedExpectTimeout;
         var poll = WaitOptions.ResolvedPollInterval;
-        var deadline = DateTime.UtcNow + timeout;
+        var started = Stopwatch.GetTimestamp();
 
-        while (DateTime.UtcNow < deadline)
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
@@ -287,14 +323,14 @@ public sealed class GraftSession : IAsyncDisposable
                 return;
             }
 
-            var remaining = deadline - DateTime.UtcNow;
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
             if (remaining <= TimeSpan.Zero)
             {
                 break;
             }
 
             await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-        }
+        } while (Stopwatch.GetElapsedTime(started) < timeout);
 
         var criteria =
             hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
@@ -303,7 +339,10 @@ public sealed class GraftSession : IAsyncDisposable
 
         throw await FailAsync(
                 GraftErrorCodes.ActionTimeout,
-                $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window to close ({criteria}).",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window to close ({criteria})."
+                ),
                 FailureSteps.WaitForWindowClosed,
                 cancellationToken,
                 timedOut: true
@@ -322,6 +361,24 @@ public sealed class GraftSession : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         return RunArmAsync(FailureSteps.ArmOpenFile, path, ct => _connection.ArmOpenFileAsync(path, ct), cancellationToken);
+    }
+
+    /// <summary>
+    /// Arms the next <c>OpenFileDialog.ShowDialog</c> (via RunDialog seam) to return one or more <paramref name="paths"/> (one-shot).
+    /// </summary>
+    /// <param name="paths">File paths to return when <c>Multiselect</c> is enabled (the first path also populates <c>FileName</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when arming succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task ArmOpenFileAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        if (paths.Count == 0)
+        {
+            throw new ArgumentException("At least one path is required.", nameof(paths));
+        }
+
+        return RunArmAsync(FailureSteps.ArmOpenFile, string.Join(", ", paths), ct => _connection.ArmOpenFileAsync(paths, ct), cancellationToken);
     }
 
     /// <summary>
@@ -391,6 +448,26 @@ public sealed class GraftSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured text, caption, button, and icon, or <see langword="null"/> if none was intercepted.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<MessageBoxCapture?> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var capture = await _connection.GetLastMessageBoxAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.GetLastMessageBox, capture?.Caption ?? capture?.Text, cancellationToken).ConfigureAwait(false);
+            return capture;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetLastMessageBox, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Captures a PNG screenshot of the current target window.
     /// Open ToolTips, Popups, and ContextMenus are composited in screen space.
     /// </summary>
@@ -434,21 +511,44 @@ public sealed class GraftSession : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
+        Exception? primary = null;
         try
         {
-            _ = _timeline?.FinalizeArtifacts();
-            await _connection.DisposeAsync().ConfigureAwait(false);
+            if (_timeline is not null)
+            {
+                try
+                {
+                    _ = await _timeline.FinalizeArtifactsAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    primary = ex;
+                }
+            }
+
+            try
+            {
+                await _connection.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                primary ??= ex;
+            }
         }
         finally
         {
             TryKill(_process);
             _process.Dispose();
+        }
+
+        if (primary is not null)
+        {
+            ExceptionDispatchInfo.Capture(primary).Throw();
         }
     }
 
@@ -458,7 +558,7 @@ public sealed class GraftSession : IAsyncDisposable
     /// <returns>Path to index.html when kept; otherwise null.</returns>
     public string? SaveTimeline()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return _timeline?.FinalizeArtifacts();
     }
 

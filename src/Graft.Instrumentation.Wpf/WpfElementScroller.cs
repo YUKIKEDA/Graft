@@ -71,18 +71,21 @@ internal sealed class WpfElementScroller : IElementScroller
     }
 
     /// <summary>
-    /// Ensures the container has an automation id (assigns graft-item-N when missing).
+    /// Reads the element identity without mutating <see cref="AutomationProperties.AutomationIdProperty"/>.
     /// </summary>
-    internal static ElementIdentity EnsureIdentity(FrameworkElement element, int index)
+    internal static ElementIdentity ToIdentity(FrameworkElement element, string? fallbackAutomationId = null)
     {
         var automationId = AutomationProperties.GetAutomationId(element);
         if (string.IsNullOrWhiteSpace(automationId))
         {
-            automationId = $"graft-item-{index}";
-            AutomationProperties.SetAutomationId(element, automationId);
+            automationId = fallbackAutomationId ?? string.Empty;
         }
 
-        return ToIdentity(element, automationId);
+        // Use the same walk-order numbering as getTree / resolve so the id can round-trip into a selector.
+        // Elements outside a Window's default walk (e.g. popups) get no runtimeId rather than a meaningless one.
+        var window = Window.GetWindow(element);
+        var runtimeId = window is null ? null : WpfVisualTreeWalker.FindRuntimeId(window, element);
+        return new ElementIdentity { AutomationId = automationId, RuntimeId = runtimeId };
     }
 
     private ElementIdentity ScrollOnUiThread(ElementSelector selector, int? index)
@@ -105,7 +108,7 @@ internal sealed class WpfElementScroller : IElementScroller
         var item = listBox.Items[index]!;
         listBox.ScrollIntoView(item);
         listBox.UpdateLayout();
-        listBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfItemContainers.WaitForContainersGenerated(listBox);
 
         var container = listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
         if (container is null)
@@ -115,7 +118,7 @@ internal sealed class WpfElementScroller : IElementScroller
 
         container.BringIntoView();
         container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
-        return EnsureIdentity(container, index);
+        return ToIdentity(container);
     }
 
     private static ElementIdentity ScrollWithDataGridApi(DataGrid dataGrid, int index)
@@ -124,7 +127,7 @@ internal sealed class WpfElementScroller : IElementScroller
         var item = dataGrid.Items[index]!;
         dataGrid.ScrollIntoView(item);
         dataGrid.UpdateLayout();
-        dataGrid.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfItemContainers.WaitForContainersGenerated(dataGrid);
 
         var container = dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
         if (container is null)
@@ -134,7 +137,7 @@ internal sealed class WpfElementScroller : IElementScroller
 
         container.BringIntoView();
         container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
-        return EnsureIdentity(container, index);
+        return ToIdentity(container);
     }
 
     private static ElementIdentity ScrollComboBox(ComboBox comboBox, int index)
@@ -143,7 +146,7 @@ internal sealed class WpfElementScroller : IElementScroller
         var wasOpen = comboBox.IsDropDownOpen;
         comboBox.IsDropDownOpen = true;
         comboBox.UpdateLayout();
-        comboBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfItemContainers.WaitForContainersGenerated(comboBox);
 
         try
         {
@@ -155,7 +158,7 @@ internal sealed class WpfElementScroller : IElementScroller
 
             container.BringIntoView();
             container.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
-            return EnsureIdentity(container, index);
+            return ToIdentity(container);
         }
         finally
         {
@@ -166,11 +169,11 @@ internal sealed class WpfElementScroller : IElementScroller
     private static ElementIdentity ScrollGenericItemsControl(ItemsControl itemsControl, int index)
     {
         EnsureIndexInRange(itemsControl, index);
-        if (itemsControl.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement existing)
+        if (WpfItemContainers.RealizeContainer(itemsControl, index) is FrameworkElement existing)
         {
             existing.BringIntoView();
             existing.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
-            return EnsureIdentity(existing, index);
+            return ToIdentity(existing);
         }
 
         throw new ElementActionException(
@@ -196,25 +199,5 @@ internal sealed class WpfElementScroller : IElementScroller
         {
             throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Item index {index} is out of range (count={dataGrid.Items.Count}).");
         }
-    }
-
-    private static ElementIdentity ToIdentity(FrameworkElement element, string? fallbackAutomationId)
-    {
-        var automationId = AutomationProperties.GetAutomationId(element);
-        if (string.IsNullOrWhiteSpace(automationId))
-        {
-            automationId = fallbackAutomationId;
-        }
-
-        if (string.IsNullOrWhiteSpace(automationId))
-        {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, "Scrolled element has no automationId; cannot return identity.");
-        }
-
-        // Use the same walk-order numbering as getTree / resolve so the id can round-trip into a selector.
-        // Elements outside a Window's default walk (e.g. popups) get no runtimeId rather than a meaningless one.
-        var window = Window.GetWindow(element);
-        var runtimeId = window is null ? null : WpfVisualTreeWalker.FindRuntimeId(window, element);
-        return new ElementIdentity { AutomationId = automationId, RuntimeId = runtimeId };
     }
 }

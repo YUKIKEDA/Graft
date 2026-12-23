@@ -66,13 +66,18 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
                 throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Element '{automationId}' is read-only.");
             }
 
+            ValidateMaxLength(textBox.MaxLength, value, automationId);
             textBox.Text = value;
+            textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            textBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             return;
         }
 
         if (element is PasswordBox passwordBox)
         {
+            ValidateMaxLength(passwordBox.MaxLength, value, automationId);
             passwordBox.Password = value;
+            passwordBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             return;
         }
 
@@ -112,6 +117,18 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
     {
         richTextBox.Document.Blocks.Clear();
         richTextBox.Document.Blocks.Add(new Paragraph(new Run(value)));
+        richTextBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+    }
+
+    private static void ValidateMaxLength(int maxLength, string value, string automationId)
+    {
+        if (maxLength > 0 && value.Length > maxLength)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for '{automationId}' exceeds MaxLength {maxLength} (got length {value.Length})."
+            );
+        }
     }
 
     private static void SetSliderValue(Slider slider, string value, string automationId)
@@ -132,8 +149,56 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             );
         }
 
+        if (parsed < slider.Minimum || parsed > slider.Maximum)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for Slider '{automationId}' value {parsed.ToString(CultureInfo.InvariantCulture)} is outside [{slider.Minimum.ToString(CultureInfo.InvariantCulture)}, {slider.Maximum.ToString(CultureInfo.InvariantCulture)}]."
+            );
+        }
+
+        if (slider.IsSnapToTickEnabled && !IsOnSliderTick(slider, parsed))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for Slider '{automationId}' value {parsed.ToString(CultureInfo.InvariantCulture)} does not align with configured ticks."
+            );
+        }
+
         slider.Value = parsed;
         slider.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+    }
+
+    private static bool IsOnSliderTick(Slider slider, double value)
+    {
+        if (slider.Ticks is { Count: > 0 } ticks)
+        {
+            foreach (var tick in ticks)
+            {
+                var tickTolerance = Math.Max(1e-9, Math.Abs(tick) * 1e-9);
+                if (Math.Abs(value - tick) <= tickTolerance)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (slider.TickFrequency <= 0)
+        {
+            return true;
+        }
+
+        var tolerance = Math.Max(1e-9, slider.TickFrequency * 1e-6);
+        if (Math.Abs(value - slider.Maximum) <= tolerance)
+        {
+            return true;
+        }
+
+        var steps = Math.Round((value - slider.Minimum) / slider.TickFrequency);
+        var snapped = slider.Minimum + (steps * slider.TickFrequency);
+        return Math.Abs(value - snapped) <= tolerance;
     }
 
     private static void SetDatePickerValue(DatePicker datePicker, string value, string automationId)
@@ -146,7 +211,43 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             );
         }
 
-        datePicker.SelectedDate = parsed.Date;
+        var date = parsed.Date;
+        if (datePicker.DisplayDateStart is DateTime start && date < start.Date)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for DatePicker '{automationId}' date '{value}' is before DisplayDateStart '{start:yyyy-MM-dd}'."
+            );
+        }
+
+        if (datePicker.DisplayDateEnd is DateTime end && date > end.Date)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for DatePicker '{automationId}' date '{value}' is after DisplayDateEnd '{end:yyyy-MM-dd}'."
+            );
+        }
+
+        if (datePicker.BlackoutDates.Contains(date))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for DatePicker '{automationId}' rejected blackout date '{value}'."
+            );
+        }
+
+        try
+        {
+            datePicker.SelectedDate = date;
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setValue for DatePicker '{automationId}' rejected date '{value}': {ex.Message}"
+            );
+        }
+
         datePicker.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
     }
 
@@ -169,6 +270,11 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         }
 
         valueProvider.SetValue(value);
+        if (element is ComboBox { IsEditable: true } comboBox)
+        {
+            comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        }
+
         element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
         return true;
     }

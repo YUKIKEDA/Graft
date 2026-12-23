@@ -79,6 +79,5 @@ public sealed class Selector
         !string.IsNullOrWhiteSpace(AutomationId)
         || !string.IsNullOrWhiteSpace(Name)
         || !string.IsNullOrWhiteSpace(ControlType)
-        || !string.IsNullOrWhiteSpace(NearAutomationId)
-        || Nth is not null;
+        || !string.IsNullOrWhiteSpace(NearAutomationId);
 }

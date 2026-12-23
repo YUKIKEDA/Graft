@@ -28,15 +28,15 @@ jobs:
         shell: pwsh
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: "8.0.x"
 
       - name: Cache NuGet
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '.config/dotnet-tools.json') }}
@@ -78,45 +78,75 @@ jobs:
       - name: Test McpServer (stdio, no launched app)
         run: dotnet test tests/Graft.McpServer.Tests/Graft.McpServer.Tests.csproj --no-build --no-restore -c Debug --filter "Category!=UI" --logger "trx;LogFileName=mcp.trx"
 
-      - name: Pack GraftTest packages
+      - name: Pack Release packages with GraftTest payload
         shell: pwsh
         run: |
+          dotnet build src/Graft.Instrumentation/Graft.Instrumentation.csproj -c GraftTest --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj -c GraftTest --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $projects = @(
             "src/Graft.Protocol/Graft.Protocol.csproj",
             "src/Graft.Core/Graft.Core.csproj",
             "src/Graft.Instrumentation/Graft.Instrumentation.csproj",
             "src/Graft.Instrumentation.Analyzer/Graft.Instrumentation.Analyzer.csproj",
             "src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj",
-            "src/Graft.TestUtilities/Graft.TestUtilities.csproj"
+            "src/Graft.TestUtilities/Graft.TestUtilities.csproj",
+            "src/Graft.McpServer/Graft.McpServer.csproj"
           )
           foreach ($project in $projects) {
-            dotnet pack $project -c GraftTest --no-restore -o artifacts --nologo
+            dotnet pack $project -c Release --no-restore -o artifacts --nologo
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $instrumentation = Get-ChildItem artifacts -Filter *.nupkg | Where-Object { $_.Name -match '^Graft\.Instrumentation\.\d' } | Select-Object -First 1
-          if ($null -eq $instrumentation) { throw "Graft.Instrumentation nupkg was not produced" }
-          $zip = [System.IO.Compression.ZipFile]::OpenRead($instrumentation.FullName)
+          ./tools/verify-packages.ps1 -ArtifactsDir artifacts -ExpectSymbols
+
+      - name: Smoke-test Graft.McpServer dotnet tool
+        shell: pwsh
+        run: |
+          $toolDir = Join-Path $env:RUNNER_TEMP "graft-mcp-tool"
+          if (Test-Path $toolDir) { Remove-Item -Recurse -Force $toolDir }
+          $nugetConfig = Join-Path $env:RUNNER_TEMP "graft-mcp-nuget.config"
+          $artifactsPath = (Resolve-Path "artifacts").Path
+          @"
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$artifactsPath" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+          </configuration>
+          "@ | Set-Content -Path $nugetConfig -Encoding UTF8
+          dotnet tool install Graft.McpServer --tool-path $toolDir --configfile $nugetConfig --prerelease
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Join-Path $toolDir "graft-mcp.exe"
+          if (-not (Test-Path $exe)) { throw "Expected tool executable at $exe" }
+          $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"0.0.0"}}}'
+          $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $proc = [System.Diagnostics.Process]::Start($psi)
           try {
-            $dll = $zip.Entries | Where-Object { $_.Name -eq "Graft.Instrumentation.dll" -and $_.FullName -like "lib/*" } | Select-Object -First 1
-            if ($null -eq $dll) { throw "Graft.Instrumentation package is missing lib/**/Graft.Instrumentation.dll" }
-            $analyzer = $zip.Entries | Where-Object { $_.FullName -eq "analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" } | Select-Object -First 1
-            if ($null -eq $analyzer) { throw "Graft.Instrumentation package is missing analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" }
-            $temp = Join-Path $env:RUNNER_TEMP "graft-pack-check.dll"
-            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($dll, $temp, $true)
+            $proc.StandardInput.WriteLine($init)
+            $proc.StandardInput.Flush()
+            $lineTask = $proc.StandardOutput.ReadLineAsync()
+            if (-not $lineTask.Wait(15000)) {
+              $proc.Kill($true)
+              $stderr = $proc.StandardError.ReadToEnd()
+              throw "graft-mcp did not respond to initialize within 15s. stderr=$stderr"
+            }
+            $stdout = $lineTask.GetAwaiter().GetResult()
+            $proc.StandardInput.Close()
+            if (-not $proc.WaitForExit(5000)) {
+              $proc.Kill($true)
+            }
+            $stderr = $proc.StandardError.ReadToEnd()
+            if ($stdout -notmatch '"result"' -or $stdout -notmatch 'Graft\.McpServer') {
+              throw "Unexpected MCP initialize response. stdout=$stdout stderr=$stderr"
+            }
           }
           finally {
-            $zip.Dispose()
-          }
-          cmd /c "findstr /M /C:AgentPipeServer `"$temp`""
-          if ($LASTEXITCODE -ne 0) { throw "Packed Graft.Instrumentation.dll was built without the agent" }
-          $wpf = Get-ChildItem artifacts -Filter *.nupkg | Where-Object { $_.Name -match '^Graft\.Instrumentation\.Wpf\.\d' } | Select-Object -First 1
-          if ($null -eq $wpf) { throw "Graft.Instrumentation.Wpf nupkg was not produced" }
-          $wpfZip = [System.IO.Compression.ZipFile]::OpenRead($wpf.FullName)
-          try {
-            $wpfAnalyzer = $wpfZip.Entries | Where-Object { $_.FullName -eq "analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" } | Select-Object -First 1
-            if ($null -eq $wpfAnalyzer) { throw "Graft.Instrumentation.Wpf package is missing analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" }
-          }
-          finally {
-            $wpfZip.Dispose()
+            $proc.Dispose()
           }

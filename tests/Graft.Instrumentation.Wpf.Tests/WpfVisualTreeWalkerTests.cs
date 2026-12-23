@@ -348,7 +348,6 @@ internal static class WpfVisualTreeWalkerTests
                 popup.IsOpen = false;
             }
         );
-
         WithTempWindow(
             windows,
             originalId,
