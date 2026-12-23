@@ -126,6 +126,8 @@ public static class ScenarioJson
             "timeoutMs",
             "tolerance"
         ),
+        [ScenarioActions.Highlight] = Props("action", "automationId", "color", "durationMs", "label", "target"),
+        [ScenarioActions.ClearHighlight] = Props("action"),
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
         [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
         [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "row", "target", "value"),
@@ -334,6 +336,8 @@ public static class ScenarioJson
             ScenarioActions.ExpectToolTip => CompileExpectToolTip(step, index),
             ScenarioActions.WaitFor => CompileWaitFor(step, index),
             ScenarioActions.WaitForStable => CompileWaitForStable(step, index),
+            ScenarioActions.Highlight => CompileHighlight(step, index),
+            ScenarioActions.ClearHighlight => new ClearHighlightOperation(),
             ScenarioActions.ExpectGone => CompileExpectGone(step, index),
             ScenarioActions.GetCellText => CompileGetCellText(step, index),
             ScenarioActions.SetCellValue => CompileSetCellValue(step, index),
@@ -607,6 +611,35 @@ public static class ScenarioJson
         }
 
         return new WaitForStableOperation(target, stableFrames, frameIntervalMs, timeoutMs, checkOcclusion, tolerance);
+    }
+
+    private static HighlightOperation CompileHighlight(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var durationMs = TryReadNonNegativeOptionalInt(step, "durationMs", index);
+        string? label = null;
+        if (step.TryGetProperty("label", out var labelElement))
+        {
+            if (labelElement.ValueKind != JsonValueKind.String)
+            {
+                throw Invalid($"steps[{index}].label must be a string.");
+            }
+
+            label = labelElement.GetString();
+        }
+
+        string? color = null;
+        if (step.TryGetProperty("color", out var colorElement))
+        {
+            if (colorElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(colorElement.GetString()))
+            {
+                throw Invalid($"steps[{index}].color must be a non-empty string.");
+            }
+
+            color = colorElement.GetString();
+        }
+
+        return new HighlightOperation(target, durationMs, label, color);
     }
 
     private static int? TryReadNonNegativeOptionalInt(JsonElement step, string propertyName, int index)

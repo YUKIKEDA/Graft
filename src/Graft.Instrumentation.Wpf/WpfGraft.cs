@@ -54,6 +54,7 @@ public static class WpfGraft
                     ElementCellAccessor = new WpfDataGridCellAccessor(resolver),
                     DataGridOperator = new WpfDataGridOperator(resolver),
                     ActionabilityChecker = new WpfActionabilityChecker(resolver),
+                    ElementHighlighter = new WpfElementHighlighter(resolver),
                 }
             );
             _registered = true;

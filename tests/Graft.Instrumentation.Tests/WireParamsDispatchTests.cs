@@ -43,6 +43,8 @@ public sealed class WireParamsDispatchTests : IDisposable
           "timeoutMs": "t",
           "checkOcclusion": "b",
           "tolerance": "t",
+          "label": 1,
+          "color": 1,
           "windowId": "w",
           "row": "r",
           "column": "c",
@@ -82,6 +84,8 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.DragHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.WheelHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.WaitForStable] = (null, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.Highlight] = (null, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.ClearHighlight] = (null, null),
         [ProtocolMethods.SetValue] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Toggle] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SendKeys] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
@@ -377,6 +381,7 @@ public sealed class WireParamsDispatchTests : IDisposable
     [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","frameIntervalMs":-1}""")]
     [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","timeoutMs":0}""")]
     [InlineData(ProtocolMethods.WaitForStable, """{"automationId":"Panel","tolerance":-0.1}""")]
+    [InlineData(ProtocolMethods.Highlight, """{"automationId":"Btn","durationMs":-1}""")]
     public async Task HumanMouse_InvalidSemanticParams_ReturnsActionFailed(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);

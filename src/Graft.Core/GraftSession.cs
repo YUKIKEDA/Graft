@@ -21,6 +21,7 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly OperationLog _operationLog = new();
     private readonly TreeBaseline _treeBaseline = new();
     private readonly OperationTimeline? _timeline;
+    internal TimelineOptions? TimelineOptions { get; }
     private readonly FailureReportFactory _reports;
     private int _disposed;
 
@@ -30,6 +31,7 @@ public sealed class GraftSession : IAsyncDisposable
         _connection = connection;
         if (timeline is not null)
         {
+            TimelineOptions = timeline;
             _timeline = new OperationTimeline(
                 timeline,
                 async ct =>
@@ -96,7 +98,10 @@ public sealed class GraftSession : IAsyncDisposable
     public ElementQuery GetBy(Selector selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new ElementQuery(new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports), selector);
+        return new ElementQuery(
+            new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports, TimelineOptions),
+            selector
+        );
     }
 
     /// <summary>
@@ -561,6 +566,13 @@ public sealed class GraftSession : IAsyncDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return _timeline?.FinalizeArtifacts();
     }
+
+    /// <summary>
+    /// Removes all active highlight overlays rendered by <c>highlight</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clearHighlight succeeds.</returns>
+    public Task ClearHighlightAsync(CancellationToken cancellationToken = default) => Connection.ClearHighlightAsync(cancellationToken);
 
     private async Task<ListWindowsResult> ListForStepAsync(string step, CancellationToken cancellationToken)
     {

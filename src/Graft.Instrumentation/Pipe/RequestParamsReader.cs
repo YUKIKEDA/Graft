@@ -268,6 +268,17 @@ internal static class RequestParamsReader
         return (ToSelector(parsed.Value), options);
     }
 
+    public static (ElementSelector Selector, int? DurationMs, string? Label, string? Color) ReadHighlight(JsonElement? paramsElement)
+    {
+        var parsed = Read<HighlightParams>(paramsElement);
+        if (parsed.Value.DurationMs is < 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "params.durationMs must be zero or positive.");
+        }
+
+        return (ToSelector(parsed.Value), parsed.Value.DurationMs, parsed.Value.Label, parsed.Value.Color);
+    }
+
     public static (ElementSelector Selector, string Value) ReadSetValue(JsonElement? paramsElement)
     {
         var parsed = Read<SetValueParams>(paramsElement);

@@ -53,6 +53,12 @@ public static class FailureSteps
     /// <summary>waitForStable actionability check timed out or failed.</summary>
     public const string WaitForStable = ProtocolMethods.WaitForStable;
 
+    /// <summary>highlight action failed.</summary>
+    public const string Highlight = ProtocolMethods.Highlight;
+
+    /// <summary>clearHighlight action failed.</summary>
+    public const string ClearHighlight = ProtocolMethods.ClearHighlight;
+
     /// <summary>setValue action failed.</summary>
     public const string SetValue = ProtocolMethods.SetValue;
 

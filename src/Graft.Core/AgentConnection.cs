@@ -699,6 +699,80 @@ public sealed partial class AgentConnection : IAsyncDisposable
         EnsureOk(response, "waitForStable failed.");
     }
 
+    /// <summary>
+    /// Calls <c>highlight</c> to render a non-hit-testable adorner highlight around an element.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Optional auto-removal duration in milliseconds.</param>
+    /// <param name="label">Optional caption label.</param>
+    /// <param name="color">Optional color string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when highlight succeeds.</returns>
+    public async Task HighlightAsync(
+        SelectorQuery target,
+        int? durationMs = null,
+        string? label = null,
+        string? color = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (durationMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(durationMs), durationMs, "DurationMs must be zero or positive.");
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.Highlight,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new HighlightParams
+                            {
+                                DurationMs = durationMs,
+                                Label = label,
+                                Color = color,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "highlight failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>clearHighlight</c> to remove all active highlight overlays.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clearHighlight succeeds.</returns>
+    public async Task ClearHighlightAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClearHighlight,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clearHighlight failed.");
+    }
+
     internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
     {
         var opts = options ?? HumanMouseOptions.Default;

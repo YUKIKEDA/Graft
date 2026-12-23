@@ -55,6 +55,12 @@ public static class ScenarioActions
     /// <summary>Wait until an element's bounds stabilize and optionally check hit-test occlusion.</summary>
     public const string WaitForStable = FailureSteps.WaitForStable;
 
+    /// <summary>Render a non-hit-testable highlight overlay around an element.</summary>
+    public const string Highlight = FailureSteps.Highlight;
+
+    /// <summary>Remove all active highlight overlays.</summary>
+    public const string ClearHighlight = FailureSteps.ClearHighlight;
+
     /// <summary>Replace an element's value.</summary>
     public const string SetValue = FailureSteps.SetValue;
 

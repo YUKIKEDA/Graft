@@ -447,6 +447,29 @@ public sealed class ElementQuery
     }
 
     /// <summary>
+    /// Waits until the element is present, then renders a non-hit-testable adorner highlight around it.
+    /// </summary>
+    /// <param name="durationMs">Optional auto-removal duration in milliseconds. Null or 0 keeps it until <see cref="GraftSession.ClearHighlightAsync"/>.</param>
+    /// <param name="label">Optional caption label rendered above the highlight.</param>
+    /// <param name="color">Optional border color string (e.g. <c>#FF3B30</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when highlight succeeds.</returns>
+    public Task HighlightAsync(int? durationMs = null, string? label = null, string? color = null, CancellationToken cancellationToken = default)
+    {
+        if (durationMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(durationMs), durationMs, "DurationMs must be zero or positive.");
+        }
+
+        return RunActionAsync(
+            FailureSteps.Highlight,
+            id => _session.Connection.HighlightAsync(id, durationMs, label, color, cancellationToken),
+            cancellationToken,
+            detail: id => label is null ? id : $"{id};label={label}"
+        );
+    }
+
+    /// <summary>
     /// Invokes the element via <c>invokeOpeningWindow</c> (BeginInvoke), optionally waiting for a new window.
     /// </summary>
     /// <remarks>
@@ -1846,6 +1869,20 @@ public sealed class ElementQuery
                         cancellationToken
                     )
                     .ConfigureAwait(false);
+            }
+
+            if (_session.TimelineOptions?.AutoHighlight == true && ActionabilityCheckedSteps.Contains(step))
+            {
+                try
+                {
+                    await _session
+                        .Connection.HighlightAsync(target, Math.Max(0, _session.TimelineOptions.HighlightDurationMs), step, null, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (GraftException)
+                {
+                    // Auto-highlight is purely visual and must not fail the action itself.
+                }
             }
 
             var result = await send(target).ConfigureAwait(false);
