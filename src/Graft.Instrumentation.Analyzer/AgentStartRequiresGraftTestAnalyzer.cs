@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Graft.Instrumentation.Analyzer.Diagnostics;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
@@ -49,7 +50,8 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
             compilationStartContext.RegisterOperationAction(
                 analysisContext => AnalyzeOperation(analysisContext, agentType, wpfGraftType, wpfControlActionsType),
                 OperationKind.Invocation,
-                OperationKind.MethodReference
+                OperationKind.MethodReference,
+                OperationKind.Invalid
             );
         });
     }
@@ -83,6 +85,13 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         {
             IInvocationOperation invocation => invocation.TargetMethod,
             IMethodReferenceOperation methodReference => methodReference.Method,
+            IInvalidOperation invalid => ResolveInvalidInvocationMethod(
+                invalid,
+                context.CancellationToken,
+                agentType,
+                wpfGraftType,
+                wpfControlActionsType
+            ),
             _ => null,
         };
 
@@ -108,6 +117,36 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         );
     }
 
+    private static IMethodSymbol? ResolveInvalidInvocationMethod(
+        IInvalidOperation invalid,
+        CancellationToken cancellationToken,
+        INamedTypeSymbol? agentType,
+        INamedTypeSymbol? wpfGraftType,
+        INamedTypeSymbol? wpfControlActionsType
+    )
+    {
+        if (invalid.Syntax is not InvocationExpressionSyntax invocation || invalid.SemanticModel is null)
+        {
+            return null;
+        }
+
+        var symbolInfo = invalid.SemanticModel.GetSymbolInfo(invocation, cancellationToken);
+        if (symbolInfo.Symbol is IMethodSymbol resolved && IsProtectedMethod(resolved, agentType, wpfGraftType, wpfControlActionsType))
+        {
+            return resolved;
+        }
+
+        foreach (var candidate in symbolInfo.CandidateSymbols)
+        {
+            if (candidate is IMethodSymbol candidateMethod && IsProtectedMethod(candidateMethod, agentType, wpfGraftType, wpfControlActionsType))
+            {
+                return candidateMethod;
+            }
+        }
+
+        return null;
+    }
+
     private static bool IsProtectedMethod(
         IMethodSymbol method,
         INamedTypeSymbol? agentType,
@@ -115,6 +154,11 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? wpfControlActionsType
     )
     {
+        if (method.ContainingType is null)
+        {
+            return false;
+        }
+
         var containingType = method.ContainingType.OriginalDefinition;
         if (agentType is not null && method.Name == StartMethodName && SymbolEqualityComparer.Default.Equals(containingType, agentType))
         {
