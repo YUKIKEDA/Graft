@@ -11,12 +11,38 @@ updates:
       test-sdk:
         patterns:
           - "xunit*"
+          - "Xunit.StaFact"
           - "Microsoft.NET.Test.Sdk"
           - "coverlet.collector"
       analyzers:
         patterns:
           - "StyleCop.Analyzers"
           - "Microsoft.CodeAnalysis*"
+    ignore:
+      # Keep Roslyn pinned to the minimum supported .NET 8 SDK / Visual Studio 17.8 version.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp.Workspaces"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      - dependency-name: "Microsoft.CodeAnalysis.Analyzers"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+      # Stay on xunit v2 (xunit.runner.visualstudio 3+/4+ pulls xunit.v3.core).
+      - dependency-name: "xunit*"
+        update-types:
+          - "version-update:semver-major"
+      - dependency-name: "Xunit.StaFact"
+        update-types:
+          - "version-update:semver-major"
+      # Stay on the net8.0 major line for Microsoft.Extensions.Hosting.
+      - dependency-name: "Microsoft.Extensions.Hosting"
+        update-types:
+          - "version-update:semver-major"
 
   - package-ecosystem: github-actions
     directory: /

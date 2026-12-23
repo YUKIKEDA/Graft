@@ -43,7 +43,7 @@
       Keep Lib.Harmony private so consumer Release builds never inherit it as a NuGet dependency.
       GraftTest builds copy 0Harmony.dll into output/publish, and Release packs embed it under grafttest/.
     -->
-    <PackageReference Include="Lib.Harmony" Version="2.4.3" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="Lib.Harmony" PrivateAssets="all" GeneratePathProperty="true" />
   </ItemGroup>
   <ItemGroup Condition="'$(GraftTest)' == 'true'">
     <Content
