@@ -111,6 +111,39 @@ public sealed class SelectorHealerTests
         Assert.False(SelectorHealer.TryGetAutoHeal(root, failed, out _));
     }
 
+    /// <summary>
+    /// Relaxed healing variants preserve Nth so healing targets the requested index.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Window(Main) contains two Buttons with AutomationId Item0 and Item1
+    /// - Failed selector specifies stale AutomationId, ControlType Button, and Nth 1
+    ///
+    /// Steps:
+    /// - Call SelectorHealer.TryGetAutoHeal
+    ///
+    /// Expected:
+    /// - Returns true with a healed selector that drops AutomationId and keeps ControlType Button and Nth 1
+    /// - Resolving the healed selector returns Item1
+    /// </remarks>
+    [Fact]
+    public void TryGetAutoHeal_WithNth_PreservesNthOnRelaxedVariant()
+    {
+        var root = Node("Window", "Sample", "Main", [Node("Button", "First", "Item0", []), Node("Button", "Second", "Item1", [])]);
+        var failed = new Selector
+        {
+            AutomationId = "StaleItem",
+            ControlType = "Button",
+            Nth = 1,
+        };
+
+        Assert.True(SelectorHealer.TryGetAutoHeal(root, failed, out var healed));
+        Assert.Null(healed.AutomationId);
+        Assert.Equal("Button", healed.ControlType);
+        Assert.Equal(1, healed.Nth);
+        Assert.Equal("Item1", TreeSelector.Resolve(root, healed).AutomationId);
+    }
+
     private static TreeNode SampleTree() =>
         Node("Window", "Sample", "Main", [Node("Button", "Click Me", "SampleButton", []), Node("Text", "Idle", "StatusText", [])]);
 

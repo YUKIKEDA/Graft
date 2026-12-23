@@ -1,3 +1,4 @@
+using System.Globalization;
 using Graft.Core.Diagnostics;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
@@ -201,6 +202,7 @@ public static class SelectorHealer
                 Name = name,
                 ControlType = controlType,
                 NearAutomationId = near,
+                Nth = original.Nth,
             };
         }
     }
@@ -270,7 +272,7 @@ public static class SelectorHealer
         try
         {
             var node = TreeSelector.Resolve(root, selector);
-            var ancestors = FindAncestors(root, node);
+            var ancestors = TreeSelector.FindAncestors(root, node);
             score = TreeSelector.Score(node, selector, ancestors);
             return score >= SelectorWeights.Threshold && !string.IsNullOrWhiteSpace(node.AutomationId);
         }
@@ -293,50 +295,22 @@ public static class SelectorHealer
         }
     }
 
-    private static IReadOnlyList<string>? FindAncestors(TreeNode root, TreeNode target)
-    {
-        List<string>? found = null;
-        void Walk(TreeNode node, List<string> ancestors)
-        {
-            if (found is not null)
-            {
-                return;
-            }
-
-            if (ReferenceEquals(node, target) || NodesEqual(node, target))
-            {
-                found = ancestors;
-                return;
-            }
-
-            var next = new List<string>(ancestors) { node.AutomationId };
-            foreach (var child in node.Children)
-            {
-                Walk(child, next);
-            }
-        }
-
-        Walk(root, []);
-        return found;
-    }
-
-    private static bool NodesEqual(TreeNode a, TreeNode b) =>
-        a.RuntimeId == b.RuntimeId && string.Equals(a.AutomationId, b.AutomationId, StringComparison.Ordinal);
-
     private static string SelectorKey(Selector s) =>
         string.Join(
             '|',
             NullIfWhiteSpace(s.AutomationId) ?? string.Empty,
             NullIfWhiteSpace(s.Name) ?? string.Empty,
             NullIfWhiteSpace(s.ControlType) ?? string.Empty,
-            NullIfWhiteSpace(s.NearAutomationId) ?? string.Empty
+            NullIfWhiteSpace(s.NearAutomationId) ?? string.Empty,
+            s.Nth?.ToString(CultureInfo.InvariantCulture) ?? string.Empty
         );
 
     private static bool SelectorEquals(Selector a, Selector b) =>
         string.Equals(NullIfWhiteSpace(a.AutomationId), NullIfWhiteSpace(b.AutomationId), StringComparison.Ordinal)
         && string.Equals(NullIfWhiteSpace(a.Name), NullIfWhiteSpace(b.Name), StringComparison.Ordinal)
         && string.Equals(NullIfWhiteSpace(a.ControlType), NullIfWhiteSpace(b.ControlType), StringComparison.Ordinal)
-        && string.Equals(NullIfWhiteSpace(a.NearAutomationId), NullIfWhiteSpace(b.NearAutomationId), StringComparison.Ordinal);
+        && string.Equals(NullIfWhiteSpace(a.NearAutomationId), NullIfWhiteSpace(b.NearAutomationId), StringComparison.Ordinal)
+        && a.Nth == b.Nth;
 
     private static string? NullIfWhiteSpace(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 }
