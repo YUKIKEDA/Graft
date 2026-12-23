@@ -25,7 +25,7 @@ internal static class WpfDispatch
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Maximum time <see cref="Idle"/> waits for the dispatcher to reach <see cref="DispatcherPriority.ContextIdle"/>.
+    /// Maximum time <see cref="Idle(DispatcherObject, TimeSpan?)"/> waits for the dispatcher to reach <see cref="DispatcherPriority.ContextIdle"/>.
     /// </summary>
     internal static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(2);
 
@@ -129,7 +129,17 @@ internal static class WpfDispatch
     internal static void Idle(DispatcherObject element, TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(element);
-        var dispatcher = element.Dispatcher;
+        Idle(element.Dispatcher, timeout);
+    }
+
+    /// <summary>
+    /// Pumps <paramref name="dispatcher"/> toward <see cref="DispatcherPriority.ContextIdle"/> with a bounded wait so continuous animations cannot hang forever.
+    /// </summary>
+    /// <param name="dispatcher">Dispatcher to pump.</param>
+    /// <param name="timeout">Maximum time to wait; defaults to <see cref="IdleTimeout"/>.</param>
+    internal static void Idle(Dispatcher dispatcher, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
         if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
         {
             return;
@@ -140,7 +150,7 @@ internal static class WpfDispatch
         {
             _ = dispatcher.InvokeWithTimeout(() =>
             {
-                Idle(element, wait);
+                Idle(dispatcher, wait);
                 return true;
             });
             return;
@@ -178,26 +188,58 @@ internal static class WpfDispatch
     /// </summary>
     /// <param name="dispatcher">UI dispatcher.</param>
     /// <param name="duration">Wait duration.</param>
-    internal static void Delay(Dispatcher dispatcher, TimeSpan duration)
+    /// <param name="cancellationToken">Optional cancellation token that ends the wait early.</param>
+    internal static void Delay(Dispatcher dispatcher, TimeSpan duration, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
-        if (duration <= TimeSpan.Zero)
+        if (duration <= TimeSpan.Zero || cancellationToken.IsCancellationRequested)
         {
             return;
         }
 
         if (!dispatcher.CheckAccess())
         {
-            Thread.Sleep(duration);
+            if (cancellationToken.CanBeCanceled)
+            {
+                _ = cancellationToken.WaitHandle.WaitOne(duration);
+            }
+            else
+            {
+                Thread.Sleep(duration);
+            }
+
+            return;
+        }
+
+        if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
             return;
         }
 
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(duration, DispatcherPriority.Background, (_, _) => frame.Continue = false, dispatcher);
+
+        // Use Send so continuous Render/Normal animation work cannot starve the delay/timeout deadline.
+        var timer = new DispatcherTimer(duration, DispatcherPriority.Send, (_, _) => frame.Continue = false, dispatcher);
+        using var registration = cancellationToken.CanBeCanceled
+            ? cancellationToken.Register(
+                static state =>
+                {
+                    var (targetDispatcher, targetFrame) = ((Dispatcher, DispatcherFrame))state!;
+                    if (!targetDispatcher.HasShutdownStarted && !targetDispatcher.HasShutdownFinished)
+                    {
+                        _ = targetDispatcher.BeginInvoke(() => targetFrame.Continue = false, DispatcherPriority.Send);
+                    }
+                },
+                (dispatcher, frame)
+            )
+            : default;
         timer.Start();
         try
         {
-            Dispatcher.PushFrame(frame);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                Dispatcher.PushFrame(frame);
+            }
         }
         finally
         {

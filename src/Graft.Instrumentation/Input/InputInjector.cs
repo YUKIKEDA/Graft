@@ -55,7 +55,7 @@ public static class InputInjector
         }
 
         var (absX, absY) = ToAbsolute(screenX, screenY);
-        Send(BuildDoubleClickInputs(absX, absY));
+        SendMouseClicksCore(BuildDoubleClickInputs(absX, absY), absX, absY, NativeMethods.MouseEventFLeftUp, SendRaw, Marshal.GetLastWin32Error);
     }
 
     /// <summary>
@@ -106,6 +106,21 @@ public static class InputInjector
     public const int DefaultHumanDragHoldMs = 30;
 
     /// <summary>
+    /// Maximum step count accepted by human-paced mouse trajectory and wheel operations.
+    /// </summary>
+    internal const int MaxHumanSteps = 10_000;
+
+    /// <summary>
+    /// Maximum duration, dwell, or interval accepted by human-paced mouse operations, in milliseconds.
+    /// </summary>
+    internal const int MaxHumanDurationMs = 60_000;
+
+    /// <summary>
+    /// Maximum absolute quadratic Bezier curvature accepted for human-paced mouse trajectories.
+    /// </summary>
+    internal const double MaxHumanCurvature = 10.0;
+
+    /// <summary>
     /// Moves to screen coordinates and scrolls the mouse wheel by <paramref name="delta"/>.
     /// </summary>
     /// <param name="screenX">Screen X in pixels.</param>
@@ -128,8 +143,10 @@ public static class InputInjector
     {
         ArgumentNullException.ThrowIfNull(motion);
         ValidateMotion(motion);
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
         var (fromX, fromY) = GetCursorPosition();
-        MoveHumanCore(fromX, fromY, toScreenX, toScreenY, motion, ToAbsolute, Send, Thread.Sleep);
+        MoveHumanCore(fromX, fromY, toScreenX, toScreenY, motion, ToAbsolute, Send, ms => SleepWithCancellation(ms, shutdownToken));
     }
 
     /// <summary>
@@ -145,9 +162,11 @@ public static class InputInjector
         ArgumentNullException.ThrowIfNull(motion);
         ValidateMotion(motion);
         ValidateButton(button);
-        ValidateNonNegative(pressMs, "pressMs");
+        ValidateDuration(pressMs, "pressMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
         var (fromX, fromY) = GetCursorPosition();
-        ClickHumanCore(fromX, fromY, toScreenX, toScreenY, motion, button, pressMs, ToAbsolute, Send, Thread.Sleep);
+        ClickHumanCore(fromX, fromY, toScreenX, toScreenY, motion, button, pressMs, ToAbsolute, Send, ms => SleepWithCancellation(ms, shutdownToken));
     }
 
     /// <summary>
@@ -162,10 +181,23 @@ public static class InputInjector
     {
         ArgumentNullException.ThrowIfNull(motion);
         ValidateMotion(motion);
-        ValidateNonNegative(pressMs, "pressMs");
-        ValidateNonNegative(intervalMs, "intervalMs");
+        ValidateDuration(pressMs, "pressMs");
+        ValidateDuration(intervalMs, "intervalMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
         var (fromX, fromY) = GetCursorPosition();
-        DoubleClickHumanCore(fromX, fromY, toScreenX, toScreenY, motion, pressMs, intervalMs, ToAbsolute, Send, Thread.Sleep);
+        DoubleClickHumanCore(
+            fromX,
+            fromY,
+            toScreenX,
+            toScreenY,
+            motion,
+            pressMs,
+            intervalMs,
+            ToAbsolute,
+            Send,
+            ms => SleepWithCancellation(ms, shutdownToken)
+        );
     }
 
     /// <summary>
@@ -190,8 +222,10 @@ public static class InputInjector
     {
         ArgumentNullException.ThrowIfNull(motion);
         ValidateMotion(motion);
-        ValidateNonNegative(moveDurationMs, "moveDurationMs");
-        ValidateNonNegative(holdMs, "holdMs");
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+        ValidateDuration(holdMs, "holdMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
         var (cursorX, cursorY) = GetCursorPosition();
         DragHumanCore(
             cursorX,
@@ -205,7 +239,7 @@ public static class InputInjector
             holdMs,
             ToAbsolute,
             Send,
-            Thread.Sleep
+            ms => SleepWithCancellation(ms, shutdownToken)
         );
     }
 
@@ -220,11 +254,25 @@ public static class InputInjector
     /// <param name="moveDurationMs">Duration in milliseconds to move to the target before scrolling.</param>
     public static void WheelHuman(int screenX, int screenY, int delta, int steps, int intervalMs, int moveDurationMs)
     {
-        ValidatePositive(steps, "steps");
-        ValidateNonNegative(intervalMs, "intervalMs");
-        ValidateNonNegative(moveDurationMs, "moveDurationMs");
+        ValidateSteps(steps, "steps");
+        ValidateDuration(intervalMs, "intervalMs");
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
         var (cursorX, cursorY) = GetCursorPosition();
-        WheelHumanCore(cursorX, cursorY, screenX, screenY, delta, steps, intervalMs, moveDurationMs, ToAbsolute, Send, Thread.Sleep);
+        WheelHumanCore(
+            cursorX,
+            cursorY,
+            screenX,
+            screenY,
+            delta,
+            steps,
+            intervalMs,
+            moveDurationMs,
+            ToAbsolute,
+            Send,
+            ms => SleepWithCancellation(ms, shutdownToken)
+        );
     }
 
     /// <summary>
@@ -473,14 +521,74 @@ public static class InputInjector
     internal const int DefaultHumanStepIntervalMs = 16;
 
     /// <summary>
+    /// Sends a mouse click or double-click batch and emits a best-effort button-up event if a partial
+    /// <c>SendInput</c> call left a button pressed down.
+    /// </summary>
+    internal static void SendMouseClicksCore(
+        NativeMethods.INPUT[] inputs,
+        int absX,
+        int absY,
+        uint upFlag,
+        Func<NativeMethods.INPUT[], uint> send,
+        Func<int> getLastError
+    )
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        var sent = send(inputs);
+        if (sent == inputs.Length)
+        {
+            return;
+        }
+
+        var error = getLastError();
+        if (sent < inputs.Length && sent % 2 == 1)
+        {
+            try
+            {
+                send([CreateMouse(absX, absY, moveAbsolute | upFlag)]);
+            }
+            catch
+            {
+                // Best-effort release so the original failure is never masked.
+            }
+        }
+
+        throw CreateFailed($"SendInput injected {sent}/{inputs.Length} events (Win32={error}).");
+    }
+
+    /// <summary>
+    /// Sleeps for <paramref name="milliseconds"/> while aborting immediately when <paramref name="cancellationToken"/> is canceled.
+    /// </summary>
+    internal static void SleepWithCancellation(int milliseconds, CancellationToken cancellationToken)
+    {
+        ThrowIfShuttingDown(cancellationToken);
+        if (milliseconds <= 0)
+        {
+            return;
+        }
+
+        if (cancellationToken.CanBeCanceled)
+        {
+            if (cancellationToken.WaitHandle.WaitOne(milliseconds))
+            {
+                ThrowIfShuttingDown(cancellationToken);
+            }
+
+            return;
+        }
+
+        Thread.Sleep(milliseconds);
+    }
+
+    /// <summary>
     /// Resolves the number of trajectory steps from <paramref name="durationMs"/> and optional <paramref name="steps"/>.
     /// </summary>
     internal static int ResolveHumanStepCount(int durationMs, int? steps)
     {
-        ValidateNonNegative(durationMs, "durationMs");
+        ValidateDuration(durationMs, "durationMs");
         if (steps is { } explicitSteps)
         {
-            ValidatePositive(explicitSteps, "steps");
+            ValidateSteps(explicitSteps, "steps");
             return explicitSteps;
         }
 
@@ -489,7 +597,7 @@ public static class InputInjector
             return 1;
         }
 
-        return Math.Max(1, (int)Math.Ceiling(durationMs / (double)DefaultHumanStepIntervalMs));
+        return (int)Math.Ceiling(durationMs / (double)DefaultHumanStepIntervalMs) + 1;
     }
 
     /// <summary>
@@ -522,17 +630,17 @@ public static class InputInjector
     )
     {
         ValidateEasing(easing);
-        ValidateFinite(curvature, "curvature");
+        ValidateCurvature(curvature);
         var count = ResolveHumanStepCount(durationMs, steps);
         if (count == 1)
         {
             return [(toX, toY)];
         }
 
-        var dx = toX - fromX;
-        var dy = toY - fromY;
-        var controlX = ((fromX + toX) / 2.0) + (-dy * curvature);
-        var controlY = ((fromY + toY) / 2.0) + (dx * curvature);
+        var dx = (double)toX - fromX;
+        var dy = (double)toY - fromY;
+        var controlX = (((double)fromX + toX) / 2.0) + (-dy * curvature);
+        var controlY = (((double)fromY + toY) / 2.0) + (dx * curvature);
 
         var points = new (int X, int Y)[count];
         for (var i = 0; i < count; i++)
@@ -548,7 +656,7 @@ public static class InputInjector
             var inv = 1.0 - u;
             var x = (inv * inv * fromX) + (2.0 * inv * u * controlX) + (u * u * toX);
             var y = (inv * inv * fromY) + (2.0 * inv * u * controlY) + (u * u * toY);
-            points[i] = ((int)Math.Round(x), (int)Math.Round(y));
+            points[i] = ((int)Math.Clamp(Math.Round(x), int.MinValue, int.MaxValue), (int)Math.Clamp(Math.Round(y), int.MinValue, int.MaxValue));
         }
 
         return points;
@@ -559,7 +667,7 @@ public static class InputInjector
     /// </summary>
     internal static int[] SplitWheelDelta(int delta, int steps)
     {
-        ValidatePositive(steps, "steps");
+        ValidateSteps(steps, "steps");
         var parts = new int[steps];
         var baseDelta = delta / steps;
         var remainder = delta % steps;
@@ -629,7 +737,7 @@ public static class InputInjector
     )
     {
         ValidateMotion(motion);
-        ValidateNonNegative(pressMs, "pressMs");
+        ValidateDuration(pressMs, "pressMs");
         var (downFlag, upFlag) = ResolveButtonFlags(button);
         var (absX, absY) = MoveHumanCore(fromX, fromY, toX, toY, motion, toAbsolute, send, sleep);
         PressAndRelease(absX, absY, downFlag, upFlag, pressMs, send, sleep);
@@ -652,8 +760,8 @@ public static class InputInjector
     )
     {
         ValidateMotion(motion);
-        ValidateNonNegative(pressMs, "pressMs");
-        ValidateNonNegative(intervalMs, "intervalMs");
+        ValidateDuration(pressMs, "pressMs");
+        ValidateDuration(intervalMs, "intervalMs");
         var (absX, absY) = MoveHumanCore(fromX, fromY, toX, toY, motion, toAbsolute, send, sleep);
         PressAndRelease(absX, absY, NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp, pressMs, send, sleep);
         if (intervalMs > 0)
@@ -684,8 +792,8 @@ public static class InputInjector
     {
         const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
         ValidateMotion(motion);
-        ValidateNonNegative(moveDurationMs, "moveDurationMs");
-        ValidateNonNegative(holdMs, "holdMs");
+        ValidateDuration(moveDurationMs, "moveDurationMs");
+        ValidateDuration(holdMs, "holdMs");
 
         var startMotion = new HumanMouseMotion(moveDurationMs, Easing: motion.Easing, Curvature: motion.Curvature);
         var (currentAbsX, currentAbsY) = MoveHumanCore(cursorX, cursorY, fromX, fromY, startMotion, toAbsolute, send, sleep);
@@ -762,9 +870,9 @@ public static class InputInjector
         Action<int> sleep
     )
     {
-        ValidatePositive(steps, "steps");
-        ValidateNonNegative(intervalMs, "intervalMs");
-        ValidateNonNegative(moveDurationMs, "moveDurationMs");
+        ValidateSteps(steps, "steps");
+        ValidateDuration(intervalMs, "intervalMs");
+        ValidateDuration(moveDurationMs, "moveDurationMs");
 
         var (absX, absY) = MoveHumanCore(cursorX, cursorY, targetX, targetY, new HumanMouseMotion(moveDurationMs), toAbsolute, send, sleep);
         var deltas = SplitWheelDelta(delta, steps);
@@ -780,14 +888,14 @@ public static class InputInjector
 
     internal static void ValidateMotion(HumanMouseMotion motion)
     {
-        ValidateNonNegative(motion.DurationMs, "durationMs");
+        ValidateDuration(motion.DurationMs, "durationMs");
         if (motion.Steps is { } steps)
         {
-            ValidatePositive(steps, "steps");
+            ValidateSteps(steps, "steps");
         }
 
         ValidateEasing(motion.Easing);
-        ValidateFinite(motion.Curvature, "curvature");
+        ValidateCurvature(motion.Curvature);
         ValidateFinite(motion.OffsetX, "offsetX");
         ValidateFinite(motion.OffsetY, "offsetY");
     }
@@ -801,6 +909,30 @@ public static class InputInjector
     }
 
     internal static void ValidateButton(string button) => _ = ResolveButtonFlags(button);
+
+    internal static void ValidateDuration(int value, string name)
+    {
+        if (value < 0 || value > MaxHumanDurationMs)
+        {
+            throw CreateFailed($"{name} must be between 0 and {MaxHumanDurationMs}.");
+        }
+    }
+
+    internal static void ValidateSteps(int value, string name)
+    {
+        if (value <= 0 || value > MaxHumanSteps)
+        {
+            throw CreateFailed($"{name} must be between 1 and {MaxHumanSteps}.");
+        }
+    }
+
+    internal static void ValidateCurvature(double value)
+    {
+        if (!double.IsFinite(value) || Math.Abs(value) > MaxHumanCurvature)
+        {
+            throw CreateFailed($"curvature must be a finite number between -{MaxHumanCurvature} and {MaxHumanCurvature}.");
+        }
+    }
 
     internal static void ValidateNonNegative(int value, string name)
     {
@@ -878,11 +1010,11 @@ public static class InputInjector
             throw CreateFailed($"Virtual desktop dimensions are invalid ({width}x{height}).");
         }
 
-        var spanX = Math.Max(1, width - 1);
-        var spanY = Math.Max(1, height - 1);
-        var absX = (int)Math.Round((screenX - left) * 65535.0 / spanX);
-        var absY = (int)Math.Round((screenY - top) * 65535.0 / spanY);
-        return (Math.Clamp(absX, 0, 65535), Math.Clamp(absY, 0, 65535));
+        var spanX = Math.Max(1.0, (double)width - 1.0);
+        var spanY = Math.Max(1.0, (double)height - 1.0);
+        var absX = (int)Math.Clamp(Math.Round(((double)screenX - left) * 65535.0 / spanX), 0.0, 65535.0);
+        var absY = (int)Math.Clamp(Math.Round(((double)screenY - top) * 65535.0 / spanY), 0.0, 65535.0);
+        return (absX, absY);
     }
 
     private static void Click(int screenX, int screenY, uint downFlag, uint upFlag)
@@ -893,7 +1025,7 @@ public static class InputInjector
         }
 
         var (absX, absY) = ToAbsolute(screenX, screenY);
-        Send(BuildClickInputs(absX, absY, downFlag, upFlag));
+        SendMouseClicksCore(BuildClickInputs(absX, absY, downFlag, upFlag), absX, absY, upFlag, SendRaw, Marshal.GetLastWin32Error);
     }
 
     private static (int AbsX, int AbsY) ToAbsolute(int screenX, int screenY) =>
@@ -990,6 +1122,14 @@ public static class InputInjector
                 },
             },
         };
+    }
+
+    private static void ThrowIfShuttingDown(CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            throw CreateFailed("Mouse action was canceled because the agent is shutting down.");
+        }
     }
 
     private static ElementActionException CreateFailed(string message) => new(GraftErrorCodes.ActionFailed, message);

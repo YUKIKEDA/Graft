@@ -174,6 +174,27 @@ internal static class WpfElementResolve
         }
     }
 
+    /// <summary>
+    /// Finds the nearest enclosing <see cref="FrameworkElement"/> along the logical tree.
+    /// </summary>
+    /// <param name="element">Starting dependency object (for example a <see cref="System.Windows.Documents.Hyperlink"/>).</param>
+    /// <returns>The enclosing <see cref="FrameworkElement"/>, or <see langword="null"/> when none exists.</returns>
+    internal static FrameworkElement? FindEnclosingFrameworkElement(DependencyObject element)
+    {
+        DependencyObject? current = LogicalTreeHelper.GetParent(element);
+        while (current is not null)
+        {
+            if (current is FrameworkElement frameworkElement)
+            {
+                return frameworkElement;
+            }
+
+            current = LogicalTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
     private static (T Element, string AutomationId) Cast<T>(ResolvedElement resolved, string operation)
         where T : FrameworkElement
     {

@@ -15,6 +15,7 @@ public static class Agent
 {
 #if GRAFT_TEST
     private static readonly object Sync = new();
+    private static readonly object LifecycleSync = new();
     private static readonly AsyncLocal<CancellationToken> CurrentShutdownToken = new();
 
     private static AgentBackend? _backend;
@@ -129,12 +130,25 @@ public static class Agent
             throw new InvalidOperationException($"{GraftEnvironment.ConnectToken} is required when {GraftEnvironment.Enable}=1.");
         }
 
-        lock (Sync)
+        lock (LifecycleSync)
         {
-            var previous = _current;
-            _current = null;
+            AgentSession? previous;
+            AgentBackend? backend;
+            lock (Sync)
+            {
+                previous = _current;
+                _current = null;
+                backend = _backend;
+            }
+
+            // Dispose outside Sync so shutdown callbacks reading Current/Backend/IsRunning cannot block for up to 5s.
             previous?.Dispose();
-            _current = new AgentSession(pipeName, token, _backend);
+
+            var session = new AgentSession(pipeName, token, backend);
+            lock (Sync)
+            {
+                _current = session;
+            }
         }
     }
 
@@ -143,10 +157,15 @@ public static class Agent
     /// </summary>
     public static void Stop()
     {
-        lock (Sync)
+        lock (LifecycleSync)
         {
-            var previous = _current;
-            _current = null;
+            AgentSession? previous;
+            lock (Sync)
+            {
+                previous = _current;
+                _current = null;
+            }
+
             previous?.Dispose();
         }
 

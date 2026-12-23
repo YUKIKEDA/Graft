@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Graft.Core.Diagnostics;
 using Graft.Protocol;
@@ -16,6 +17,63 @@ public sealed partial class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The matched node when found.</returns>
     public Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default) => WaitForCoreAsync(recordSuccess: true, cancellationToken);
+
+    /// <summary>
+    /// Waits until the element is present, its bounding box stabilizes across consecutive frames,
+    /// and optionally verifies the click point is not occluded by another visual.
+    /// </summary>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="sampleInterval">Optional delay between samples.</param>
+    /// <param name="checkOcclusion">Whether to verify visual hit-test occlusion.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta.</param>
+    /// <param name="timeout">Optional maximum wait budget (defaults to <see cref="WaitOptions.ActionTimeout"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
+    public Task WaitForStableAsync(
+        int? stableFrames = null,
+        TimeSpan? sampleInterval = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var opts = _session.WaitOptions;
+        var resolved = ResolveStabilityParams(opts, stableFrames, sampleInterval, tolerance, timeout, checkStability: true);
+        var totalBudget = TimeSpan.FromMilliseconds(resolved.TimeoutMs);
+        var started = Stopwatch.GetTimestamp();
+        return RunActionAsync(
+            FailureSteps.WaitForStable,
+            async id =>
+            {
+                var remainingMs = RemainingTimeoutMs(started, totalBudget);
+                if (remainingMs <= 0)
+                {
+                    throw new GraftException(
+                        GraftErrorCodes.ActionTimeout,
+                        string.Create(CultureInfo.InvariantCulture, $"Timed out after {totalBudget.TotalSeconds:0.###}s waiting for stable element.")
+                    );
+                }
+
+                await _session
+                    .Connection.WaitForStableAsync(
+                        id,
+                        resolved.StableFrames,
+                        resolved.IntervalMs,
+                        remainingMs,
+                        checkOcclusion,
+                        resolved.Tolerance,
+                        checkStability: true,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            },
+            cancellationToken,
+            detail: id => $"{id};frames={resolved.StableFrames};occlusion={checkOcclusion}",
+            actionTimeout: totalBudget,
+            startedTimestamp: started
+        );
+    }
 
     /// <summary>
     /// Waits until the element is not found or not visible.
@@ -149,9 +207,9 @@ public sealed partial class ElementQuery
             .ConfigureAwait(false);
     }
 
-    private async Task<TreeNode> WaitForActionableAsync(CancellationToken cancellationToken)
+    private async Task<TreeNode> WaitForActionableAsync(CancellationToken cancellationToken, TimeSpan? timeoutOverride = null)
     {
-        var timeout = _session.WaitOptions.ResolvedActionTimeout;
+        var timeout = timeoutOverride ?? _session.WaitOptions.ResolvedActionTimeout;
         string? lastActual = null;
         TreeNode? lastRoot = null;
         var sawNotActionable = false;
