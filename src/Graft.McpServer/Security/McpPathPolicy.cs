@@ -27,10 +27,12 @@ public static class McpPathPolicy
     /// </summary>
     public const string AllowAnyPathEnvironmentVariable = "GRAFT_MCP_ALLOW_ANY_PATH";
 
+    private const int MaxLinkHops = 32;
+
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     /// <summary>
-    /// Returns the allowed roots currently in effect (full paths); empty when confinement is disabled.
+    /// Returns the allowed roots currently in effect (canonical full paths); empty when confinement is disabled.
     /// </summary>
     /// <returns>Allowed root directories.</returns>
     public static IReadOnlyList<string> GetAllowedRoots()
@@ -45,16 +47,18 @@ public static class McpPathPolicy
             ? [Environment.CurrentDirectory]
             : configured.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-        return roots.Select(r => Path.TrimEndingDirectorySeparator(Path.GetFullPath(r))).ToArray();
+        return roots
+            .Select(r => Path.TrimEndingDirectorySeparator(ResolveCanonicalPath(Path.GetFullPath(r), AllowedRootsEnvironmentVariable)))
+            .ToArray();
     }
 
     /// <summary>
-    /// Resolves <paramref name="path"/> to a full path and verifies it lies under an allowed root.
+    /// Resolves <paramref name="path"/> to a canonical full path and verifies it lies under an allowed root.
     /// </summary>
     /// <param name="path">Caller-supplied path (absolute or relative to the current directory).</param>
     /// <param name="purpose">Short label for the error message (e.g. <c>appPath</c>).</param>
-    /// <returns>The normalized full path.</returns>
-    /// <exception cref="GraftException">The path is empty or outside every allowed root (<c>action.failed</c>).</exception>
+    /// <returns>The normalized canonical full path.</returns>
+    /// <exception cref="GraftException">The path is empty, cannot resolve links, or lies outside every allowed root (<c>action.failed</c>).</exception>
     public static string EnsureAllowed(string? path, string purpose)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -77,15 +81,16 @@ public static class McpPathPolicy
             return fullPath;
         }
 
+        var canonicalPath = ResolveCanonicalPath(fullPath, purpose);
         var roots = GetAllowedRoots();
-        if (roots.Any(root => IsUnder(fullPath, root)))
+        if (roots.Any(root => IsUnder(canonicalPath, root)))
         {
-            return fullPath;
+            return canonicalPath;
         }
 
         throw new GraftException(
             GraftErrorCodes.ActionFailed,
-            $"{purpose} '{fullPath}' is outside the allowed roots ({string.Join(", ", roots)}). "
+            $"{purpose} '{canonicalPath}' is outside the allowed roots ({string.Join(", ", roots)}). "
                 + $"Set {AllowedRootsEnvironmentVariable} on the MCP server to allow more directories."
         );
     }
@@ -122,6 +127,95 @@ public static class McpPathPolicy
                     _ = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path");
                     break;
             }
+        }
+    }
+
+    private static string ResolveCanonicalPath(string fullPath, string purpose)
+    {
+        var current = Path.GetFullPath(fullPath);
+
+        for (var hop = 0; hop <= MaxLinkHops; hop++)
+        {
+            var pathRoot = Path.GetPathRoot(current);
+            if (string.IsNullOrEmpty(pathRoot))
+            {
+                return current;
+            }
+
+            var relative = current[pathRoot.Length..];
+            if (string.IsNullOrEmpty(relative))
+            {
+                return Path.GetFullPath(pathRoot);
+            }
+
+            var segments = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+            var prefix = pathRoot;
+            var restarted = false;
+
+            for (var i = 0; i < segments.Length; i++)
+            {
+                prefix = Path.Combine(prefix, segments[i]);
+
+                FileSystemInfo? target;
+                try
+                {
+                    if (!TryGetAttributes(prefix, out var attributes))
+                    {
+                        // Remaining segments cannot exist beneath a missing ancestor; keep them normalized.
+                        return current;
+                    }
+
+                    if (!attributes.HasFlag(FileAttributes.ReparsePoint))
+                    {
+                        continue;
+                    }
+
+                    FileSystemInfo entry = attributes.HasFlag(FileAttributes.Directory) ? new DirectoryInfo(prefix) : new FileInfo(prefix);
+                    target = entry.ResolveLinkTarget(returnFinalTarget: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"{purpose} '{fullPath}' could not resolve link target: {ex.Message}");
+                }
+
+                if (target is null)
+                {
+                    continue;
+                }
+
+                var targetFull = Path.GetFullPath(target.FullName);
+                if (string.Equals(targetFull, prefix, PathComparison))
+                {
+                    continue;
+                }
+
+                // Restart from the path root because targetFull may traverse intermediate links.
+                var tail = segments[(i + 1)..];
+                current = tail.Length == 0 ? targetFull : Path.GetFullPath(Path.Combine([targetFull, .. tail]));
+                restarted = true;
+                break;
+            }
+
+            if (!restarted)
+            {
+                return current;
+            }
+        }
+
+        throw new GraftException(GraftErrorCodes.ActionFailed, $"{purpose} '{fullPath}' exceeded the maximum link resolution depth ({MaxLinkHops}).");
+    }
+
+    private static bool TryGetAttributes(string path, out FileAttributes attributes)
+    {
+        try
+        {
+            attributes = File.GetAttributes(path);
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            attributes = default;
+            return false;
         }
     }
 
