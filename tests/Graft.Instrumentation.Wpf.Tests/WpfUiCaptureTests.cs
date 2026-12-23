@@ -41,7 +41,9 @@ public sealed class WpfUiCaptureTests
     /// - Invoke a disabled button
     /// - setCellValue on a disabled DataGrid and on a collapsed DataGrid
     /// - Exercise per-type WpfControlActions on a vendor control and a Button
+    /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
+    /// - Exercise WpfVisualTreeWalkerTests traversal limits and deep/large scored resolution
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock
@@ -55,7 +57,9 @@ public sealed class WpfUiCaptureTests
     /// - SampleMouseTarget resolves as Border
     /// - Disabled button, disabled DataGrid, and collapsed DataGrid → element.notActionable
     /// - VendorGrid handlers run; a declining Button handler still clicks; an accepting one does not
+    /// - TextBox and editable ComboBox LostFocus bindings update without moving focus, and ContextIdle runs for all four controls
     /// - Failed menu navigation closes opened submenus; duplicate sibling AutomationIds throw element.ambiguous; virtualized tree item is selected
+    /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, and honor custom MaxDepth/MaxNodes
     /// - DataGrid sort transitions deterministically without double-toggle; ICollectionView delete removes row; templated headers resolve; ListView reads exact column; ComboBox opens dropdown once
     /// - ComboBox/Hyperlink columns read and write; validation errors surface on CommitEdit failure; ReadOnly/SelectionUnit/placeholder/template guards throw element.notActionable; tri-state null round-trips as Indeterminate
     /// - Chooser rejects disabled/Cell-unit and rolls back SelectMany; toggler runs Click/Command and tri-state; hidden Hyperlink rejected; leaf expand rejected; visual walk preserves pre-order; concurrent WpfGraft.Use stays initialized
@@ -354,9 +358,11 @@ public sealed class WpfUiCaptureTests
             var ambiguous = Assert.Throws<ElementResolveException>(() => resolver.Resolve(new ElementSelector { AutomationId = "DupId" }));
             Assert.Equal(GraftErrorCodes.ElementAmbiguous, ambiguous.Code);
 
-            // WPF allows one Application per AppDomain, so control-action checks share this window.
+            // WPF allows one Application per AppDomain, so control-action, value-setter, menu/tree-selector, walker, and DataGrid/ListView/ComboBox checks share this window.
             WpfControlActionsTests.Exercise(window);
+            WpfElementValueSetterTests.Exercise(window);
             WpfMenuAndTreeSelectorTests.Exercise(window);
+            WpfVisualTreeWalkerTests.Exercise(window);
             WpfDataGridListViewComboBoxTests.Exercise(window);
             WpfDataGridColumnsAndGuardsTests.Exercise(window);
             WpfControlsHardeningTests.Exercise(window);

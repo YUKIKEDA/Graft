@@ -32,4 +32,76 @@ public sealed class ScenarioRunnerTests
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Contains("launch", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Runner rejects a duplicate launch step before launching the first app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Document with two LaunchOperation entries pointing to a missing app path
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.RunAsync
+    ///
+    /// Expected:
+    /// - Throws GraftException action.failed mentioning only one launch step (not app path not found)
+    /// </remarks>
+    [Fact]
+    public async Task RunAsync_DuplicateLaunch_ThrowsBeforeLaunch()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"graft-missing-{Guid.NewGuid():N}.exe");
+        var scenario = new ScenarioDocument
+        {
+            Version = ScenarioDocument.CurrentVersion,
+            Operations = [new LaunchOperation(missing, null, null), new LaunchOperation(missing, null, null)],
+        };
+
+        var ex = await Assert.ThrowsAsync<GraftException>(() => ScenarioRunner.RunAsync(scenario));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("only one launch step", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Runner pre-validates programmatic select and grid operations missing both key/name and index/column.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Document starting with a LaunchOperation pointing to a missing app path followed by an invalid SelectOperation or grid operation
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.RunAsync for each invalid operation
+    ///
+    /// Expected:
+    /// - Throws GraftException action.failed before attempting to start the app
+    /// </remarks>
+    [Theory]
+    [InlineData("select")]
+    [InlineData("getCellText")]
+    [InlineData("setCellValue")]
+    [InlineData("selectCell")]
+    [InlineData("expectCellText")]
+    public async Task RunAsync_ProgrammaticMissingKeyOrIndex_ThrowsBeforeLaunch(string action)
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"graft-missing-{Guid.NewGuid():N}.exe");
+        var target = Selector.ByAutomationId("Grid");
+        ScenarioOperation invalid = action switch
+        {
+            "select" => new SelectOperation(target, Index: null, Key: null),
+            "getCellText" => new GetCellTextOperation(target, Row: 0, Column: null, ColumnKey: null),
+            "setCellValue" => new SetCellValueOperation(target, Row: 0, Column: null, ColumnKey: null, Value: "x"),
+            "selectCell" => new SelectCellOperation(target, Row: 0, Column: null, ColumnKey: null),
+            "expectCellText" => new ExpectCellTextOperation(target, Row: 0, Column: null, ColumnKey: null, Text: "x"),
+            _ => throw new ArgumentOutOfRangeException(nameof(action)),
+        };
+
+        var scenario = new ScenarioDocument
+        {
+            Version = ScenarioDocument.CurrentVersion,
+            Operations = [new LaunchOperation(missing, null, null), invalid],
+        };
+
+        var ex = await Assert.ThrowsAsync<GraftException>(() => ScenarioRunner.RunAsync(scenario));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("requires either", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }

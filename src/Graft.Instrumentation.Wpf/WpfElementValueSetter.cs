@@ -67,12 +67,15 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
             }
 
             textBox.Text = value;
+            textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            textBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             return;
         }
 
         if (element is PasswordBox passwordBox)
         {
             passwordBox.Password = value;
+            passwordBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             return;
         }
 
@@ -112,6 +115,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
     {
         richTextBox.Document.Blocks.Clear();
         richTextBox.Document.Blocks.Add(new Paragraph(new Run(value)));
+        richTextBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
     }
 
     private static void SetSliderValue(Slider slider, string value, string automationId)
@@ -169,6 +173,11 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         }
 
         valueProvider.SetValue(value);
+        if (element is ComboBox { IsEditable: true } comboBox)
+        {
+            comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        }
+
         element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
         return true;
     }

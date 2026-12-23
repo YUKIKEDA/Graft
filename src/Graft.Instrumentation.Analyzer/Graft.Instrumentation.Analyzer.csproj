@@ -8,8 +8,6 @@
     <RootNamespace>Graft.Instrumentation.Analyzer</RootNamespace>
     <AssemblyName>Graft.Instrumentation.Analyzer</AssemblyName>
     <Description>Roslyn analyzer GRAFT001 for Graft. Reports Agent.Start, WpfGraft.Use, and WpfControlActions when GRAFT_TEST is not defined.</Description>
-    <!-- Release-tracking table deferred; keep RS2008 quiet for M0. -->
-    <NoWarn>$(NoWarn);RS2008</NoWarn>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
@@ -17,6 +15,8 @@
     <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
   <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
     <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
   <ItemGroup>

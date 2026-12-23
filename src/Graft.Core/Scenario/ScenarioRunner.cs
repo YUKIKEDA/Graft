@@ -23,17 +23,10 @@ public static class ScenarioRunner
     public static async Task RunAsync(ScenarioDocument scenario, ScenarioRunOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scenario);
-        if (scenario.Operations.Count == 0)
-        {
-            throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario has no operations to run.");
-        }
-
-        if (scenario.Operations[0] is not LaunchOperation)
-        {
-            throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario must start with a launch step.");
-        }
+        ValidateOperations(scenario.Operations);
 
         GraftSession? session = null;
+        var failed = false;
         try
         {
             foreach (var operation in scenario.Operations)
@@ -118,7 +111,7 @@ public static class ScenarioRunner
                         var shot = screenshot.Target is { } shotTarget
                             ? await session!.GetBy(shotTarget).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
                             : await session!.ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-                        await shot.SaveAsync(screenshot.Path, cancellationToken).ConfigureAwait(false);
+                        await shot.SaveAsync(ResolveScreenshotPath(screenshot.Path, options), cancellationToken).ConfigureAwait(false);
                         break;
 
                     case ScrollIntoViewOperation scroll:
@@ -347,7 +340,15 @@ public static class ScenarioRunner
 
                     case ArmOpenFileOperation armOpenFile:
                         EnsureSession(session);
-                        await session!.ArmOpenFileAsync(armOpenFile.Path, cancellationToken).ConfigureAwait(false);
+                        if (armOpenFile.Paths is { Count: > 0 } paths)
+                        {
+                            await session!.ArmOpenFileAsync(paths, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await session!.ArmOpenFileAsync(armOpenFile.Path, cancellationToken).ConfigureAwait(false);
+                        }
+
                         break;
 
                     case ArmOpenFileCancelOperation:
@@ -417,13 +418,84 @@ public static class ScenarioRunner
                 }
             }
         }
+        catch
+        {
+            failed = true;
+            throw;
+        }
         finally
         {
             if (session is not null)
             {
-                await session.DisposeAsync().ConfigureAwait(false);
+                if (failed)
+                {
+                    try
+                    {
+                        await session.DisposeAsync().ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Do not mask the primary scenario failure with a teardown error.
+                    }
+                }
+                else
+                {
+                    await session.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
+    }
+
+    private static void ValidateOperations(IReadOnlyList<ScenarioOperation> operations)
+    {
+        if (operations.Count == 0)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario has no operations to run.");
+        }
+
+        if (operations[0] is not LaunchOperation)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario must start with a launch step.");
+        }
+
+        for (var i = 0; i < operations.Count; i++)
+        {
+            switch (operations[i])
+            {
+                case LaunchOperation when i > 0:
+                    throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
+
+                case SelectOperation select when select.Key is null && select.Index is null:
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");
+
+                case GetCellTextOperation getCellText when getCellText.ColumnKey is null && getCellText.Column is null:
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] getCellText requires either 'columnKey' or 'column'.");
+
+                case SetCellValueOperation setCellValue when setCellValue.ColumnKey is null && setCellValue.Column is null:
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] setCellValue requires either 'columnKey' or 'column'.");
+
+                case SelectCellOperation selectCell when selectCell.ColumnKey is null && selectCell.Column is null:
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] selectCell requires either 'columnKey' or 'column'.");
+
+                case ExpectCellTextOperation expectCellText when expectCellText.ColumnKey is null && expectCellText.Column is null:
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] expectCellText requires either 'columnKey' or 'column'.");
+            }
+        }
+    }
+
+    private static string ResolveScreenshotPath(string path, ScenarioRunOptions? options)
+    {
+        if (Path.IsPathRooted(path))
+        {
+            return path;
+        }
+
+        if (!string.IsNullOrWhiteSpace(options?.WorkingDirectory))
+        {
+            return Path.GetFullPath(Path.Combine(options.WorkingDirectory, path));
+        }
+
+        return Path.GetFullPath(path);
     }
 
     private static void EnsureSession(GraftSession? session)

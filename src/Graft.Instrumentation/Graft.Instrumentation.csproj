@@ -8,6 +8,8 @@
     <GraftEmbedAnalyzer>true</GraftEmbedAnalyzer>
     <!-- LibraryImport source generator for Win32 P/Invoke (NativeMethods). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- grafttest/ DLLs are intentionally delivered via buildTransitive targets only when GraftTest=true. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Graft.Instrumentation.Tests" />
@@ -21,4 +23,21 @@
       <PrivateAssets>all</PrivateAssets>
     </ProjectReference>
   </ItemGroup>
+  <!-- NuGet: ship stripped Release build in lib/, GraftTest build in grafttest/, and auto-import targets to swap when GraftTest=true. -->
+  <ItemGroup>
+    <None Include="build\Graft.Instrumentation.props" Pack="true" PackagePath="buildTransitive\Graft.Instrumentation.props" />
+    <None Include="build\Graft.Instrumentation.targets" Pack="true" PackagePath="buildTransitive\Graft.Instrumentation.targets" />
+  </ItemGroup>
+  <Target Name="IncludeGraftTestPayloadInPackage" BeforeTargets="_GetPackageFiles" Condition="'$(Configuration)' != 'GraftTest'">
+    <PropertyGroup>
+      <_GraftTestDll>$(MSBuildProjectDirectory)\bin\GraftTest\$(TargetFramework)\$(AssemblyName).dll</_GraftTestDll>
+    </PropertyGroup>
+    <Error
+      Condition="!Exists('$(_GraftTestDll)')"
+      Text="$(AssemblyName).dll is missing for GraftTest. Run 'dotnet build $(MSBuildProjectFile) -c GraftTest' before packing $(Configuration)."
+    />
+    <ItemGroup>
+      <None Include="$(_GraftTestDll)" Pack="true" PackagePath="grafttest\$(TargetFramework)\$(AssemblyName).dll" Visible="false" />
+    </ItemGroup>
+  </Target>
 </Project>

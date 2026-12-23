@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Graft.Core.Selectors;
 using Graft.Protocol;
 
@@ -86,12 +87,15 @@ public static class ScenarioJson
             throw Invalid("Scenario root must be a JSON object.");
         }
 
-        if (!root.TryGetProperty("v", out var versionElement) || versionElement.ValueKind != JsonValueKind.Number)
+        if (
+            !root.TryGetProperty("v", out var versionElement)
+            || versionElement.ValueKind != JsonValueKind.Number
+            || !versionElement.TryGetInt32(out var version)
+        )
         {
             throw Invalid("Scenario requires integer property 'v'.");
         }
 
-        var version = versionElement.GetInt32();
         if (version != ScenarioDocument.CurrentVersion)
         {
             throw Invalid($"Unsupported Scenario version {version}; expected {ScenarioDocument.CurrentVersion}.");
@@ -336,9 +340,9 @@ public static class ScenarioJson
         int? itemIndex = null;
         if (step.TryGetProperty("index", out var indexElement))
         {
-            if (indexElement.ValueKind != JsonValueKind.Number || !indexElement.TryGetInt32(out var i))
+            if (indexElement.ValueKind != JsonValueKind.Number || !indexElement.TryGetInt32(out var i) || i < 0)
             {
-                throw Invalid($"steps[{index}] scrollIntoView.index must be an integer.");
+                throw Invalid($"steps[{index}] scrollIntoView.index must be a non-negative integer.");
             }
 
             itemIndex = i;
@@ -352,12 +356,13 @@ public static class ScenarioJson
         var automationId = RequireTarget(step, index);
         var hasIndex = false;
         var itemIndex = 0;
-        if (
-            step.TryGetProperty("index", out var indexElement)
-            && indexElement.ValueKind == JsonValueKind.Number
-            && indexElement.TryGetInt32(out itemIndex)
-        )
+        if (step.TryGetProperty("index", out var indexElement))
         {
+            if (indexElement.ValueKind != JsonValueKind.Number || !indexElement.TryGetInt32(out itemIndex) || itemIndex < 0)
+            {
+                throw Invalid($"steps[{index}] select.index must be a non-negative integer.");
+            }
+
             hasIndex = true;
         }
 
@@ -400,9 +405,9 @@ public static class ScenarioJson
         var indexes = new List<int>(indexesElement.GetArrayLength());
         foreach (var entry in indexesElement.EnumerateArray())
         {
-            if (entry.ValueKind != JsonValueKind.Number || !entry.TryGetInt32(out var itemIndex))
+            if (entry.ValueKind != JsonValueKind.Number || !entry.TryGetInt32(out var itemIndex) || itemIndex < 0)
             {
-                throw Invalid($"steps[{index}] selectMany.indexes must be an array of integers.");
+                throw Invalid($"steps[{index}] selectMany.indexes must be an array of non-negative integers.");
             }
 
             indexes.Add(itemIndex);
@@ -487,6 +492,15 @@ public static class ScenarioJson
         if (string.IsNullOrEmpty(pattern))
         {
             throw Invalid($"steps[{index}] expectNameMatches 'pattern' must be non-empty.");
+        }
+
+        try
+        {
+            _ = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Singleline, ElementQuery.NameMatchTimeout);
+        }
+        catch (ArgumentException ex)
+        {
+            throw Invalid($"steps[{index}] expectNameMatches has invalid regex pattern: {ex.Message}");
         }
 
         return new ExpectNameMatchesOperation(automationId, pattern);
@@ -709,7 +723,32 @@ public static class ScenarioJson
         return new WaitForWindowClosedOperation(title, automationId);
     }
 
-    private static ArmOpenFileOperation CompileArmOpenFile(JsonElement step, int index) => new(RequireNonEmptyString(step, "path", index));
+    private static ArmOpenFileOperation CompileArmOpenFile(JsonElement step, int index)
+    {
+        if (step.TryGetProperty("paths", out var pathsElement))
+        {
+            if (pathsElement.ValueKind != JsonValueKind.Array || pathsElement.GetArrayLength() == 0)
+            {
+                throw Invalid($"steps[{index}].paths must be a non-empty array of strings.");
+            }
+
+            var paths = new List<string>(pathsElement.GetArrayLength());
+            for (var i = 0; i < pathsElement.GetArrayLength(); i++)
+            {
+                var entry = pathsElement[i];
+                if (entry.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(entry.GetString()))
+                {
+                    throw Invalid($"steps[{index}].paths[{i}] must be a non-empty string.");
+                }
+
+                paths.Add(entry.GetString()!);
+            }
+
+            return new ArmOpenFileOperation(paths[0], paths);
+        }
+
+        return new(RequireNonEmptyString(step, "path", index));
+    }
 
     private static ArmSaveFileOperation CompileArmSaveFile(JsonElement step, int index) => new(RequireNonEmptyString(step, "path", index));
 

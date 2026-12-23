@@ -5,12 +5,19 @@
     <RootNamespace>Graft.McpServer</RootNamespace>
     <AssemblyName>Graft.McpServer</AssemblyName>
     <Description>MCP host exposing Graft.Core (stdio transport).</Description>
-    <!-- Executable host, not a client library. -->
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>Graft.McpServer</PackageId>
+    <ToolCommandName>graft-mcp</ToolCommandName>
+    <!-- Tool packages embed dependencies under tools/ and do not emit a useful snupkg (NU5017). -->
+    <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
     <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Graft.McpServer.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Graft.Core\Graft.Core.csproj" />

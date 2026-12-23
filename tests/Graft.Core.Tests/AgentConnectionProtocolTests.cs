@@ -190,6 +190,235 @@ public sealed class AgentConnectionProtocolTests
         await server.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>
+    /// Cancelling a screenshot call mid-way through the binary follow-up frame faults the connection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent sends an OK screenshot response and only the 4-byte frame length prefix, then stalls
+    ///
+    /// Steps:
+    /// - Call ScreenshotAsync with a cancellation token that fires while reading the binary frame
+    /// - Call InvokeAsync afterward
+    ///
+    /// Expected:
+    /// - ScreenshotAsync throws OperationCanceledException
+    /// - The subsequent InvokeAsync fails fast with pipe.disconnected instead of reading leftover bytes
+    /// </remarks>
+    [Fact]
+    public async Task Screenshot_CancelledDuringBinaryFrame_FaultsConnection()
+    {
+        var pipeName = NewPipeName();
+        var server = RunFakeAgentAsync(
+            pipeName,
+            async (stream, request) =>
+            {
+                await JsonMessageCodec.WriteResponseAsync(
+                    stream,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = request.Id,
+                        Ok = true,
+                        Result = JsonMessageCodec.SerializeParams(new ScreenshotResult { Format = "png", ByteLength = 1024 }),
+                    }
+                );
+
+                // Write only the 4-byte length prefix so FrameIO.ReadAsync blocks mid-frame.
+                var prefix = new byte[FrameIO.LengthPrefixSize];
+                System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(prefix, 1024);
+                await stream.WriteAsync(prefix);
+                await stream.FlushAsync();
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        );
+
+        await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
+
+        using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(150)))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.ScreenshotAsync(cts.Token));
+        }
+
+        var next = await Assert.ThrowsAsync<GraftException>(() => connection.InvokeAsync("after"));
+        Assert.Equal(GraftErrorCodes.PipeDisconnected, next.Code);
+
+        await connection.DisposeAsync();
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
+    /// A pre-cancelled token rejects the call before writing without faulting the connection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent answers normal invoke requests with OK
+    ///
+    /// Steps:
+    /// - Call ScreenshotAsync with an already-cancelled CancellationToken
+    /// - Call InvokeAsync afterward with a live token
+    ///
+    /// Expected:
+    /// - First call throws OperationCanceledException
+    /// - Second call succeeds on the same connection
+    /// </remarks>
+    [Fact]
+    public async Task Screenshot_PreCancelledToken_DoesNotFaultConnection()
+    {
+        var pipeName = NewPipeName();
+        var server = RunFakeAgentAsync(
+            pipeName,
+            async (stream, request) =>
+            {
+                await JsonMessageCodec.WriteResponseAsync(
+                    stream,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = request.Id,
+                        Ok = true,
+                    }
+                );
+            }
+        );
+
+        await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.ScreenshotAsync(cts.Token));
+
+        await connection.InvokeAsync("after");
+
+        await connection.DisposeAsync();
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    /// <summary>
+    /// Cancelling a screenshot call before its JSON response arrives drains the stale response and binary frame on the next call.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent delays the screenshot response and its PNG frame, then answers the next invoke immediately
+    ///
+    /// Steps:
+    /// - Call ScreenshotAsync with a token cancelled before the response arrives
+    /// - Call InvokeAsync afterward
+    ///
+    /// Expected:
+    /// - ScreenshotAsync throws OperationCanceledException
+    /// - InvokeAsync drains both the stale response and its binary follow-up frame and succeeds
+    /// </remarks>
+    [Fact]
+    public async Task Screenshot_CancelledBeforeResponse_NextCallDrainsBinaryFollowUp()
+    {
+        var pipeName = NewPipeName();
+        var calls = 0;
+        var png = new byte[] { 1, 2, 3, 4 };
+        var server = RunFakeAgentAsync(
+            pipeName,
+            async (stream, request) =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    await Task.Delay(300);
+                    await JsonMessageCodec.WriteResponseAsync(
+                        stream,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = request.Id,
+                            Ok = true,
+                            Result = JsonMessageCodec.SerializeParams(new ScreenshotResult { Format = "png", ByteLength = png.Length }),
+                        }
+                    );
+                    await FrameIO.WriteAsync(stream, png);
+                    return;
+                }
+
+                await JsonMessageCodec.WriteResponseAsync(
+                    stream,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = request.Id,
+                        Ok = true,
+                    }
+                );
+            }
+        );
+
+        await using var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
+
+        using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100)))
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connection.ScreenshotAsync(cts.Token).WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+
+        await connection.InvokeAsync("after").WaitAsync(TimeSpan.FromSeconds(2));
+
+        await connection.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+        await server.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
+    /// <summary>
+    /// Concurrent DisposeAsync calls during a blocked RPC complete cleanly without deadlocking.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent accepts the handshake and never replies to the next request
+    ///
+    /// Steps:
+    /// - Start InvokeAsync("hung") without cancellation
+    /// - Invoke DisposeAsync concurrently from two tasks while the RPC is in flight
+    /// - Call InvokeAsync again after disposal completes
+    ///
+    /// Expected:
+    /// - Both DisposeAsync calls complete within the timeout
+    /// - The in-flight call exits with pipe.disconnected or ObjectDisposedException
+    /// - A subsequent call throws ObjectDisposedException
+    /// </remarks>
+    [Fact]
+    public async Task DisposeAsync_ConcurrentWithInFlightRpc_CompletesWithoutDeadlock()
+    {
+        var pipeName = NewPipeName();
+        var requestReceived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var serverRelease = new CancellationTokenSource();
+        var server = RunFakeAgentAsync(
+            pipeName,
+            async (_, _) =>
+            {
+                requestReceived.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, serverRelease.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Test finished.
+                }
+            }
+        );
+
+        var connection = await Application.ConnectAsync(pipeName, Token, TimeSpan.FromSeconds(5));
+        var inFlight = connection.InvokeAsync("hung");
+        await requestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var dispose1 = connection.DisposeAsync().AsTask();
+        var dispose2 = connection.DisposeAsync().AsTask();
+        await Task.WhenAll(dispose1, dispose2).WaitAsync(TimeSpan.FromSeconds(5));
+
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => inFlight.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(
+            ex is ObjectDisposedException || (ex is GraftException ge && ge.Code == GraftErrorCodes.PipeDisconnected),
+            $"Unexpected exception: {ex}"
+        );
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => connection.InvokeAsync("after"));
+
+        serverRelease.Cancel();
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private static string NewPipeName() => "graft-proto-" + Guid.NewGuid().ToString("N");
 
     /// <summary>
