@@ -180,6 +180,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
 - Actions that walk the tree, use a pattern, or take a screenshot are **marshalled to the UI dispatcher and waited on synchronously**.
   The action pipeline is serial
 - An action waits by default until it is actionable (visible, enabled, and hittable)
+- Opt-in stability and occlusion checks (issue #253): wire `waitForStable` samples element screen bounds across consecutive frames off the UI thread and optionally runs `VisualTreeHelper.HitTest` at the element center, failing with `element.notActionable` (`animating` or `occluded by <Type(id)>`) on timeout. Callers enable automatic pre-action checks via `WaitOptions.RequireStable` / `WaitOptions.RequireUnoccluded` or call `WaitForStableAsync` explicitly
 - Business expectations belong on an Expect step. Events first, otherwise polling
 - Default timeouts: 5s before an action / 10s for Expect / 30s for launch plus handshake (Options can override)
 - Wait / Expect live **on the Core side**. The agent sticks to atomic state reads and actions

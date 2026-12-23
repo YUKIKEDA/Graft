@@ -116,6 +116,16 @@ public static class ScenarioJson
         [ScenarioActions.ExpectValue] = Props("action", "automationId", "target", "value"),
         [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "target", "toolTip"),
         [ScenarioActions.WaitFor] = Props("action", "automationId", "target"),
+        [ScenarioActions.WaitForStable] = Props(
+            "action",
+            "automationId",
+            "checkOcclusion",
+            "frameIntervalMs",
+            "stableFrames",
+            "target",
+            "timeoutMs",
+            "tolerance"
+        ),
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
         [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "target"),
         [ScenarioActions.ExpectNoBindingErrors] = Props("action"),
@@ -134,7 +144,7 @@ public static class ScenarioJson
         [ScenarioActions.SetWindowState] = Props("action", "state", "windowId"),
         [ScenarioActions.WaitForWindow] = Props("action", "automationId", "switchTo", "title"),
         [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "title"),
-        [ScenarioActions.ArmOpenFile] = Props("action", "path"),
+        [ScenarioActions.ArmOpenFile] = Props("action", "path", "paths"),
         [ScenarioActions.ArmOpenFileCancel] = Props("action"),
         [ScenarioActions.ArmSaveFile] = Props("action", "path"),
         [ScenarioActions.ArmSaveFileCancel] = Props("action"),
@@ -328,6 +338,7 @@ public static class ScenarioJson
             ScenarioActions.ExpectValue => CompileExpectValue(step, index),
             ScenarioActions.ExpectToolTip => CompileExpectToolTip(step, index),
             ScenarioActions.WaitFor => CompileWaitFor(step, index),
+            ScenarioActions.WaitForStable => CompileWaitForStable(step, index),
             ScenarioActions.ExpectGone => CompileExpectGone(step, index),
             ScenarioActions.ExpectCount => CompileExpectCount(step, index),
             ScenarioActions.ExpectNoBindingErrors => new ExpectNoBindingErrorsOperation(),
@@ -388,6 +399,11 @@ public static class ScenarioJson
             {
                 throw Invalid($"steps[{index}].timeoutSeconds is out of range.");
             }
+
+            if (timeout <= TimeSpan.Zero || timeout > AgentConnection.MaxTimeout)
+            {
+                throw Invalid($"steps[{index}].timeoutSeconds is out of range.");
+            }
         }
 
         string? workingDirectory = null;
@@ -431,6 +447,16 @@ public static class ScenarioJson
         int? initialWindowHeight = TryReadPositiveOptionalInt(step, "initialWindowHeight", index);
         int? initialWindowX = TryReadOptionalInt(step, "initialWindowX", index);
         int? initialWindowY = TryReadOptionalInt(step, "initialWindowY", index);
+
+        if ((initialWindowWidth is null) != (initialWindowHeight is null))
+        {
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowWidth' and 'initialWindowHeight' when either is set.");
+        }
+
+        if ((initialWindowX is null) != (initialWindowY is null))
+        {
+            throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when either is set.");
+        }
 
         return new LaunchOperation(
             appPath,
@@ -490,7 +516,7 @@ public static class ScenarioJson
     private static ClickAtOperation CompileClickAt(JsonElement step, int index)
     {
         var automationId = RequireTarget(step, index);
-        return new ClickAtOperation(automationId, RequireNumber(step, "offsetX", index), RequireNumber(step, "offsetY", index));
+        return new ClickAtOperation(automationId, RequireFiniteNumber(step, "offsetX", index), RequireFiniteNumber(step, "offsetY", index));
     }
 
     private static WheelOperation CompileWheel(JsonElement step, int index)
@@ -577,6 +603,37 @@ public static class ScenarioJson
         return new WheelHumanOperation(target, delta, steps, intervalMs, moveDurationMs);
     }
 
+    private static WaitForStableOperation CompileWaitForStable(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var stableFrames = TryReadOptionalInt(step, "stableFrames", index);
+        if (stableFrames is < 2)
+        {
+            throw Invalid($"steps[{index}].stableFrames must be an integer >= 2.");
+        }
+
+        var frameIntervalMs = TryReadNonNegativeOptionalInt(step, "frameIntervalMs", index);
+        var timeoutMs = TryReadPositiveOptionalInt(step, "timeoutMs", index);
+        var checkOcclusion = false;
+        if (step.TryGetProperty("checkOcclusion", out var checkElement))
+        {
+            if (checkElement.ValueKind != JsonValueKind.True && checkElement.ValueKind != JsonValueKind.False)
+            {
+                throw Invalid($"steps[{index}].checkOcclusion must be a boolean.");
+            }
+
+            checkOcclusion = checkElement.GetBoolean();
+        }
+
+        var tolerance = TryReadFiniteDouble(step, "tolerance", index);
+        if (tolerance is < 0)
+        {
+            throw Invalid($"steps[{index}].tolerance must be non-negative.");
+        }
+
+        return new WaitForStableOperation(target, stableFrames, frameIntervalMs, timeoutMs, checkOcclusion, tolerance);
+    }
+
     private static int? TryReadNonNegativeOptionalInt(JsonElement step, string propertyName, int index)
     {
         var value = TryReadOptionalInt(step, propertyName, index);
@@ -650,7 +707,12 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] typeHuman requires string property 'text'.");
         }
 
-        if (!step.TryGetProperty("delayMs", out var delayElement) || !delayElement.TryGetInt32(out var delayMs) || delayMs < 0)
+        if (
+            !step.TryGetProperty("delayMs", out var delayElement)
+            || delayElement.ValueKind != JsonValueKind.Number
+            || !delayElement.TryGetInt32(out var delayMs)
+            || delayMs < 0
+        )
         {
             throw Invalid($"steps[{index}] typeHuman requires non-negative integer property 'delayMs'.");
         }
@@ -956,36 +1018,29 @@ public static class ScenarioJson
 
     private static (int? Column, string? ColumnKey) RequireColumnOrColumnKey(JsonElement step, int index, string action)
     {
-        int? column = null;
-        if (step.TryGetProperty("column", out var columnElement))
+        var hasColumn = step.TryGetProperty("column", out var columnElement);
+        var hasKey = step.TryGetProperty("columnKey", out var columnKeyElement);
+        if (hasColumn == hasKey)
+        {
+            throw Invalid($"steps[{index}] {action} requires exactly one of 'column' or 'columnKey'.");
+        }
+
+        if (hasColumn)
         {
             if (columnElement.ValueKind != JsonValueKind.Number || !columnElement.TryGetInt32(out var columnValue) || columnValue < 0)
             {
                 throw Invalid($"steps[{index}] {action}.column must be a non-negative integer.");
             }
 
-            column = columnValue;
+            return (columnValue, null);
         }
 
-        string? columnKey = null;
-        if (step.TryGetProperty("columnKey", out var columnKeyElement))
+        if (columnKeyElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(columnKeyElement.GetString()))
         {
-            if (columnKeyElement.ValueKind != JsonValueKind.String)
-            {
-                throw Invalid($"steps[{index}] {action}.columnKey must be a string.");
-            }
-
-            columnKey = columnKeyElement.GetString();
+            throw Invalid($"steps[{index}] {action}.columnKey must be a non-empty string.");
         }
 
-        var hasColumn = column is not null;
-        var hasKey = !string.IsNullOrWhiteSpace(columnKey);
-        if (hasColumn == hasKey)
-        {
-            throw Invalid($"steps[{index}] {action} requires exactly one of 'column' or 'columnKey'.");
-        }
-
-        return (column, hasKey ? columnKey : null);
+        return (null, columnKeyElement.GetString());
     }
 
     private static int RequireNonNegativeInt(JsonElement step, string propertyName, int index)
@@ -1142,7 +1197,14 @@ public static class ScenarioJson
 
     private static ArmOpenFileOperation CompileArmOpenFile(JsonElement step, int index)
     {
-        if (step.TryGetProperty("paths", out var pathsElement))
+        var hasPath = step.TryGetProperty("path", out _);
+        var hasPaths = step.TryGetProperty("paths", out var pathsElement);
+        if (hasPath == hasPaths)
+        {
+            throw Invalid($"steps[{index}] armOpenFile requires exactly one of 'path' or 'paths'.");
+        }
+
+        if (hasPaths)
         {
             if (pathsElement.ValueKind != JsonValueKind.Array || pathsElement.GetArrayLength() == 0)
             {
@@ -1212,19 +1274,9 @@ public static class ScenarioJson
         return element.GetBoolean();
     }
 
-    private static double RequireNumber(JsonElement step, string propertyName, int index)
-    {
-        if (!step.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var value))
-        {
-            throw Invalid($"steps[{index}] requires number property '{propertyName}'.");
-        }
-
-        return value;
-    }
-
     private static int RequireInt(JsonElement step, string propertyName, int index)
     {
-        if (!step.TryGetProperty(propertyName, out var element) || !element.TryGetInt32(out var value))
+        if (!step.TryGetProperty(propertyName, out var element) || element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value))
         {
             throw Invalid($"steps[{index}] requires integer property '{propertyName}'.");
         }

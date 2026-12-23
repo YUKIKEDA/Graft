@@ -37,8 +37,14 @@ internal static class RecordingServices
                 DataGridOperator = new GridFake(),
                 WindowCatalog = new WindowFake(),
                 AppDiagnostics = new AppDiagnosticsFake(),
+                ActionabilityChecker = new ActionabilityFake(),
             }
         );
+    }
+
+    private sealed class ActionabilityFake : IActionabilityChecker
+    {
+        public void WaitForStable(ElementSelector selector, ActionabilityCheckOptions options) { }
     }
 
     private sealed class ScreenshotFake : IScreenshotProvider

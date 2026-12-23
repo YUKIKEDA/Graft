@@ -57,6 +57,7 @@ public static class WpfGraft
                     ElementExpander = new WpfElementExpander(resolver),
                     ElementCellAccessor = new WpfDataGridCellAccessor(resolver),
                     DataGridOperator = new WpfDataGridOperator(resolver),
+                    ActionabilityChecker = new WpfActionabilityChecker(resolver),
                 }
             );
             _registered = true;

@@ -326,6 +326,21 @@ public static class ScenarioRunner
                         await session!.GetBy(waitFor.Target).WaitForAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
+                    case WaitForStableOperation waitForStable:
+                        EnsureSession(session);
+                        await session!
+                            .GetBy(waitForStable.Target)
+                            .WaitForStableAsync(
+                                waitForStable.StableFrames,
+                                waitForStable.FrameIntervalMs is { } fi ? TimeSpan.FromMilliseconds(fi) : null,
+                                waitForStable.CheckOcclusion,
+                                waitForStable.Tolerance,
+                                waitForStable.TimeoutMs is { } tm ? TimeSpan.FromMilliseconds(tm) : null,
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false);
+                        break;
+
                     case ExpectGoneOperation expectGone:
                         EnsureSession(session);
                         await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
