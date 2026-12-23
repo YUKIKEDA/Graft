@@ -41,6 +41,15 @@ internal sealed class WpfElementKeySender : IElementKeySender
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman delay must be zero or positive.");
         }
 
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"WPF Application.Current is not available; cannot {ProtocolMethods.TypeHuman}."
+            );
+        }
+
         FrameworkElement element = null!;
         RunOnUiThread(
             () =>
@@ -52,16 +61,54 @@ internal sealed class WpfElementKeySender : IElementKeySender
         );
 
         var started = false;
-        foreach (var rune in text.EnumerateRunes())
+        var shutdownToken = Agent.ShutdownToken;
+        foreach (var piece in EnumerateTypeHumanPieces(text))
         {
+            if (shutdownToken.IsCancellationRequested)
+            {
+                throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+            }
+
             if (started && delay > TimeSpan.Zero)
             {
-                Thread.Sleep(delay);
+                if (shutdownToken.CanBeCanceled && !dispatcher.CheckAccess())
+                {
+                    if (shutdownToken.WaitHandle.WaitOne(delay))
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+                    }
+                }
+                else
+                {
+                    WpfDispatch.Delay(dispatcher, delay);
+                    if (shutdownToken.IsCancellationRequested)
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+                    }
+                }
             }
 
             started = true;
-            var piece = rune.ToString();
-            RunOnUiThread(() => WpfInputInjection.TypeIntoFocused(element, piece), ProtocolMethods.TypeHuman);
+            RunOnUiThread(
+                () =>
+                {
+                    if (!element.IsLoaded || !element.IsEnabled || !WpfElementResolve.IsEffectivelyVisible(element))
+                    {
+                        throw new ElementActionException(
+                            GraftErrorCodes.ElementNotActionable,
+                            "typeHuman target element is no longer loaded, enabled, or visible."
+                        );
+                    }
+
+                    if (!element.IsKeyboardFocusWithin && !element.IsFocused)
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ElementNotActionable, "typeHuman target element lost keyboard focus.");
+                    }
+
+                    WpfInputInjection.TypeIntoFocused(element, piece);
+                },
+                ProtocolMethods.TypeHuman
+            );
         }
     }
 
@@ -71,6 +118,18 @@ internal sealed class WpfElementKeySender : IElementKeySender
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(keys);
         RunOnUiThread(() => PressKeysOnUiThread(selector, keys), ProtocolMethods.PressKeys);
+    }
+
+    /// <summary>
+    /// Yields rune-sized pieces for <see cref="TypeHuman"/> after normalizing CRLF sequences to LF so each line ending emits one Return key press.
+    /// </summary>
+    internal static IEnumerable<string> EnumerateTypeHumanPieces(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+        foreach (var rune in normalized.EnumerateRunes())
+        {
+            yield return rune.ToString();
+        }
     }
 
     private static void RunOnUiThread(Action action, string operation)

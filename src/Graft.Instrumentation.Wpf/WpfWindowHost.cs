@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Threading;
+using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Windows;
 using Graft.Protocol;
@@ -23,6 +24,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
     private readonly Dictionary<int, Window> _windowsById = new();
     private int _nextId = 1;
     private Window? _target;
+    private int? _targetWindowId;
 
     /// <inheritdoc />
     public ListWindowsResult ListWindows() =>
@@ -55,6 +57,31 @@ internal sealed class WpfWindowHost : IWindowCatalog
             }
 
             _target = window;
+            _targetWindowId = windowId;
+        });
+
+    /// <inheritdoc />
+    public void ResizeWindow(int? windowId, double width, double height) =>
+        InvokeOnUi(() =>
+        {
+            var window = ResolveWindow_NoLock(windowId);
+            ApplyResize(window, width, height);
+        });
+
+    /// <inheritdoc />
+    public void MoveWindow(int? windowId, double left, double top) =>
+        InvokeOnUi(() =>
+        {
+            var window = ResolveWindow_NoLock(windowId);
+            ApplyMove(window, left, top);
+        });
+
+    /// <inheritdoc />
+    public void SetWindowState(int? windowId, string state) =>
+        InvokeOnUi(() =>
+        {
+            var window = ResolveWindow_NoLock(windowId);
+            ApplyWindowState(window, state);
         });
 
     /// <summary>
@@ -64,30 +91,123 @@ internal sealed class WpfWindowHost : IWindowCatalog
         InvokeOnUi(() =>
         {
             PruneClosed_NoLock();
-            if (_target is not null && Application.Current.Windows.OfType<Window>().Contains(_target))
-            {
-                return _target;
-            }
-
-            var main =
-                Application.Current?.MainWindow ?? throw new ElementResolveException(GraftErrorCodes.WindowNotFound, "Main window was not found.");
-            EnsureId_NoLock(main);
-            _target = main;
-            return main;
+            return ResolveTarget_NoLock();
         });
+
+    /// <summary>
+    /// Applies a DIP resize on a WPF window (restoring from non-normal state first), updates layout, and pumps idle.
+    /// </summary>
+    internal static void ApplyResize(Window window, double width, double height)
+    {
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "Window width must be a positive finite number.");
+        }
+
+        if (!double.IsFinite(height) || height <= 0)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "Window height must be a positive finite number.");
+        }
+
+        if (window.WindowState != WindowState.Normal)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Width = width;
+        window.Height = height;
+        window.UpdateLayout();
+        WpfDispatch.Idle(window);
+    }
+
+    /// <summary>
+    /// Applies a DIP move on a WPF window (restoring from non-normal state first), updates layout, and pumps idle.
+    /// </summary>
+    internal static void ApplyMove(Window window, double left, double top)
+    {
+        if (!double.IsFinite(left))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "Window left coordinate must be a finite number.");
+        }
+
+        if (!double.IsFinite(top))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "Window top coordinate must be a finite number.");
+        }
+
+        if (window.WindowState != WindowState.Normal)
+        {
+            window.WindowState = WindowState.Normal;
+        }
+
+        window.Left = left;
+        window.Top = top;
+        window.UpdateLayout();
+        WpfDispatch.Idle(window);
+    }
+
+    /// <summary>
+    /// Applies a wire window state name on a WPF window and pumps idle.
+    /// </summary>
+    internal static void ApplyWindowState(Window window, string state)
+    {
+        var targetState = state switch
+        {
+            WindowStates.Normal => WindowState.Normal,
+            WindowStates.Minimized => WindowState.Minimized,
+            WindowStates.Maximized => WindowState.Maximized,
+            _ => throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"Window state must be one of: {string.Join(", ", WindowStates.All)}."
+            ),
+        };
+
+        window.WindowState = targetState;
+        if (targetState != WindowState.Minimized)
+        {
+            window.UpdateLayout();
+        }
+
+        WpfDispatch.Idle(window);
+    }
+
+    private Window ResolveWindow_NoLock(int? windowId)
+    {
+        PruneClosed_NoLock();
+        if (windowId is null)
+        {
+            return ResolveTarget_NoLock();
+        }
+
+        if (!_windowsById.TryGetValue(windowId.Value, out var window))
+        {
+            throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Window id {windowId.Value} was not found.");
+        }
+
+        return window;
+    }
+
+    private Window ResolveTarget_NoLock()
+    {
+        if (_target is not null && Application.Current.Windows.OfType<Window>().Contains(_target))
+        {
+            return _target;
+        }
+
+        if (_targetWindowId is int closedId)
+        {
+            throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Target window id {closedId} was closed or is no longer available.");
+        }
+
+        var main = Application.Current?.MainWindow ?? throw new ElementResolveException(GraftErrorCodes.WindowNotFound, "Main window was not found.");
+        EnsureId_NoLock(main);
+        _target = main;
+        return main;
+    }
 
     private T InvokeOnUi<T>(Func<T> action)
     {
         var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
-
-        if (dispatcher.CheckAccess())
-        {
-            lock (_gate)
-            {
-                return action();
-            }
-        }
-
         return dispatcher.InvokeWithTimeout(() =>
         {
             lock (_gate)

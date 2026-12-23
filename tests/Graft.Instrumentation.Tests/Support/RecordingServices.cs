@@ -139,5 +139,11 @@ internal static class RecordingServices
         public ListWindowsResult ListWindows() => new() { Windows = Array.Empty<WindowInfo>() };
 
         public void SwitchWindow(int windowId) { }
+
+        public void ResizeWindow(int? windowId, double width, double height) { }
+
+        public void MoveWindow(int? windowId, double left, double top) { }
+
+        public void SetWindowState(int? windowId, string state) { }
     }
 }

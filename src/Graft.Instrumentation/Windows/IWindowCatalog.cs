@@ -20,6 +20,29 @@ public interface IWindowCatalog
     /// </summary>
     /// <param name="windowId">Session-local window id from <see cref="ListWindows"/>.</param>
     void SwitchWindow(int windowId);
+
+    /// <summary>
+    /// Resizes a window to the specified dimensions in device-independent pixels.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    void ResizeWindow(int? windowId, double width, double height);
+
+    /// <summary>
+    /// Moves a window to the specified coordinates in device-independent pixels.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    void MoveWindow(int? windowId, double left, double top);
+
+    /// <summary>
+    /// Sets a window's state (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>).
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="state">Target window state name from <see cref="WindowStates"/>.</param>
+    void SetWindowState(int? windowId, string state);
 }
 
 #endif

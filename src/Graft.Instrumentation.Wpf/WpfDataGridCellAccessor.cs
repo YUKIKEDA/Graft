@@ -95,8 +95,8 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             );
         }
 
-        var columnIndex = ResolveGridViewColumnIndex(listView, gridView, column, columnKey);
-        EnsureListItemsIndex(listView, row);
+        var columnIndex = WpfDataGridCells.ResolveGridViewColumnIndex(listView, gridView, column, columnKey);
+        WpfDataGridCells.EnsureItemsIndex(listView, row);
         _ = WpfElementScroller.ScrollListItem(listView, row);
         listView.UpdateLayout();
         WpfDispatch.Idle(listView);
@@ -555,73 +555,6 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
                 $"getCellText/setCellValue requires a DataGrid or ListView (got {resolved.Target.GetType().Name})."
             ),
         };
-    }
-
-    private static int ResolveGridViewColumnIndex(ListView listView, GridView gridView, int? column, string? columnKey)
-    {
-        var hasColumn = column is not null;
-        var hasKey = !string.IsNullOrWhiteSpace(columnKey);
-        if (hasColumn == hasKey)
-        {
-            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "Exactly one of params.column or params.columnKey is required.");
-        }
-
-        if (hasColumn)
-        {
-            var index = column!.Value;
-            if (index < 0)
-            {
-                throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.column must be >= 0.");
-            }
-
-            if (index >= gridView.Columns.Count)
-            {
-                throw new ElementActionException(
-                    GraftErrorCodes.ElementNotFound,
-                    $"Column index {index} is out of range (count={gridView.Columns.Count})."
-                );
-            }
-
-            return index;
-        }
-
-        var key = columnKey!.Trim();
-        var matches = new List<int>();
-        for (var i = 0; i < gridView.Columns.Count; i++)
-        {
-            if (string.Equals(WpfDataGridCells.GetGridViewColumnHeaderText(listView, gridView.Columns[i]), key, StringComparison.Ordinal))
-            {
-                matches.Add(i);
-            }
-        }
-
-        if (matches.Count == 0)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No GridView column Header matched columnKey '{key}'.");
-        }
-
-        if (matches.Count > 1)
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ElementAmbiguous,
-                $"Multiple GridView columns matched columnKey '{key}' ({matches.Count})."
-            );
-        }
-
-        return matches[0];
-    }
-
-    private static void EnsureListItemsIndex(ItemsControl itemsControl, int row)
-    {
-        if (row < 0)
-        {
-            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "params.row must be >= 0.");
-        }
-
-        if (row >= itemsControl.Items.Count)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"Row index {row} is out of range (count={itemsControl.Items.Count}).");
-        }
     }
 
     private static bool TryParseCheckBoxValue(string value, out bool? isChecked)

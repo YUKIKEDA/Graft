@@ -45,6 +45,11 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Maximum timeout accepted by <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> (<c>uint.MaxValue - 1</c> ms).
+    /// </summary>
+    internal static readonly TimeSpan MaxTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>
     /// Connects to the agent pipe and completes Handshake.
     /// </summary>
     /// <param name="pipeName">Named pipe name (<c>GRAFT_PIPE_NAME</c>).</param>
@@ -62,9 +67,13 @@ public sealed partial class AgentConnection : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        if (timeout <= TimeSpan.Zero)
+        if (timeout <= TimeSpan.Zero || timeout > MaxTimeout)
         {
-            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Timeout must be positive.");
+            throw new ArgumentOutOfRangeException(
+                nameof(timeout),
+                timeout,
+                "Timeout must be positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -636,7 +645,8 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
     /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
     /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
-    /// <param name="tolerance">Optional maximum allowed bounds delta.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
     public async Task WaitForStableAsync(
@@ -646,6 +656,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
         int? timeoutMs = null,
         bool checkOcclusion = false,
         double? tolerance = null,
+        bool checkStability = true,
         CancellationToken cancellationToken = default
     )
     {
@@ -685,6 +696,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                                 StableFrames = stableFrames,
                                 FrameIntervalMs = frameIntervalMs,
                                 TimeoutMs = timeoutMs,
+                                CheckStability = checkStability,
                                 CheckOcclusion = checkOcclusion,
                                 Tolerance = tolerance,
                             },
@@ -1431,6 +1443,129 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>resizeWindow</c> to resize a window in device-independent pixels.
+    /// </summary>
+    /// <param name="width">Positive target width in DIP.</param>
+    /// <param name="height">Positive target height in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the resize finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive or finite.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ResizeWindowAsync(double width, double height, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(width) || width <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "Width must be a positive finite number.");
+        }
+
+        if (!double.IsFinite(height) || height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), height, "Height must be a positive finite number.");
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ResizeWindow,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new ResizeWindowParams
+                        {
+                            WindowId = windowId,
+                            Width = width,
+                            Height = height,
+                        }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "resizeWindow failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>moveWindow</c> to move a window in device-independent pixels.
+    /// </summary>
+    /// <param name="left">Target left edge coordinate in DIP.</param>
+    /// <param name="top">Target top edge coordinate in DIP.</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the move finishes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="left"/> or <paramref name="top"/> is not finite.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task MoveWindowAsync(double left, double top, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        if (!double.IsFinite(left))
+        {
+            throw new ArgumentOutOfRangeException(nameof(left), left, "Left must be a finite number.");
+        }
+
+        if (!double.IsFinite(top))
+        {
+            throw new ArgumentOutOfRangeException(nameof(top), top, "Top must be a finite number.");
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.MoveWindow,
+                    Params = JsonMessageCodec.SerializeParams(
+                        new MoveWindowParams
+                        {
+                            WindowId = windowId,
+                            Left = left,
+                            Top = top,
+                        }
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "moveWindow failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>setWindowState</c> to change a window's state.
+    /// </summary>
+    /// <param name="state">Target window state (<c>"normal"</c>, <c>"minimized"</c>, or <c>"maximized"</c>).</param>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the state change finishes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="state"/> is not a valid window state.</exception>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task SetWindowStateAsync(string state, int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(state);
+        if (!WindowStates.IsValid(state))
+        {
+            throw new ArgumentException($"State must be one of: {string.Join(", ", WindowStates.All)}.", nameof(state));
+        }
+
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.SetWindowState,
+                    Params = JsonMessageCodec.SerializeParams(new SetWindowStateParams { WindowId = windowId, State = state }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "setWindowState failed.");
+    }
+
+    /// <summary>
     /// Calls <c>invokeOpeningWindow</c> (non-blocking UI invoke for dialogs that may open).
     /// </summary>
     /// <param name="target">Target automation id.</param>
@@ -1731,7 +1866,21 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <returns>Screenshot meta and PNG bytes.</returns>
     /// <exception cref="GraftException">RPC failed or frame mismatch.</exception>
     public Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotAsync(SelectorQuery? target, CancellationToken cancellationToken = default) =>
-        ScreenshotCoreAsync(target, runtimeId: null, cancellationToken);
+        ScreenshotCoreAsync(target, runtimeId: null, options: null, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>screenshot</c> with optional element clip, atomic target bounds measurement, padding crop, and background fill.
+    /// </summary>
+    /// <param name="target">Optional element selector. Null captures the target window.</param>
+    /// <param name="options">Optional capture options.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Screenshot meta and PNG bytes.</returns>
+    /// <exception cref="GraftException">RPC failed or frame mismatch.</exception>
+    public Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotAsync(
+        SelectorQuery? target,
+        ScreenshotCaptureOptions? options,
+        CancellationToken cancellationToken = default
+    ) => ScreenshotCoreAsync(target, runtimeId: null, options, cancellationToken);
 
     /// <summary>
     /// Calls <c>screenshot</c> for the target window, or an element clip when a selector is given.
@@ -1749,6 +1898,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
         ScreenshotCoreAsync(
             string.IsNullOrWhiteSpace(automationId) ? null : new SelectorQuery { AutomationId = automationId },
             runtimeId,
+            options: null,
             cancellationToken
         );
 
@@ -1791,18 +1941,61 @@ public sealed partial class AgentConnection : IAsyncDisposable
     private async Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotCoreAsync(
         SelectorQuery? target,
         int? runtimeId,
+        ScreenshotCaptureOptions? options,
         CancellationToken cancellationToken
     )
     {
         ThrowIfDisposed();
 
+        var hasOptions =
+            options is not null
+            && (options.Targets is { Count: > 0 } || options.PaddingPx is not null || !string.IsNullOrWhiteSpace(options.Background));
+
         JsonElement? paramsElement = null;
-        if (target?.HasCriterion == true || runtimeId is not null)
+        if (target?.HasCriterion == true || runtimeId is not null || hasOptions)
         {
-            var holder = ApplyTarget(new ElementTargetParams(), target ?? new SelectorQuery());
+            var holder = new ScreenshotParams();
+            if (target?.HasCriterion == true)
+            {
+                ApplyTarget(holder, target);
+            }
+
             if (runtimeId is not null)
             {
                 holder.RuntimeId = runtimeId;
+            }
+
+            if (options is not null)
+            {
+                if (options.PaddingPx is < 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(options), options.PaddingPx, "PaddingPx must be non-negative.");
+                }
+
+                if (!ScreenshotBackground.TryNormalize(options.Background, out var background))
+                {
+                    throw new ArgumentException(
+                        $"Background must be '{ScreenshotBackground.Transparent}', '{ScreenshotBackground.Theme}', or '{ScreenshotBackground.White}'.",
+                        nameof(options)
+                    );
+                }
+
+                holder.PaddingPx = options.PaddingPx;
+                holder.Background = background;
+                if (options.Targets is { Count: > 0 } targets)
+                {
+                    holder.Targets = targets
+                        .Select(entry => new ScreenshotTargetParams
+                        {
+                            Id = entry.Id,
+                            AutomationId = entry.Selector.AutomationId,
+                            Name = entry.Selector.Name,
+                            ControlType = entry.Selector.ControlType,
+                            NearAutomationId = entry.Selector.NearAutomationId,
+                            Nth = entry.Selector.Nth,
+                        })
+                        .ToList();
+                }
             }
 
             paramsElement = JsonMessageCodec.SerializeParams(holder);

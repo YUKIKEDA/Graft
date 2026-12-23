@@ -15,6 +15,8 @@ public static class Agent
 {
 #if GRAFT_TEST
     private static readonly object Sync = new();
+    private static readonly object LifecycleSync = new();
+    private static readonly AsyncLocal<CancellationToken> CurrentShutdownToken = new();
 
     private static AgentBackend? _backend;
     private static AgentSession? _current;
@@ -32,6 +34,11 @@ public static class Agent
             }
         }
     }
+
+    /// <summary>
+    /// Gets the cancellation token signaled when the active pipe server begins shutting down during a dispatched request.
+    /// </summary>
+    public static CancellationToken ShutdownToken => CurrentShutdownToken.Value;
 
     /// <summary>
     /// Gets the backend passed to <see cref="Use"/>, or <see langword="null"/> when none is registered.
@@ -123,12 +130,25 @@ public static class Agent
             throw new InvalidOperationException($"{GraftEnvironment.ConnectToken} is required when {GraftEnvironment.Enable}=1.");
         }
 
-        lock (Sync)
+        lock (LifecycleSync)
         {
-            var previous = _current;
-            _current = null;
+            AgentSession? previous;
+            AgentBackend? backend;
+            lock (Sync)
+            {
+                previous = _current;
+                _current = null;
+                backend = _backend;
+            }
+
+            // Dispose outside Sync so shutdown callbacks reading Current/Backend/IsRunning cannot block for up to 5s.
             previous?.Dispose();
-            _current = new AgentSession(pipeName, token, _backend);
+
+            var session = new AgentSession(pipeName, token, backend);
+            lock (Sync)
+            {
+                _current = session;
+            }
         }
     }
 
@@ -137,10 +157,15 @@ public static class Agent
     /// </summary>
     public static void Stop()
     {
-        lock (Sync)
+        lock (LifecycleSync)
         {
-            var previous = _current;
-            _current = null;
+            AgentSession? previous;
+            lock (Sync)
+            {
+                previous = _current;
+                _current = null;
+            }
+
             previous?.Dispose();
         }
 
@@ -156,6 +181,18 @@ public static class Agent
         DialogArm.SaveFile.Reset();
         DialogArm.OpenFolder.Reset();
         MessageBoxArm.Reset();
+    }
+
+    internal static IDisposable PushShutdownToken(CancellationToken token)
+    {
+        var previous = CurrentShutdownToken.Value;
+        CurrentShutdownToken.Value = token;
+        return new ShutdownTokenScope(previous);
+    }
+
+    private sealed class ShutdownTokenScope(CancellationToken previous) : IDisposable
+    {
+        public void Dispose() => CurrentShutdownToken.Value = previous;
     }
 #endif
 }

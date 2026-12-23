@@ -137,6 +137,9 @@ public static class FailureSteps
     /// <summary>Wait until element is gone / not visible failed or timed out.</summary>
     public const string ExpectGone = "expectGone";
 
+    /// <summary>Expect on matching element count failed or timed out.</summary>
+    public const string ExpectCount = "expectCount";
+
     /// <summary>getCellText action failed.</summary>
     public const string GetCellText = ProtocolMethods.GetCellText;
 
@@ -190,6 +193,15 @@ public static class FailureSteps
 
     /// <summary>switchWindow failed.</summary>
     public const string SwitchWindow = ProtocolMethods.SwitchWindow;
+
+    /// <summary>resizeWindow failed.</summary>
+    public const string ResizeWindow = ProtocolMethods.ResizeWindow;
+
+    /// <summary>moveWindow failed.</summary>
+    public const string MoveWindow = ProtocolMethods.MoveWindow;
+
+    /// <summary>setWindowState failed.</summary>
+    public const string SetWindowState = ProtocolMethods.SetWindowState;
 
     /// <summary>Wait for a window timed out or failed.</summary>
     public const string WaitForWindow = "waitForWindow";

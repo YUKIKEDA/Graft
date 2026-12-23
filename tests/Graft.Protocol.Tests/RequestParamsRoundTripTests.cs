@@ -26,12 +26,46 @@ public sealed class RequestParamsRoundTripTests
     [Fact]
     public void EachParamsType_RoundTrip_PreservesJson()
     {
-        AssertRoundTrip(new HandshakeParams { Token = "abc" }, "token");
-        AssertRoundTrip(new GetTreeParams { Depth = 25, MaxNodes = 2000 }, "maxNodes");
-        AssertRoundTrip(new EmptyParams(), "{}");
-        AssertRoundTrip(new WindowIdParams { WindowId = 3 }, "windowId");
-        AssertRoundTrip(new ElementTargetParams { AutomationId = "Button", RuntimeId = 4 }, "runtimeId");
-        AssertRoundTrip(new DragParams { AutomationId = "From", ToAutomationId = "To" }, "toAutomationId");
+        var covered = new HashSet<Type>();
+
+        AssertRoundTrip(new HandshakeParams { Token = "abc" }, "token", covered);
+        AssertRoundTrip(new GetTreeParams { Depth = 25, MaxNodes = 2000 }, "maxNodes", covered);
+        AssertRoundTrip(new EmptyParams(), "{}", covered);
+        AssertRoundTrip(new WindowIdParams { WindowId = 3 }, "windowId", covered);
+        AssertRoundTrip(
+            new ResizeWindowParams
+            {
+                WindowId = 3,
+                Width = 1024,
+                Height = 768,
+            },
+            "width",
+            covered
+        );
+        AssertRoundTrip(
+            new MoveWindowParams
+            {
+                WindowId = 3,
+                Left = 40,
+                Top = 20,
+            },
+            "left",
+            covered
+        );
+        AssertRoundTrip(new SetWindowStateParams { WindowId = 3, State = WindowStates.Maximized }, "state", covered);
+        AssertRoundTrip(new ElementTargetParams { AutomationId = "Button", RuntimeId = 4 }, "runtimeId", covered);
+        AssertRoundTrip(
+            new ScreenshotParams
+            {
+                AutomationId = "Panel",
+                PaddingPx = 8,
+                Background = ScreenshotBackground.Theme,
+                Targets = [new ScreenshotTargetParams { Id = "ok", AutomationId = "OkButton" }],
+            },
+            "paddingPx",
+            covered
+        );
+        AssertRoundTrip(new DragParams { AutomationId = "From", ToAutomationId = "To" }, "toAutomationId", covered);
         AssertRoundTrip(
             new ClickAtParams
             {
@@ -39,9 +73,10 @@ public sealed class RequestParamsRoundTripTests
                 OffsetX = 1.5,
                 OffsetY = -2,
             },
-            "offsetX"
+            "offsetX",
+            covered
         );
-        AssertRoundTrip(new WheelParams { AutomationId = "List", Delta = 120 }, "delta");
+        AssertRoundTrip(new WheelParams { AutomationId = "List", Delta = 120 }, "delta", covered);
         AssertRoundTrip(
             new MoveHumanParams
             {
@@ -53,7 +88,8 @@ public sealed class RequestParamsRoundTripTests
                 Easing = MouseEasings.EaseInOut,
                 Curvature = 0.2,
             },
-            "curvature"
+            "curvature",
+            covered
         );
         AssertRoundTrip(
             new ClickHumanParams
@@ -65,7 +101,8 @@ public sealed class RequestParamsRoundTripTests
                 Button = MouseButtons.Right,
                 PressMs = 55,
             },
-            "pressMs"
+            "pressMs",
+            covered
         );
         AssertRoundTrip(
             new DoubleClickHumanParams
@@ -75,7 +112,8 @@ public sealed class RequestParamsRoundTripTests
                 PressMs = 45,
                 IntervalMs = 85,
             },
-            "intervalMs"
+            "intervalMs",
+            covered
         );
         AssertRoundTrip(
             new DragHumanParams
@@ -89,7 +127,8 @@ public sealed class RequestParamsRoundTripTests
                 Easing = MouseEasings.EaseInOut,
                 Curvature = -0.15,
             },
-            "moveDurationMs"
+            "moveDurationMs",
+            covered
         );
         AssertRoundTrip(
             new WheelHumanParams
@@ -100,7 +139,8 @@ public sealed class RequestParamsRoundTripTests
                 IntervalMs = 40,
                 MoveDurationMs = 100,
             },
-            "intervalMs"
+            "intervalMs",
+            covered
         );
         AssertRoundTrip(
             new WaitForStableParams
@@ -109,10 +149,12 @@ public sealed class RequestParamsRoundTripTests
                 StableFrames = 4,
                 FrameIntervalMs = 20,
                 TimeoutMs = 2000,
+                CheckStability = false,
                 CheckOcclusion = true,
                 Tolerance = 0.5,
             },
-            "checkOcclusion"
+            "checkStability",
+            covered
         );
         AssertRoundTrip(
             new HighlightParams
@@ -122,10 +164,11 @@ public sealed class RequestParamsRoundTripTests
                 Label = "Save",
                 Color = "#FF3B30",
             },
-            "label"
+            "label",
+            covered
         );
-        AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value");
-        AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text");
+        AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value", covered);
+        AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text", covered);
         AssertRoundTrip(
             new TypeHumanParams
             {
@@ -133,13 +176,14 @@ public sealed class RequestParamsRoundTripTests
                 Text = "ab",
                 DelayMs = 40,
             },
-            "delayMs"
+            "delayMs",
+            covered
         );
-        AssertRoundTrip(new PressKeysParams { AutomationId = "Box", Keys = "Control+A" }, "keys");
-        AssertRoundTrip(new ScrollIntoViewParams { AutomationId = "List", Index = 2 }, "index");
-        AssertRoundTrip(new SelectParams { AutomationId = "List", Key = "Item" }, "key");
-        AssertRoundTrip(new SelectManyParams { AutomationId = "List", Indexes = [1, 3] }, "indexes");
-        AssertRoundTrip(new ElementPathParams { AutomationId = "Menu", Path = "File/Save" }, "path");
+        AssertRoundTrip(new PressKeysParams { AutomationId = "Box", Keys = "Control+A" }, "keys", covered);
+        AssertRoundTrip(new ScrollIntoViewParams { AutomationId = "List", Index = 2 }, "index", covered);
+        AssertRoundTrip(new SelectParams { AutomationId = "List", Key = "Item" }, "key", covered);
+        AssertRoundTrip(new SelectManyParams { AutomationId = "List", Indexes = [1, 3] }, "indexes", covered);
+        AssertRoundTrip(new ElementPathParams { AutomationId = "Menu", Path = "File/Save" }, "path", covered);
         AssertRoundTrip(
             new CellParams
             {
@@ -148,7 +192,8 @@ public sealed class RequestParamsRoundTripTests
                 ColumnKey = "Name",
                 Value = "Ada",
             },
-            "columnKey"
+            "columnKey",
+            covered
         );
         AssertRoundTrip(
             new SelectRowParams
@@ -157,12 +202,13 @@ public sealed class RequestParamsRoundTripTests
                 ColumnKey = "Name",
                 Value = "Ada",
             },
-            "columnKey"
+            "columnKey",
+            covered
         );
-        AssertRoundTrip(new ColumnKeyParams { AutomationId = "Grid", ColumnKey = "Name" }, "columnKey");
-        AssertRoundTrip(new DialogPathParams { Path = @"C:\temp\a.txt" }, "path");
-        AssertRoundTrip(new DialogPathParams { Paths = [@"C:\temp\a.txt", @"C:\temp\b.txt"] }, "paths");
-        AssertRoundTrip(new MessageBoxArmParams { Result = "OK" }, "result");
+        AssertRoundTrip(new ColumnKeyParams { AutomationId = "Grid", ColumnKey = "Name" }, "columnKey", covered);
+        AssertRoundTrip(new DialogPathParams { Path = @"C:\temp\a.txt" }, "path", covered);
+        AssertRoundTrip(new DialogPathParams { Paths = [@"C:\temp\a.txt", @"C:\temp\b.txt"] }, "paths", covered);
+        AssertRoundTrip(new MessageBoxArmParams { Result = "OK" }, "result", covered);
         AssertRoundTrip(
             new MessageBoxCapture
             {
@@ -171,8 +217,13 @@ public sealed class RequestParamsRoundTripTests
                 Button = "YesNo",
                 Icon = "Warning",
             },
-            "caption"
+            "caption",
+            covered
         );
+
+        var catalogTypes = ProtocolMethodCatalog.ParamTypes.Values.ToHashSet();
+        Assert.Subset(covered, catalogTypes);
+        Assert.Equal(typeof(ScreenshotParams), ProtocolMethodCatalog.ParamTypes[ProtocolMethods.Screenshot]);
 
         var cellWithoutValue = JsonMessageCodec.SerializeParams(
             new CellParams
@@ -261,8 +312,9 @@ public sealed class RequestParamsRoundTripTests
         Assert.Equal(names.Order(StringComparer.Ordinal), ProtocolMethodCatalog.ParamTypes.Keys.Order(StringComparer.Ordinal));
     }
 
-    private static void AssertRoundTrip<T>(T value, string expectedFragment)
+    private static void AssertRoundTrip<T>(T value, string expectedFragment, HashSet<Type> covered)
     {
+        covered.Add(typeof(T));
         var element = JsonMessageCodec.SerializeParams(value);
         var json = element.GetRawText();
         Assert.Contains(expectedFragment, json, StringComparison.Ordinal);

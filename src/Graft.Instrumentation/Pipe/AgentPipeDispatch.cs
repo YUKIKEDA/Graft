@@ -25,12 +25,12 @@ internal sealed partial class AgentPipeServer
     {
         if (string.IsNullOrWhiteSpace(request.Id))
         {
-            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), false, null);
+            return (Error(string.Empty, GraftErrorCodes.SelectorInvalid, "Request id must be a non-empty string."), !handshaken, null);
         }
 
         if (string.IsNullOrWhiteSpace(request.Method))
         {
-            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), false, null);
+            return (Error(request.Id, GraftErrorCodes.SelectorInvalid, "Request method must be a non-empty string."), !handshaken, null);
         }
 
         if (request.V != ProtocolVersion.Current)
@@ -99,6 +99,19 @@ internal sealed partial class AgentPipeServer
                 );
             }
 
+            if (capture.PngBytes.Length > FrameIO.DefaultMaxPayloadBytes)
+            {
+                return (
+                    Error(
+                        request.Id,
+                        GraftErrorCodes.ActionFailed,
+                        $"Screenshot PNG size {capture.PngBytes.Length} bytes exceeds maximum frame payload {FrameIO.DefaultMaxPayloadBytes} bytes."
+                    ),
+                    false,
+                    null
+                );
+            }
+
             var resultJson = JsonSerializer.SerializeToElement(capture.Meta, JsonMessageCodec.Options);
             return (Ok(request.Id, resultJson), false, capture.PngBytes);
         }
@@ -156,6 +169,39 @@ internal sealed partial class AgentPipeServer
                     windowsMissing,
                     catalog => catalog.SwitchWindow(RequestParamsReader.ReadWindowId(request.Params)),
                     MapResolveOnly
+                ),
+            [ProtocolMethods.ResizeWindow] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog =>
+                    {
+                        var (windowId, width, height) = RequestParamsReader.ReadResizeWindow(request.Params);
+                        catalog.ResizeWindow(windowId, width, height);
+                    }
+                ),
+            [ProtocolMethods.MoveWindow] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog =>
+                    {
+                        var (windowId, left, top) = RequestParamsReader.ReadMoveWindow(request.Params);
+                        catalog.MoveWindow(windowId, left, top);
+                    }
+                ),
+            [ProtocolMethods.SetWindowState] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog =>
+                    {
+                        var (windowId, state) = RequestParamsReader.ReadSetWindowState(request.Params);
+                        catalog.SetWindowState(windowId, state);
+                    }
                 ),
             [ProtocolMethods.InvokeOpeningWindow] = (server, request) =>
                 Call(
@@ -662,11 +708,12 @@ internal sealed partial class AgentPipeServer
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
 
-    // getTree reports resolve failures as action.failed, while invalid params return selector.invalid.
+    // getTree reports resolve failures as action.failed, except invalid params (selector.invalid) and a closed/missing target window (window.notFound).
     private static ResponseMessage MapActionOnly(RequestMessage request, Exception ex) =>
         ex switch
         {
             InvalidParamsException invalid => Error(request.Id, GraftErrorCodes.SelectorInvalid, invalid.Message),
+            ElementResolveException resolve when resolve.Code == GraftErrorCodes.WindowNotFound => Error(request.Id, resolve.Code, resolve.Message),
             ElementActionException action => Error(request.Id, action.Code, action.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
