@@ -50,6 +50,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise BeginInvoke synchronous validation, async exception guard, and re-validation before callback
     /// - Exercise invoke on ToggleButton/CheckBox/RadioButton and setValue validation for MaxLength, Slider bounds/ticks, and DatePicker range/blackout dates
     /// - Exercise TabItem visibility guards, virtualized ComboBox scrolling/key selection, and read-only ValuePattern diagnostics
+    /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
     /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
     ///
@@ -71,6 +72,7 @@ public sealed class WpfUiCaptureTests
     /// - BeginInvoke throws synchronously on missing/disabled targets and logs async callback failures without raising DispatcherUnhandledException
     /// - Invoking toggle controls updates IsChecked; over-length text/password, out-of-range/off-tick slider values, and out-of-range/blackout dates throw element.actionFailed
     /// - Hidden/collapsed TabItems are rejected; virtualized ComboBox items realize and select; read-only ValuePattern errors include the automation id
+    /// - Atomic screenshot returns aligned pixel-space bounds, DPI metadata, clamped paddingPx clips, and opaque white background fill
     /// - Closed target windows throw window.notFound; Delay and RunOffUiThread keep the dispatcher responsive; TypeIntoFocused rejects unfocused elements
     /// - Clipped elements scroll into view before click-point computation; unrecoverable clipping and out-of-viewport ClickAt offsets throw element.notActionable
     /// </remarks>
@@ -379,6 +381,7 @@ public sealed class WpfUiCaptureTests
             WpfBeginInvokeGuardTests.Exercise(window);
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
+            WpfScreenshotGeometryTests.Exercise();
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
         }
