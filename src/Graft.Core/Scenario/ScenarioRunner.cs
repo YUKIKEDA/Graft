@@ -242,6 +242,11 @@ public static class ScenarioRunner
                         await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
                         break;
 
+                    case ExpectNoBindingErrorsOperation:
+                        EnsureSession(session);
+                        await session!.ExpectNoBindingErrorsAsync(cancellationToken).ConfigureAwait(false);
+                        break;
+
                     case GetCellTextOperation getCellText:
                         EnsureSession(session);
                         _ = getCellText.ColumnKey is null

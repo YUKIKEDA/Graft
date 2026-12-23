@@ -123,6 +123,7 @@ internal sealed partial class AgentPipeServer
         const string gridMissing = "No DataGrid operator is registered. " + use;
         const string treeMissing = "No UI tree provider is registered. " + use;
         const string windowsMissing = "No window catalog is registered. " + use;
+        const string diagnosticsMissing = "No app diagnostics collector is registered. " + use;
 
         return new Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>>(StringComparer.Ordinal)
         {
@@ -527,6 +528,16 @@ internal sealed partial class AgentPipeServer
                     },
                     MapAllFailed
                 ),
+            [ProtocolMethods.GetDiagnostics] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.AppDiagnostics,
+                    diagnosticsMissing,
+                    diagnostics => Ok(request.Id, JsonSerializer.SerializeToElement(diagnostics.GetDiagnostics(), JsonMessageCodec.Options)),
+                    MapAllFailed
+                ),
+            [ProtocolMethods.ClearDiagnostics] = (server, request) =>
+                Call(request, server.Backend?.AppDiagnostics, diagnosticsMissing, diagnostics => diagnostics.ClearDiagnostics(), MapAllFailed),
         };
     }
 

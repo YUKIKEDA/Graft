@@ -97,6 +97,8 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.ArmOpenFolderCancel] = (null, null),
         [ProtocolMethods.ArmMessageBox] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.GetLastMessageBox] = (null, null),
+        [ProtocolMethods.GetDiagnostics] = (null, null),
+        [ProtocolMethods.ClearDiagnostics] = (null, null),
     };
 
     private readonly string _pipeName = "graft-params-" + Guid.NewGuid().ToString("N");

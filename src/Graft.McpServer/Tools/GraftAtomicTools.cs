@@ -1375,6 +1375,40 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_get_diagnostics")]
+    [Description("Return buffered WPF data-binding errors and unhandled exceptions captured by the in-process agent.")]
+    public partial Task<CallToolResult> GetDiagnostics(CancellationToken cancellationToken = default) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var result = await session.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+                var entries = new JsonArray();
+                foreach (var entry in result.Entries)
+                {
+                    var obj = new JsonObject
+                    {
+                        ["timestamp"] = entry.Timestamp,
+                        ["category"] = entry.Category,
+                        ["message"] = entry.Message,
+                    };
+                    if (entry.Source is not null)
+                    {
+                        obj["source"] = entry.Source;
+                    }
+
+                    entries.Add(obj);
+                }
+
+                return ToolResults.Ok(new JsonObject { ["entries"] = entries });
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Lists open windows in the target process.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>

@@ -226,4 +226,14 @@ public static class ProtocolMethods
     /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
     /// </summary>
     public const string GetLastMessageBox = "getLastMessageBox";
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    public const string GetDiagnostics = "getDiagnostics";
+
+    /// <summary>
+    /// Clears buffered application-side runtime diagnostics.
+    /// </summary>
+    public const string ClearDiagnostics = "clearDiagnostics";
 }

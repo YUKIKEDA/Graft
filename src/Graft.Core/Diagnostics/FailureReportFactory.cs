@@ -35,6 +35,11 @@ internal sealed class FailureReportFactory
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether failure reports fetch and attach buffered application diagnostics.
+    /// </summary>
+    internal bool IncludeAppDiagnostics { get; set; } = true;
+
+    /// <summary>
     /// Marks the timeline failed and attaches a best-effort report to a new <see cref="GraftException"/>.
     /// </summary>
     /// <param name="code">Stable error code.</param>
@@ -48,6 +53,7 @@ internal sealed class FailureReportFactory
     /// <param name="proposeHealingCandidates">Optional candidate lookup from the captured tree.</param>
     /// <param name="innerException">Optional inner exception.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="appDiagnostics">Optional pre-captured app diagnostics to attach without issuing another RPC.</param>
     /// <returns>The exception to throw.</returns>
     internal async Task<GraftException> CreateAsync(
         string code,
@@ -60,7 +66,8 @@ internal sealed class FailureReportFactory
         TreeNode? treeRoot = null,
         Func<TreeNode?, IReadOnlyList<HealingCandidate>?>? proposeHealingCandidates = null,
         Exception? innerException = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<AppDiagnosticEntry>? appDiagnostics = null
     )
     {
         _timeline?.MarkFailed();
@@ -132,6 +139,25 @@ internal sealed class FailureReportFactory
             }
         }
 
+        IReadOnlyList<AppDiagnosticEntry>? diagnostics = appDiagnostics is { Count: > 0 } ? appDiagnostics : null;
+        if (diagnostics is null && IncludeAppDiagnostics)
+        {
+            try
+            {
+                using var diagCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                diagCts.CancelAfter(DiagnosticTimeout);
+                var fetched = await _connection.GetDiagnosticsAsync(diagCts.Token).ConfigureAwait(false);
+                if (fetched.Entries.Count > 0)
+                {
+                    diagnostics = fetched.Entries;
+                }
+            }
+            catch (Exception)
+            {
+                // Best-effort attachment; keep the original failure.
+            }
+        }
+
         var recent = _operationLog.Snapshot();
         return new GraftException(
             code,
@@ -148,6 +174,7 @@ internal sealed class FailureReportFactory
                 ScreenshotPath = screenshotPath,
                 HealingCandidates = healingCandidates,
                 TreeDiff = treeDiff,
+                AppDiagnostics = diagnostics,
             },
             innerException
         );

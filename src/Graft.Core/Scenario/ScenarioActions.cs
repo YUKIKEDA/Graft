@@ -115,6 +115,9 @@ public static class ScenarioActions
     /// <summary>Wait until an element is gone or not visible.</summary>
     public const string ExpectGone = FailureSteps.ExpectGone;
 
+    /// <summary>Assert that no WPF data-binding errors have been captured.</summary>
+    public const string ExpectNoBindingErrors = FailureSteps.ExpectNoBindingErrors;
+
     /// <summary>Read a DataGrid cell display text.</summary>
     public const string GetCellText = FailureSteps.GetCellText;
 
