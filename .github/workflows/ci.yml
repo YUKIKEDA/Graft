@@ -91,7 +91,8 @@ jobs:
             "src/Graft.Instrumentation/Graft.Instrumentation.csproj",
             "src/Graft.Instrumentation.Analyzer/Graft.Instrumentation.Analyzer.csproj",
             "src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj",
-            "src/Graft.TestUtilities/Graft.TestUtilities.csproj"
+            "src/Graft.TestUtilities/Graft.TestUtilities.csproj",
+            "src/Graft.McpServer/Graft.McpServer.csproj"
           )
           foreach ($project in $projects) {
             dotnet pack $project -c Release --no-restore -o artifacts --nologo
@@ -164,3 +165,54 @@ jobs:
           }
           cmd /c "findstr /M /C:MessageBoxPatch `"$wpfLibTemp`""
           if ($LASTEXITCODE -eq 0) { throw "Packed lib/ Graft.Instrumentation.Wpf.dll must not contain MessageBoxPatch" }
+
+      - name: Smoke-test Graft.McpServer dotnet tool
+        shell: pwsh
+        run: |
+          $toolDir = Join-Path $env:RUNNER_TEMP "graft-mcp-tool"
+          if (Test-Path $toolDir) { Remove-Item -Recurse -Force $toolDir }
+          $nugetConfig = Join-Path $env:RUNNER_TEMP "graft-mcp-nuget.config"
+          $artifactsPath = (Resolve-Path "artifacts").Path
+          @"
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$artifactsPath" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+          </configuration>
+          "@ | Set-Content -Path $nugetConfig -Encoding UTF8
+          dotnet tool install Graft.McpServer --tool-path $toolDir --configfile $nugetConfig --prerelease
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Join-Path $toolDir "graft-mcp.exe"
+          if (-not (Test-Path $exe)) { throw "Expected tool executable at $exe" }
+          $init = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"0.0.0"}}}'
+          $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          try {
+            $proc.StandardInput.WriteLine($init)
+            $proc.StandardInput.Flush()
+            $lineTask = $proc.StandardOutput.ReadLineAsync()
+            if (-not $lineTask.Wait(15000)) {
+              $proc.Kill($true)
+              $stderr = $proc.StandardError.ReadToEnd()
+              throw "graft-mcp did not respond to initialize within 15s. stderr=$stderr"
+            }
+            $stdout = $lineTask.GetAwaiter().GetResult()
+            $proc.StandardInput.Close()
+            if (-not $proc.WaitForExit(5000)) {
+              $proc.Kill($true)
+            }
+            $stderr = $proc.StandardError.ReadToEnd()
+            if ($stdout -notmatch '"result"' -or $stdout -notmatch 'Graft\.McpServer') {
+              throw "Unexpected MCP initialize response. stdout=$stdout stderr=$stderr"
+            }
+          }
+          finally {
+            $proc.Dispose()
+          }
