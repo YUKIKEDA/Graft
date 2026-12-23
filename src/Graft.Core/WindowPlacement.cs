@@ -1,78 +1,120 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using Graft.Protocol;
 
 namespace Graft.Core;
 
 /// <summary>
-/// Best-effort helper to apply optional initial window bounds after launch on Windows.
+/// Best-effort helper to apply optional initial window bounds over IPC after connect.
 /// </summary>
 internal static class WindowPlacement
 {
-    private const uint SwpNoZOrder = 0x0004;
-    private const uint SwpNoActivate = 0x0010;
-    private const uint SwpNoMove = 0x0002;
-    private const uint SwpNoSize = 0x0001;
+    /// <summary>
+    /// Default budget spent waiting for a main window to appear after connect.
+    /// </summary>
+    internal static readonly TimeSpan DefaultRetryTimeout = TimeSpan.FromSeconds(5);
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(25);
 
     /// <summary>
-    /// Moves and/or resizes the main window of <paramref name="process"/> when initial bounds are configured.
+    /// Validates initial window dimensions and ensures size and position coordinates are provided in pairs.
     /// </summary>
-    /// <param name="process">Launched application process.</param>
     /// <param name="options">Launch options carrying optional initial window geometry.</param>
-    /// <returns><see langword="true"/> when <c>SetWindowPos</c> succeeded; otherwise <see langword="false"/>.</returns>
-    public static bool TryApplyInitialBounds(Process process, LaunchOptions options)
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="LaunchOptions.InitialWindowWidth"/> or <see cref="LaunchOptions.InitialWindowHeight"/> is not positive.</exception>
+    /// <exception cref="ArgumentException">Only one member of the width/height pair or X/Y pair is specified.</exception>
+    public static void ValidateInitialBounds(LaunchOptions options)
     {
-        ArgumentNullException.ThrowIfNull(process);
         ArgumentNullException.ThrowIfNull(options);
 
-        var hasMove = options.InitialWindowX is not null && options.InitialWindowY is not null;
-        var hasSize = options.InitialWindowWidth is not null && options.InitialWindowHeight is not null;
-        if (!hasMove && !hasSize)
+        if (options.InitialWindowWidth is <= 0)
         {
-            return false;
+            throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowWidth must be positive when specified.");
         }
 
-        if (!OperatingSystem.IsWindows())
+        if (options.InitialWindowHeight is <= 0)
         {
-            return false;
+            throw new ArgumentOutOfRangeException(nameof(options), "InitialWindowHeight must be positive when specified.");
         }
 
-        try
+        if ((options.InitialWindowWidth is null) != (options.InitialWindowHeight is null))
         {
-            process.Refresh();
-            var handle = process.MainWindowHandle;
-            if (handle == IntPtr.Zero)
-            {
-                return false;
-            }
-
-            var flags = SwpNoZOrder | SwpNoActivate;
-            if (!hasMove)
-            {
-                flags |= SwpNoMove;
-            }
-
-            if (!hasSize)
-            {
-                flags |= SwpNoSize;
-            }
-
-            return SetWindowPos(
-                handle,
-                IntPtr.Zero,
-                options.InitialWindowX ?? 0,
-                options.InitialWindowY ?? 0,
-                options.InitialWindowWidth ?? 0,
-                options.InitialWindowHeight ?? 0,
-                flags
+            throw new ArgumentException(
+                "InitialWindowWidth and InitialWindowHeight must both be specified when setting initial window size.",
+                nameof(options)
             );
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+
+        if ((options.InitialWindowX is null) != (options.InitialWindowY is null))
         {
-            return false;
+            throw new ArgumentException(
+                "InitialWindowX and InitialWindowY must both be specified when setting initial window position.",
+                nameof(options)
+            );
         }
     }
 
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+    /// <summary>
+    /// Resizes and/or moves the target window over <paramref name="connection"/> when initial bounds are configured.
+    /// </summary>
+    /// <param name="connection">Connected agent session targeting the live app process.</param>
+    /// <param name="options">Launch options carrying optional initial window geometry.</param>
+    /// <param name="retryTimeout">Optional time budget for retrying while the agent reports <c>window.notFound</c> during startup.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> when configured bounds were applied; <see langword="false"/> when none were configured or no window appeared before <paramref name="retryTimeout"/> elapsed.</returns>
+    public static async Task<bool> TryApplyInitialBoundsAsync(
+        AgentConnection connection,
+        LaunchOptions options,
+        TimeSpan? retryTimeout = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ValidateInitialBounds(options);
+
+        var hasSize = options.InitialWindowWidth is not null && options.InitialWindowHeight is not null;
+        var hasMove = options.InitialWindowX is not null && options.InitialWindowY is not null;
+        if (!hasSize && !hasMove)
+        {
+            return false;
+        }
+
+        var deadline = retryTimeout is null ? DefaultRetryTimeout : (retryTimeout.Value > TimeSpan.Zero ? retryTimeout.Value : TimeSpan.Zero);
+        var started = Stopwatch.GetTimestamp();
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (hasSize)
+                {
+                    await connection
+                        .ResizeWindowAsync(
+                            options.InitialWindowWidth!.Value,
+                            options.InitialWindowHeight!.Value,
+                            cancellationToken: cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                if (hasMove)
+                {
+                    await connection
+                        .MoveWindowAsync(options.InitialWindowX!.Value, options.InitialWindowY!.Value, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                return true;
+            }
+            catch (GraftException ex) when (ex.Code == GraftErrorCodes.WindowNotFound)
+            {
+                var remaining = deadline - Stopwatch.GetElapsedTime(started);
+                if (remaining <= TimeSpan.Zero)
+                {
+                    return false;
+                }
+
+                await Task.Delay(remaining < PollInterval ? remaining : PollInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 }
