@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Threading;
+using System.Windows.Data;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -112,12 +112,20 @@ internal sealed class WpfElementChooser : IElementChooser
                 // DataGrid : MultiSelector : Selector — SelectedIndex covers FullRow single-select.
                 if (element is Selector sel)
                 {
-                    var container = sel.Items[index] as FrameworkElement ?? sel.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
-                    if (container is not null && !container.IsEnabled)
+                    if (sel is DataGrid && ReferenceEquals(sel.Items[index], CollectionView.NewItemPlaceholder))
                     {
                         throw new ElementActionException(
                             GraftErrorCodes.ElementNotActionable,
-                            $"Item at index {index} is disabled and not actionable."
+                            $"DataGrid row at index {index} targets CollectionView.NewItemPlaceholder."
+                        );
+                    }
+
+                    var container = sel.Items[index] as FrameworkElement ?? sel.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+                    if (container is not null && (!container.IsEnabled || container.Visibility != Visibility.Visible))
+                    {
+                        throw new ElementActionException(
+                            GraftErrorCodes.ElementNotActionable,
+                            $"Item at index {index} is not actionable (enabled={container.IsEnabled}, visibility={container.Visibility})."
                         );
                     }
 
@@ -134,7 +142,7 @@ internal sealed class WpfElementChooser : IElementChooser
                 break;
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
     }
 
     private void SelectByKeyOnUiThread(ElementSelector selector, string key)
@@ -158,7 +166,7 @@ internal sealed class WpfElementChooser : IElementChooser
                 );
         }
 
-        element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(element);
     }
 
     private void SelectManyOnUiThread(ElementSelector selector, IReadOnlyList<int> indexes)
@@ -203,11 +211,11 @@ internal sealed class WpfElementChooser : IElementChooser
                 _ = WpfElementScroller.ScrollListItem(listBox, index);
                 var container =
                     listBox.Items[index] as FrameworkElement ?? listBox.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
-                if (container is not null && !container.IsEnabled)
+                if (container is not null && (!container.IsEnabled || container.Visibility != Visibility.Visible))
                 {
                     throw new ElementActionException(
                         GraftErrorCodes.ElementNotActionable,
-                        $"List item at index {index} is disabled and not actionable."
+                        $"List item at index {index} is not actionable (enabled={container.IsEnabled}, visibility={container.Visibility})."
                     );
                 }
 
@@ -220,7 +228,7 @@ internal sealed class WpfElementChooser : IElementChooser
             throw;
         }
 
-        listBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(listBox);
     }
 
     private static void SelectManyDataGrid(DataGrid dataGrid, ElementSelector selector, IReadOnlyList<int> indexes)
@@ -251,13 +259,21 @@ internal sealed class WpfElementChooser : IElementChooser
             foreach (var index in indexes.Distinct().OrderBy(static i => i))
             {
                 _ = WpfElementScroller.ScrollListItem(dataGrid, index);
-                var container =
-                    dataGrid.Items[index] as FrameworkElement ?? dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
-                if (container is not null && !container.IsEnabled)
+                if (ReferenceEquals(dataGrid.Items[index], CollectionView.NewItemPlaceholder))
                 {
                     throw new ElementActionException(
                         GraftErrorCodes.ElementNotActionable,
-                        $"DataGrid row at index {index} is disabled and not actionable."
+                        $"DataGrid row at index {index} targets CollectionView.NewItemPlaceholder."
+                    );
+                }
+
+                var container =
+                    dataGrid.Items[index] as FrameworkElement ?? dataGrid.ItemContainerGenerator.ContainerFromIndex(index) as FrameworkElement;
+                if (container is not null && (!container.IsEnabled || container.Visibility != Visibility.Visible))
+                {
+                    throw new ElementActionException(
+                        GraftErrorCodes.ElementNotActionable,
+                        $"DataGrid row at index {index} is not actionable (enabled={container.IsEnabled}, visibility={container.Visibility})."
                     );
                 }
 
@@ -270,7 +286,7 @@ internal sealed class WpfElementChooser : IElementChooser
             throw;
         }
 
-        dataGrid.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
+        WpfDispatch.Idle(dataGrid);
     }
 
     private static void RestoreSelection(Action clear, System.Collections.IList selectedItems, List<object> previousSelection)
@@ -428,9 +444,12 @@ internal sealed class WpfElementChooser : IElementChooser
                 matchedContainer = selector.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as FrameworkElement;
             }
 
-            if (matchedContainer is not null && !matchedContainer.IsEnabled)
+            if (matchedContainer is not null && (!matchedContainer.IsEnabled || matchedContainer.Visibility != Visibility.Visible))
             {
-                throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Item '{key}' is disabled and not actionable.");
+                throw new ElementActionException(
+                    GraftErrorCodes.ElementNotActionable,
+                    $"Item '{key}' is not actionable (enabled={matchedContainer.IsEnabled}, visibility={matchedContainer.Visibility})."
+                );
             }
 
             selector.SelectedIndex = matchIndex.Value;

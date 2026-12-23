@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using Graft.Core;
+using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
 using ModelContextProtocol.Protocol;
@@ -36,19 +37,19 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                EnsureColumnXor(column, columnKey);
+                var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                var text = columnKey is null
+                var text = normalizedKey is null
                     ? await session.GetBy(selector).GetCellTextAsync(row, column!.Value, cancellationToken).ConfigureAwait(false)
-                    : await session.GetBy(selector).GetCellTextAsync(row, columnKey, cancellationToken).ConfigureAwait(false);
+                    : await session.GetBy(selector).GetCellTextAsync(row, normalizedKey, cancellationToken).ConfigureAwait(false);
                 var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["text"] = text }, selector);
-                if (columnKey is null)
+                if (normalizedKey is null)
                 {
                     payload["column"] = column;
                 }
                 else
                 {
-                    payload["columnKey"] = columnKey;
+                    payload["columnKey"] = normalizedKey;
                 }
 
                 return ToolResults.Ok(payload);
@@ -65,6 +66,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
     /// <param name="column">Zero-based column index (xor columnKey).</param>
     /// <param name="columnKey">Column Header string (xor column).</param>
+    /// <param name="redact">When true, mask the value in logs, timelines, failure reports, and tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_set_cell_value")]
@@ -76,35 +78,38 @@ public sealed partial class GraftAtomicTools
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
         [Description("Column index (xor columnKey).")] int? column = null,
         [Description("Column Header (xor column).")] string? columnKey = null,
+        [Description("When true, mask the value in logs, timelines, failure reports, and tool output.")] bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
-                EnsureColumnXor(column, columnKey);
+                var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                if (columnKey is null)
+                if (normalizedKey is null)
                 {
-                    await session.GetBy(selector).SetCellValueAsync(row, column!.Value, value, cancellationToken).ConfigureAwait(false);
+                    await session.GetBy(selector).SetCellValueAsync(row, column!.Value, value, redact, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).SetCellValueAsync(row, columnKey, value, cancellationToken).ConfigureAwait(false);
+                    await session.GetBy(selector).SetCellValueAsync(row, normalizedKey, value, redact, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["value"] = value }, selector);
-                if (columnKey is null)
+                var displayed = redact ? OperationLog.RedactedValue : value;
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["value"] = displayed }, selector);
+                if (normalizedKey is null)
                 {
                     payload["column"] = column;
                 }
                 else
                 {
-                    payload["columnKey"] = columnKey;
+                    payload["columnKey"] = normalizedKey;
                 }
 
                 return ToolResults.Ok(payload);
             },
-            cancellationToken
+            cancellationToken,
+            secretToScrub: redact ? value : null
         );
 
     /// <summary>
@@ -130,25 +135,25 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                EnsureColumnXor(column, columnKey);
+                var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                if (columnKey is null)
+                if (normalizedKey is null)
                 {
                     await session.GetBy(selector).SelectCellAsync(row, column!.Value, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).SelectCellAsync(row, columnKey, cancellationToken).ConfigureAwait(false);
+                    await session.GetBy(selector).SelectCellAsync(row, normalizedKey, cancellationToken).ConfigureAwait(false);
                 }
 
                 var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row }, selector);
-                if (columnKey is null)
+                if (normalizedKey is null)
                 {
                     payload["column"] = column;
                 }
                 else
                 {
-                    payload["columnKey"] = columnKey;
+                    payload["columnKey"] = normalizedKey;
                 }
 
                 return ToolResults.Ok(payload);
@@ -283,25 +288,25 @@ public sealed partial class GraftAtomicTools
         WithSessionAsync(
             async session =>
             {
-                EnsureColumnXor(column, columnKey);
+                var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                if (columnKey is null)
+                if (normalizedKey is null)
                 {
                     await session.GetBy(selector).ExpectCellTextAsync(row, column!.Value, text, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).ExpectCellTextAsync(row, columnKey, text, cancellationToken).ConfigureAwait(false);
+                    await session.GetBy(selector).ExpectCellTextAsync(row, normalizedKey, text, cancellationToken).ConfigureAwait(false);
                 }
 
                 var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["text"] = text }, selector);
-                if (columnKey is null)
+                if (normalizedKey is null)
                 {
                     payload["column"] = column;
                 }
                 else
                 {
-                    payload["columnKey"] = columnKey;
+                    payload["columnKey"] = normalizedKey;
                 }
 
                 return ToolResults.Ok(payload);
@@ -309,7 +314,7 @@ public sealed partial class GraftAtomicTools
             cancellationToken
         );
 
-    private static void EnsureColumnXor(int? column, string? columnKey)
+    private static string? EnsureColumnXor(int? column, string? columnKey)
     {
         var hasColumn = column is not null;
         var hasKey = !string.IsNullOrWhiteSpace(columnKey);
@@ -317,5 +322,7 @@ public sealed partial class GraftAtomicTools
         {
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Exactly one of column or columnKey is required.");
         }
+
+        return hasKey ? columnKey : null;
     }
 }

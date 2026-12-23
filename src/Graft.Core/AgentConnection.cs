@@ -45,6 +45,11 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Maximum timeout accepted by <see cref="CancellationTokenSource.CancelAfter(TimeSpan)"/> (<c>uint.MaxValue - 1</c> ms).
+    /// </summary>
+    internal static readonly TimeSpan MaxTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
+    /// <summary>
     /// Connects to the agent pipe and completes Handshake.
     /// </summary>
     /// <param name="pipeName">Named pipe name (<c>GRAFT_PIPE_NAME</c>).</param>
@@ -62,9 +67,13 @@ public sealed partial class AgentConnection : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(pipeName);
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        if (timeout <= TimeSpan.Zero)
+        if (timeout <= TimeSpan.Zero || timeout > MaxTimeout)
         {
-            throw new ArgumentOutOfRangeException(nameof(timeout), timeout, "Timeout must be positive.");
+            throw new ArgumentOutOfRangeException(
+                nameof(timeout),
+                timeout,
+                "Timeout must be positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -636,6 +645,154 @@ public sealed partial class AgentConnection : IAsyncDisposable
             .ConfigureAwait(false);
 
         EnsureOk(response, "wheelHuman failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>waitForStable</c> to verify an element's bounds stabilize and optionally check hit-test occlusion.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
+    /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
+    /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
+    public async Task WaitForStableAsync(
+        SelectorQuery target,
+        int? stableFrames = null,
+        int? frameIntervalMs = null,
+        int? timeoutMs = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        bool checkStability = true,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (stableFrames is < 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stableFrames), stableFrames, "StableFrames must be at least 2.");
+        }
+
+        if (frameIntervalMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frameIntervalMs), frameIntervalMs, "FrameIntervalMs must be zero or positive.");
+        }
+
+        if (timeoutMs is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutMs), timeoutMs, "TimeoutMs must be positive.");
+        }
+
+        if (tolerance is { } tol && (!double.IsFinite(tol) || tol < 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "Tolerance must be a finite non-negative number.");
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.WaitForStable,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new WaitForStableParams
+                            {
+                                StableFrames = stableFrames,
+                                FrameIntervalMs = frameIntervalMs,
+                                TimeoutMs = timeoutMs,
+                                CheckStability = checkStability,
+                                CheckOcclusion = checkOcclusion,
+                                Tolerance = tolerance,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "waitForStable failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>highlight</c> to render a non-hit-testable adorner highlight around an element.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="durationMs">Optional auto-removal duration in milliseconds.</param>
+    /// <param name="label">Optional caption label.</param>
+    /// <param name="color">Optional color string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when highlight succeeds.</returns>
+    public async Task HighlightAsync(
+        SelectorQuery target,
+        int? durationMs = null,
+        string? label = null,
+        string? color = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (durationMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(durationMs), durationMs, "DurationMs must be zero or positive.");
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.Highlight,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new HighlightParams
+                            {
+                                DurationMs = durationMs,
+                                Label = label,
+                                Color = color,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "highlight failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>clearHighlight</c> to remove all active highlight overlays.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clearHighlight succeeds.</returns>
+    public async Task ClearHighlightAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClearHighlight,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clearHighlight failed.");
     }
 
     internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
@@ -1714,6 +1871,63 @@ public sealed partial class AgentConnection : IAsyncDisposable
         }
 
         return resultElement.Deserialize<MessageBoxCapture>(JsonMessageCodec.Options);
+    }
+
+    /// <summary>
+    /// Calls <c>getDiagnostics</c> to retrieve buffered application-side runtime diagnostics.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured diagnostic entries in chronological order (oldest first).</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.GetDiagnostics,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "getDiagnostics failed.");
+        if (response.Result is not { } resultElement)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "getDiagnostics returned no result.");
+        }
+
+        return resultElement.Deserialize<GetDiagnosticsResult>(JsonMessageCodec.Options)
+            ?? throw new GraftException(GraftErrorCodes.ActionFailed, "getDiagnostics result deserialized to null.");
+    }
+
+    /// <summary>
+    /// Calls <c>clearDiagnostics</c> to reset the agent's buffered runtime diagnostics.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the buffer is cleared.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ClearDiagnostics,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "clearDiagnostics failed.");
     }
 
     /// <summary>

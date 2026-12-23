@@ -29,6 +29,7 @@ internal static class WpfWindowAndInputHardeningTests
         ExerciseClosedTargetWindowThrowsWindowNotFound();
         ExerciseDelayAndRunOffUiThreadKeepDispatcherAlive(window.Dispatcher);
         ExerciseTypeIntoFocusedRequiresFocus(panel, window);
+        ExerciseTypeHumanNormalizesCrLf();
     }
 
     private static void ExerciseClosedTargetWindowThrowsWindowNotFound()
@@ -82,7 +83,7 @@ internal static class WpfWindowAndInputHardeningTests
 
         var delayCallbackRan = false;
         _ = dispatcher.BeginInvoke(() => delayCallbackRan = true, DispatcherPriority.Normal);
-        delayMethod.Invoke(null, [dispatcher, TimeSpan.FromMilliseconds(25)]);
+        delayMethod.Invoke(null, [dispatcher, TimeSpan.FromMilliseconds(25), CancellationToken.None]);
         Assert.True(delayCallbackRan);
 
         var uiCallbackRan = false;
@@ -125,5 +126,20 @@ internal static class WpfWindowAndInputHardeningTests
         var focusTie = Assert.Throws<TargetInvocationException>(() => ensureFocus.Invoke(null, [textA, "type text"]));
         var focusEx = Assert.IsType<ElementActionException>(focusTie.InnerException);
         Assert.Equal(GraftErrorCodes.ElementNotActionable, focusEx.Code);
+    }
+
+    private static void ExerciseTypeHumanNormalizesCrLf()
+    {
+        var keySenderType = typeof(WpfGraft).Assembly.GetType("Graft.Instrumentation.Wpf.WpfElementKeySender", throwOnError: true)!;
+        var enumeratePieces = keySenderType.GetMethod("EnumerateTypeHumanPieces", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pieces = ((IEnumerable<string>)enumeratePieces.Invoke(null, ["a\r\nb\nc\rd"])!).ToArray();
+        Assert.Equal(["a", "\n", "b", "\n", "c", "\r", "d"], pieces);
+
+        var emojiPieces = ((IEnumerable<string>)enumeratePieces.Invoke(null, ["\U0001F600\r\n!"])!).ToArray();
+        Assert.Equal(["\U0001F600", "\n", "!"], emojiPieces);
+
+        var crCrLfPieces = ((IEnumerable<string>)enumeratePieces.Invoke(null, ["\r\r\n"])!).ToArray();
+        Assert.Equal(["\r", "\n"], crCrLfPieces);
     }
 }

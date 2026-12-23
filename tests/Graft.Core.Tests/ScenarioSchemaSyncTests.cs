@@ -187,6 +187,31 @@ public sealed class ScenarioSchemaSyncTests
     }
 
     /// <summary>
+    /// The launch schema enforces symmetric dependentRequired pairing for initial window size and position properties.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Read $defs.launch.dependentRequired from docs/scenario.schema.json
+    ///
+    /// Expected:
+    /// - Width and height require each other, and X and Y require each other
+    /// </remarks>
+    [Fact]
+    public void LaunchSchema_DeclaresInitialWindowPairDependencies()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        var dependentRequired = schema.RootElement.GetProperty("$defs").GetProperty("launch").GetProperty("dependentRequired");
+
+        Assert.Equal(["initialWindowHeight"], dependentRequired.GetProperty("initialWindowWidth").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowWidth"], dependentRequired.GetProperty("initialWindowHeight").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowY"], dependentRequired.GetProperty("initialWindowX").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["initialWindowX"], dependentRequired.GetProperty("initialWindowY").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    /// <summary>
     /// ScenarioJson rejects unknown properties on both root and step objects.
     /// </summary>
     /// <remarks>
@@ -248,6 +273,9 @@ public sealed class ScenarioSchemaSyncTests
     [Theory]
     [InlineData("1e309")]
     [InlineData("1e20")]
+    [InlineData("1e-10")]
+    [InlineData("4294967.295")]
+    [InlineData("5000000")]
     public void Parse_LaunchOverflowOrNonFiniteTimeout_ThrowsGraftException(string timeoutLiteral)
     {
         var json = $$"""{ "v": 1, "steps": [ { "action": "launch", "appPath": "App.exe", "timeoutSeconds": {{timeoutLiteral}} } ] }""";

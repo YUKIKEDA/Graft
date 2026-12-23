@@ -26,11 +26,28 @@ public static class Application
         if (options.Timeline is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(options.Timeline.OutputDirectory);
+            if (options.Timeline.HighlightDurationMs < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(options),
+                    options.Timeline.HighlightDurationMs,
+                    "Timeline.HighlightDurationMs must be zero or positive."
+                );
+            }
         }
 
         WindowPlacement.ValidateInitialBounds(options);
 
         var timeout = options.Timeout <= TimeSpan.Zero ? LaunchOptions.DefaultTimeout : options.Timeout;
+        if (timeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.Timeout,
+                "Timeout must be at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
         // The connect token is the handshake secret: use a CSPRNG (128 bits, hex) rather than Guid.NewGuid().

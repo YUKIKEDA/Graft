@@ -29,18 +29,8 @@ public sealed partial class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when setValue succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or setValue failed (may include <see cref="GraftException.Report"/>).</exception>
-    public Task SetValueAsync(string value, bool redact, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return RunTextInputAsync(
-            FailureSteps.SetValue,
-            id => _session.Connection.SetValueAsync(id, value, cancellationToken),
-            value,
-            redact,
-            static (id, displayed) => $"{id}={displayed}",
-            cancellationToken
-        );
-    }
+    public Task SetValueAsync(string value, bool redact, CancellationToken cancellationToken = default) =>
+        SetValueWithRedactionInfoAsync(value, redact, cancellationToken);
 
     /// <summary>
     /// Waits until the element is present and actionable, then types literal text.
@@ -59,18 +49,8 @@ public sealed partial class ElementQuery
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when sendKeys succeeds.</returns>
     /// <exception cref="GraftException">Wait, resolve, or sendKeys failed (may include <see cref="GraftException.Report"/>).</exception>
-    public Task SendKeysAsync(string text, bool redact, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return RunTextInputAsync(
-            FailureSteps.SendKeys,
-            id => _session.Connection.SendKeysAsync(id, text, cancellationToken),
-            text,
-            redact,
-            static (id, displayed) => $"{id}={displayed}",
-            cancellationToken
-        );
-    }
+    public Task SendKeysAsync(string text, bool redact, CancellationToken cancellationToken = default) =>
+        SendKeysWithRedactionInfoAsync(text, redact, cancellationToken);
 
     /// <summary>
     /// Waits until the element is present and actionable, then types text one character at a time.
@@ -102,24 +82,8 @@ public sealed partial class ElementQuery
     /// The agent waits on its request thread, so the UI dispatcher can run debounce between characters.
     /// <see cref="SetValueAsync(string, CancellationToken)"/> and <see cref="SendKeysAsync(string, CancellationToken)"/> stay immediate.
     /// </remarks>
-    public Task TypeHumanAsync(string text, TimeSpan delay, bool redact, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        if (delay < TimeSpan.Zero || delay.TotalMilliseconds > int.MaxValue)
-        {
-            throw new ArgumentOutOfRangeException(nameof(delay));
-        }
-
-        var delayMs = (int)delay.TotalMilliseconds;
-        return RunTextInputAsync(
-            FailureSteps.TypeHuman,
-            id => _session.Connection.TypeHumanAsync(id, text, delayMs, cancellationToken),
-            text,
-            redact,
-            (id, displayed) => $"{id}={displayed};delayMs={delayMs}",
-            cancellationToken
-        );
-    }
+    public Task TypeHumanAsync(string text, TimeSpan delay, bool redact, CancellationToken cancellationToken = default) =>
+        TypeHumanWithRedactionInfoAsync(text, delay, redact, cancellationToken);
 
     /// <summary>
     /// Waits until the element is present and actionable, then presses one keyboard chord.
@@ -252,7 +216,52 @@ public sealed partial class ElementQuery
         );
     }
 
-    private async Task RunTextInputAsync(
+    internal Task<bool> SetValueWithRedactionInfoAsync(string value, bool redact, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return RunTextInputAsync(
+            FailureSteps.SetValue,
+            id => _session.Connection.SetValueAsync(id, value, cancellationToken),
+            value,
+            redact,
+            static (id, displayed) => $"{id}={displayed}",
+            cancellationToken
+        );
+    }
+
+    internal Task<bool> SendKeysWithRedactionInfoAsync(string text, bool redact, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return RunTextInputAsync(
+            FailureSteps.SendKeys,
+            id => _session.Connection.SendKeysAsync(id, text, cancellationToken),
+            text,
+            redact,
+            static (id, displayed) => $"{id}={displayed}",
+            cancellationToken
+        );
+    }
+
+    internal Task<bool> TypeHumanWithRedactionInfoAsync(string text, TimeSpan delay, bool redact, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (delay < TimeSpan.Zero || delay.TotalMilliseconds > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(delay));
+        }
+
+        var delayMs = (int)delay.TotalMilliseconds;
+        return RunTextInputAsync(
+            FailureSteps.TypeHuman,
+            id => _session.Connection.TypeHumanAsync(id, text, delayMs, cancellationToken),
+            text,
+            redact,
+            (id, displayed) => $"{id}={displayed};delayMs={delayMs}",
+            cancellationToken
+        );
+    }
+
+    private async Task<bool> RunTextInputAsync(
         string step,
         Func<SelectorQuery, Task> send,
         string input,
@@ -263,29 +272,32 @@ public sealed partial class ElementQuery
     {
         if (_call.Value is null)
         {
-            await InCallAsync(async () =>
-                {
-                    await RunTextInputAsync(step, send, input, redact, detail, cancellationToken).ConfigureAwait(false);
-                    return true;
-                })
-                .ConfigureAwait(false);
-            return;
+            return await InCallAsync(() => RunTextInputAsync(step, send, input, redact, detail, cancellationToken)).ConfigureAwait(false);
         }
 
-        _lastInputRedacted = redact;
         var (target, node) = await RequireTargetNodeAsync(cancellationToken).ConfigureAwait(false);
         var shouldRedact = redact || string.Equals(node.ControlType, "PasswordBox", StringComparison.Ordinal);
-        _lastInputRedacted = shouldRedact;
         var recorded = shouldRedact ? OperationLog.RedactedValue : input;
         var label = DescribeQuery(target);
         try
         {
             await send(target).ConfigureAwait(false);
             await RecordSuccessAsync(step, detail(label, recorded), cancellationToken).ConfigureAwait(false);
+            return shouldRedact;
         }
         catch (GraftException ex) when (ex.Report is null)
         {
-            throw await CreateFailureAsync(ex.Code, ex.Message, step, expected: recorded, cancellationToken: cancellationToken, innerException: ex)
+            var message = shouldRedact ? ScrubSecret(ex.Message, input) : ex.Message;
+            var inner = shouldRedact ? null : ex;
+            throw await CreateFailureAsync(
+                    ex.Code,
+                    message,
+                    step,
+                    expected: recorded,
+                    cancellationToken: cancellationToken,
+                    innerException: inner,
+                    redactDiagnostics: shouldRedact
+                )
                 .ConfigureAwait(false);
         }
     }

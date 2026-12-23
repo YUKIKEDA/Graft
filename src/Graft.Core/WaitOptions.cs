@@ -36,6 +36,31 @@ public sealed class WaitOptions
     public TimeSpan PollInterval { get; init; } = DefaultPollInterval;
 
     /// <summary>
+    /// Gets a value indicating whether pointer and invoke actions wait for element bounds to stabilize first (opt-in, default <see langword="false"/>).
+    /// </summary>
+    public bool RequireStable { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether pointer and invoke actions verify hit-test occlusion before acting (opt-in, default <see langword="false"/>).
+    /// </summary>
+    public bool RequireUnoccluded { get; init; }
+
+    /// <summary>
+    /// Gets the required consecutive stationary sample count when stability checking is enabled (default 3).
+    /// </summary>
+    public int StableFrames { get; init; } = 3;
+
+    /// <summary>
+    /// Gets the interval between stability samples when stability checking is enabled (default 16 ms).
+    /// </summary>
+    public TimeSpan StabilitySampleInterval { get; init; } = TimeSpan.FromMilliseconds(16);
+
+    /// <summary>
+    /// Gets the maximum allowed bounds delta in pixels/DIPs for two samples to count as stationary (default 0.01).
+    /// </summary>
+    public double StabilityTolerance { get; init; } = 0.01;
+
+    /// <summary>
     /// Gets <see cref="ActionTimeout"/> when it is positive; otherwise <see cref="DefaultActionTimeout"/>.
     /// </summary>
     internal TimeSpan ResolvedActionTimeout => PositiveOrDefault(ActionTimeout, DefaultActionTimeout);

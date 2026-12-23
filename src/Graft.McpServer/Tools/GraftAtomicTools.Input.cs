@@ -36,11 +36,12 @@ public sealed partial class GraftAtomicTools
             {
                 var selector = McpSelectors.Require(automationId, target);
                 var query = session.GetBy(selector);
-                await query.SetValueAsync(value, redact, cancellationToken).ConfigureAwait(false);
-                var displayed = redact || query.LastInputRedacted ? OperationLog.RedactedValue : value;
+                var wasRedacted = await query.SetValueWithRedactionInfoAsync(value, redact, cancellationToken).ConfigureAwait(false);
+                var displayed = wasRedacted ? OperationLog.RedactedValue : value;
                 return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["value"] = displayed }, selector));
             },
-            cancellationToken
+            cancellationToken,
+            secretToScrub: redact ? value : null
         );
 
     /// <summary>
@@ -67,11 +68,12 @@ public sealed partial class GraftAtomicTools
             {
                 var selector = McpSelectors.Require(automationId, target);
                 var query = session.GetBy(selector);
-                await query.SendKeysAsync(text, redact, cancellationToken).ConfigureAwait(false);
-                var displayed = redact || query.LastInputRedacted ? OperationLog.RedactedValue : text;
+                var wasRedacted = await query.SendKeysWithRedactionInfoAsync(text, redact, cancellationToken).ConfigureAwait(false);
+                var displayed = wasRedacted ? OperationLog.RedactedValue : text;
                 return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = displayed }, selector));
             },
-            cancellationToken
+            cancellationToken,
+            secretToScrub: redact ? text : null
         );
 
     /// <summary>
@@ -100,11 +102,14 @@ public sealed partial class GraftAtomicTools
             {
                 var selector = McpSelectors.Require(automationId, target);
                 var query = session.GetBy(selector);
-                await query.TypeHumanAsync(text, TimeSpan.FromMilliseconds(delayMs), redact, cancellationToken).ConfigureAwait(false);
-                var displayed = redact || query.LastInputRedacted ? OperationLog.RedactedValue : text;
+                var wasRedacted = await query
+                    .TypeHumanWithRedactionInfoAsync(text, TimeSpan.FromMilliseconds(delayMs), redact, cancellationToken)
+                    .ConfigureAwait(false);
+                var displayed = wasRedacted ? OperationLog.RedactedValue : text;
                 return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = displayed, ["delayMs"] = delayMs }, selector));
             },
-            cancellationToken
+            cancellationToken,
+            secretToScrub: redact ? text : null
         );
 
     /// <summary>

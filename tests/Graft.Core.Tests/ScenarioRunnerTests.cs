@@ -107,6 +107,46 @@ public sealed class ScenarioRunnerTests
     }
 
     /// <summary>
+    /// Runner pre-validates programmatic LaunchOperation initial window bounds before launching the app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Document with a LaunchOperation targeting a missing app path and invalid initial window bounds (partial width/height pair, partial X/Y pair, or non-positive size)
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.RunAsync for each invalid geometry case
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed before attempting to start the app, rather than ArgumentException or ArgumentOutOfRangeException
+    /// </remarks>
+    [Theory]
+    [InlineData(800, null, null, null, "initialWindowHeight")]
+    [InlineData(null, 600, null, null, "initialWindowWidth")]
+    [InlineData(null, null, 100, null, "initialWindowY")]
+    [InlineData(null, null, null, 50, "initialWindowX")]
+    [InlineData(0, 600, null, null, "must be positive")]
+    [InlineData(800, -10, null, null, "must be positive")]
+    public async Task RunAsync_ProgrammaticInvalidInitialWindowBounds_ThrowsBeforeLaunch(
+        int? width,
+        int? height,
+        int? x,
+        int? y,
+        string expectedMention
+    )
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"graft-missing-{Guid.NewGuid():N}.exe");
+        var scenario = new ScenarioDocument
+        {
+            Version = ScenarioDocument.CurrentVersion,
+            Operations = [new LaunchOperation(missing, InitialWindowWidth: width, InitialWindowHeight: height, InitialWindowX: x, InitialWindowY: y)],
+        };
+
+        var ex = await Assert.ThrowsAsync<GraftException>(() => ScenarioRunner.RunAsync(scenario));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains(expectedMention, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// ResolveScreenshotPath resolves relative paths against WorkingDirectory or cwd and leaves rooted paths unchanged.
     /// </summary>
     /// <remarks>

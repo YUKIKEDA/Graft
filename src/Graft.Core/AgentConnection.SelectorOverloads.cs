@@ -175,6 +175,56 @@ public sealed partial class AgentConnection
     ) => WheelHumanAsync(ByAutomationId(automationId), delta, steps, intervalMs, moveDurationMs, cancellationToken);
 
     /// <summary>
+    /// Calls <c>waitForStable</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
+    /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
+    /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when waitForStable succeeds.</returns>
+    public Task WaitForStableAsync(
+        string automationId,
+        int? stableFrames = null,
+        int? frameIntervalMs = null,
+        int? timeoutMs = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        bool checkStability = true,
+        CancellationToken cancellationToken = default
+    ) =>
+        WaitForStableAsync(
+            ByAutomationId(automationId),
+            stableFrames,
+            frameIntervalMs,
+            timeoutMs,
+            checkOcclusion,
+            tolerance,
+            checkStability,
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Calls <c>highlight</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="durationMs">Optional auto-removal duration in milliseconds.</param>
+    /// <param name="label">Optional caption label.</param>
+    /// <param name="color">Optional color string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when highlight succeeds.</returns>
+    public Task HighlightAsync(
+        string automationId,
+        int? durationMs = null,
+        string? label = null,
+        string? color = null,
+        CancellationToken cancellationToken = default
+    ) => HighlightAsync(ByAutomationId(automationId), durationMs, label, color, cancellationToken);
+
+    /// <summary>
     /// Calls <c>setValue</c> for the element with the given automation id.
     /// </summary>
     /// <param name="automationId">Target automation id.</param>

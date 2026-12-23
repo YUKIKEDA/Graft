@@ -113,6 +113,21 @@ public static class ProtocolMethods
     public const string WheelHuman = "wheelHuman";
 
     /// <summary>
+    /// Waits until an element's bounding box stabilizes and optionally verifies hit-test occlusion.
+    /// </summary>
+    public const string WaitForStable = "waitForStable";
+
+    /// <summary>
+    /// Renders a non-hit-testable adorner highlight around an element.
+    /// </summary>
+    public const string Highlight = "highlight";
+
+    /// <summary>
+    /// Removes all active adorner highlights.
+    /// </summary>
+    public const string ClearHighlight = "clearHighlight";
+
+    /// <summary>
     /// Replaces an element's value (e.g. TextBox) via <c>params.automationId</c> and <c>params.value</c>.
     /// </summary>
     public const string SetValue = "setValue";
@@ -251,4 +266,14 @@ public static class ProtocolMethods
     /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
     /// </summary>
     public const string GetLastMessageBox = "getLastMessageBox";
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    public const string GetDiagnostics = "getDiagnostics";
+
+    /// <summary>
+    /// Clears buffered application-side runtime diagnostics.
+    /// </summary>
+    public const string ClearDiagnostics = "clearDiagnostics";
 }

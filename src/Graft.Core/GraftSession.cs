@@ -26,10 +26,16 @@ public sealed class GraftSession : IAsyncDisposable
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
+        if (timeline is { HighlightDurationMs: < 0 })
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeline), timeline.HighlightDurationMs, "HighlightDurationMs must be zero or positive.");
+        }
+
         _process = process;
         _connection = connection;
         if (timeline is not null)
         {
+            TimelineOptions = timeline;
             _timeline = new OperationTimeline(
                 timeline,
                 async ct =>
@@ -80,6 +86,18 @@ public sealed class GraftSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether failure reports attach buffered application diagnostics
+    /// (<c>appDiagnostics</c>). Default is <see langword="true"/>.
+    /// </summary>
+    public bool IncludeAppDiagnostics
+    {
+        get => _reports.IncludeAppDiagnostics;
+        set => _reports.IncludeAppDiagnostics = value;
+    }
+
+    internal TimelineOptions? TimelineOptions { get; }
+
+    /// <summary>
     /// Starts a scope that collects <see cref="GraftException"/> failures from <see cref="SoftAssertScope.Check"/>.
     /// </summary>
     /// <returns>A scope that throws one aggregate <see cref="GraftException"/> on dispose when any check failed.</returns>
@@ -96,7 +114,10 @@ public sealed class GraftSession : IAsyncDisposable
     public ElementQuery GetBy(Selector selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new ElementQuery(new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports), selector);
+        return new ElementQuery(
+            new SessionContext(_connection, WaitOptions, _operationLog, _treeBaseline, _timeline, _reports, TimelineOptions),
+            selector
+        );
     }
 
     /// <summary>
@@ -663,6 +684,137 @@ public sealed class GraftSession : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return _timeline?.FinalizeArtifacts();
+    }
+
+    /// <summary>
+    /// Removes all active highlight overlays rendered by <c>highlight</c>.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when clearHighlight succeeds.</returns>
+    public Task ClearHighlightAsync(CancellationToken cancellationToken = default) => Connection.ClearHighlightAsync(cancellationToken);
+
+    /// <summary>
+    /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Captured diagnostic entries (oldest first).</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _connection.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.GetDiagnostics, $"{result.Entries.Count} entry(s)", cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetDiagnostics, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Clears buffered application-side runtime diagnostics in the app under test.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the diagnostics buffer is cleared.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.ClearDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(FailureSteps.ClearDiagnostics, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ClearDiagnostics, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Asserts that no WPF data-binding errors have been captured since the session started or diagnostics were cleared.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when no binding errors are present.</returns>
+    /// <exception cref="GraftException">Thrown with <see cref="GraftErrorCodes.ExpectFailed"/> when one or more binding errors were captured.</exception>
+    public async Task ExpectNoBindingErrorsAsync(CancellationToken cancellationToken = default)
+    {
+        GetDiagnosticsResult result;
+        try
+        {
+            result = await _connection.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ExpectNoBindingErrors, cancellationToken, innerException: ex)
+                .ConfigureAwait(false);
+        }
+
+        var errors = result.Entries.Where(entry => string.Equals(entry.Category, AppDiagnosticCategories.Binding, StringComparison.Ordinal)).ToList();
+        if (errors.Count > 0)
+        {
+            var summary = string.Join("; ", errors.Take(3).Select(entry => entry.Message));
+            throw await _reports
+                .CreateAsync(
+                    GraftErrorCodes.ExpectFailed,
+                    $"Expected no WPF data-binding errors, but captured {errors.Count}: {summary}",
+                    FailureSteps.ExpectNoBindingErrors,
+                    new FailureReportSelector(),
+                    expected: "0 binding errors",
+                    actual: $"{errors.Count} binding error(s): {summary}",
+                    appDiagnostics: result.Entries,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        await RecordSuccessAsync(FailureSteps.ExpectNoBindingErrors, "0 binding errors", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Asserts that no dispatcher or AppDomain unhandled exceptions have been captured since the session started or diagnostics were cleared.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when no unhandled exceptions are present.</returns>
+    /// <exception cref="GraftException">Thrown with <see cref="GraftErrorCodes.ExpectFailed"/> when one or more unhandled exceptions were captured.</exception>
+    public async Task ExpectNoUnhandledExceptionsAsync(CancellationToken cancellationToken = default)
+    {
+        GetDiagnosticsResult result;
+        try
+        {
+            result = await _connection.GetDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ExpectNoUnhandledExceptions, cancellationToken, innerException: ex)
+                .ConfigureAwait(false);
+        }
+
+        var errors = result
+            .Entries.Where(entry =>
+                string.Equals(entry.Category, AppDiagnosticCategories.DispatcherException, StringComparison.Ordinal)
+                || string.Equals(entry.Category, AppDiagnosticCategories.UnhandledException, StringComparison.Ordinal)
+            )
+            .ToList();
+        if (errors.Count > 0)
+        {
+            var summary = string.Join("; ", errors.Take(3).Select(entry => entry.Message));
+            throw await _reports
+                .CreateAsync(
+                    GraftErrorCodes.ExpectFailed,
+                    $"Expected no unhandled exceptions, but captured {errors.Count}: {summary}",
+                    FailureSteps.ExpectNoUnhandledExceptions,
+                    new FailureReportSelector(),
+                    expected: "0 unhandled exceptions",
+                    actual: $"{errors.Count} unhandled exception(s): {summary}",
+                    appDiagnostics: result.Entries,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        await RecordSuccessAsync(FailureSteps.ExpectNoUnhandledExceptions, "0 unhandled exceptions", cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ListWindowsResult> ListForStepAsync(string step, CancellationToken cancellationToken)

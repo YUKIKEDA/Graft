@@ -32,6 +32,7 @@ internal static class WpfDataGridColumnsAndGuardsTests
         ExerciseReadBoundValueEnhancements(panel, window, cellAccessor);
         ExerciseValidationDiagnosticsAndGuards(panel, window, gridOp, cellAccessor);
         ExerciseReadOnlyTemplateEditorGuard(panel, window, cellAccessor);
+        ExerciseIssue331DataGridEdgeCases(panel, window, gridOp, cellAccessor);
     }
 
     private static void ExerciseComboBoxHyperlinkAndTriState(StackPanel panel, Window window, IElementCellAccessor cellAccessor)
@@ -119,11 +120,26 @@ internal static class WpfDataGridColumnsAndGuardsTests
             }
         );
         gridView.Columns.Add(new GridViewColumn { Header = "Indexed", DisplayMemberBinding = new Binding("Tags[1]") });
+        gridView.Columns.Add(new GridViewColumn { Header = "IntMap", DisplayMemberBinding = new Binding("IntMap[1]") });
+        gridView.Columns.Add(new GridViewColumn { Header = "Matrix", DisplayMemberBinding = new Binding("Matrix[0][1]") });
+        gridView.Columns.Add(new GridViewColumn { Header = "Self", DisplayMemberBinding = new Binding(".") });
+        gridView.Columns.Add(new GridViewColumn { Header = "Missing", DisplayMemberBinding = new Binding("SafeMap[missing]") });
 
         var listView = new ListView
         {
             View = gridView,
-            ItemsSource = new[] { new BoundRow(12.5, ["first", "second"]) },
+            ItemsSource = new[]
+            {
+                new BoundRow(
+                    12.5,
+                    ["first", "second"],
+                    new Dictionary<int, string> { [1] = "One" },
+                    [
+                        ["A0", "A1"],
+                    ],
+                    new Dictionary<string, string>()
+                ),
+            },
             Height = 80,
         };
         AutomationProperties.SetAutomationId(listView, "BoundListView");
@@ -134,6 +150,10 @@ internal static class WpfDataGridColumnsAndGuardsTests
         Assert.Equal("VAL:12.5", cellAccessor.GetCellText(selector, 0, null, "Converted"));
         Assert.Equal("12.50", cellAccessor.GetCellText(selector, 0, null, "Formatted"));
         Assert.Equal("second", cellAccessor.GetCellText(selector, 0, null, "Indexed"));
+        Assert.Equal("One", cellAccessor.GetCellText(selector, 0, null, "IntMap"));
+        Assert.Equal("A1", cellAccessor.GetCellText(selector, 0, null, "Matrix"));
+        Assert.Equal("RowSelf", cellAccessor.GetCellText(selector, 0, null, "Self"));
+        Assert.Equal(string.Empty, cellAccessor.GetCellText(selector, 0, null, "Missing"));
     }
 
     private static void ExerciseValidationDiagnosticsAndGuards(
@@ -228,6 +248,114 @@ internal static class WpfDataGridColumnsAndGuardsTests
         Assert.Equal(GraftErrorCodes.ElementNotActionable, ex.Code);
     }
 
+    private static void ExerciseIssue331DataGridEdgeCases(
+        StackPanel panel,
+        Window window,
+        IDataGridOperator gridOp,
+        IElementCellAccessor cellAccessor
+    )
+    {
+        // Editable read-only ComboBox template column selects matching items instead of hitting PART_EditableTextBox.
+        DataTemplate CreateComboTemplate(bool isReadOnly, string[] items, bool bindStatus)
+        {
+            var factory = new FrameworkElementFactory(typeof(ComboBox));
+            factory.SetValue(ComboBox.IsEditableProperty, true);
+            if (isReadOnly)
+            {
+                factory.SetValue(ComboBox.IsReadOnlyProperty, true);
+            }
+
+            factory.SetValue(ItemsControl.ItemsSourceProperty, items);
+            if (bindStatus)
+            {
+                factory.SetBinding(
+                    ComboBox.SelectedItemProperty,
+                    new Binding(nameof(ColumnRow.Status)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }
+                );
+            }
+
+            return new DataTemplate { VisualTree = factory };
+        }
+
+        var checkFactory = new FrameworkElementFactory(typeof(CheckBox));
+        checkFactory.SetValue(ContentControl.ContentProperty, "Enabled");
+        checkFactory.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(nameof(ColumnRow.Flag)));
+
+        var editStyle = new Style(typeof(TextBox));
+        editStyle.Setters.Add(new Setter(TextBox.MaxLengthProperty, 4));
+
+        var rows = new ObservableCollection<ColumnRow>
+        {
+            new()
+            {
+                Status = "Alpha",
+                Url = "ok",
+                Flag = true,
+            },
+        };
+        var grid = new DataGrid
+        {
+            AutoGenerateColumns = false,
+            CanUserAddRows = true,
+            CanUserDeleteRows = true,
+            ItemsSource = rows,
+            Height = 100,
+        };
+        AutomationProperties.SetAutomationId(grid, "Issue331Grid");
+        grid.Columns.Add(
+            new DataGridTemplateColumn
+            {
+                Header = "Combo",
+                CellTemplate = CreateComboTemplate(isReadOnly: true, ["Alpha", "Beta"], bindStatus: true),
+                CellEditingTemplate = CreateComboTemplate(isReadOnly: true, ["Alpha", "Beta"], bindStatus: true),
+            }
+        );
+        grid.Columns.Add(
+            new DataGridTemplateColumn
+            {
+                Header = "DupCombo",
+                CellTemplate = CreateComboTemplate(isReadOnly: false, ["Dup", "Dup"], bindStatus: false),
+                CellEditingTemplate = CreateComboTemplate(isReadOnly: false, ["Dup", "Dup"], bindStatus: false),
+            }
+        );
+        grid.Columns.Add(
+            new DataGridTemplateColumn
+            {
+                Header = "CheckLabel",
+                CellTemplate = new DataTemplate { VisualTree = checkFactory },
+            }
+        );
+        grid.Columns.Add(
+            new DataGridTextColumn
+            {
+                Header = "ShortText",
+                Binding = new Binding(nameof(ColumnRow.Url)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
+                EditingElementStyle = editStyle,
+            }
+        );
+
+        panel.Children.Add(grid);
+        window.UpdateLayout();
+        var selector = new ElementSelector { AutomationId = "Issue331Grid" };
+
+        cellAccessor.SetCellValue(selector, 0, null, "Combo", "Beta");
+        Assert.Equal("Beta", rows[0].Status);
+
+        var dupEx = Assert.Throws<ElementActionException>(() => cellAccessor.SetCellValue(selector, 0, null, "DupCombo", "Dup"));
+        Assert.Equal(GraftErrorCodes.ElementAmbiguous, dupEx.Code);
+
+        Assert.Equal("True", cellAccessor.GetCellText(selector, 0, null, "CheckLabel"));
+
+        var maxLenEx = Assert.Throws<ElementActionException>(() => cellAccessor.SetCellValue(selector, 0, null, "ShortText", "12345678"));
+        Assert.Equal(GraftErrorCodes.ActionFailed, maxLenEx.Code);
+        Assert.Equal("ok", rows[0].Url);
+
+        grid.SelectedItem = CollectionView.NewItemPlaceholder;
+        var deletePlaceholderEx = Assert.Throws<ElementActionException>(() => gridOp.DeleteSelectedRows(selector));
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, deletePlaceholderEx.Code);
+        Assert.Single(rows);
+    }
+
     private sealed class ColumnRow
     {
         public string Status { get; set; } = string.Empty;
@@ -237,7 +365,16 @@ internal static class WpfDataGridColumnsAndGuardsTests
         public bool? Flag { get; set; }
     }
 
-    private sealed record BoundRow(double Amount, string[] Tags);
+    private sealed record BoundRow(
+        double Amount,
+        string[] Tags,
+        Dictionary<int, string> IntMap,
+        string[][] Matrix,
+        Dictionary<string, string> SafeMap
+    )
+    {
+        public override string ToString() => "RowSelf";
+    }
 
     private sealed class UpperPrefixConverter : IValueConverter
     {

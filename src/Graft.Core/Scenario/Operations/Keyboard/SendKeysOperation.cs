@@ -7,4 +7,5 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Text">Literal text (no chord DSL).</param>
-public sealed record SendKeysOperation(Selector Target, string Text) : ScenarioOperation(ScenarioActions.SendKeys);
+/// <param name="Redact">When <see langword="true"/>, mask <paramref name="Text"/> in logs, timelines, failure reports, and error messages.</param>
+public sealed record SendKeysOperation(Selector Target, string Text, bool Redact = false) : ScenarioOperation(ScenarioActions.SendKeys);

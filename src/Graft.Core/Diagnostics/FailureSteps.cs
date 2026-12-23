@@ -50,6 +50,15 @@ public static class FailureSteps
     /// <summary>wheelHuman action failed.</summary>
     public const string WheelHuman = ProtocolMethods.WheelHuman;
 
+    /// <summary>waitForStable actionability check timed out or failed.</summary>
+    public const string WaitForStable = ProtocolMethods.WaitForStable;
+
+    /// <summary>highlight action failed.</summary>
+    public const string Highlight = ProtocolMethods.Highlight;
+
+    /// <summary>clearHighlight action failed.</summary>
+    public const string ClearHighlight = ProtocolMethods.ClearHighlight;
+
     /// <summary>setValue action failed.</summary>
     public const string SetValue = ProtocolMethods.SetValue;
 
@@ -178,6 +187,18 @@ public static class FailureSteps
 
     /// <summary>getLastMessageBox failed.</summary>
     public const string GetLastMessageBox = ProtocolMethods.GetLastMessageBox;
+
+    /// <summary>getDiagnostics failed.</summary>
+    public const string GetDiagnostics = ProtocolMethods.GetDiagnostics;
+
+    /// <summary>clearDiagnostics failed.</summary>
+    public const string ClearDiagnostics = ProtocolMethods.ClearDiagnostics;
+
+    /// <summary>expectNoBindingErrors failed because one or more data-binding errors were captured.</summary>
+    public const string ExpectNoBindingErrors = "expectNoBindingErrors";
+
+    /// <summary>expectNoUnhandledExceptions failed because one or more unhandled exceptions were captured.</summary>
+    public const string ExpectNoUnhandledExceptions = "expectNoUnhandledExceptions";
 
     /// <summary>listWindows failed.</summary>
     public const string ListWindows = ProtocolMethods.ListWindows;

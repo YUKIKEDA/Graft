@@ -282,7 +282,7 @@ public sealed class ElementQueryHelpersTests
     }
 
     /// <summary>
-    /// Multi-parent Child and Sibling queries slice aggregated matches for First, Nth, Last, and preserve explicit inner Nth.
+    /// Multi-parent Child queries slice aggregated matches for First, Nth, Last, and preserve explicit inner Nth.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -319,6 +319,52 @@ public sealed class ElementQueryHelpersTests
             Assert.Equal("B1", await buttons.Nth(1).Nth(0).GetTextAsync());
 
             var secondPerParent = session.GetByControlType("ListBoxItem").Child(new Selector { ControlType = "Button", Nth = 1 });
+            Assert.Equal("B2b", await secondPerParent.First().GetTextAsync());
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// Multi-parent Sibling queries slice aggregated matches for First, Nth, Last, and preserve explicit inner Nth.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent tree has two Panels: P1 with CheckBox C1 and Button B1, and P2 with CheckBox C2 and Buttons B2a and B2b
+    ///
+    /// Steps:
+    /// - Query CheckBox.Sibling(Button) with CountAsync, First, Nth(1), Last, chained Nth(1).Nth(0), and Sibling(Button[Nth=1]).First()
+    ///
+    /// Expected:
+    /// - CountAsync returns 3, First returns "B1", Nth(1) returns "B2a", Last returns "B2b", chained Nth(1).Nth(0) returns "B1", and explicit inner Nth=1 returns "B2b"
+    /// </remarks>
+    [Fact]
+    public async Task MultiParent_Sibling_FirstNthLast_SliceAggregatedMatches()
+    {
+        var tree = Node(
+            "Window",
+            "Main",
+            "Main",
+            [
+                Node("Panel", "P1", "P1", [Node("CheckBox", "C1", "C1"), Node("Button", "B1", "B1")]),
+                Node("Panel", "P2", "P2", [Node("CheckBox", "C2", "C2"), Node("Button", "B2a", "B2a"), Node("Button", "B2b", "B2b")]),
+            ]
+        );
+        var (session, server) = await CreateSessionAsync(tree);
+        try
+        {
+            var buttons = session.GetByControlType("CheckBox").Sibling(Selector.ByControlType("Button"));
+            Assert.Equal(3, await buttons.CountAsync());
+            Assert.Equal(1, await buttons.First().CountAsync());
+            Assert.Equal("B1", await buttons.First().GetTextAsync());
+            Assert.Equal("B2a", await buttons.Nth(1).GetTextAsync());
+            Assert.Equal("B2b", await buttons.Last().GetTextAsync());
+            Assert.Equal("B1", await buttons.Nth(1).Nth(0).GetTextAsync());
+
+            var secondPerParent = session.GetByControlType("CheckBox").Sibling(new Selector { ControlType = "Button", Nth = 1 });
             Assert.Equal("B2b", await secondPerParent.First().GetTextAsync());
         }
         finally
@@ -576,11 +622,61 @@ public sealed class ElementQueryHelpersTests
     }
 
     /// <summary>
+    /// TreeSelector accepts an empty Selector with an explicit non-negative nth and throws selector.invalid for missing criteria or negative indexes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tree with Panel P1 containing Buttons B1, B2, and B3
+    ///
+    /// Steps:
+    /// - Call ResolveChild, ResolveSibling, ResolveChildren, and ResolveSiblings with new Selector() and explicit non-negative nth
+    /// - Call ResolveChild and ResolveSibling with new Selector() and no nth, negative nth, and negative Selector.Nth alongside valid nth
+    ///
+    /// Expected:
+    /// - Explicit non-negative nth returns B1/B2 for ResolveChild, B2/B3 for ResolveSibling, [B2] for ResolveChildren, and [B3] for ResolveSiblings
+    /// - Missing criteria without nth, negative nth, and negative Selector.Nth throw GraftException with selector.invalid
+    /// </remarks>
+    [Fact]
+    public void ResolveChildAndResolveSibling_EmptySelectorWithExplicitNth_ResolveAndValidateNegativeNth()
+    {
+        var b1 = Node("Button", "B1", "B1");
+        var b2 = Node("Button", "B2", "B2");
+        var b3 = Node("Button", "B3", "B3");
+        var panel = Node("Panel", "P1", "P1", [b1, b2, b3]);
+        var tree = Node("Window", "Main", "Main", [panel]);
+
+        Assert.Same(b1, TreeSelector.ResolveChild(panel, new Selector(), nth: 0));
+        Assert.Same(b2, TreeSelector.ResolveChild(panel, new Selector(), nth: 1));
+        Assert.Same(b2, TreeSelector.ResolveSibling(tree, b1, new Selector(), nth: 0));
+        Assert.Same(b3, TreeSelector.ResolveSibling(tree, b1, new Selector(), nth: 1));
+        Assert.Same(b2, Assert.Single(TreeSelector.ResolveChildren(tree, panel, new Selector(), nth: 1)));
+        Assert.Same(b3, Assert.Single(TreeSelector.ResolveSiblings(tree, b1, new Selector(), nth: 1)));
+
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, Assert.Throws<GraftException>(() => TreeSelector.ResolveChild(panel, new Selector())).Code);
+        Assert.Equal(
+            GraftErrorCodes.SelectorInvalid,
+            Assert.Throws<GraftException>(() => TreeSelector.ResolveSibling(tree, b1, new Selector())).Code
+        );
+        Assert.Equal(
+            GraftErrorCodes.SelectorInvalid,
+            Assert.Throws<GraftException>(() => TreeSelector.ResolveChild(panel, new Selector(), nth: -1)).Code
+        );
+        Assert.Equal(
+            GraftErrorCodes.SelectorInvalid,
+            Assert.Throws<GraftException>(() => TreeSelector.ResolveSibling(tree, b1, new Selector(), nth: -1)).Code
+        );
+        Assert.Equal(
+            GraftErrorCodes.SelectorInvalid,
+            Assert.Throws<GraftException>(() => TreeSelector.ResolveChild(panel, new Selector { Nth = -1 }, nth: 0)).Code
+        );
+    }
+
+    /// <summary>
     /// SelectManyAsync rejects negative indexes upfront, and Selector.Filter rejects overwriting an already-set Has or HasText axis.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Connected session backed by an agent returning an empty tree
+    /// - Connected session backed by a fake agent that counts requests and returns action.failed
     /// - Selector instances with Has or HasText already populated
     ///
     /// Steps:
@@ -622,7 +718,7 @@ public sealed class ElementQueryHelpersTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Fake agent returns tree v1 (AutomationId "GridV1") on getTree call 1 and tree v2 (AutomationId "GridV2") on subsequent getTree calls
+    /// - Fake agent returns tree v1 (window Name "MainV1") on getTree call 1 and tree v2 (window Name "MainV2") on subsequent getTree calls
     /// - getCellText always returns "old" until ExpectTimeout elapses
     ///
     /// Steps:

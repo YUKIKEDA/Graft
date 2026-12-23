@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -146,7 +147,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         var culture = binding.ConverterCulture ?? CultureInfo.InvariantCulture;
         object? current = item;
         var path = binding.Path?.Path;
-        if (!string.IsNullOrEmpty(path))
+        if (!string.IsNullOrEmpty(path) && !string.Equals(path, ".", StringComparison.Ordinal))
         {
             foreach (var segment in path.Split('.'))
             {
@@ -191,18 +192,8 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             return property.GetValue(current);
         }
 
-        var closingBracket = segment.IndexOf(']', bracketIndex + 1);
-        if (closingBracket < 0)
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"ListView binding path '{fullPath}' has an unclosed indexer '{segment}'."
-            );
-        }
-
         var propertyName = segment[..bracketIndex];
-        var keyText = segment[(bracketIndex + 1)..closingBracket];
-        var target = current;
+        object? target = current;
         if (!string.IsNullOrEmpty(propertyName))
         {
             var property = current.GetType().GetProperty(propertyName);
@@ -214,35 +205,84 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
                 );
             }
 
-            var next = property.GetValue(current);
-            if (next is null)
+            target = property.GetValue(current);
+            if (target is null)
+            {
+                return null;
+            }
+        }
+
+        var position = bracketIndex;
+        while (position < segment.Length)
+        {
+            if (segment[position] != '[')
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"ListView binding path '{fullPath}' has an unexpected token in indexer '{segment}'."
+                );
+            }
+
+            var closingBracket = segment.IndexOf(']', position + 1);
+            if (closingBracket < 0)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"ListView binding path '{fullPath}' has an unclosed indexer '{segment}'."
+                );
+            }
+
+            var keyText = segment[(position + 1)..closingBracket];
+            target = ResolveIndexer(target, keyText, segment, fullPath);
+            if (target is null)
             {
                 return null;
             }
 
-            target = next;
+            position = closingBracket + 1;
         }
 
+        return target;
+    }
+
+    private static object? ResolveIndexer(object target, string keyText, string segment, string fullPath)
+    {
         if (target is System.Collections.IList list && int.TryParse(keyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intIndex))
         {
             return intIndex >= 0 && intIndex < list.Count ? list[intIndex] : null;
         }
 
-        if (target is System.Collections.IDictionary dict)
-        {
-            return dict.Contains(keyText) ? dict[keyText] : null;
-        }
-
         var intIndexer = target.GetType().GetProperty("Item", [typeof(int)]);
         if (intIndexer is not null && int.TryParse(keyText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var typedIndex))
         {
-            return intIndexer.GetValue(target, [typedIndex]);
+            try
+            {
+                return intIndexer.GetValue(target, [typedIndex]);
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException is KeyNotFoundException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+            {
+                return null;
+            }
         }
 
         var stringIndexer = target.GetType().GetProperty("Item", [typeof(string)]);
         if (stringIndexer is not null)
         {
-            return stringIndexer.GetValue(target, [keyText]);
+            try
+            {
+                return stringIndexer.GetValue(target, [keyText]);
+            }
+            catch (TargetInvocationException ex)
+                when (ex.InnerException is KeyNotFoundException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+        }
+
+        if (target is System.Collections.IDictionary dict)
+        {
+            return dict.Contains(keyText) ? dict[keyText] : null;
         }
 
         throw new ElementActionException(
@@ -347,6 +387,14 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             );
         }
 
+        if (textBox.MaxLength > 0 && value.Length > textBox.MaxLength)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"setCellValue at row {row}, column {columnIndex} exceeds MaxLength {textBox.MaxLength} (got length {value.Length})."
+            );
+        }
+
         textBox.Text = value;
         textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
     }
@@ -355,10 +403,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
     {
         if (!TryParseCheckBoxValue(value, out var isChecked))
         {
-            throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"setCellValue for CheckBox requires 'True', 'False', or 'Indeterminate' (got '{value}')."
-            );
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "setCellValue for CheckBox requires 'True', 'False', or 'Indeterminate'.");
         }
 
         var checkBox = content as CheckBox ?? WpfVisualTree.FindVisualChild<CheckBox>(content);
@@ -417,7 +462,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             {
                 throw new ElementActionException(
                     GraftErrorCodes.ElementAmbiguous,
-                    $"Multiple ComboBox items matched '{value}' at row {row}, column {columnIndex}."
+                    $"Multiple ComboBox items matched the requested value at row {row}, column {columnIndex}."
                 );
             }
 
@@ -447,15 +492,19 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             return;
         }
 
-        throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No ComboBox item matched '{value}' at row {row}, column {columnIndex}.");
+        throw new ElementActionException(
+            GraftErrorCodes.ElementNotFound,
+            $"No ComboBox item matched the requested value at row {row}, column {columnIndex}."
+        );
     }
 
     private static void SetTemplateCell(FrameworkElement? content, string value, int row, int columnIndex)
     {
-        var textBox = content as TextBox ?? WpfVisualTree.FindVisualChild<TextBox>(content);
-        if (textBox is not null)
+        // Check ComboBox before TextBox so PART_EditableTextBox inside an editable ComboBox is never misidentified.
+        var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
+        if (comboBox is not null)
         {
-            SetTextCell(textBox, value, row, columnIndex);
+            SetComboBoxCell(comboBox, column: null, value, row, columnIndex);
             return;
         }
 
@@ -466,10 +515,10 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             return;
         }
 
-        var comboBox = content as ComboBox ?? WpfVisualTree.FindVisualChild<ComboBox>(content);
-        if (comboBox is not null)
+        var textBox = content as TextBox ?? WpfVisualTree.FindVisualChild<TextBox>(content);
+        if (textBox is not null)
         {
-            SetComboBoxCell(comboBox, column: null, value, row, columnIndex);
+            SetTextCell(textBox, value, row, columnIndex);
             return;
         }
 

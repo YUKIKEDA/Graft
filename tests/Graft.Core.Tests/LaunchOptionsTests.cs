@@ -188,6 +188,10 @@ public sealed class LaunchOptionsTests
     /// </remarks>
     [Theory]
     [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowWidth": 0 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowWidth": 800 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowHeight": 600 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowX": 10 }""")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowY": 20 }""")]
     [InlineData("""{ "action": "launch", "appPath": "App.exe", "arguments": [123] }""")]
     [InlineData("""{ "action": "launch", "appPath": "App.exe", "noBuild": "yes" }""")]
     public void Parse_LaunchWithInvalidExtendedOptions_ThrowsGraftException(string stepJson)
@@ -195,6 +199,65 @@ public sealed class LaunchOptionsTests
         var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
         var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// ScenarioJson rejects partial initial window size or position pairs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON launch steps specifying only initialWindowWidth, initialWindowHeight, initialWindowX, or initialWindowY
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each partial-pair payload
+    ///
+    /// Expected:
+    /// - Each throws GraftException with code action.failed naming the missing pair requirement
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowWidth": 800 }""", "initialWindowHeight")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowHeight": 600 }""", "initialWindowWidth")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowX": 100 }""", "initialWindowY")]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowY": 50 }""", "initialWindowX")]
+    public void Parse_LaunchWithPartialWindowBounds_ThrowsGraftException(string stepJson, string expectedMention)
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains(expectedMention, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ScenarioJson accepts complete initial window size-only and position-only pairs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON launch steps specifying width with height only, or X with Y only
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each payload
+    ///
+    /// Expected:
+    /// - LaunchOperation populates the supplied pair and leaves the other pair null
+    /// </remarks>
+    [Theory]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowWidth": 800, "initialWindowHeight": 600 }""", 800, 600, null, null)]
+    [InlineData("""{ "action": "launch", "appPath": "App.exe", "initialWindowX": 100, "initialWindowY": 50 }""", null, null, 100, 50)]
+    public void Parse_LaunchWithCompleteSingleWindowPair_PopulatesLaunchOperation(
+        string stepJson,
+        int? expectedWidth,
+        int? expectedHeight,
+        int? expectedX,
+        int? expectedY
+    )
+    {
+        var json = $$"""{ "v": 1, "steps": [ {{stepJson}} ] }""";
+        var doc = ScenarioJson.Parse(json);
+        var launch = Assert.IsType<LaunchOperation>(Assert.Single(doc.Operations));
+        Assert.Equal(expectedWidth, launch.InitialWindowWidth);
+        Assert.Equal(expectedHeight, launch.InitialWindowHeight);
+        Assert.Equal(expectedX, launch.InitialWindowX);
+        Assert.Equal(expectedY, launch.InitialWindowY);
     }
 
     /// <summary>
@@ -439,6 +502,34 @@ public sealed class LaunchOptionsTests
 
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Single(received);
+    }
+
+    /// <summary>
+    /// Application.LaunchAsync rejects half-specified initial window size or position pairs and timeouts exceeding CancelAfter limits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - LaunchOptions with only one dimension or coordinate, or timeout of 5,000,000 seconds
+    ///
+    /// Steps:
+    /// - Call Application.LaunchAsync
+    ///
+    /// Expected:
+    /// - Throws ArgumentException for half-specified pairs and ArgumentOutOfRangeException for oversized timeout
+    /// </remarks>
+    [Fact]
+    public async Task LaunchAsync_HalfSpecifiedBoundsOrOversizedTimeout_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Application.LaunchAsync(new LaunchOptions { AppPath = "missing.exe", InitialWindowWidth = 800 })
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Application.LaunchAsync(new LaunchOptions { AppPath = "missing.exe", InitialWindowX = 10 })
+        );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            Application.LaunchAsync(new LaunchOptions { AppPath = "missing.exe", Timeout = TimeSpan.FromSeconds(5_000_000) })
+        );
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Application.ConnectAsync("pipe", "token", TimeSpan.FromSeconds(5_000_000)));
     }
 
     private static async Task RunWindowPlacementAgentAsync(

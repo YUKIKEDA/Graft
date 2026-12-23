@@ -234,6 +234,79 @@ public sealed class McpAtomicToolsTests
         Assert.Contains(tools, t => t.Name == "graft_wheel_human");
     }
 
+    /// <summary>
+    /// Verifies that graft_wait_for_stable is registered without launching a WPF app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport and call ListToolsAsync
+    ///
+    /// Expected:
+    /// - graft_wait_for_stable is listed
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_RegistersWaitForStableTool()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+
+        Assert.Contains(tools, t => t.Name == "graft_wait_for_stable");
+    }
+
+    /// <summary>
+    /// Verifies that graft_highlight and graft_clear_highlight are registered without launching a WPF app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport and call ListToolsAsync
+    ///
+    /// Expected:
+    /// - graft_highlight and graft_clear_highlight are listed
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_RegistersOverlayTools()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+
+        Assert.Contains(tools, t => t.Name == "graft_highlight");
+        Assert.Contains(tools, t => t.Name == "graft_clear_highlight");
+    }
+
     private static async Task AssertOkAsync(McpClient client, string toolName, IReadOnlyDictionary<string, object?> args)
     {
         var result = await client.CallToolAsync(toolName, args, cancellationToken: CancellationToken.None);
