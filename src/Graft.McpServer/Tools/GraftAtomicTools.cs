@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Graft.Core;
+using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
@@ -295,6 +296,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="value">Replacement text.</param>
     /// <param name="automationId">Target automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="redact">When true, mask the value in logs, timelines, failure reports, and tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_set_value")]
@@ -303,14 +305,18 @@ public sealed partial class GraftAtomicTools
         [Description("Replacement text.")] string value,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("When true, mask the value in logs, timelines, failure reports, and tool output. PasswordBox inputs are always redacted.")]
+            bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
                 var selector = McpSelectors.Require(automationId, target);
-                await session.GetBy(selector).SetValueAsync(value, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["value"] = value }, selector));
+                var query = session.GetBy(selector);
+                await query.SetValueAsync(value, redact, cancellationToken).ConfigureAwait(false);
+                var displayed = redact || query.LastInputRedacted ? OperationLog.RedactedValue : value;
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["value"] = displayed }, selector));
             },
             cancellationToken
         );
@@ -345,6 +351,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="text">Literal text (no chord DSL).</param>
     /// <param name="automationId">Target automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="redact">When true, mask the text in logs, timelines, failure reports, and tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_send_keys")]
@@ -353,14 +360,18 @@ public sealed partial class GraftAtomicTools
         [Description("Literal text to type.")] string text,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("When true, mask the text in logs, timelines, failure reports, and tool output. PasswordBox inputs are always redacted.")]
+            bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
                 var selector = McpSelectors.Require(automationId, target);
-                await session.GetBy(selector).SendKeysAsync(text, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = text }, selector));
+                var query = session.GetBy(selector);
+                await query.SendKeysAsync(text, redact, cancellationToken).ConfigureAwait(false);
+                var displayed = redact || query.LastInputRedacted ? OperationLog.RedactedValue : text;
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = displayed }, selector));
             },
             cancellationToken
         );
@@ -372,6 +383,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="delayMs">Milliseconds to wait between scalars. Zero is allowed.</param>
     /// <param name="automationId">Target automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="redact">When true, mask the text in logs, timelines, failure reports, and tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_type_human")]
@@ -381,14 +393,18 @@ public sealed partial class GraftAtomicTools
         [Description("Milliseconds to wait between characters. Zero types one character at a time with no extra pause.")] int delayMs,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("When true, mask the text in logs, timelines, failure reports, and tool output. PasswordBox inputs are always redacted.")]
+            bool redact = false,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
                 var selector = McpSelectors.Require(automationId, target);
-                await session.GetBy(selector).TypeHumanAsync(text, TimeSpan.FromMilliseconds(delayMs), cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = text, ["delayMs"] = delayMs }, selector));
+                var query = session.GetBy(selector);
+                await query.TypeHumanAsync(text, TimeSpan.FromMilliseconds(delayMs), redact, cancellationToken).ConfigureAwait(false);
+                var displayed = redact || query.LastInputRedacted ? OperationLog.RedactedValue : text;
+                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["text"] = displayed, ["delayMs"] = delayMs }, selector));
             },
             cancellationToken
         );
