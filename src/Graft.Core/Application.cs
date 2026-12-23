@@ -57,6 +57,7 @@ public static class Application
                 "Timeout must be at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
             );
         }
+
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
         // The connect token is the handshake secret: use a CSPRNG (128 bits, hex) rather than Guid.NewGuid().
         var token = string.IsNullOrWhiteSpace(options.Token)
