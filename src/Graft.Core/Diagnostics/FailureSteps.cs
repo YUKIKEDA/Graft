@@ -50,6 +50,9 @@ public static class FailureSteps
     /// <summary>wheelHuman action failed.</summary>
     public const string WheelHuman = ProtocolMethods.WheelHuman;
 
+    /// <summary>waitForStable actionability check timed out or failed.</summary>
+    public const string WaitForStable = ProtocolMethods.WaitForStable;
+
     /// <summary>setValue action failed.</summary>
     public const string SetValue = ProtocolMethods.SetValue;
 

@@ -146,6 +146,9 @@
           "$ref": "#/$defs/waitFor"
         },
         {
+          "$ref": "#/$defs/waitForStable"
+        },
+        {
           "$ref": "#/$defs/expectGone"
         },
         {
@@ -2113,6 +2116,66 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "waitForStable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "waitForStable"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "stableFrames": {
+          "type": "integer",
+          "minimum": 2
+        },
+        "frameIntervalMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checkOcclusion": {
+          "type": "boolean"
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "oneOf": [

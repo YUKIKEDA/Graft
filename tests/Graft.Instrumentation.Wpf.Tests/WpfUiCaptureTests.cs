@@ -53,6 +53,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
     /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
+    /// - Exercise WpfActionabilityChecker stationary convergence, transform animations, timeout clamping, overlay/popup occlusion, ScrollViewer clipping, zero-size/detached/hitTestVisible guards, Hyperlink targets, occlusion-only mode, and shutdown cancellation
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -75,6 +76,7 @@ public sealed class WpfUiCaptureTests
     /// - Atomic screenshot returns aligned pixel-space bounds, DPI metadata, clamped paddingPx clips, and opaque white background fill
     /// - Closed target windows throw window.notFound; Delay and RunOffUiThread keep the dispatcher responsive; TypeIntoFocused rejects unfocused elements
     /// - Clipped elements scroll into view before click-point computation; unrecoverable clipping and out-of-viewport ClickAt offsets throw element.notActionable
+    /// - WpfActionabilityChecker converges on stationary and Hyperlink targets, flags animating/occluded/zero-size/detached/clipped/non-hit-testable controls as element.notActionable, clamps waits, detects open Popup overlays, supports Popup targets and occlusion-only mode, and cancels promptly on Agent.ShutdownToken
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -387,6 +389,7 @@ public sealed class WpfUiCaptureTests
             WpfScreenshotGeometryTests.Exercise();
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
+            WpfActionabilityCheckerTests.Exercise(window);
         }
         finally
         {

@@ -637,6 +637,80 @@ public sealed partial class AgentConnection : IAsyncDisposable
         EnsureOk(response, "wheelHuman failed.");
     }
 
+    /// <summary>
+    /// Calls <c>waitForStable</c> to verify an element's bounds stabilize and optionally check hit-test occlusion.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="stableFrames">Optional consecutive stationary sample count (&gt;= 2).</param>
+    /// <param name="frameIntervalMs">Optional delay between samples in milliseconds (&gt;= 0).</param>
+    /// <param name="timeoutMs">Optional timeout budget in milliseconds (&gt; 0).</param>
+    /// <param name="checkOcclusion">Whether to run visual hit-test occlusion checking.</param>
+    /// <param name="tolerance">Optional maximum allowed bounds delta in logical DIPs.</param>
+    /// <param name="checkStability">Whether to verify bounding-box stability across consecutive samples.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the element is stable (and unoccluded when requested).</returns>
+    public async Task WaitForStableAsync(
+        SelectorQuery target,
+        int? stableFrames = null,
+        int? frameIntervalMs = null,
+        int? timeoutMs = null,
+        bool checkOcclusion = false,
+        double? tolerance = null,
+        bool checkStability = true,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (stableFrames is < 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stableFrames), stableFrames, "StableFrames must be at least 2.");
+        }
+
+        if (frameIntervalMs is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frameIntervalMs), frameIntervalMs, "FrameIntervalMs must be zero or positive.");
+        }
+
+        if (timeoutMs is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutMs), timeoutMs, "TimeoutMs must be positive.");
+        }
+
+        if (tolerance is { } tol && (!double.IsFinite(tol) || tol < 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "Tolerance must be a finite non-negative number.");
+        }
+
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.WaitForStable,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new WaitForStableParams
+                            {
+                                StableFrames = stableFrames,
+                                FrameIntervalMs = frameIntervalMs,
+                                TimeoutMs = timeoutMs,
+                                CheckStability = checkStability,
+                                CheckOcclusion = checkOcclusion,
+                                Tolerance = tolerance,
+                            },
+                            target
+                        )
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "waitForStable failed.");
+    }
+
     internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
     {
         var opts = options ?? HumanMouseOptions.Default;

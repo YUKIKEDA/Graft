@@ -204,6 +204,8 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             _ => null,
         };
 
+    internal static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
+
     private static ScreenshotElementBounds? ClampPixelBounds(
         double rawLeft,
         double rawTop,
@@ -660,8 +662,6 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
         return false;
     }
-
-    private static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
 
     private static Visual FindCaptureRoot(Visual element, Window window)
     {

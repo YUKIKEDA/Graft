@@ -35,8 +35,14 @@ internal static class RecordingServices
                 ElementCellAccessor = new CellFake(),
                 DataGridOperator = new GridFake(),
                 WindowCatalog = new WindowFake(),
+                ActionabilityChecker = new ActionabilityFake(),
             }
         );
+    }
+
+    private sealed class ActionabilityFake : IActionabilityChecker
+    {
+        public void WaitForStable(ElementSelector selector, ActionabilityCheckOptions options) { }
     }
 
     private sealed class ScreenshotFake : IScreenshotProvider
