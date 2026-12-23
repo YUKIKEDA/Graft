@@ -1220,4 +1220,40 @@ public sealed class ScenarioParserTests
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
         Assert.Contains("invalid regex", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// CompileSelect checks property presence before parsing so malformed or conflicting index/key properties always throw.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON select steps with malformed index+key, index+malformed key, empty/null key, and both valid properties
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for each step JSON
+    ///
+    /// Expected:
+    /// - Every case throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"action":"select","automationId":"cb","index":"bad","key":"Item1"}""")]
+    [InlineData("""{"action":"select","automationId":"cb","index":0,"key":123}""")]
+    [InlineData("""{"action":"select","automationId":"cb","index":0,"key":""}""")]
+    [InlineData("""{"action":"select","automationId":"cb","key":null}""")]
+    [InlineData("""{"action":"select","automationId":"cb","key":"   "}""")]
+    [InlineData("""{"action":"select","automationId":"cb","key":123}""")]
+    [InlineData("""{"action":"select","automationId":"cb","index":0,"key":"Item1"}""")]
+    public void Parse_Select_MalformedOrConflictingIndexAndKey_Throws(string stepJson)
+    {
+        var json = $$"""
+            {
+              "v": 1,
+              "steps": [
+                {{stepJson}}
+              ]
+            }
+            """;
+
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
 }

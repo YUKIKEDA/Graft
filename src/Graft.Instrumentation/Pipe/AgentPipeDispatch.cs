@@ -586,7 +586,7 @@ internal sealed partial class AgentPipeServer
     private static ResponseMessage MapMessageBox(RequestMessage request, Exception ex) =>
         ex switch
         {
-            ArgumentException => Error(request.Id, GraftErrorCodes.SelectorInvalid, ex.Message),
+            ArgumentException => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
             InvalidParamsException invalid => Error(request.Id, GraftErrorCodes.SelectorInvalid, invalid.Message),
             ElementResolveException resolve => Error(request.Id, resolve.Code, resolve.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),

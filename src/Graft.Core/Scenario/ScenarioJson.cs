@@ -348,30 +348,29 @@ public static class ScenarioJson
     private static SelectOperation CompileSelect(JsonElement step, int index)
     {
         var automationId = RequireTarget(step, index);
-        var hasIndex = false;
-        var itemIndex = 0;
-        if (step.TryGetProperty("index", out var indexElement))
-        {
-            if (indexElement.ValueKind != JsonValueKind.Number || !indexElement.TryGetInt32(out itemIndex) || itemIndex < 0)
-            {
-                throw Invalid($"steps[{index}] select.index must be a non-negative integer.");
-            }
-
-            hasIndex = true;
-        }
-
-        string? key = null;
-        var hasKey =
-            step.TryGetProperty("key", out var keyElement)
-            && keyElement.ValueKind == JsonValueKind.String
-            && !string.IsNullOrWhiteSpace(key = keyElement.GetString());
-
+        var hasIndex = step.TryGetProperty("index", out var indexElement);
+        var hasKey = step.TryGetProperty("key", out var keyElement);
         if (hasIndex == hasKey)
         {
             throw Invalid($"steps[{index}] select requires exactly one of 'index' or 'key'.");
         }
 
-        return hasIndex ? new SelectOperation(automationId, Index: itemIndex) : new SelectOperation(automationId, Key: key);
+        if (hasIndex)
+        {
+            if (indexElement.ValueKind != JsonValueKind.Number || !indexElement.TryGetInt32(out var itemIndex) || itemIndex < 0)
+            {
+                throw Invalid($"steps[{index}] select.index must be a non-negative integer.");
+            }
+
+            return new SelectOperation(automationId, Index: itemIndex);
+        }
+
+        if (keyElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(keyElement.GetString()))
+        {
+            throw Invalid($"steps[{index}] select.key must be a non-empty string.");
+        }
+
+        return new SelectOperation(automationId, Key: keyElement.GetString());
     }
 
     private static SelectMenuOperation CompileSelectMenu(JsonElement step, int index)
