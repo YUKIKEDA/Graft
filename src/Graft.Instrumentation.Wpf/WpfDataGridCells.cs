@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using Graft.Instrumentation.Actions;
 using Graft.Protocol;
 
@@ -51,7 +52,7 @@ internal static class WpfDataGridCells
         var matches = new List<int>();
         for (var i = 0; i < dataGrid.Columns.Count; i++)
         {
-            if (string.Equals(FormatHeader(dataGrid.Columns[i].Header), key, StringComparison.Ordinal))
+            if (string.Equals(GetColumnHeaderText(dataGrid, dataGrid.Columns[i]), key, StringComparison.Ordinal))
             {
                 matches.Add(i);
             }
@@ -110,6 +111,68 @@ internal static class WpfDataGridCells
     }
 
     /// <summary>
+    /// Returns the header text for a <see cref="DataGridColumn"/>, inspecting its realized header element when templated.
+    /// </summary>
+    /// <param name="dataGrid">Owning grid.</param>
+    /// <param name="column">Target column.</param>
+    /// <returns>The resolved header text.</returns>
+    internal static string GetColumnHeaderText(DataGrid dataGrid, DataGridColumn column)
+    {
+        if (column.Header is string text)
+        {
+            return text;
+        }
+
+        if (column.HeaderTemplate is not null || (column.Header is not null and not FrameworkElement))
+        {
+            var headerElement = WpfVisualTree
+                .FindVisualChildren<DataGridColumnHeader>(dataGrid)
+                .FirstOrDefault(h => ReferenceEquals(h.Column, column));
+            if (headerElement is not null)
+            {
+                var rendered = ReadHeaderElementText(headerElement);
+                if (!string.IsNullOrEmpty(rendered))
+                {
+                    return rendered;
+                }
+            }
+        }
+
+        return FormatHeader(column.Header);
+    }
+
+    /// <summary>
+    /// Returns the header text for a <see cref="GridViewColumn"/>, inspecting its realized header element when templated.
+    /// </summary>
+    /// <param name="listView">Owning list view.</param>
+    /// <param name="column">Target column.</param>
+    /// <returns>The resolved header text.</returns>
+    internal static string GetGridViewColumnHeaderText(ListView listView, GridViewColumn column)
+    {
+        if (column.Header is string text)
+        {
+            return text;
+        }
+
+        if (column.HeaderTemplate is not null || (column.Header is not null and not FrameworkElement))
+        {
+            var headerElement = WpfVisualTree
+                .FindVisualChildren<GridViewColumnHeader>(listView)
+                .FirstOrDefault(h => ReferenceEquals(h.Column, column));
+            if (headerElement is not null)
+            {
+                var rendered = ReadHeaderElementText(headerElement);
+                if (!string.IsNullOrEmpty(rendered))
+                {
+                    return rendered;
+                }
+            }
+        }
+
+        return FormatHeader(column.Header);
+    }
+
+    /// <summary>
     /// Returns the header text used to match a column key.
     /// </summary>
     /// <param name="header">Column header value.</param>
@@ -119,6 +182,11 @@ internal static class WpfDataGridCells
         {
             null => string.Empty,
             string text => text,
+            TextBlock textBlock => textBlock.Text ?? string.Empty,
+            TextBox textBox => textBox.Text ?? string.Empty,
+            ContentControl contentControl => ReadHeaderElementText(contentControl),
+            Panel panel => ReadPanelHeaderText(panel),
+            FrameworkElement element => ReadDisplayText(element),
             _ => Convert.ToString(header, CultureInfo.InvariantCulture) ?? string.Empty,
         };
 
@@ -169,5 +237,46 @@ internal static class WpfDataGridCells
         }
 
         return ReadDisplayText(content);
+    }
+
+    private static string ReadHeaderElementText(ContentControl headerElement)
+    {
+        if (headerElement.Content is string text)
+        {
+            return text;
+        }
+
+        if (headerElement.Content is FrameworkElement contentElement)
+        {
+            var contentText = FormatHeader(contentElement);
+            if (!string.IsNullOrEmpty(contentText))
+            {
+                return contentText;
+            }
+        }
+
+        return WpfVisualTree.FindVisualChild<TextBlock>(headerElement)?.Text
+            ?? WpfVisualTree.FindVisualChild<TextBox>(headerElement)?.Text
+            ?? FormatHeader(headerElement.Content);
+    }
+
+    private static string ReadPanelHeaderText(Panel panel)
+    {
+        var visualText = WpfVisualTree.FindVisualChild<TextBlock>(panel)?.Text ?? WpfVisualTree.FindVisualChild<TextBox>(panel)?.Text;
+        if (!string.IsNullOrEmpty(visualText))
+        {
+            return visualText;
+        }
+
+        foreach (var child in panel.Children)
+        {
+            var text = FormatHeader(child);
+            if (!string.IsNullOrEmpty(text))
+            {
+                return text;
+            }
+        }
+
+        return string.Empty;
     }
 }
