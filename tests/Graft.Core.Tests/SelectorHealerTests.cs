@@ -145,11 +145,11 @@ public sealed class SelectorHealerTests
     }
 
     /// <summary>
-    /// Candidate deduplication uses structured tuple keys so pipe characters do not collide.
+    /// Candidate deduplication uses structured tuple keys so pipe characters across populated fields do not collide.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Window(Main) contains two buttons: AutomationId="a|b" with Name="c", and AutomationId="a" with Name="b|c"
+    /// - Window(Main) contains two buttons whose populated Name and ControlType split a '|' identically: ("a|b", "c") and ("a", "b|c")
     ///
     /// Steps:
     /// - Call SelectorHealer.ProposeCandidates with a failing selector
@@ -160,13 +160,13 @@ public sealed class SelectorHealerTests
     [Fact]
     public void ProposeCandidates_WithPipeCharacters_DoesNotCollideOnDelimiter()
     {
-        var root = Node("Window", "Sample", "Main", [Node("Button", "b|c", "a", []), Node("Button", "c", "a|b", [])]);
+        var root = Node("Window", "Sample", "Main", [Node("c", "a|b", "Btn1", []), Node("b|c", "a", "Btn2", [])]);
         var failed = new Selector { AutomationId = "Missing", Name = "Other" };
 
         var candidates = SelectorHealer.ProposeCandidates(root, failed);
 
-        Assert.Contains(candidates, c => c.Selector.Name == "b|c" && c.Selector.ControlType == "Button");
-        Assert.Contains(candidates, c => c.Selector.Name == "c" && c.Selector.ControlType == "Button");
+        Assert.Contains(candidates, c => c.Selector.Name == "a|b" && c.Selector.ControlType == "c" && c.Selector.NearAutomationId == "Main");
+        Assert.Contains(candidates, c => c.Selector.Name == "a" && c.Selector.ControlType == "b|c" && c.Selector.NearAutomationId == "Main");
     }
 
     private static TreeNode SampleTree() =>
