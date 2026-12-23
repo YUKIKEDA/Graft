@@ -128,8 +128,7 @@ TestComplete相当の精度を狙う、という位置づけ。
 - パイプ名はランナーが生成し `GRAFT_PIPE_NAME` で渡す（並列テスト時の衝突回避）
 - パイプ ACL は同一ユーザーのみ。接続後にプロトコル版＋`GRAFT_CONNECT_TOKEN` でハンドシェイク
 - **同時接続は単一クライアントのみ**。追加接続は拒否。切断後の再接続＋Handshake は許可
-- 公開主経路は **Launch**（Core が環境変数を付与して起動）。`Connect(pipeName, token)` は
-  低レベル API として用意し、ドキュメントの第一級にはしない
+- 公開主経路は **Launch**（Core が環境変数を付与して起動）。`Application.ConnectAsync(pipeName, token, timeout)` は、既に起動しているプロセス向けの低レベル `AgentConnection` API として案内する
 - デフォルトは起動→終了。セッション再利用は Fixture 寿命へのオプトイン
 
 ### セマンティックツリー・セレクタ（決定済み）
