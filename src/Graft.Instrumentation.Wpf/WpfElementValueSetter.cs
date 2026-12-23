@@ -68,6 +68,8 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
 
             ValidateMaxLength(textBox.MaxLength, value, automationId);
             textBox.Text = value;
+            textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            textBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             return;
         }
 
@@ -75,6 +77,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         {
             ValidateMaxLength(passwordBox.MaxLength, value, automationId);
             passwordBox.Password = value;
+            passwordBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             return;
         }
 
@@ -114,6 +117,7 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
     {
         richTextBox.Document.Blocks.Clear();
         richTextBox.Document.Blocks.Add(new Paragraph(new Run(value)));
+        richTextBox.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
     }
 
     private static void ValidateMaxLength(int maxLength, string value, string automationId)
@@ -266,6 +270,11 @@ internal sealed class WpfElementValueSetter : IElementValueSetter
         }
 
         valueProvider.SetValue(value);
+        if (element is ComboBox { IsEditable: true } comboBox)
+        {
+            comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+        }
+
         element.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
         return true;
     }

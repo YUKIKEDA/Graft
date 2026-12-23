@@ -16,6 +16,10 @@ namespace Graft.Instrumentation.Wpf;
 /// <summary>
 /// Captures the current target WPF window (including open overlays) or an element clip as PNG on the UI dispatcher.
 /// </summary>
+/// <remarks>
+/// Window captures render the <see cref="Window"/> visual origin so screenshot pixel coordinates match
+/// <c>getTree</c> element bounds scaled by <see cref="VisualTreeHelper.GetDpi(Visual)"/>.
+/// </remarks>
 internal sealed class WpfScreenshotProvider : IScreenshotProvider
 {
     private readonly WpfWindowHost _windows;
@@ -50,16 +54,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private ScreenshotCapture CaptureOnUiThread(ScreenshotOptions options)
     {
-        Window window;
-        try
-        {
-            window = _windows.GetTargetWindow();
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new InvalidOperationException(ex.Message, ex);
-        }
-
+        var window = _windows.GetTargetWindow();
         window.UpdateLayout();
 
         if (!options.HasElementSelector)
@@ -92,7 +87,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             layers.Add((visual, cropped));
         }
 
-        return layers.Count == 1 ? Encode(layers[0].Bitmap) : Composite(layers);
+        return layers.Count == 1 ? Encode(layers[0].Bitmap) : Composite(layers, window);
     }
 
     private static ScreenshotCapture CaptureWindowWithOverlays(Window window)
@@ -114,7 +109,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
             }
         }
 
-        return layers.Count == 1 ? Encode(windowBitmap) : Composite(layers);
+        return layers.Count == 1 ? Encode(windowBitmap) : Composite(layers, window);
     }
 
     private static bool TryCaptureVisual(Window window, FrameworkElement visual, string describe, out BitmapSource bitmap)
@@ -256,15 +251,16 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static bool IsSelfOrAncestor(FrameworkElement ancestor, DependencyObject node)
     {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
         DependencyObject? current = node;
-        while (current is not null)
+        while (current is not null && visited.Add(current))
         {
             if (ReferenceEquals(current, ancestor))
             {
                 return true;
             }
 
-            current = LogicalTreeHelper.GetParent(current) ?? VisualTreeHelper.GetParent(current);
+            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
         }
 
         return false;
@@ -276,7 +272,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         var overlays = new List<FrameworkElement>();
         foreach (var visual in related)
         {
-            if (visual is ToolTip or ContextMenu || FindHostingPopup(visual) is not null)
+            if (visual is ToolTip or ContextMenu || FindHostingPopup(visual) is not null || IsUnderPopupRoot(visual))
             {
                 overlays.Add(visual);
             }
@@ -317,19 +313,54 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     private static Popup? FindHostingPopup(DependencyObject element)
     {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
         DependencyObject? current = element;
-        while (current is not null)
+        while (current is not null && visited.Add(current))
         {
             if (current is Popup popup)
             {
                 return popup;
             }
 
-            current = LogicalTreeHelper.GetParent(current) ?? VisualTreeHelper.GetParent(current);
+            if (LogicalTreeHelper.GetParent(current) is Popup logicalPopup)
+            {
+                return logicalPopup;
+            }
+
+            if (current is FrameworkElement { Parent: Popup parentPopup })
+            {
+                return parentPopup;
+            }
+
+            if (IsPopupRoot(current) && current is FrameworkElement popupRoot)
+            {
+                return popupRoot.Parent as Popup ?? LogicalTreeHelper.GetParent(popupRoot) as Popup;
+            }
+
+            current = VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current);
         }
 
         return null;
     }
+
+    private static bool IsUnderPopupRoot(DependencyObject element)
+    {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        DependencyObject? current = element;
+        while (current is not null && visited.Add(current))
+        {
+            if (IsPopupRoot(current))
+            {
+                return true;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
+    private static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
 
     private static Visual FindCaptureRoot(Visual element, Window window)
     {
@@ -448,8 +479,9 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         return cropped;
     }
 
-    private static ScreenshotCapture Composite(IReadOnlyList<(FrameworkElement Element, BitmapSource Bitmap)> layers)
+    private static ScreenshotCapture Composite(IReadOnlyList<(FrameworkElement Element, BitmapSource Bitmap)> layers, Window window)
     {
+        var dpi = VisualTreeHelper.GetDpi(window);
         var union = Rect.Empty;
         var placements = new List<(BitmapSource Bitmap, Point Screen)>(layers.Count);
         foreach (var (element, bitmap) in layers)
@@ -484,16 +516,18 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            context.DrawRectangle(Brushes.White, null, new Rect(0, 0, destW, destH));
             foreach (var (bitmap, screen) in placements)
             {
-                var x = screen.X - union.X;
-                var y = screen.Y - union.Y;
-                context.DrawImage(bitmap, new Rect(x, y, bitmap.PixelWidth, bitmap.PixelHeight));
+                // DrawImage takes DIPs relative to dest's DPI; placements and bitmap sizes are physical pixels.
+                var xDip = (screen.X - union.X) / dpi.DpiScaleX;
+                var yDip = (screen.Y - union.Y) / dpi.DpiScaleY;
+                var wDip = bitmap.PixelWidth / dpi.DpiScaleX;
+                var hDip = bitmap.PixelHeight / dpi.DpiScaleY;
+                context.DrawImage(bitmap, new Rect(xDip, yDip, wDip, hDip));
             }
         }
 
-        var dest = new RenderTargetBitmap(destW, destH, 96, 96, PixelFormats.Pbgra32);
+        var dest = new RenderTargetBitmap(destW, destH, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         dest.Render(visual);
         return Encode(dest, destW, destH);
     }

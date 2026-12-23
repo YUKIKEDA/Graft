@@ -496,6 +496,127 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
         Assert.Contains("WpfGraft.Use", ordered[1].GetMessage());
     }
 
+    /// <summary>
+    /// GRAFT001 descriptor publishes a non-empty help link URI.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - AgentStartRequiresGraftTestAnalyzer is instantiated
+    ///
+    /// Steps:
+    /// - Inspect SupportedDiagnostics for GRAFT001
+    ///
+    /// Expected:
+    /// - HelpLinkUri points to the Graft MSBuild documentation
+    /// </remarks>
+    [Fact]
+    public void Graft001Descriptor_HasHelpLinkUri()
+    {
+        var analyzer = new AgentStartRequiresGraftTestAnalyzer();
+        var descriptor = Assert.Single(analyzer.SupportedDiagnostics, d => d.Id == "GRAFT001");
+
+        Assert.False(string.IsNullOrWhiteSpace(descriptor.HelpLinkUri));
+        Assert.Contains("docs/graft-msbuild.md", descriptor.HelpLinkUri, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Unresolved or mismatched-argument invocations of Agent.Start without GRAFT_TEST still report GRAFT001.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Metadata reference to Graft.Instrumentation where Agent.Start exists
+    ///
+    /// Steps:
+    /// - Analyze a source that calls Agent.Start with an invalid argument list
+    ///
+    /// Expected:
+    /// - One GRAFT001 diagnostic is emitted on the invocation alongside CS1501
+    /// </remarks>
+    [Fact]
+    public async Task AgentStart_UnresolvedOverloadWithoutGraftTest_ReportsGraft001()
+    {
+        const string testCode = """
+            using Graft.Instrumentation;
+
+            class C
+            {
+                void M()
+                {
+                    Agent.Start(123);
+                }
+            }
+            """;
+
+        var tree = CSharpSyntaxTree.ParseText(testCode, new CSharpParseOptions(), path: "OverloadError.cs");
+        var references = (await Net80References.Value).ToList();
+        references.Add(MetadataReference.CreateFromFile(typeof(Agent).Assembly.Location));
+
+        var compilation = CSharpCompilation.Create(
+            "OverloadErrorTest",
+            [tree],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var diagnostics = await compilation.WithAnalyzers([new AgentStartRequiresGraftTestAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+
+        var graft001 = Assert.Single(diagnostics, d => d.Id == "GRAFT001");
+        Assert.Contains("Agent.Start", graft001.GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Unresolved invocations with multiple candidate symbols still report GRAFT001 when any candidate is protected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - A using static imports both an unrelated Start(string) helper and Graft.Instrumentation.Agent.Start
+    ///
+    /// Steps:
+    /// - Analyze a source that calls Start(123) so CandidateSymbols contains both methods
+    ///
+    /// Expected:
+    /// - Exactly one GRAFT001 diagnostic naming Agent.Start is reported
+    /// </remarks>
+    [Fact]
+    public async Task AgentStart_MultipleCandidatesWithoutGraftTest_ReportsGraft001()
+    {
+        const string testCode = """
+            using static Other;
+            using static Graft.Instrumentation.Agent;
+
+            static class Other
+            {
+                public static void Start(string name) { }
+            }
+
+            class C
+            {
+                void M()
+                {
+                    Start(123);
+                }
+            }
+            """;
+
+        var tree = CSharpSyntaxTree.ParseText(testCode, new CSharpParseOptions(), path: "MultipleCandidates.cs");
+        var references = (await Net80References.Value).ToList();
+        references.Add(MetadataReference.CreateFromFile(typeof(Agent).Assembly.Location));
+
+        var compilation = CSharpCompilation.Create(
+            "MultipleCandidatesTest",
+            [tree],
+            references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
+
+        var diagnostics = await compilation.WithAnalyzers([new AgentStartRequiresGraftTestAnalyzer()]).GetAnalyzerDiagnosticsAsync();
+
+        var graft001 = Assert.Single(diagnostics, d => d.Id == "GRAFT001");
+        Assert.Contains("Agent.Start", graft001.GetMessage(), StringComparison.Ordinal);
+    }
+
     private static async Task RunAsync(string testCode, bool defineGraftTest, bool referenceInstrumentation = true, bool referenceWpfStub = false)
     {
         var test = new CSharpAnalyzerTest<AgentStartRequiresGraftTestAnalyzer, DefaultVerifier>

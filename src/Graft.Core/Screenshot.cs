@@ -5,6 +5,8 @@ namespace Graft.Core;
 /// </summary>
 public sealed class Screenshot
 {
+    private readonly byte[] _pngBytes;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Screenshot"/> class.
     /// </summary>
@@ -29,7 +31,7 @@ public sealed class Screenshot
         Format = format;
         Width = width;
         Height = height;
-        PngBytes = pngBytes;
+        _pngBytes = pngBytes.ToArray();
     }
 
     /// <summary>
@@ -48,9 +50,9 @@ public sealed class Screenshot
     public int Height { get; }
 
     /// <summary>
-    /// Gets the PNG payload.
+    /// Gets a copy of the PNG payload bytes.
     /// </summary>
-    public byte[] PngBytes { get; }
+    public byte[] PngBytes => _pngBytes.ToArray();
 
     /// <summary>
     /// Writes <see cref="PngBytes"/> to <paramref name="path"/> (creates parent directories as needed).
@@ -68,6 +70,6 @@ public sealed class Screenshot
             Directory.CreateDirectory(directory);
         }
 
-        await File.WriteAllBytesAsync(full, PngBytes, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllBytesAsync(full, _pngBytes, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -39,6 +39,12 @@ public sealed class FailureReportSelector
     public int? Nth { get; init; }
 
     /// <summary>
+    /// Gets optional relative traversal steps (<c>child</c>, <c>sibling</c>, <c>nth</c>) appended to this selector.
+    /// </summary>
+    [JsonPropertyName("relativeSteps")]
+    public IReadOnlyList<FailureReportRelativeStep>? RelativeSteps { get; init; }
+
+    /// <summary>
     /// Creates a report selector from a live <see cref="Selector"/>.
     /// </summary>
     /// <param name="selector">Source selector.</param>

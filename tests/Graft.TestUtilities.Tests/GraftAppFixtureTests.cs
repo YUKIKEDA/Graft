@@ -140,6 +140,27 @@ public sealed class GraftAppFixtureTests
         Assert.Equal(2, owned.Calls);
     }
 
+    /// <summary>
+    /// ResetAsync throws InvalidOperationException when no session has been initialized.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Probe fixture constructed, InitializeAsync not called
+    ///
+    /// Steps:
+    /// - Call ResetAsync
+    ///
+    /// Expected:
+    /// - Throws InvalidOperationException
+    /// </remarks>
+    [Fact]
+    public async Task ResetAsync_BeforeInitialize_Throws()
+    {
+        var fixture = new ProbeFixture();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.ResetAsync());
+    }
+
     private sealed class ProbeFixture : GraftAppFixture
     {
         public const string AppPath = "probe.csproj";
