@@ -123,6 +123,24 @@ internal static class WpfMenuAndTreeSelectorTests
         );
         Assert.Equal(GraftErrorCodes.ElementAmbiguous, ambiguous.Code);
 
+        var hiddenNode = new TreeViewItem { Header = "Hidden", Visibility = Visibility.Collapsed };
+        AutomationProperties.SetAutomationId(hiddenNode, "HiddenNode");
+        var zeroOpacityNode = new TreeViewItem { Header = "ZeroOpacity", Opacity = 0 };
+        AutomationProperties.SetAutomationId(zeroOpacityNode, "ZeroOpacityNode");
+        parent.Items.Add(hiddenNode);
+        parent.Items.Add(zeroOpacityNode);
+        window.UpdateLayout();
+
+        var hiddenEx = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            treeSelector.SelectTree(new ElementSelector { AutomationId = "DupTree" }, "Root/HiddenNode")
+        );
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, hiddenEx.Code);
+
+        var opacityEx = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            treeSelector.SelectTree(new ElementSelector { AutomationId = "DupTree" }, "Root/ZeroOpacityNode")
+        );
+        Assert.Equal(GraftErrorCodes.ElementNotActionable, opacityEx.Code);
+
         var items = new ObservableCollection<TreeNodeVm>();
         for (var i = 0; i < 80; i++)
         {

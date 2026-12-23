@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Tree;
 using Graft.Protocol;
@@ -187,24 +188,37 @@ internal static class WpfVisualTreeWalker
 
         if (selector.RuntimeId is int requestedRuntimeId && LastCaptures.TryGetValue(root, out var lastCapture))
         {
-            if (
-                lastCapture.Handles.TryGetValue(requestedRuntimeId, out var weakTarget)
-                && weakTarget.TryGetTarget(out var cachedTarget)
-                && cachedTarget is not FrameworkElement { IsLoaded: false }
-            )
+            if (lastCapture.Handles.TryGetValue(requestedRuntimeId, out var weakTarget))
             {
-                var cachedAutomationId = cachedTarget is DependencyObject dep
-                    ? AutomationProperties.GetAutomationId(dep) ?? string.Empty
-                    : string.Empty;
-                if (automationId is null || string.Equals(cachedAutomationId, automationId, StringComparison.Ordinal))
+                if (weakTarget.TryGetTarget(out var cachedTarget))
                 {
-                    return new ResolvedElement
+                    var isLoaded = cachedTarget is not (FrameworkElement { IsLoaded: false } or FrameworkContentElement { IsLoaded: false });
+                    var isAttached = IsAttachedLiveToRoot(root, cachedTarget);
+                    if (isLoaded && isAttached)
                     {
-                        Target = cachedTarget,
-                        AutomationId = automationId ?? cachedAutomationId,
-                        RuntimeId = requestedRuntimeId,
-                        ControlType = cachedTarget.GetType().Name,
-                    };
+                        var cachedAutomationId = cachedTarget is DependencyObject dep
+                            ? AutomationProperties.GetAutomationId(dep) ?? string.Empty
+                            : string.Empty;
+                        if (automationId is null || string.Equals(cachedAutomationId, automationId, StringComparison.Ordinal))
+                        {
+                            return new ResolvedElement
+                            {
+                                Target = cachedTarget,
+                                AutomationId = automationId ?? cachedAutomationId,
+                                RuntimeId = requestedRuntimeId,
+                                ControlType = cachedTarget.GetType().Name,
+                            };
+                        }
+                    }
+                    else if (!isAttached && automationId is null)
+                    {
+                        // Do not fall back to a renumbered walk that could bind a closed/detached runtimeId to a different element.
+                        throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No element matched runtimeId {requestedRuntimeId}.");
+                    }
+                }
+                else if (automationId is null)
+                {
+                    throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No element matched runtimeId {requestedRuntimeId}.");
                 }
             }
         }
@@ -232,13 +246,154 @@ internal static class WpfVisualTreeWalker
         }
 
         var (target, runtimeId, controlType) = matches[0];
+        var resolvedAutomationId =
+            automationId ?? (target is DependencyObject depTarget ? AutomationProperties.GetAutomationId(depTarget) ?? string.Empty : string.Empty);
         return new ResolvedElement
         {
             Target = target,
-            AutomationId = automationId ?? string.Empty,
+            AutomationId = resolvedAutomationId,
             RuntimeId = runtimeId,
             ControlType = controlType,
         };
+    }
+
+    private static bool IsAttachedLiveToRoot(Window root, object cachedTarget)
+    {
+        if (cachedTarget is not DependencyObject dependency)
+        {
+            return false;
+        }
+
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        DependencyObject? current = dependency;
+        while (current is not null && visited.Add(current))
+        {
+            if (ReferenceEquals(current, root))
+            {
+                return true;
+            }
+
+            if (current is ToolTip { IsOpen: false } or ContextMenu { IsOpen: false } or Popup { IsOpen: false })
+            {
+                return false;
+            }
+
+            if (current is ToolTip { IsOpen: true } openTip)
+            {
+                current = openTip.PlacementTarget ?? FindOverlayOwner(root, openTip) ?? GetLogicalOrVisualParent(openTip);
+                continue;
+            }
+
+            if (current is ContextMenu { IsOpen: true } openMenu)
+            {
+                current = openMenu.PlacementTarget ?? FindOverlayOwner(root, openMenu) ?? GetLogicalOrVisualParent(openMenu);
+                continue;
+            }
+
+            var parent = GetLogicalOrVisualParent(current);
+            if (parent is MenuItem parentMenu && !parentMenu.IsSubmenuOpen && IsMenuSubmenuChild(parentMenu, current))
+            {
+                return false;
+            }
+
+            if (parent is null && current is Popup { IsOpen: true } openPopup)
+            {
+                parent = openPopup.PlacementTarget;
+            }
+
+            current = parent;
+        }
+
+        return false;
+    }
+
+    private static DependencyObject? GetLogicalOrVisualParent(DependencyObject current)
+    {
+        var parent = (current is Visual or Visual3D ? VisualTreeHelper.GetParent(current) : null) ?? LogicalTreeHelper.GetParent(current);
+        if (parent is null && current is FrameworkElement fe)
+        {
+            parent = fe.Parent;
+        }
+
+        return parent;
+    }
+
+    private static bool IsMenuSubmenuChild(MenuItem menuItem, DependencyObject child) =>
+        menuItem.Items.Contains(child) || menuItem.ItemContainerGenerator.IndexFromContainer(child) >= 0;
+
+    private static DependencyObject? FindOverlayOwner(DependencyObject root, DependencyObject overlay)
+    {
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (!visited.Add(node))
+            {
+                continue;
+            }
+
+            if (node is FrameworkElement fe && (ReferenceEquals(fe.ToolTip, overlay) || ReferenceEquals(fe.ContextMenu, overlay)))
+            {
+                return fe;
+            }
+
+            if (node is ToolTip { IsOpen: false } or ContextMenu { IsOpen: false } or Popup { IsOpen: false })
+            {
+                continue;
+            }
+
+            if (node is Popup { IsOpen: true, Child: DependencyObject popupChild })
+            {
+                stack.Push(popupChild);
+            }
+
+            if (node is FrameworkElement owner)
+            {
+                if (owner.ContextMenu is { IsOpen: true } openMenu)
+                {
+                    stack.Push(openMenu);
+                }
+
+                if (owner.ToolTip is ToolTip { IsOpen: true } openTip)
+                {
+                    stack.Push(openTip);
+                }
+            }
+
+            if (node is ContextMenu { IsOpen: true } menu)
+            {
+                PushMenuItemContainers(menu, stack);
+            }
+            else if (node is MenuItem { IsSubmenuOpen: true } menuItem)
+            {
+                PushMenuItemContainers(menuItem, stack);
+            }
+
+            if (node is Visual)
+            {
+                var count = VisualTreeHelper.GetChildrenCount(node);
+                for (var i = 0; i < count; i++)
+                {
+                    stack.Push(VisualTreeHelper.GetChild(node, i));
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static void PushMenuItemContainers(ItemsControl menu, Stack<DependencyObject> stack)
+    {
+        foreach (var item in menu.Items)
+        {
+            var container = item as DependencyObject ?? menu.ItemContainerGenerator.ContainerFromItem(item);
+            if (container is not null)
+            {
+                stack.Push(container);
+            }
+        }
     }
 
     private static void CollectMatches(
@@ -265,12 +420,13 @@ internal static class WpfVisualTreeWalker
 
         CollectFrameworkChildren(element, depth + 1, state, child => CollectMatches(child, depth + 1, state, automationId, runtimeIdFilter, matches));
 
-        CollectHyperlinkMatches(element, state, automationId, runtimeIdFilter, matches);
+        CollectHyperlinkMatches(element, depth, state, automationId, runtimeIdFilter, matches);
         CollectOpenToolTipMatches(element, depth, state, automationId, runtimeIdFilter, matches);
     }
 
     private static void CollectHyperlinkMatches(
         FrameworkElement element,
+        int depth,
         WalkState state,
         string? automationId,
         int? runtimeIdFilter,
@@ -284,6 +440,12 @@ internal static class WpfVisualTreeWalker
 
         foreach (var hyperlink in EnumerateHyperlinks(textBlock.Inlines))
         {
+            if (depth + 1 > state.Options.MaxDepth)
+            {
+                state.Truncated = true;
+                return;
+            }
+
             if (state.NodeCount >= state.Options.MaxNodes)
             {
                 state.Truncated = true;
@@ -314,6 +476,12 @@ internal static class WpfVisualTreeWalker
             return;
         }
 
+        if (depth + 1 > state.Options.MaxDepth)
+        {
+            state.Truncated = true;
+            return;
+        }
+
         // Same MaxNodes gate as AppendOpenToolTipChild so runtimeId matches getTree.
         if (state.NodeCount >= state.Options.MaxNodes)
         {
@@ -340,7 +508,7 @@ internal static class WpfVisualTreeWalker
         var children = new List<TreeNode>();
         CollectFrameworkChildren(element, depth + 1, state, child => children.Add(BuildNode(child, window, boundsOrigin, depth + 1, state)));
 
-        AppendHyperlinkChildren(element, window, boundsOrigin, children, state);
+        AppendHyperlinkChildren(element, window, boundsOrigin, children, state, depth);
         AppendOpenToolTipChild(element, window, boundsOrigin, children, state, depth);
 
         return new TreeNode
@@ -367,7 +535,8 @@ internal static class WpfVisualTreeWalker
         Window window,
         Visual boundsOrigin,
         List<TreeNode> children,
-        WalkState state
+        WalkState state,
+        int depth
     )
     {
         if (element is not TextBlock textBlock)
@@ -378,6 +547,12 @@ internal static class WpfVisualTreeWalker
         var parentBounds = ResolveBounds(element, window, boundsOrigin);
         foreach (var hyperlink in EnumerateHyperlinks(textBlock.Inlines))
         {
+            if (depth + 1 > state.Options.MaxDepth)
+            {
+                state.Truncated = true;
+                return;
+            }
+
             if (state.NodeCount >= state.Options.MaxNodes)
             {
                 state.Truncated = true;
@@ -415,6 +590,12 @@ internal static class WpfVisualTreeWalker
     {
         if (element.ToolTip is not ToolTip { IsOpen: true } toolTip || state.Visited.Contains(toolTip))
         {
+            return;
+        }
+
+        if (depth + 1 > state.Options.MaxDepth)
+        {
+            state.Truncated = true;
             return;
         }
 
@@ -575,7 +756,12 @@ internal static class WpfVisualTreeWalker
             // ContextMenu / Menu submenu content still walked via owner paths below.
             if (child is Popup popup)
             {
-                if (popup.IsOpen && popup.Child is FrameworkElement popupChild && state.NodeCount < state.Options.MaxNodes)
+                if (
+                    popup.IsOpen
+                    && popup.Child is FrameworkElement popupChild
+                    && !state.Visited.Contains(popupChild)
+                    && state.NodeCount < state.Options.MaxNodes
+                )
                 {
                     onFrameworkChild(popupChild);
                 }
@@ -669,18 +855,22 @@ internal static class WpfVisualTreeWalker
         {
             Window window => window.Title ?? string.Empty,
             AccessText accessText => StripAccessKey(accessText.Text),
-            Button { Content: string text } => StripAccessKey(text),
-            Button { Content: AccessText accessText } => StripAccessKey(accessText.Text),
             TextBlock textBlock => textBlock.Text ?? string.Empty,
             TextBox textBox => textBox.Text ?? string.Empty,
+
+            // Only controls whose default templates set RecognizesAccessKey=True strip single underscores.
             MenuItem { Header: string menuHeader } => StripAccessKey(menuHeader),
-            MenuItem { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            HeaderedItemsControl { Header: string itemsHeader } => StripAccessKey(itemsHeader),
+            TabItem { Header: string tabHeader } => StripAccessKey(tabHeader),
+            GroupBox { Header: string groupHeader } => StripAccessKey(groupHeader),
+            Expander { Header: string expanderHeader } => StripAccessKey(expanderHeader),
+            ButtonBase { Content: string buttonContent } => StripAccessKey(buttonContent),
+            Label { Content: string labelContent } => StripAccessKey(labelContent),
             HeaderedItemsControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            HeaderedContentControl { Header: string header } => StripAccessKey(header),
+            HeaderedItemsControl { Header: string itemsHeader } => itemsHeader,
             HeaderedContentControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            ContentControl { Content: string content } => StripAccessKey(content),
+            HeaderedContentControl { Header: string header } => header,
             ContentControl { Content: AccessText accessText } => StripAccessKey(accessText.Text),
+            ContentControl { Content: string content } => content,
             _ => element.Name ?? string.Empty,
         };
     }

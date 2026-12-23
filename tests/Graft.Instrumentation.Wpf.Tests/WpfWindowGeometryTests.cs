@@ -121,6 +121,42 @@ public sealed class WpfWindowGeometryTests
     }
 
     /// <summary>
+    /// ApplyMove rejects non-finite coordinates with ElementActionException (action.failed).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread hosting a WPF Window
+    /// - InlineData covers NaN, PositiveInfinity, and NegativeInfinity for Left and Top
+    ///
+    /// Steps:
+    /// - Call WpfWindowHost.ApplyMove with each non-finite coordinate pair
+    ///
+    /// Expected:
+    /// - Throws ElementActionException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(double.NaN, 10)]
+    [InlineData(10, double.NaN)]
+    [InlineData(double.PositiveInfinity, 10)]
+    [InlineData(10, double.NegativeInfinity)]
+    public void ApplyMove_NonFiniteCoordinates_ThrowsActionFailed(double left, double top)
+    {
+        RunOnSta(() =>
+        {
+            var window = new Window();
+            try
+            {
+                var ex = Assert.Throws<ElementActionException>(() => WpfWindowHost.ApplyMove(window, left, top));
+                Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    /// <summary>
     /// ApplyWindowState transitions between normal, minimized, and maximized, and rejects unknown state names.
     /// </summary>
     /// <remarks>
@@ -160,6 +196,65 @@ public sealed class WpfWindowGeometryTests
                 window.Close();
             }
         });
+    }
+
+    internal static void Exercise(Window originalWindow)
+    {
+        ArgumentNullException.ThrowIfNull(originalWindow);
+        var host = new WpfWindowHost();
+        var originalId = host.ListWindows().Windows.Single(w => w.Title == originalWindow.Title).WindowId;
+
+        var secondary = new Window
+        {
+            Title = "WindowGeometryHostTest",
+            SizeToContent = SizeToContent.WidthAndHeight,
+            Left = 40,
+            Top = 40,
+            Content = new System.Windows.Controls.Border { Width = 100, Height = 60 },
+        };
+
+        try
+        {
+            secondary.Show();
+            secondary.UpdateLayout();
+            var secondaryId = host.ListWindows().Windows.Single(w => w.Title == secondary.Title).WindowId;
+
+            host.ResizeWindow(secondaryId, 420, 310);
+            Assert.Equal(SizeToContent.Manual, secondary.SizeToContent);
+            Assert.InRange(secondary.Width, 419, 421);
+            Assert.InRange(secondary.Height, 309, 311);
+
+            host.MoveWindow(secondaryId, 110, 90);
+            Assert.InRange(secondary.Left, 109, 111);
+            Assert.InRange(secondary.Top, 89, 91);
+
+            host.SetWindowState(secondaryId, WindowStates.Maximized);
+            Assert.Equal(WindowState.Maximized, secondary.WindowState);
+
+            host.SetWindowState(secondaryId, WindowStates.Normal);
+            Assert.Equal(WindowState.Normal, secondary.WindowState);
+
+            secondary.Close();
+
+            var resizeClosed = Assert.Throws<Graft.Instrumentation.Elements.ElementResolveException>(() => host.ResizeWindow(secondaryId, 300, 200));
+            Assert.Equal(GraftErrorCodes.WindowNotFound, resizeClosed.Code);
+
+            var moveClosed = Assert.Throws<Graft.Instrumentation.Elements.ElementResolveException>(() => host.MoveWindow(secondaryId, 50, 50));
+            Assert.Equal(GraftErrorCodes.WindowNotFound, moveClosed.Code);
+
+            var stateClosed = Assert.Throws<Graft.Instrumentation.Elements.ElementResolveException>(() =>
+                host.SetWindowState(secondaryId, WindowStates.Normal)
+            );
+            Assert.Equal(GraftErrorCodes.WindowNotFound, stateClosed.Code);
+        }
+        finally
+        {
+            host.SwitchWindow(originalId);
+            if (secondary.IsVisible)
+            {
+                secondary.Close();
+            }
+        }
     }
 
     private static void RunOnSta(Action action)
