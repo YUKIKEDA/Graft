@@ -21,7 +21,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.MoveWindow] = typeof(MoveWindowParams),
             [ProtocolMethods.SetWindowState] = typeof(SetWindowStateParams),
             [ProtocolMethods.InvokeOpeningWindow] = typeof(ElementTargetParams),
-            [ProtocolMethods.Screenshot] = typeof(ElementTargetParams),
+            [ProtocolMethods.Screenshot] = typeof(ScreenshotParams),
             [ProtocolMethods.Invoke] = typeof(ElementTargetParams),
             [ProtocolMethods.RightClick] = typeof(ElementTargetParams),
             [ProtocolMethods.DoubleClick] = typeof(ElementTargetParams),

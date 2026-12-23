@@ -275,11 +275,11 @@ public sealed class WireParamsDispatchTests : IDisposable
     }
 
     /// <summary>
-    /// Negative indexes, negative row/column values, and empty selectMany indexes are rejected with selector.invalid.
+    /// Negative indexes and negative row/column values are rejected with selector.invalid.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Each case supplies a JSON payload with a negative index/row/column or empty indexes array
+    /// - Each case supplies a JSON payload with a negative index, row, or column
     ///
     /// Steps:
     /// - Handshake then send the method with the invalid payload
@@ -290,11 +290,10 @@ public sealed class WireParamsDispatchTests : IDisposable
     [Theory]
     [InlineData(ProtocolMethods.ScrollIntoView, """{"automationId":"List","index":-1}""")]
     [InlineData(ProtocolMethods.Select, """{"automationId":"List","index":-1}""")]
-    [InlineData(ProtocolMethods.SelectMany, """{"automationId":"List","indexes":[]}""")]
     [InlineData(ProtocolMethods.SelectMany, """{"automationId":"List","indexes":[0,-2]}""")]
     [InlineData(ProtocolMethods.GetCellText, """{"automationId":"Grid","row":-1,"column":0}""")]
     [InlineData(ProtocolMethods.GetCellText, """{"automationId":"Grid","row":0,"column":-1}""")]
-    public async Task NegativeIndexOrEmptyIndexes_ReturnsSelectorInvalid(string method, string json)
+    public async Task NegativeIndex_ReturnsSelectorInvalid(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);
         Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
@@ -304,6 +303,91 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         Assert.False(response.Ok);
         Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// selectMany accepts an empty indexes array to clear multi-selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken with recording fakes registered
+    ///
+    /// Steps:
+    /// - Send selectMany with {"automationId":"List","indexes":[]}
+    ///
+    /// Expected:
+    /// - Response has ok=true
+    /// </remarks>
+    [Fact]
+    public async Task SelectMany_EmptyIndexes_Succeeds()
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse("""{"automationId":"List","indexes":[]}""");
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.SelectMany, doc.RootElement.Clone(), "2"));
+
+        Assert.True(response.Ok, response.Error?.Message);
+    }
+
+    /// <summary>
+    /// Cell methods reject dual column plus blank columnKey payloads and whitespace-only columnKey values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken with recording fakes registered
+    ///
+    /// Steps:
+    /// - Send getCellText with column and empty/whitespace columnKey, and with whitespace-only columnKey
+    ///
+    /// Expected:
+    /// - Every response has ok=false, code selector.invalid, and the expected validation message
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Grid","row":0,"column":1,"columnKey":""}""", "Exactly one of params.column or params.columnKey is required.")]
+    [InlineData("""{"automationId":"Grid","row":0,"column":1,"columnKey":"   "}""", "Exactly one of params.column or params.columnKey is required.")]
+    [InlineData("""{"automationId":"Grid","row":0,"columnKey":"   "}""", "params.columnKey must be a non-empty string.")]
+    public async Task GetCellText_BlankOrDualColumnKey_ReturnsSelectorInvalid(string json, string expectedMessage)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.GetCellText, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+        Assert.Equal(expectedMessage, response.Error?.Message);
+    }
+
+    /// <summary>
+    /// clickAt rejects JSON numeric overflow literals that deserialize to Infinity.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken with recording fakes registered
+    ///
+    /// Steps:
+    /// - Send clickAt with offsetX/offsetY set to 1e400 or -1e400
+    ///
+    /// Expected:
+    /// - Every response has ok=false and Error.Code equal to action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Btn","offsetX":1e400,"offsetY":0}""")]
+    [InlineData("""{"automationId":"Btn","offsetX":-1e400,"offsetY":0}""")]
+    [InlineData("""{"automationId":"Btn","offsetX":0,"offsetY":1e400}""")]
+    [InlineData("""{"automationId":"Btn","offsetX":0,"offsetY":-1e400}""")]
+    public async Task ClickAt_NonFiniteOffset_ReturnsActionFailed(string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.ClickAt, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
     }
 
     /// <summary>
@@ -331,27 +415,38 @@ public sealed class WireParamsDispatchTests : IDisposable
     }
 
     /// <summary>
-    /// drag accepts toRuntimeId as the destination target without requiring text selector fields.
+    /// drag and dragHuman require a public destination selector and preserve toRuntimeId only as a hint alongside it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - JSON payload setting runtimeId and toRuntimeId only
+    /// - JSON payloads setting toRuntimeId alone, and toAutomationId paired with toRuntimeId
     ///
     /// Steps:
-    /// - Call RequestParamsReader.ReadDrag
+    /// - Call RequestParamsReader.ReadDrag and ReadDragHuman with both payloads
     ///
     /// Expected:
-    /// - Destination selector carries RuntimeId=42
+    /// - Destination with toRuntimeId alone throws InvalidParamsException
+    /// - Destination with toAutomationId and toRuntimeId preserves both values
     /// </remarks>
     [Fact]
-    public void ReadDrag_AcceptsToRuntimeId()
+    public void ReadDragAndReadDragHuman_RequireDestinationSelector_AndPreserveToRuntimeIdHint()
     {
-        using var doc = JsonDocument.Parse("""{"runtimeId":7,"toRuntimeId":42}""");
+        using var runtimeIdOnly = JsonDocument.Parse("""{"runtimeId":7,"toRuntimeId":42,"durationMs":100}""");
+        Assert.Throws<Graft.Instrumentation.Pipe.InvalidParamsException>(() =>
+            Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(runtimeIdOnly.RootElement)
+        );
+        Assert.Throws<Graft.Instrumentation.Pipe.InvalidParamsException>(() =>
+            Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(runtimeIdOnly.RootElement)
+        );
 
-        var (from, to) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(doc.RootElement);
+        using var withSelector = JsonDocument.Parse("""{"automationId":"A","toAutomationId":"B","toRuntimeId":42,"durationMs":100}""");
+        var (_, dragTo) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(withSelector.RootElement);
+        Assert.Equal("B", dragTo.AutomationId);
+        Assert.Equal(42, dragTo.RuntimeId);
 
-        Assert.Equal(7, from.RuntimeId);
-        Assert.Equal(42, to.RuntimeId);
+        var (_, dragHumanTo, _, _, _) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(withSelector.RootElement);
+        Assert.Equal("B", dragHumanTo.AutomationId);
+        Assert.Equal(42, dragHumanTo.RuntimeId);
     }
 
     /// <summary>
@@ -394,20 +489,29 @@ public sealed class WireParamsDispatchTests : IDisposable
     /// - Recording fakes registered for all services
     ///
     /// Steps:
-    /// - Send human mouse wire methods with negative durationMs, steps=0, negative intervalMs, invalid easing, or invalid button
+    /// - Send human mouse wire methods with negative or excessive durationMs, pressMs, intervalMs, moveDurationMs, holdMs, steps, or curvature, invalid easing, or invalid button
     ///
     /// Expected:
     /// - Every response has ok=false and Error.Code equal to action.failed
     /// </remarks>
     [Theory]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":-1}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100000}""")]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"steps":0}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"steps":20000}""")]
+    [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"curvature":100}""")]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"easing":"bounce"}""")]
     [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"button":"middle"}""")]
+    [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"pressMs":100000}""")]
     [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":-5}""")]
+    [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":100000}""")]
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":-10}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":100,"moveDurationMs":100000}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":100,"holdMs":100000}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":0,"intervalMs":10}""")]
+    [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":20000,"intervalMs":10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":-1}""")]
+    [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":100000}""")]
     public async Task HumanMouse_InvalidSemanticParams_ReturnsActionFailed(string method, string json)
     {
         await using var client = await PipeTestClient.ConnectAsync(_pipeName);

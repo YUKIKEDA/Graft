@@ -62,7 +62,7 @@ internal sealed class WpfElementKeySender : IElementKeySender
 
         var started = false;
         var shutdownToken = Agent.ShutdownToken;
-        foreach (var rune in text.EnumerateRunes())
+        foreach (var piece in EnumerateTypeHumanPieces(text))
         {
             if (shutdownToken.IsCancellationRequested)
             {
@@ -89,7 +89,6 @@ internal sealed class WpfElementKeySender : IElementKeySender
             }
 
             started = true;
-            var piece = rune.ToString();
             RunOnUiThread(
                 () =>
                 {
@@ -119,6 +118,18 @@ internal sealed class WpfElementKeySender : IElementKeySender
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(keys);
         RunOnUiThread(() => PressKeysOnUiThread(selector, keys), ProtocolMethods.PressKeys);
+    }
+
+    /// <summary>
+    /// Yields rune-sized pieces for <see cref="TypeHuman"/> after normalizing CRLF sequences to LF so each line ending emits one Return key press.
+    /// </summary>
+    internal static IEnumerable<string> EnumerateTypeHumanPieces(string text)
+    {
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal);
+        foreach (var rune in normalized.EnumerateRunes())
+        {
+            yield return rune.ToString();
+        }
     }
 
     private static void RunOnUiThread(Action action, string operation)

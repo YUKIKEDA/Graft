@@ -135,17 +135,19 @@ public sealed class ScreenshotDispatchTests : IDisposable
     }
 
     /// <summary>
-    /// screenshot rejects empty PNG captures and byteLength mismatches before sending ok=true.
+    /// screenshot rejects empty PNG captures, byteLength mismatches, and oversized PNG payloads before sending ok=true.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Fake IScreenshotProvider returning empty bytes or mismatched Meta.ByteLength
+    /// - Fake IScreenshotProvider returning empty bytes, mismatched Meta.ByteLength, or a PNG exceeding FrameIO.DefaultMaxPayloadBytes
     ///
     /// Steps:
     /// - Handshake then send screenshot
+    /// - For the oversized payload case, send a second valid screenshot on the same connection
     ///
     /// Expected:
     /// - ok=false with action.failed and no follow-up binary frame
+    /// - Connection stays usable after rejecting the oversized capture
     /// </remarks>
     [Theory]
     [InlineData(0, 0)]
@@ -167,6 +169,62 @@ public sealed class ScreenshotDispatchTests : IDisposable
     }
 
     /// <summary>
+    /// screenshot rejects PNG captures exceeding FrameIO.DefaultMaxPayloadBytes without dropping the pipe.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake IScreenshotProvider returning FrameIO.DefaultMaxPayloadBytes + 1 bytes on the first call and a small PNG on the second
+    ///
+    /// Steps:
+    /// - Handshake, send screenshot twice on the same connection
+    ///
+    /// Expected:
+    /// - First response is ok=false with action.failed and no binary follow-up frame
+    /// - Second response is ok=true with the small PNG frame
+    /// </remarks>
+    [Fact]
+    public async Task Screenshot_OversizedPng_ReturnsActionFailedAndKeepsConnectionAlive()
+    {
+        var oversized = new byte[FrameIO.DefaultMaxPayloadBytes + 1];
+        var small = BuildMinimalPngBytes();
+        var calls = 0;
+        Agent.Use(
+            new AgentBackend
+            {
+                ScreenshotProvider = new DelegateScreenshotProvider(_ =>
+                {
+                    var bytes = Interlocked.Increment(ref calls) == 1 ? oversized : small;
+                    return new ScreenshotCapture
+                    {
+                        Meta = new ScreenshotResult
+                        {
+                            Format = "png",
+                            Width = 16,
+                            Height = 12,
+                            ByteLength = bytes.Length,
+                        },
+                        PngBytes = bytes,
+                    };
+                }),
+            }
+        );
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        var (firstResponse, firstRaw) = await PipeTestClient.ExchangeAsync(client, ScreenshotRequest());
+        Assert.False(firstResponse.Ok);
+        Assert.Equal(GraftErrorCodes.ActionFailed, firstResponse.Error?.Code);
+        Assert.Null(firstRaw);
+
+        var (secondResponse, secondRaw) = await PipeTestClient.ExchangeAsync(client, ScreenshotRequest());
+        Assert.True(secondResponse.Ok, secondResponse.Error?.Message);
+        Assert.NotNull(secondRaw);
+        Assert.Equal(small.Length, secondRaw.Length);
+    }
+
+    /// <summary>
     /// screenshot rejects negative paddingPx, invalid background, and empty target entries with selector.invalid.
     /// </summary>
     /// <remarks>
@@ -183,7 +241,10 @@ public sealed class ScreenshotDispatchTests : IDisposable
     [Theory]
     [InlineData("""{"paddingPx":-1}""")]
     [InlineData("""{"background":"magenta"}""")]
+    [InlineData("""{"nth":-1}""")]
+    [InlineData("""{"nth":0}""")]
     [InlineData("""{"targets":[{"id":"empty"}]}""")]
+    [InlineData("""{"targets":[{"id":"bad","automationId":"Ok","nth":-1}]}""")]
     public async Task Screenshot_InvalidAtomicOptions_ReturnsSelectorInvalid(string paramsJson)
     {
         var png = BuildMinimalPngBytes();
@@ -279,6 +340,11 @@ public sealed class ScreenshotDispatchTests : IDisposable
                 PngBytes = _png,
             };
         }
+    }
+
+    private sealed class DelegateScreenshotProvider(Func<ScreenshotOptions, ScreenshotCapture> capture) : IScreenshotProvider
+    {
+        public ScreenshotCapture Capture(ScreenshotOptions options) => capture(options);
     }
 
     private sealed class FixedScreenshotProvider : IScreenshotProvider
