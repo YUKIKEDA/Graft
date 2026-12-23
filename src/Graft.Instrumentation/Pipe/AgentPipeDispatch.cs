@@ -581,11 +581,12 @@ internal sealed partial class AgentPipeServer
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };
 
-    // getTree reports resolve failures as action.failed, while invalid params return selector.invalid.
+    // getTree reports resolve failures as action.failed, except invalid params (selector.invalid) and a closed/missing target window (window.notFound).
     private static ResponseMessage MapActionOnly(RequestMessage request, Exception ex) =>
         ex switch
         {
             InvalidParamsException invalid => Error(request.Id, GraftErrorCodes.SelectorInvalid, invalid.Message),
+            ElementResolveException resolve when resolve.Code == GraftErrorCodes.WindowNotFound => Error(request.Id, resolve.Code, resolve.Message),
             ElementActionException action => Error(request.Id, action.Code, action.Message),
             _ => Error(request.Id, GraftErrorCodes.ActionFailed, ex.Message),
         };

@@ -73,12 +73,28 @@ internal static class WpfInputInjection
 
     public static void HoverElement(FrameworkElement element)
     {
+        var point = PrepareHover(element);
+        WpfDispatch.RunOffUiThread(
+            element.Dispatcher,
+            () =>
+            {
+                InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
+                Thread.Sleep(100);
+            }
+        );
+
+        CompleteHover(element);
+    }
+
+    public static Point PrepareHover(FrameworkElement element)
+    {
         WpfElementResolve.RequireHitTestVisible(element);
         ActivateWindow(element);
-        var point = ResolveClickScreenPoint(element);
-        InputInjector.MoveTo((int)Math.Round(point.X), (int)Math.Round(point.Y));
-        Thread.Sleep(100);
+        return ResolveClickScreenPoint(element);
+    }
 
+    public static void CompleteHover(FrameworkElement element)
+    {
         // Ensure ToolTip opens for ExpectToolTip (SendInput alone is flaky with ToolTipService delay).
         OpenToolTipIfPresent(element);
         FlushIdle(element);
@@ -86,14 +102,24 @@ internal static class WpfInputInjection
 
     public static void DragElement(FrameworkElement from, FrameworkElement to)
     {
+        var (fromPoint, toPoint) = PrepareDrag(from, to);
+        WpfDispatch.RunOffUiThread(
+            to.Dispatcher,
+            () =>
+                InputInjector.Drag((int)Math.Round(fromPoint.X), (int)Math.Round(fromPoint.Y), (int)Math.Round(toPoint.X), (int)Math.Round(toPoint.Y))
+        );
+        CompleteDrag(to);
+    }
+
+    public static (Point FromPoint, Point ToPoint) PrepareDrag(FrameworkElement from, FrameworkElement to)
+    {
         WpfElementResolve.RequireHitTestVisible(from);
         WpfElementResolve.RequireHitTestVisible(to);
         ActivateWindow(from);
-        var fromPoint = ResolveClickScreenPoint(from);
-        var toPoint = ResolveClickScreenPoint(to);
-        InputInjector.Drag((int)Math.Round(fromPoint.X), (int)Math.Round(fromPoint.Y), (int)Math.Round(toPoint.X), (int)Math.Round(toPoint.Y));
-        FlushIdle(to);
+        return (ResolveClickScreenPoint(from), ResolveClickScreenPoint(to));
     }
+
+    public static void CompleteDrag(FrameworkElement to) => FlushIdle(to);
 
     public static void ClickAtElement(FrameworkElement element, double offsetXDip, double offsetYDip)
     {
@@ -124,6 +150,7 @@ internal static class WpfInputInjection
         element.Focus();
         Keyboard.Focus(element);
         FlushIdle(element);
+        EnsureKeyboardFocus(element, "send keys");
 
         if (clearFirst)
         {
@@ -144,6 +171,7 @@ internal static class WpfInputInjection
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(text);
+        EnsureKeyboardFocus(element, "type text");
         InputInjector.TypeText(text);
         FlushIdle(element);
     }
@@ -159,6 +187,7 @@ internal static class WpfInputInjection
         element.Focus();
         Keyboard.Focus(element);
         FlushIdle(element);
+        EnsureKeyboardFocus(element, "press keys");
 
         KeyChord chord;
         try
@@ -172,6 +201,16 @@ internal static class WpfInputInjection
 
         InputInjector.PressChord(chord);
         FlushIdle(element);
+    }
+
+    internal static void EnsureKeyboardFocus(FrameworkElement element, string operation)
+    {
+        if (element.IsKeyboardFocused || element.IsKeyboardFocusWithin)
+        {
+            return;
+        }
+
+        throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"Element did not acquire keyboard focus; cannot {operation}.");
     }
 
     /// <summary>

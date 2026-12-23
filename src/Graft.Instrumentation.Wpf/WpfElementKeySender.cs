@@ -41,6 +41,15 @@ internal sealed class WpfElementKeySender : IElementKeySender
             throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman delay must be zero or positive.");
         }
 
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"WPF Application.Current is not available; cannot {ProtocolMethods.TypeHuman}."
+            );
+        }
+
         FrameworkElement element = null!;
         RunOnUiThread(
             () =>
@@ -62,7 +71,7 @@ internal sealed class WpfElementKeySender : IElementKeySender
 
             if (started && delay > TimeSpan.Zero)
             {
-                if (shutdownToken.CanBeCanceled)
+                if (shutdownToken.CanBeCanceled && !dispatcher.CheckAccess())
                 {
                     if (shutdownToken.WaitHandle.WaitOne(delay))
                     {
@@ -71,7 +80,11 @@ internal sealed class WpfElementKeySender : IElementKeySender
                 }
                 else
                 {
-                    Thread.Sleep(delay);
+                    WpfDispatch.Delay(dispatcher, delay);
+                    if (shutdownToken.IsCancellationRequested)
+                    {
+                        throw new ElementActionException(GraftErrorCodes.ActionFailed, "typeHuman was canceled because the agent is shutting down.");
+                    }
                 }
             }
 
