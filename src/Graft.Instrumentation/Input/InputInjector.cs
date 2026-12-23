@@ -55,13 +55,7 @@ public static class InputInjector
         }
 
         var (absX, absY) = ToAbsolute(screenX, screenY);
-        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
-        Send([
-            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftDown),
-            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftUp),
-            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftDown),
-            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftUp),
-        ]);
+        Send(BuildDoubleClickInputs(absX, absY));
     }
 
     /// <summary>
@@ -106,8 +100,7 @@ public static class InputInjector
     {
         MoveTo(screenX, screenY);
         var (absX, absY) = ToAbsolute(screenX, screenY);
-        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
-        Send([CreateMouse(absX, absY, moveAbsolute), CreateMouseWheel(absX, absY, delta)]);
+        Send(BuildWheelInputs(absX, absY, delta));
     }
 
     /// <summary>
@@ -128,11 +121,7 @@ public static class InputInjector
     /// <summary>
     /// Sends Ctrl+A then Delete (select-all + clear) via virtual keys.
     /// </summary>
-    public static void SelectAllAndDelete()
-    {
-        PressChord(KeyChordParser.Parse("Control+A"));
-        PressChord(KeyChordParser.Parse("Delete"));
-    }
+    public static void SelectAllAndDelete() => SelectAllAndDeleteCore(PressChord);
 
     /// <summary>
     /// Sends one keyboard chord (modifiers down → key → modifiers up).
@@ -140,24 +129,77 @@ public static class InputInjector
     /// <param name="chord">Normalized chord.</param>
     public static void PressChord(KeyChord chord)
     {
+        var inputs = BuildPressChordInputs(chord, static vk => NativeMethods.MapVirtualKey(vk, NativeMethods.MapVkToVsc));
+        PressChordCore(inputs, SendRaw, Marshal.GetLastWin32Error);
+    }
+
+    /// <summary>
+    /// Sends the Ctrl+A then Delete chords through <paramref name="pressChord"/>.
+    /// </summary>
+    internal static void SelectAllAndDeleteCore(Action<KeyChord> pressChord)
+    {
+        ArgumentNullException.ThrowIfNull(pressChord);
+        pressChord(KeyChordParser.Parse("Control+A"));
+        pressChord(KeyChordParser.Parse("Delete"));
+    }
+
+    /// <summary>
+    /// Builds mouse inputs for a single button click at normalized virtual-desktop coordinates.
+    /// </summary>
+    internal static NativeMethods.INPUT[] BuildClickInputs(int absX, int absY, uint downFlag, uint upFlag)
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        return [CreateMouse(absX, absY, moveAbsolute | downFlag), CreateMouse(absX, absY, moveAbsolute | upFlag)];
+    }
+
+    /// <summary>
+    /// Builds mouse inputs for a left double-click at normalized virtual-desktop coordinates.
+    /// </summary>
+    internal static NativeMethods.INPUT[] BuildDoubleClickInputs(int absX, int absY)
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        return
+        [
+            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftDown),
+            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftUp),
+            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftDown),
+            CreateMouse(absX, absY, moveAbsolute | NativeMethods.MouseEventFLeftUp),
+        ];
+    }
+
+    /// <summary>
+    /// Builds mouse inputs for moving and scrolling the wheel at normalized virtual-desktop coordinates.
+    /// </summary>
+    internal static NativeMethods.INPUT[] BuildWheelInputs(int absX, int absY, int delta)
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        return [CreateMouse(absX, absY, moveAbsolute), CreateMouseWheel(absX, absY, delta)];
+    }
+
+    /// <summary>
+    /// Builds keyboard inputs for <paramref name="chord"/> (modifiers down, key down/up, modifiers up in reverse order).
+    /// </summary>
+    internal static NativeMethods.INPUT[] BuildPressChordInputs(KeyChord chord, Func<uint, uint> mapScanCode)
+    {
         ArgumentNullException.ThrowIfNull(chord);
+        ArgumentNullException.ThrowIfNull(mapScanCode);
         var (mods, key, extended) = KeyChordVirtualKeys.Resolve(chord);
         var inputs = new NativeMethods.INPUT[(mods.Length * 2) + 2];
         var index = 0;
         foreach (var mod in mods)
         {
-            inputs[index++] = CreateVk(mod, keyUp: false, extended: false);
+            inputs[index++] = CreateVk(mod, keyUp: false, extended: false, mapScanCode);
         }
 
-        inputs[index++] = CreateVk(key, keyUp: false, extended);
-        inputs[index++] = CreateVk(key, keyUp: true, extended);
+        inputs[index++] = CreateVk(key, keyUp: false, extended, mapScanCode);
+        inputs[index++] = CreateVk(key, keyUp: true, extended, mapScanCode);
 
         for (var i = mods.Length - 1; i >= 0; i--)
         {
-            inputs[index++] = CreateVk(mods[i], keyUp: true, extended: false);
+            inputs[index++] = CreateVk(mods[i], keyUp: true, extended: false, mapScanCode);
         }
 
-        PressChordCore(inputs, SendRaw, Marshal.GetLastWin32Error);
+        return inputs;
     }
 
     /// <summary>
@@ -368,11 +410,7 @@ public static class InputInjector
         }
 
         var (absX, absY) = ToAbsolute(screenX, screenY);
-
-        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
-        var inputs = new NativeMethods.INPUT[] { CreateMouse(absX, absY, moveAbsolute | downFlag), CreateMouse(absX, absY, moveAbsolute | upFlag) };
-
-        Send(inputs);
+        Send(BuildClickInputs(absX, absY, downFlag, upFlag));
     }
 
     private static (int AbsX, int AbsY) ToAbsolute(int screenX, int screenY) =>
@@ -447,9 +485,9 @@ public static class InputInjector
             },
         };
 
-    private static NativeMethods.INPUT CreateVk(byte vk, bool keyUp, bool extended)
+    private static NativeMethods.INPUT CreateVk(byte vk, bool keyUp, bool extended, Func<uint, uint>? mapScanCode = null)
     {
-        var scan = (ushort)NativeMethods.MapVirtualKey(vk, NativeMethods.MapVkToVsc);
+        var scan = (ushort)(mapScanCode is null ? NativeMethods.MapVirtualKey(vk, NativeMethods.MapVkToVsc) : mapScanCode(vk));
         var flags = keyUp ? NativeMethods.KeyEventFKeyUp : 0u;
         if (extended)
         {

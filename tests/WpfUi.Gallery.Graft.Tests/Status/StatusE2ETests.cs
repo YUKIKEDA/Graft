@@ -89,9 +89,14 @@ public sealed class StatusE2ETests
     {
         var app = await ReadyAsync();
         await GalleryNav.NavigateAsync(app, "Nav_Status", "Nav_ToolTip");
-        await (await GalleryNav.BringAsync(app, "ToolTipPage_Host")).HoverAsync();
-        await Task.Delay(400);
-        await GalleryNav.ShotAsync(app);
+        var host = await GalleryNav.BringAsync(app, "ToolTipPage_Host");
+        var before = await app.ScreenshotAsync();
+        await host.HoverAsync();
+        var after = await GalleryNav.WaitForVisualChangeAsync(app, before, TimeSpan.FromSeconds(2));
+        Assert.NotNull(after.PngBytes);
+        Assert.NotEmpty(after.PngBytes);
+        Assert.True(after.Width > 0);
+        Assert.True(after.Height > 0);
     }
 
     private async Task<GraftSession> ReadyAsync()
