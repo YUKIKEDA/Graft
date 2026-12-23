@@ -1,4 +1,6 @@
+using System.IO.Pipes;
 using Graft.Instrumentation.Dialogs;
+using Graft.Instrumentation.Pipe;
 
 namespace Graft.Instrumentation.Tests;
 
@@ -114,5 +116,84 @@ public sealed class DialogArmTests
         Assert.Equal(@"C:\open.txt", openPath);
         Assert.Equal(@"C:\save.txt", savePath);
         Assert.Equal(@"C:\folder", folderPath);
+    }
+
+    /// <summary>
+    /// Agent.Stop clears all pending file, folder, and MessageBox arms.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - OpenFile, SaveFile, OpenFolder, and MessageBoxArm are armed.
+    ///
+    /// Steps:
+    /// - Call Agent.Stop().
+    /// - Call TryConsume on all four arms.
+    ///
+    /// Expected:
+    /// - Every TryConsume returns false.
+    /// </remarks>
+    [Fact]
+    public void AgentStop_ResetsAllDialogAndMessageBoxArms()
+    {
+        DialogArm.OpenFile.ArmPath(@"C:\open.txt");
+        DialogArm.SaveFile.ArmPath(@"C:\save.txt");
+        DialogArm.OpenFolder.ArmPath(@"C:\folder");
+        MessageBoxArm.ArmResult("OK");
+
+        Agent.Stop();
+
+        Assert.False(DialogArm.OpenFile.TryConsume(out _, out _));
+        Assert.False(DialogArm.SaveFile.TryConsume(out _, out _));
+        Assert.False(DialogArm.OpenFolder.TryConsume(out _, out _));
+        Assert.False(MessageBoxArm.TryConsumeResult(out _));
+    }
+
+    /// <summary>
+    /// Disconnecting a client from AgentPipeServer clears all pending dialog and MessageBox arms.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Running AgentPipeServer on a unique pipe name.
+    ///
+    /// Steps:
+    /// - Connect a NamedPipeClientStream to the server.
+    /// - Arm OpenFile, SaveFile, OpenFolder, and MessageBoxArm.
+    /// - Dispose the client stream and wait briefly for disconnect handling.
+    ///
+    /// Expected:
+    /// - Every arm's TryConsume returns false after the client disconnects.
+    /// </remarks>
+    [Fact]
+    public async Task AgentPipeServer_ClientDisconnect_ResetsAllDialogAndMessageBoxArms()
+    {
+        var pipeName = $"graft-arm-reset-{Guid.NewGuid():N}";
+        using var server = new AgentPipeServer(pipeName, "test-token", backend: null);
+
+        using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
+        {
+            await client.ConnectAsync(5000);
+            DialogArm.OpenFile.ArmPath(@"C:\open.txt");
+            DialogArm.SaveFile.ArmPath(@"C:\save.txt");
+            DialogArm.OpenFolder.ArmPath(@"C:\folder");
+            MessageBoxArm.ArmResult("Yes");
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (
+                !DialogArm.OpenFile.HasPendingArm
+                && !DialogArm.SaveFile.HasPendingArm
+                && !DialogArm.OpenFolder.HasPendingArm
+                && !MessageBoxArm.HasPendingArm
+            )
+            {
+                return;
+            }
+
+            await Task.Delay(25);
+        }
+
+        Assert.Fail("Expected dialog and MessageBox arms to reset after client disconnect.");
     }
 }
