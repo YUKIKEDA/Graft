@@ -3,7 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Graft.Core;
 using Graft.Core.Diagnostics;
+using Graft.Core.Scenario;
 using Graft.Core.Selectors;
+using Graft.Docs;
 using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.Protocol;
@@ -23,14 +25,17 @@ public sealed partial class GraftAtomicTools
     internal const int MaxGetTreeMaxNodes = AgentConnection.DefaultTreeMaxNodes;
 
     private readonly GraftSessionHub _hub;
+    private readonly IAnnotationRenderer? _annotationRenderer;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftAtomicTools"/> class.
     /// </summary>
     /// <param name="hub">Process-wide session hub.</param>
-    public GraftAtomicTools(GraftSessionHub hub)
+    /// <param name="annotationRenderer">Optional baked PNG annotation renderer (for example <c>Graft.Docs.Skia.SkiaAnnotationRenderer</c>).</param>
+    public GraftAtomicTools(GraftSessionHub hub, IAnnotationRenderer? annotationRenderer = null)
     {
         _hub = hub;
+        _annotationRenderer = annotationRenderer;
     }
 
     /// <summary>
@@ -1294,43 +1299,118 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
-    /// Captures a PNG screenshot of the current target window (or an element clip) and writes it to a path.
+    /// Captures a PNG or annotated documentation screenshot (SVG, baked PNG, and optional sidecar JSON).
     /// </summary>
-    /// <param name="path">Destination PNG path (optional; temp file when omitted).</param>
+    /// <param name="path">Destination output path (optional; temp file when omitted).</param>
     /// <param name="automationId">Optional element to clip; window when omitted.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="paddingPx">Optional non-negative pixel padding around an element clip.</param>
+    /// <param name="background">Optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).</param>
+    /// <param name="format">Optional output format (<c>png</c>, <c>svg</c>, or <c>bakedPng</c>).</param>
+    /// <param name="sidecarPath">Optional path for the versioned (<c>v: 1</c>) sidecar JSON file inside allowed roots.</param>
+    /// <param name="annotations">Optional declarative annotations to render.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>JSON tool result with meta and path.</returns>
+    /// <returns>JSON tool result with pixel dimensions, DPI, bounds, and written paths.</returns>
     [McpServerTool(Name = "graft_screenshot")]
     [Description(
-        "Capture the current target window, or an element when automationId or target is set, as PNG. Optional path (inside the allowed roots); when omitted writes a temp file."
+        "Capture the current target window, or an element when automationId or target is set, as PNG, SVG overlay, or baked PNG with optional sidecar JSON. "
+            + "All output paths must be inside the allowed roots."
     )]
     public partial Task<CallToolResult> Screenshot(
-        [Description("Destination PNG path inside the allowed roots (optional; temp when omitted).")] string? path = null,
+        [Description("Destination output path inside the allowed roots (optional; temp when omitted).")] string? path = null,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("Optional non-negative padding in pixels around an element clip.")] int? paddingPx = null,
+        [Description("Optional background mode: transparent, theme, or white.")] string? background = null,
+        [Description("Optional output format: png (default), svg, or bakedPng.")] string? format = null,
+        [Description("Optional path for the v:1 sidecar JSON file inside the allowed roots.")] string? sidecarPath = null,
+        [Description("Optional array of annotation specs (highlight, callout, badge, arrow, redact).")] McpScreenshotAnnotation[]? annotations = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
-                // Validate before capturing so a rejected path has no side effects.
+                if (!ScreenshotOutputFormat.TryNormalize(format, out var normalizedFormat))
+                {
+                    throw new GraftException(GraftErrorCodes.ActionFailed, "format must be 'png', 'svg', or 'bakedPng'.");
+                }
+
+                var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
+                if (string.Equals(resolvedFormat, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal) && _annotationRenderer is null)
+                {
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        "format='bakedPng' requires an IAnnotationRenderer (for example Graft.Docs.Skia.SkiaAnnotationRenderer) to be registered."
+                    );
+                }
+
+                // Validate all paths and annotation options before capturing so rejected requests have no side effects.
+                var defaultExt = string.Equals(resolvedFormat, ScreenshotOutputFormat.Svg, StringComparison.Ordinal) ? ".svg" : ".png";
                 var dest = string.IsNullOrWhiteSpace(path)
-                    ? Path.Combine(Path.GetTempPath(), $"graft-mcp-{Guid.NewGuid():N}.png")
+                    ? Path.Combine(Path.GetTempPath(), $"graft-mcp-{Guid.NewGuid():N}{defaultExt}")
                     : McpPathPolicy.EnsureAllowed(path, "path");
+                var resolvedSidecar = string.IsNullOrWhiteSpace(sidecarPath) ? null : McpPathPolicy.EnsureAllowed(sidecarPath, "sidecarPath");
+
+                var (captureOptions, compiledAnnotations) = McpScreenshotAnnotationHelper.Prepare(annotations, paddingPx, background);
+                var hasOptions =
+                    captureOptions.PaddingPx is not null || captureOptions.Background is not null || captureOptions.Targets is { Count: > 0 };
+
                 var clip = McpSelectors.Optional(automationId, target);
                 var shot = clip is null
-                    ? await session.ScreenshotAsync(cancellationToken).ConfigureAwait(false)
-                    : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false);
-                await shot.SaveAsync(dest, cancellationToken).ConfigureAwait(false);
+                    ? (
+                        hasOptions
+                            ? await session.ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
+                            : await session.ScreenshotAsync(cancellationToken).ConfigureAwait(false)
+                    )
+                    : (
+                        hasOptions
+                            ? await session.GetBy(clip).ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
+                            : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
+                    );
+
+                await McpScreenshotAnnotationHelper
+                    .WriteOutputsAsync(
+                        shot,
+                        dest,
+                        resolvedFormat,
+                        resolvedSidecar,
+                        captureOptions.Background,
+                        compiledAnnotations,
+                        _annotationRenderer,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+
                 var payload = new JsonObject
                 {
-                    ["format"] = shot.Format,
+                    ["format"] = resolvedFormat,
                     ["width"] = shot.Width,
                     ["height"] = shot.Height,
+                    ["pixelWidth"] = shot.PixelWidth,
+                    ["pixelHeight"] = shot.PixelHeight,
                     ["byteLength"] = shot.PngBytes.Length,
                     ["path"] = Path.GetFullPath(dest),
                 };
+                if (shot.DpiX is double dpiX)
+                {
+                    payload["dpiX"] = dpiX;
+                }
+
+                if (shot.DpiY is double dpiY)
+                {
+                    payload["dpiY"] = dpiY;
+                }
+
+                if (shot.Bounds.Count > 0)
+                {
+                    payload["bounds"] = JsonSerializer.SerializeToNode(shot.Bounds, JsonMessageCodec.Options);
+                }
+
+                if (resolvedSidecar is not null)
+                {
+                    payload["sidecarPath"] = Path.GetFullPath(resolvedSidecar);
+                }
+
                 if (clip is not null)
                 {
                     McpSelectors.ApplyTarget(payload, clip);
