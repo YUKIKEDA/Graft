@@ -200,10 +200,11 @@ await connection.InvokeAsync("SampleButton");
 ## よく使う操作
 
 ```csharp
-// 探索
+// 探索（リレーショナルな絞り込みも含む）
 app.GetByAutomationId("SaveButton");
 app.GetByName("OK");
 app.GetByControlType("Button");
+app.GetByControlType("ListBoxItem").HasText("Buy milk").ChildByName("Delete");
 
 // 操作
 await app.GetByAutomationId("NameBox").SetValueAsync("hello");
@@ -222,6 +223,7 @@ _ = await app.GetByAutomationId("ImportButton")
 
 // 期待
 await app.GetByAutomationId("StatusText").ExpectNameAsync("Saved");
+await app.GetByControlType("ListBoxItem").ExpectCountAsync(3);
 await app.GetByAutomationId("Row").WaitForAsync();
 await app.WaitForWindowAsync(automationId: "Main");
 ```

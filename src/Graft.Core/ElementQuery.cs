@@ -12,7 +12,7 @@ namespace Graft.Core;
 /// Lazy element query: wait + resolve against getTree, then act or expect.
 /// </summary>
 /// <remarks>
-/// <see cref="Child"/>, <see cref="Sibling"/>, and <see cref="Nth"/> return a new query.
+/// <see cref="Child"/>, <see cref="Sibling"/>, <see cref="Filter"/>, <see cref="Has"/>, <see cref="HasText"/>, <see cref="First"/>, <see cref="Last"/>, and <see cref="Nth"/> return a new query.
 /// A self-heal applies only for the rest of the call that found it. The next call on the same query starts from the original selector, so reusing a query matches a fresh one.
 /// </remarks>
 public sealed class ElementQuery
@@ -76,6 +76,62 @@ public sealed class ElementQuery
     public ElementQuery SiblingByAutomationId(string automationId) => Sibling(Selector.ByAutomationId(automationId));
 
     /// <summary>
+    /// Narrows matches to elements containing a strict descendant matching <paramref name="has"/> and/or whose own or descendant <c>Name</c> or <c>Value</c> contains <paramref name="hasText"/> (ordinal).
+    /// </summary>
+    /// <param name="has">Optional descendant selector filter.</param>
+    /// <param name="hasText">Optional ordinal substring to match against own or descendant <c>Name</c> or <c>Value</c>.</param>
+    /// <returns>A new query with the filter step applied.</returns>
+    /// <exception cref="ArgumentException">Neither <paramref name="has"/> nor <paramref name="hasText"/> was provided, or <paramref name="hasText"/> is whitespace.</exception>
+    public ElementQuery Filter(Selector? has = null, string? hasText = null)
+    {
+        if (has is null && hasText is null)
+        {
+            throw new ArgumentException("Filter requires at least one of 'has' or 'hasText'.");
+        }
+
+        if (hasText is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(hasText);
+        }
+
+        return WithRelative(new FilterStep(has, hasText));
+    }
+
+    /// <summary>
+    /// Narrows matches to elements containing a strict descendant matching <paramref name="selector"/>.
+    /// </summary>
+    /// <param name="selector">Descendant selector criteria.</param>
+    /// <returns>A new query with the descendant filter applied.</returns>
+    public ElementQuery Has(Selector selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        return Filter(has: selector);
+    }
+
+    /// <summary>
+    /// Narrows matches to elements whose own or descendant <c>Name</c> or <c>Value</c> contains <paramref name="text"/> (ordinal).
+    /// </summary>
+    /// <param name="text">Non-empty substring to match.</param>
+    /// <returns>A new query with the text filter applied.</returns>
+    public ElementQuery HasText(string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        return Filter(hasText: text);
+    }
+
+    /// <summary>
+    /// Picks the first match among the current scope.
+    /// </summary>
+    /// <returns>A new query selecting index 0.</returns>
+    public ElementQuery First() => Nth(0);
+
+    /// <summary>
+    /// Picks the last match among the current scope.
+    /// </summary>
+    /// <returns>A new query selecting the last matching element.</returns>
+    public ElementQuery Last() => WithRelative(new LastStep());
+
+    /// <summary>
     /// Picks the zero-based Nth match among the current scope (or best-score ties).
     /// </summary>
     /// <param name="index">Zero-based index.</param>
@@ -89,29 +145,18 @@ public sealed class ElementQuery
 
         if (_relativeSteps.Count == 0)
         {
-            return new ElementQuery(
-                _session,
-                new Selector
-                {
-                    AutomationId = _selector.AutomationId,
-                    Name = _selector.Name,
-                    ControlType = _selector.ControlType,
-                    NearAutomationId = _selector.NearAutomationId,
-                    Nth = index,
-                },
-                _relativeSteps
-            );
+            return new ElementQuery(_session, _selector.WithNth(index), _relativeSteps);
         }
 
         var last = _relativeSteps[^1];
         if (last is ChildStep child)
         {
-            return ReplaceLastRelative(new ChildStep(WithNth(child.Selector, index)));
+            return ReplaceLastRelative(new ChildStep(child.Selector.WithNth(index)));
         }
 
         if (last is SiblingStep sibling)
         {
-            return ReplaceLastRelative(new SiblingStep(WithNth(sibling.Selector, index)));
+            return ReplaceLastRelative(new SiblingStep(sibling.Selector.WithNth(index)));
         }
 
         if (last is NthStep)
@@ -1053,8 +1098,149 @@ public sealed class ElementQuery
     /// <returns>The number of matched nodes in the current visual tree snapshot.</returns>
     public async Task<int> CountAsync(CancellationToken cancellationToken = default)
     {
+        var nodes = await GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return nodes.Count;
+    }
+
+    /// <summary>
+    /// Returns all elements currently matching this query in tree order (including chained relative steps).
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Matched nodes from the current visual tree snapshot.</returns>
+    public async Task<IReadOnlyList<TreeNode>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
         var tree = await _session.Connection.GetTreeAsync(cancellationToken).ConfigureAwait(false);
-        return ResolveAllNodes(tree.Root).Count;
+        return ResolveAllNodes(tree.Root);
+    }
+
+    /// <summary>
+    /// Returns the display names (<see cref="TreeNode.Name"/>) of all elements currently matching this query in tree order.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Display names of matched nodes from the current visual tree snapshot.</returns>
+    public async Task<IReadOnlyList<string>> GetAllNamesAsync(CancellationToken cancellationToken = default)
+    {
+        var nodes = await GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return nodes.Select(static node => node.Name).ToList();
+    }
+
+    /// <summary>
+    /// Returns the values (<see cref="TreeNode.Value"/>) of all elements currently matching this query in tree order.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Values of matched nodes from the current visual tree snapshot (<see langword="null"/> where unavailable).</returns>
+    public async Task<IReadOnlyList<string?>> GetAllValuesAsync(CancellationToken cancellationToken = default)
+    {
+        var nodes = await GetAllAsync(cancellationToken).ConfigureAwait(false);
+        return nodes.Select(static node => node.Value).ToList();
+    }
+
+    /// <summary>
+    /// Waits until the number of elements matching this query equals <paramref name="expectedCount"/>.
+    /// </summary>
+    /// <param name="expectedCount">Expected number of matching elements (must be >= 0).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the matching count equals <paramref name="expectedCount"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedCount"/> is negative.</exception>
+    /// <exception cref="GraftException">
+    /// <c>expect.failed</c> when the observed count differs at timeout;
+    /// <c>action.timeout</c> when no tree snapshot could be evaluated before timeout.
+    /// </exception>
+    public Task ExpectCountAsync(int expectedCount, CancellationToken cancellationToken = default) =>
+        ExpectCountAsync(expectedCount, waitOptions: null, cancellationToken);
+
+    /// <summary>
+    /// Waits until the number of elements matching this query equals <paramref name="expectedCount"/>.
+    /// </summary>
+    /// <param name="expectedCount">Expected number of matching elements (must be >= 0).</param>
+    /// <param name="waitOptions">Optional wait timeout / poll overrides; falls back to session <see cref="GraftSession.WaitOptions"/> when null.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the matching count equals <paramref name="expectedCount"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="expectedCount"/> is negative.</exception>
+    /// <exception cref="GraftException">
+    /// <c>expect.failed</c> when the observed count differs at timeout;
+    /// <c>action.timeout</c> when no tree snapshot could be evaluated before timeout.
+    /// </exception>
+    public async Task ExpectCountAsync(int expectedCount, WaitOptions? waitOptions, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
+        if (_call.Value is null)
+        {
+            await InCallAsync(async () =>
+                {
+                    await ExpectCountAsync(expectedCount, waitOptions, cancellationToken).ConfigureAwait(false);
+                    return true;
+                })
+                .ConfigureAwait(false);
+            return;
+        }
+
+        var timeout = waitOptions?.ResolvedExpectTimeout ?? _session.WaitOptions.ResolvedExpectTimeout;
+        var poll = waitOptions?.ResolvedPollInterval ?? _session.WaitOptions.ResolvedPollInterval;
+        var expectedText = expectedCount.ToString(CultureInfo.InvariantCulture);
+        int? lastActual = null;
+        TreeNode? lastRoot = null;
+        var matched = await PollUntilAsync(
+                timeout,
+                async ct =>
+                {
+                    try
+                    {
+                        var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
+                        lastRoot = tree.Root;
+                        var count = ResolveAllNodes(tree.Root).Count;
+                        if (count == expectedCount)
+                        {
+                            Call.SuccessRoot = tree.Root;
+                            await RecordSuccessAsync(FailureSteps.ExpectCount, expectedText, ct).ConfigureAwait(false);
+                            return true;
+                        }
+
+                        lastActual = count;
+                        return false;
+                    }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed)
+                    {
+                        // Keep polling while the tree is transiently unavailable.
+                        return false;
+                    }
+                },
+                cancellationToken,
+                poll
+            )
+            .ConfigureAwait(false);
+
+        if (matched)
+        {
+            return;
+        }
+
+        if (lastActual is { } actualCount)
+        {
+            var actualText = actualCount.ToString(CultureInfo.InvariantCulture);
+            throw await CreateFailureAsync(
+                    GraftErrorCodes.ExpectFailed,
+                    $"Expected count '{expectedText}' but was '{actualText}'.",
+                    FailureSteps.ExpectCount,
+                    expected: expectedText,
+                    actual: actualText,
+                    timedOut: true,
+                    treeRoot: lastRoot,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        throw await CreateFailureAsync(
+                GraftErrorCodes.ActionTimeout,
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for count '{expectedText}'."),
+                FailureSteps.ExpectCount,
+                expected: expectedText,
+                timedOut: true,
+                treeRoot: lastRoot,
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1457,9 +1643,14 @@ public sealed class ElementQuery
             .ConfigureAwait(false);
     }
 
-    private async Task<bool> PollUntilAsync(TimeSpan timeout, Func<CancellationToken, Task<bool>> attempt, CancellationToken cancellationToken)
+    private async Task<bool> PollUntilAsync(
+        TimeSpan timeout,
+        Func<CancellationToken, Task<bool>> attempt,
+        CancellationToken cancellationToken,
+        TimeSpan? pollInterval = null
+    )
     {
-        var poll = _session.WaitOptions.ResolvedPollInterval;
+        var poll = pollInterval ?? _session.WaitOptions.ResolvedPollInterval;
         var started = Stopwatch.GetTimestamp();
         while (Stopwatch.GetElapsedTime(started) < timeout)
         {
@@ -1652,7 +1843,7 @@ public sealed class ElementQuery
 
     private SelectorQuery TargetFor(TreeNode node)
     {
-        if (_relativeSteps.Count == 0)
+        if (_relativeSteps.Count == 0 && !Call.EffectiveSelector.HasFilter)
         {
             return Call.EffectiveSelector.ToQuery();
         }
@@ -1888,6 +2079,19 @@ public sealed class ElementQuery
                 case SiblingStep sibling:
                     steps.Add(new FailureReportRelativeStep { Kind = "sibling", Selector = FailureReportSelector.FromSelector(sibling.Selector) });
                     break;
+                case FilterStep filter:
+                    steps.Add(
+                        new FailureReportRelativeStep
+                        {
+                            Kind = "filter",
+                            Selector = filter.Has is null ? null : FailureReportSelector.FromSelector(filter.Has),
+                            Text = filter.HasText,
+                        }
+                    );
+                    break;
+                case LastStep:
+                    steps.Add(new FailureReportRelativeStep { Kind = "last" });
+                    break;
                 case NthStep nth:
                     steps.Add(new FailureReportRelativeStep { Kind = "nth", Index = nth.Index });
                     break;
@@ -1901,6 +2105,8 @@ public sealed class ElementQuery
             ControlType = baseSelector.ControlType,
             NearAutomationId = baseSelector.NearAutomationId,
             Nth = baseSelector.Nth,
+            Has = baseSelector.Has,
+            HasText = baseSelector.HasText,
             RelativeSteps = steps,
         };
     }
@@ -1931,78 +2137,107 @@ public sealed class ElementQuery
     private TreeNode ResolveNode(TreeNode root)
     {
         Call.SuccessRoot = root;
-        TreeNode node;
-        try
+        var baseNodes = TreeSelector.ResolveAll(root, Call.EffectiveSelector);
+        if (baseNodes.Count == 0 && !Call.HealApplied && !Call.EffectiveSelector.HasFilter)
         {
-            node = TreeSelector.Resolve(root, Call.EffectiveSelector);
-        }
-        catch (GraftException ex) when (ex.Code == GraftErrorCodes.ElementNotFound && !Call.HealApplied)
-        {
-            if (!SelectorHealer.TryGetAutoHeal(root, Call.EffectiveSelector, out var healed))
+            if (SelectorHealer.TryGetAutoHeal(root, Call.EffectiveSelector, out var healed))
             {
-                throw;
-            }
-
-            Call.EffectiveSelector = healed;
-            Call.HealApplied = true;
-            _session.OperationLog.Record("heal", DescribeSelector(healed));
-            node = TreeSelector.Resolve(root, Call.EffectiveSelector);
-        }
-
-        for (var i = 0; i < _relativeSteps.Count; )
-        {
-            var step = _relativeSteps[i];
-            var nth = i + 1 < _relativeSteps.Count && _relativeSteps[i + 1] is NthStep n ? n.Index : (int?)null;
-
-            switch (step)
-            {
-                case ChildStep child:
-                    node = TreeSelector.ResolveChild(node, child.Selector, nth);
-                    i += nth is null ? 1 : 2;
-                    break;
-                case SiblingStep sibling:
-                    node = TreeSelector.ResolveSibling(root, node, sibling.Selector, nth);
-                    i += nth is null ? 1 : 2;
-                    break;
-                case NthStep alone:
-                    // Positional among siblings of current (same parent).
-                    node = TreeSelector.ResolveSibling(root, node, new Selector(), alone.Index);
-                    i++;
-                    break;
-                default:
-                    i++;
-                    break;
+                Call.EffectiveSelector = healed;
+                Call.HealApplied = true;
+                _session.OperationLog.Record("heal", DescribeSelector(healed));
+                baseNodes = TreeSelector.ResolveAll(root, Call.EffectiveSelector);
             }
         }
 
-        return node;
+        var nodes = ApplyRelativeSteps(root, baseNodes);
+        if (nodes.Count == 0)
+        {
+            throw new GraftException(GraftErrorCodes.ElementNotFound, "No element scored at or above the selector threshold.");
+        }
+
+        if (nodes.Count > 1)
+        {
+            throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple elements matched selector ({nodes.Count}).");
+        }
+
+        return nodes[0];
     }
 
     private IReadOnlyList<TreeNode> ResolveAllNodes(TreeNode root)
     {
         var nodes = TreeSelector.ResolveAll(root, _selector);
+        return ApplyRelativeSteps(root, nodes);
+    }
+
+    private IReadOnlyList<TreeNode> ApplyRelativeSteps(TreeNode root, IReadOnlyList<TreeNode> initialNodes)
+    {
+        // Validate Filter steps upfront so invalid nested selectors fail even when the base query matches nothing.
+        foreach (var step in _relativeSteps)
+        {
+            if (step is FilterStep filter)
+            {
+                TreeSelector.ValidateFilter(filter.Has, filter.HasText);
+            }
+        }
+
+        var nodes = initialNodes;
         for (var i = 0; i < _relativeSteps.Count && nodes.Count > 0; )
         {
             var step = _relativeSteps[i];
-            var nth = i + 1 < _relativeSteps.Count && _relativeSteps[i + 1] is NthStep n ? n.Index : (int?)null;
+            var nextNth = i + 1 < _relativeSteps.Count && _relativeSteps[i + 1] is NthStep n ? n.Index : (int?)null;
             var next = new List<TreeNode>();
             switch (step)
             {
                 case ChildStep child:
-                    foreach (var current in nodes)
+                    if (nextNth is { } childNth && child.Selector.Nth is null)
                     {
-                        next.AddRange(TreeSelector.ResolveChildren(current, child.Selector, nth));
+                        foreach (var current in nodes)
+                        {
+                            next.AddRange(TreeSelector.ResolveChildren(current, child.Selector));
+                        }
+
+                        next = childNth >= 0 && childNth < next.Count ? [next[childNth]] : [];
+                    }
+                    else
+                    {
+                        foreach (var current in nodes)
+                        {
+                            next.AddRange(TreeSelector.ResolveChildren(current, child.Selector, nextNth));
+                        }
                     }
 
-                    i += nth is null ? 1 : 2;
+                    i += nextNth is null ? 1 : 2;
                     break;
                 case SiblingStep sibling:
-                    foreach (var current in nodes)
+                    if (nextNth is { } siblingNth && sibling.Selector.Nth is null)
                     {
-                        next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector, nth));
+                        foreach (var current in nodes)
+                        {
+                            next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector));
+                        }
+
+                        next = siblingNth >= 0 && siblingNth < next.Count ? [next[siblingNth]] : [];
+                    }
+                    else
+                    {
+                        foreach (var current in nodes)
+                        {
+                            next.AddRange(TreeSelector.ResolveSiblings(root, current, sibling.Selector, nextNth));
+                        }
                     }
 
-                    i += nth is null ? 1 : 2;
+                    i += nextNth is null ? 1 : 2;
+                    break;
+                case FilterStep filter:
+                    foreach (var current in nodes)
+                    {
+                        if (TreeSelector.MatchesFilter(root, current, filter.Has, filter.HasText))
+                        {
+                            next.Add(current);
+                        }
+                    }
+
+                    i++;
                     break;
                 case NthStep alone:
                     if (alone.Index >= 0 && alone.Index < nodes.Count)
@@ -2010,6 +2245,10 @@ public sealed class ElementQuery
                         next.Add(nodes[alone.Index]);
                     }
 
+                    i++;
+                    break;
+                case LastStep:
+                    next.Add(nodes[^1]);
                     i++;
                     break;
                 default:
@@ -2031,16 +2270,6 @@ public sealed class ElementQuery
         return new ElementQuery(_session, _selector, steps);
     }
 
-    private static Selector WithNth(Selector selector, int index) =>
-        new()
-        {
-            AutomationId = selector.AutomationId,
-            Name = selector.Name,
-            ControlType = selector.ControlType,
-            NearAutomationId = selector.NearAutomationId,
-            Nth = index,
-        };
-
     private ElementQuery WithRelative(RelativeStep step)
     {
         var steps = new List<RelativeStep>(_relativeSteps.Count + 1);
@@ -2055,7 +2284,11 @@ public sealed class ElementQuery
 
     internal sealed record SiblingStep(Selector Selector) : RelativeStep;
 
+    internal sealed record FilterStep(Selector? Has, string? HasText) : RelativeStep;
+
     internal sealed record NthStep(int Index) : RelativeStep;
+
+    internal sealed record LastStep : RelativeStep;
 
     private static string DescribeSelector(Selector selector)
     {
