@@ -186,7 +186,10 @@ internal sealed partial class AgentPipeServer : IDisposable
                 (ResponseMessage Response, bool CloseAfterWrite, byte[]? BinaryFollowUp) dispatched;
                 try
                 {
-                    dispatched = Dispatch(request, handshaken);
+                    using (Agent.PushShutdownToken(cancellationToken))
+                    {
+                        dispatched = Dispatch(request, handshaken);
+                    }
                 }
                 catch (Exception ex)
                 {

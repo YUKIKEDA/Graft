@@ -113,6 +113,54 @@ public sealed class ElementQuerySelectorTests
         Assert.Equal("Item0", captured.GetProperty("automationId").GetString());
     }
 
+    /// <summary>
+    /// Filtered Selector and ElementQuery.HasText disambiguate to plain wire selector fields without sending has or hasText.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent returns Main containing two ListBoxItems with identical unnamed "Delete" buttons and distinct row text
+    ///
+    /// Steps:
+    /// - Invoke Delete button via Selector.Filter(hasText: "Eggs") on the row and ChildByName("Delete")
+    /// - Invoke the row itself via Selector with HasText "Eggs"
+    ///
+    /// Expected:
+    /// - Wire invoke params contain no has or hasText fields
+    /// - Row invoke sends disambiguating automationId "Row2"
+    /// </remarks>
+    [Fact]
+    public async Task InvokeAsync_FilteredSelector_DisambiguatesToPlainWireQuery()
+    {
+        var tree = Node(
+            "Window",
+            "Sample",
+            "Main",
+            [
+                Node("ListBoxItem", string.Empty, "Row1", [Node("TextBlock", "Milk", string.Empty, []), Node("Button", "Delete", string.Empty, [])]),
+                Node("ListBoxItem", string.Empty, "Row2", [Node("TextBlock", "Eggs", string.Empty, []), Node("Button", "Delete", string.Empty, [])]),
+            ]
+        );
+
+        var capturedButton = await RunWithFakeAgentAsync(
+            tree,
+            ProtocolMethods.Invoke,
+            session => session.GetByControlType("ListBoxItem").HasText("Eggs").ChildByName("Delete").InvokeAsync()
+        );
+        Assert.Equal("Delete", capturedButton.GetProperty("name").GetString());
+        Assert.Equal("Row2", capturedButton.GetProperty("nearAutomationId").GetString());
+        Assert.False(capturedButton.TryGetProperty("has", out _));
+        Assert.False(capturedButton.TryGetProperty("hasText", out _));
+
+        var capturedRow = await RunWithFakeAgentAsync(
+            tree,
+            ProtocolMethods.Invoke,
+            session => session.GetBy(Selector.ByControlType("ListBoxItem").Filter(hasText: "Eggs")).InvokeAsync()
+        );
+        Assert.Equal("Row2", capturedRow.GetProperty("automationId").GetString());
+        Assert.False(capturedRow.TryGetProperty("has", out _));
+        Assert.False(capturedRow.TryGetProperty("hasText", out _));
+    }
+
     private static async Task<JsonElement> RunWithFakeAgentAsync(TreeNode root, string expectedMethod, Func<GraftSession, Task> action)
     {
         var pipeName = "graft-sel-" + Guid.NewGuid().ToString("N");

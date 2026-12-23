@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\src\Graft.Instrumentation.Wpf\build\Graft.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Hosts fakes for Graft.Instrumentation contracts, which are compiled under GRAFT_TEST. -->
+    <GraftTest>true</GraftTest>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Graft.TestSupport</RootNamespace>
+    <AssemblyName>Graft.Instrumentation.TestSupport</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Graft.Core.Tests" />
+    <InternalsVisibleTo Include="Graft.Instrumentation.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Graft.Instrumentation\Graft.Instrumentation.csproj" AdditionalProperties="Configuration=GraftTest" />
+  </ItemGroup>
+  <Import Project="..\..\src\Graft.Instrumentation.Wpf\build\Graft.targets" />
+</Project>
