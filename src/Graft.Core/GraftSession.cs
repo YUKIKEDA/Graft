@@ -20,7 +20,7 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly TreeBaseline _treeBaseline = new();
     private readonly OperationTimeline? _timeline;
     private readonly FailureReportFactory _reports;
-    private bool _disposed;
+    private int _disposed;
 
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
     {
@@ -227,22 +227,33 @@ public sealed class GraftSession : IAsyncDisposable
                     {
                         await _connection.SwitchWindowAsync(match.WindowId, cancellationToken).ConfigureAwait(false);
                     }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.WindowNotFound)
+                    {
+                        // The matched window closed between listWindows and switchWindow; keep polling until timeout.
+                        match = null;
+                    }
                     catch (GraftException ex) when (ex.Report is null)
                     {
                         throw await FailAsync(ex.Code, ex.Message, FailureSteps.WaitForWindow, cancellationToken, innerException: ex)
                             .ConfigureAwait(false);
                     }
 
-                    _treeBaseline.Clear();
-                    await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId};switched", cancellationToken)
-                        .ConfigureAwait(false);
+                    if (match is not null)
+                    {
+                        _treeBaseline.Clear();
+                        await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId};switched", cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                 }
                 else
                 {
                     await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId}", cancellationToken).ConfigureAwait(false);
                 }
 
-                return match;
+                if (match is not null)
+                {
+                    return match;
+                }
             }
 
             var remaining = timeout - Stopwatch.GetElapsedTime(started);
@@ -457,12 +468,11 @@ public sealed class GraftSession : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
             return;
         }
 
-        _disposed = true;
         try
         {
             if (_timeline is not null)
@@ -485,7 +495,7 @@ public sealed class GraftSession : IAsyncDisposable
     /// <returns>Path to index.html when kept; otherwise null.</returns>
     public string? SaveTimeline()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         return _timeline?.FinalizeArtifacts();
     }
 

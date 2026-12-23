@@ -154,6 +154,10 @@ internal sealed class OperationTimeline
                 _writeLock.Release();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch
         {
             // Timeline must not fail the driving operation.
