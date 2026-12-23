@@ -156,6 +156,17 @@ public sealed class RequestParamsRoundTripTests
             "checkStability",
             covered
         );
+        AssertRoundTrip(
+            new HighlightParams
+            {
+                AutomationId = "SaveBtn",
+                DurationMs = 500,
+                Label = "Save",
+                Color = "#FF3B30",
+            },
+            "label",
+            covered
+        );
         AssertRoundTrip(new SetValueParams { AutomationId = "Box", Value = "hello" }, "value", covered);
         AssertRoundTrip(new SendKeysParams { AutomationId = "Box", Text = "ab" }, "text", covered);
         AssertRoundTrip(

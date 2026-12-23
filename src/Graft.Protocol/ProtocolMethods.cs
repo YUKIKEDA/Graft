@@ -118,6 +118,16 @@ public static class ProtocolMethods
     public const string WaitForStable = "waitForStable";
 
     /// <summary>
+    /// Renders a non-hit-testable adorner highlight around an element.
+    /// </summary>
+    public const string Highlight = "highlight";
+
+    /// <summary>
+    /// Removes all active adorner highlights.
+    /// </summary>
+    public const string ClearHighlight = "clearHighlight";
+
+    /// <summary>
     /// Replaces an element's value (e.g. TextBox) via <c>params.automationId</c> and <c>params.value</c>.
     /// </summary>
     public const string SetValue = "setValue";

@@ -102,6 +102,11 @@ public sealed class AgentBackend
     /// Gets the actionability checker used for <c>waitForStable</c> stability and occlusion checks.
     /// </summary>
     public IActionabilityChecker? ActionabilityChecker { get; init; }
+
+    /// <summary>
+    /// Gets the element highlighter used for <c>highlight</c> and <c>clearHighlight</c>.
+    /// </summary>
+    public IElementHighlighter? ElementHighlighter { get; init; }
 }
 
 #endif

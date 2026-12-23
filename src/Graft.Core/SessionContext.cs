@@ -16,13 +16,15 @@ internal sealed class SessionContext
     /// <param name="treeBaseline">Last successful visual tree, used for tree diff.</param>
     /// <param name="timeline">Optional operation timeline. <see langword="null"/> when timeline capture is off.</param>
     /// <param name="reports">Shared failure-report factory for this session.</param>
+    /// <param name="timelineOptions">Optional timeline configuration (for opt-in auto-highlight).</param>
     internal SessionContext(
         AgentConnection connection,
         WaitOptions waitOptions,
         OperationLog operationLog,
         TreeBaseline treeBaseline,
         OperationTimeline? timeline,
-        FailureReportFactory reports
+        FailureReportFactory reports,
+        TimelineOptions? timelineOptions = null
     )
     {
         Connection = connection;
@@ -31,6 +33,7 @@ internal sealed class SessionContext
         TreeBaseline = treeBaseline;
         Timeline = timeline;
         Reports = reports;
+        TimelineOptions = timelineOptions;
     }
 
     /// <summary>
@@ -57,6 +60,11 @@ internal sealed class SessionContext
     /// Gets the operation timeline, or <see langword="null"/> when timeline capture is off.
     /// </summary>
     internal OperationTimeline? Timeline { get; }
+
+    /// <summary>
+    /// Gets the optional timeline configuration (for opt-in auto-highlight).
+    /// </summary>
+    internal TimelineOptions? TimelineOptions { get; }
 
     /// <summary>
     /// Gets the shared failure-report factory.

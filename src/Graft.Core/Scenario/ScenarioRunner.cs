@@ -388,6 +388,19 @@ public static class ScenarioRunner
                         .ConfigureAwait(false);
                     break;
 
+                case HighlightOperation highlight:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(highlight.Target)
+                        .HighlightAsync(highlight.DurationMs, highlight.Label, highlight.Color, cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+
+                case ClearHighlightOperation:
+                    EnsureSession(session);
+                    await session!.ClearHighlightAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+
                 case ExpectGoneOperation expectGone:
                     EnsureSession(session);
                     await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);

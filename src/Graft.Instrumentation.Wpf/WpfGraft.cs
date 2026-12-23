@@ -58,6 +58,7 @@ public static class WpfGraft
                     ElementCellAccessor = new WpfDataGridCellAccessor(resolver),
                     DataGridOperator = new WpfDataGridOperator(resolver),
                     ActionabilityChecker = new WpfActionabilityChecker(resolver),
+                    ElementHighlighter = new WpfElementHighlighter(resolver),
                 }
             );
             _registered = true;
@@ -74,8 +75,10 @@ public static class WpfGraft
             _registered = false;
             _diagnostics?.Dispose();
             _diagnostics = null;
-            Agent.Reset();
             WpfControlActions.Clear();
         }
+
+        // Clear highlights outside Gate so UI-thread marshaling cannot deadlock with WpfGraft.Use.
+        Agent.Reset();
     }
 }

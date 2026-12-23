@@ -36,4 +36,14 @@ public sealed class TimelineOptions
     /// </summary>
     /// <remarks>Non-positive values fall back to <see cref="DefaultMaxFrames"/>.</remarks>
     public int MaxFrames { get; init; } = DefaultMaxFrames;
+
+    /// <summary>
+    /// Gets a value indicating whether to automatically highlight action targets during timeline capture (opt-in, default <see langword="false"/>).
+    /// </summary>
+    public bool AutoHighlight { get; init; }
+
+    /// <summary>
+    /// Gets the auto-highlight duration in milliseconds when <see cref="AutoHighlight"/> is enabled (default 600).
+    /// </summary>
+    public int HighlightDurationMs { get; init; } = 600;
 }

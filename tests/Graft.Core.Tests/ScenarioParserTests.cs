@@ -1588,6 +1588,42 @@ public sealed class ScenarioParserTests
     }
 
     /// <summary>
+    /// highlight and clearHighlight scenario actions compile into their typed operations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid JSON scenario containing highlight and clearHighlight steps
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - highlight compiles to HighlightOperation with preserved fields and clearHighlight compiles to ClearHighlightOperation
+    /// </remarks>
+    [Fact]
+    public void Parse_HighlightAndClearHighlight_CompileOperations()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.csproj" },
+                { "action": "highlight", "target": { "automationId": "SaveBtn" }, "durationMs": 500, "label": "Save", "color": "#FF3B30" },
+                { "action": "clearHighlight" }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var highlight = Assert.IsType<HighlightOperation>(scenario.Operations[1]);
+        Assert.Equal("SaveBtn", highlight.Target.AutomationId);
+        Assert.Equal(500, highlight.DurationMs);
+        Assert.Equal("Save", highlight.Label);
+        Assert.Equal("#FF3B30", highlight.Color);
+        Assert.IsType<ClearHighlightOperation>(scenario.Operations[2]);
+    }
+
+    /// <summary>
     /// setValue, sendKeys, typeHuman, and setCellValue accept optional boolean redact and reject non-boolean values.
     /// </summary>
     /// <remarks>
