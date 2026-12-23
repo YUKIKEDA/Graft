@@ -78,9 +78,13 @@ jobs:
       - name: Test McpServer (stdio, no launched app)
         run: dotnet test tests/Graft.McpServer.Tests/Graft.McpServer.Tests.csproj --no-build --no-restore -c Debug --filter "Category!=UI" --logger "trx;LogFileName=mcp.trx"
 
-      - name: Pack GraftTest packages
+      - name: Pack Release packages with GraftTest payload
         shell: pwsh
         run: |
+          dotnet build src/Graft.Instrumentation/Graft.Instrumentation.csproj -c GraftTest --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj -c GraftTest --no-restore --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $projects = @(
             "src/Graft.Protocol/Graft.Protocol.csproj",
             "src/Graft.Core/Graft.Core.csproj",
@@ -90,7 +94,7 @@ jobs:
             "src/Graft.TestUtilities/Graft.TestUtilities.csproj"
           )
           foreach ($project in $projects) {
-            dotnet pack $project -c GraftTest --no-restore -o artifacts --nologo
+            dotnet pack $project -c Release --no-restore -o artifacts --nologo
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -100,6 +104,8 @@ jobs:
           try {
             $dll = $zip.Entries | Where-Object { $_.Name -eq "Graft.Instrumentation.dll" -and $_.FullName -like "lib/*" } | Select-Object -First 1
             if ($null -eq $dll) { throw "Graft.Instrumentation package is missing lib/**/Graft.Instrumentation.dll" }
+            $testDll = $zip.Entries | Where-Object { $_.FullName -eq "grafttest/net8.0/Graft.Instrumentation.dll" } | Select-Object -First 1
+            if ($null -eq $testDll) { throw "Graft.Instrumentation package is missing grafttest/net8.0/Graft.Instrumentation.dll" }
             $analyzer = $zip.Entries | Where-Object { $_.FullName -eq "analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" } | Select-Object -First 1
             if ($null -eq $analyzer) { throw "Graft.Instrumentation package is missing analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" }
             $nuspecEntry = $zip.Entries | Where-Object { $_.FullName -like "*.nuspec" } | Select-Object -First 1
@@ -113,18 +119,28 @@ jobs:
             }
             $analyzerDeps = @($nuspec.SelectNodes("//*[local-name()='dependency' and @id='Graft.Instrumentation.Analyzer']"))
             if ($analyzerDeps.Count -gt 0) { throw "Graft.Instrumentation.nuspec must not declare Graft.Instrumentation.Analyzer as a NuGet dependency" }
-            $temp = Join-Path $env:RUNNER_TEMP "graft-pack-check.dll"
-            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($dll, $temp, $true)
+            $libTemp = Join-Path $env:RUNNER_TEMP "graft-pack-lib-check.dll"
+            $testTemp = Join-Path $env:RUNNER_TEMP "graft-pack-test-check.dll"
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($dll, $libTemp, $true)
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($testDll, $testTemp, $true)
           }
           finally {
             $zip.Dispose()
           }
-          cmd /c "findstr /M /C:AgentPipeServer `"$temp`""
-          if ($LASTEXITCODE -ne 0) { throw "Packed Graft.Instrumentation.dll was built without the agent" }
+          cmd /c "findstr /M /C:AgentPipeServer `"$libTemp`""
+          if ($LASTEXITCODE -eq 0) { throw "Packed lib/ Graft.Instrumentation.dll must not contain AgentPipeServer" }
+          cmd /c "findstr /M /C:AgentPipeServer `"$testTemp`""
+          if ($LASTEXITCODE -ne 0) { throw "Packed grafttest/ Graft.Instrumentation.dll was built without the agent" }
           $wpf = Get-ChildItem artifacts -Filter *.nupkg | Where-Object { $_.Name -match '^Graft\.Instrumentation\.Wpf\.\d' } | Select-Object -First 1
           if ($null -eq $wpf) { throw "Graft.Instrumentation.Wpf nupkg was not produced" }
           $wpfZip = [System.IO.Compression.ZipFile]::OpenRead($wpf.FullName)
           try {
+            $wpfLibDll = $wpfZip.Entries | Where-Object { $_.Name -eq "Graft.Instrumentation.Wpf.dll" -and $_.FullName -like "lib/*" } | Select-Object -First 1
+            if ($null -eq $wpfLibDll) { throw "Graft.Instrumentation.Wpf package is missing lib/**/Graft.Instrumentation.Wpf.dll" }
+            $wpfTestDll = $wpfZip.Entries | Where-Object { $_.FullName -eq "grafttest/net8.0-windows/Graft.Instrumentation.Wpf.dll" } | Select-Object -First 1
+            if ($null -eq $wpfTestDll) { throw "Graft.Instrumentation.Wpf package is missing grafttest/net8.0-windows/Graft.Instrumentation.Wpf.dll" }
+            $wpfHarmony = $wpfZip.Entries | Where-Object { $_.FullName -eq "grafttest/net8.0-windows/0Harmony.dll" } | Select-Object -First 1
+            if ($null -eq $wpfHarmony) { throw "Graft.Instrumentation.Wpf package is missing grafttest/net8.0-windows/0Harmony.dll" }
             $wpfAnalyzer = $wpfZip.Entries | Where-Object { $_.FullName -eq "analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" } | Select-Object -First 1
             if ($null -eq $wpfAnalyzer) { throw "Graft.Instrumentation.Wpf package is missing analyzers/dotnet/cs/Graft.Instrumentation.Analyzer.dll" }
             $wpfNuspecEntry = $wpfZip.Entries | Where-Object { $_.FullName -like "*.nuspec" } | Select-Object -First 1
@@ -138,7 +154,13 @@ jobs:
             }
             $wpfAnalyzerDeps = @($wpfNuspec.SelectNodes("//*[local-name()='dependency' and @id='Graft.Instrumentation.Analyzer']"))
             if ($wpfAnalyzerDeps.Count -gt 0) { throw "Graft.Instrumentation.Wpf.nuspec must not declare Graft.Instrumentation.Analyzer as a NuGet dependency" }
+            $wpfHarmonyDeps = @($wpfNuspec.SelectNodes("//*[local-name()='dependency' and @id='Lib.Harmony']"))
+            if ($wpfHarmonyDeps.Count -gt 0) { throw "Graft.Instrumentation.Wpf.nuspec must not declare Lib.Harmony as a NuGet dependency" }
+            $wpfLibTemp = Join-Path $env:RUNNER_TEMP "graft-wpf-pack-lib-check.dll"
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($wpfLibDll, $wpfLibTemp, $true)
           }
           finally {
             $wpfZip.Dispose()
           }
+          cmd /c "findstr /M /C:MessageBoxPatch `"$wpfLibTemp`""
+          if ($LASTEXITCODE -eq 0) { throw "Packed lib/ Graft.Instrumentation.Wpf.dll must not contain MessageBoxPatch" }

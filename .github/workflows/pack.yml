@@ -19,7 +19,7 @@ env:
 
 jobs:
   pack:
-    name: Pack GraftTest and publish tagged releases
+    name: Pack Release packages with GraftTest payload and publish tagged releases
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -43,6 +43,10 @@ jobs:
           if ($env:REF_TYPE -eq "tag" -and $env:REF_NAME -match "^v(.+)$") {
             $versionArgs = @("-p:Version=$($Matches[1])", "-p:ContinuousIntegrationBuild=true")
           }
+          dotnet build src/Graft.Instrumentation/Graft.Instrumentation.csproj -c GraftTest --nologo @versionArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build src/Graft.Instrumentation.Wpf/Graft.Instrumentation.Wpf.csproj -c GraftTest --nologo @versionArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $projects = @(
             "src/Graft.Protocol/Graft.Protocol.csproj",
             "src/Graft.Core/Graft.Core.csproj",
@@ -52,7 +56,7 @@ jobs:
             "src/Graft.TestUtilities/Graft.TestUtilities.csproj"
           )
           foreach ($project in $projects) {
-            dotnet pack $project -c GraftTest -o artifacts --nologo @versionArgs
+            dotnet pack $project -c Release -o artifacts --nologo @versionArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using Graft.Instrumentation;
 
@@ -46,6 +47,7 @@ public sealed class NonGraftTestSurfaceTests
     /// Expected:
     /// - WpfGraft and MessageBoxPatch are absent
     /// - The assembly does not reference 0Harmony
+    /// - 0Harmony.dll is not copied to the output directory
     /// </remarks>
     [Fact]
     public void Wpf_WithoutGraftTest_OmitsPatches()
@@ -55,5 +57,6 @@ public sealed class NonGraftTestSurfaceTests
         Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.WpfGraft"));
         Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.Dialogs.MessageBoxPatch"));
         Assert.DoesNotContain(assembly.GetReferencedAssemblies(), name => name.Name == "0Harmony");
+        Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "0Harmony.dll")));
     }
 }
