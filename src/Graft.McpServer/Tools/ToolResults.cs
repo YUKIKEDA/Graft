@@ -19,6 +19,12 @@ internal static class ToolResults
         return Text(payload.ToJsonString(JsonOptions), isError: false);
     }
 
+    public static CallToolResult Error(JsonObject payload)
+    {
+        payload["ok"] = false;
+        return Text(payload.ToJsonString(JsonOptions), isError: true);
+    }
+
     public static CallToolResult Error(string code, string message, FailureReport? report = null)
     {
         var node = new JsonObject

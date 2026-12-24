@@ -23,4 +23,9 @@ public sealed class ScenarioRunOptions
     /// Gets an optional writer handling annotated screenshot outputs (<c>svg</c>, <c>bakedPng</c>, <c>sidecarPath</c>, or <c>annotations</c>).
     /// </summary>
     public IScenarioAnnotationWriter? AnnotationWriter { get; init; }
+
+    /// <summary>
+    /// Gets an optional path to write the serialized <c>v: 1</c> <see cref="ScenarioRunResult"/> JSON inside a <c>finally</c> block.
+    /// </summary>
+    public string? ResultOutputPath { get; init; }
 }
