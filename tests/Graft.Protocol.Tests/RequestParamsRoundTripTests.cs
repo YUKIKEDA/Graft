@@ -209,13 +209,29 @@ public sealed class RequestParamsRoundTripTests
             covered
         );
         AssertRoundTrip(
+            new CellParams
+            {
+                AutomationId = "Grid",
+                RowWhere = new DataGridRowWhereParams
+                {
+                    ColumnKey = "Title",
+                    Value = "Invoice",
+                    Match = DataGridRowMatchModes.Contains,
+                },
+                ColumnKey = "Status",
+            },
+            "rowWhere",
+            covered
+        );
+        AssertRoundTrip(
             new SelectRowParams
             {
                 AutomationId = "Grid",
                 ColumnKey = "Name",
                 Value = "Ada",
+                Match = DataGridRowMatchModes.Contains,
             },
-            "columnKey",
+            "match",
             covered
         );
         AssertRoundTrip(new ColumnKeyParams { AutomationId = "Grid", ColumnKey = "Name" }, "columnKey", covered);
@@ -433,6 +449,34 @@ public sealed class RequestParamsRoundTripTests
         var decoded = JsonSerializer.Deserialize<PendingDialogArmsResult>(json, JsonMessageCodec.Options);
         Assert.Equal(original, decoded);
         Assert.Equal(expectedCount, decoded!.PendingCount);
+    }
+
+    /// <summary>
+    /// DataGridRowMatchModes exposes exact and contains and validates them using ordinal equality.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid match modes ("exact", "contains") and invalid values (null, empty, wrong casing, "regex")
+    ///
+    /// Steps:
+    /// - Inspect DataGridRowMatchModes.All
+    /// - Call DataGridRowMatchModes.IsValid for valid and invalid strings
+    ///
+    /// Expected:
+    /// - All equals ["exact", "contains"]
+    /// - IsValid returns true only for lowercase "exact" and "contains"
+    /// </remarks>
+    [Fact]
+    public void DataGridRowMatchModes_ValidatesOrdinalModes()
+    {
+        Assert.Equal([DataGridRowMatchModes.Exact, DataGridRowMatchModes.Contains], DataGridRowMatchModes.All);
+        Assert.True(DataGridRowMatchModes.IsValid("exact"));
+        Assert.True(DataGridRowMatchModes.IsValid("contains"));
+        Assert.False(DataGridRowMatchModes.IsValid(null));
+        Assert.False(DataGridRowMatchModes.IsValid(string.Empty));
+        Assert.False(DataGridRowMatchModes.IsValid("Exact"));
+        Assert.False(DataGridRowMatchModes.IsValid("CONTAINS"));
+        Assert.False(DataGridRowMatchModes.IsValid("regex"));
     }
 
     private static void AssertRoundTrip<T>(T value, string expectedFragment, HashSet<Type> covered)

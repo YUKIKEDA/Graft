@@ -482,10 +482,10 @@ public sealed class McpAtomicToolsErrorTests
         {
             var results = new[]
             {
-                await tools.GetCellText(0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
-                await tools.SetCellValue(0, "ok", automationId: "Grid", column: 0, columnKey: blankColumnKey),
-                await tools.SelectCell(0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
-                await tools.ExpectCellText(0, "cell-0", automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.GetCellText(row: 0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.SetCellValue("ok", row: 0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.SelectCell(row: 0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
+                await tools.ExpectCellText("cell-0", row: 0, automationId: "Grid", column: 0, columnKey: blankColumnKey),
             };
 
             foreach (var result in results)

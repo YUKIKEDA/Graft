@@ -51,7 +51,19 @@ public sealed class FailureReportSelector
     public string? HasText { get; init; }
 
     /// <summary>
-    /// Gets optional relative traversal steps (<c>child</c>, <c>sibling</c>, <c>filter</c>, <c>nth</c>, <c>last</c>) appended to this selector.
+    /// Gets the optional direct child selector when set.
+    /// </summary>
+    [JsonPropertyName("child")]
+    public FailureReportSelector? Child { get; init; }
+
+    /// <summary>
+    /// Gets the optional strict descendant selector when set.
+    /// </summary>
+    [JsonPropertyName("descendant")]
+    public FailureReportSelector? Descendant { get; init; }
+
+    /// <summary>
+    /// Gets optional relative traversal steps (<c>child</c>, <c>descendant</c>, <c>sibling</c>, <c>filter</c>, <c>nth</c>, <c>last</c>) appended to this selector.
     /// </summary>
     [JsonPropertyName("relativeSteps")]
     public IReadOnlyList<FailureReportRelativeStep>? RelativeSteps { get; init; }
@@ -73,6 +85,8 @@ public sealed class FailureReportSelector
             Nth = selector.Nth,
             Has = selector.Has is null ? null : FromSelector(selector.Has),
             HasText = selector.HasText,
+            Child = selector.Child is null ? null : FromSelector(selector.Child),
+            Descendant = selector.Descendant is null ? null : FromSelector(selector.Descendant),
         };
     }
 
@@ -90,5 +104,7 @@ public sealed class FailureReportSelector
             Nth = Nth,
             Has = Has?.ToSelector(),
             HasText = HasText,
+            Child = Child?.ToSelector(),
+            Descendant = Descendant?.ToSelector(),
         };
 }

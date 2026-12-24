@@ -177,6 +177,114 @@ internal static class WpfDataGridCells
         };
 
     /// <summary>
+    /// Returns the display text of a realized DataGrid cell according to its <see cref="DataGridColumn"/> subtype.
+    /// </summary>
+    /// <param name="column">Target DataGrid column.</param>
+    /// <param name="content">Realized cell content element.</param>
+    /// <param name="columnIndex">Optional zero-based column index used in unsupported-column error messages.</param>
+    /// <returns>The cell display text.</returns>
+    /// <exception cref="ElementActionException">The column subtype is unsupported.</exception>
+    internal static string ReadCellDisplayText(DataGridColumn column, FrameworkElement content, int? columnIndex = null) =>
+        column switch
+        {
+            DataGridTextColumn => ReadDisplayText(content),
+            DataGridCheckBoxColumn => ReadCheckBoxText(content),
+            DataGridComboBoxColumn => ReadComboBoxText(content),
+            DataGridHyperlinkColumn => ReadHyperlinkText(content),
+            DataGridTemplateColumn => ReadTemplateText(content),
+            _ => throw new ElementActionException(GraftErrorCodes.ActionFailed, FormatUnsupportedColumnMessage(column, columnIndex)),
+        };
+
+    /// <summary>
+    /// Scans all non-placeholder rows of <paramref name="dataGrid"/> (realizing virtualized rows as needed)
+    /// and returns the unique row index whose cell at <paramref name="columnKey"/> matches <paramref name="value"/>.
+    /// </summary>
+    /// <param name="dataGrid">Target DataGrid.</param>
+    /// <param name="columnKey">Column Header string to inspect.</param>
+    /// <param name="value">Cell display text to match.</param>
+    /// <param name="matchMode">Ordinal match mode (<see cref="DataGridRowMatchModes.Exact"/> or <see cref="DataGridRowMatchModes.Contains"/>).</param>
+    /// <returns>The unique matched zero-based row index.</returns>
+    /// <exception cref="ElementActionException">
+    /// <c>selector.invalid</c> for invalid match arguments, <c>element.notFound</c> on 0 matches or missing column,
+    /// <c>element.ambiguous</c> on 2 or more matches, or <c>action.failed</c> on unsupported column subtypes.
+    /// </exception>
+    internal static int ResolveRowByCondition(DataGrid dataGrid, string columnKey, string value, string matchMode)
+    {
+        ArgumentNullException.ThrowIfNull(dataGrid);
+        if (string.IsNullOrWhiteSpace(columnKey))
+        {
+            throw new ElementActionException(GraftErrorCodes.SelectorInvalid, "columnKey must be a non-empty string.");
+        }
+
+        ArgumentNullException.ThrowIfNull(value);
+        if (!DataGridRowMatchModes.IsValid(matchMode))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.SelectorInvalid,
+                $"match must be '{DataGridRowMatchModes.Exact}' or '{DataGridRowMatchModes.Contains}'."
+            );
+        }
+
+        var isContains = string.Equals(matchMode, DataGridRowMatchModes.Contains, StringComparison.Ordinal);
+        if (isContains && value.Length == 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.SelectorInvalid,
+                $"value must be non-empty when match is '{DataGridRowMatchModes.Contains}'."
+            );
+        }
+
+        var matchColumnIndex = ResolveColumnIndex(dataGrid, column: null, columnKey);
+        var matchColumn = dataGrid.Columns[matchColumnIndex];
+        var matches = new List<int>();
+
+        for (var row = 0; row < dataGrid.Items.Count; row++)
+        {
+            if (ReferenceEquals(dataGrid.Items[row], CollectionView.NewItemPlaceholder))
+            {
+                continue;
+            }
+
+            _ = WpfElementScroller.ScrollListItem(dataGrid, row);
+            dataGrid.ScrollIntoView(dataGrid.Items[row], matchColumn);
+            dataGrid.UpdateLayout();
+            WpfDispatch.Idle(dataGrid);
+
+            var rowContainer = RequireRow(dataGrid, row);
+            var content = matchColumn.GetCellContent(rowContainer);
+            if (content is null)
+            {
+                continue;
+            }
+
+            var text = ReadCellDisplayText(matchColumn, content, matchColumnIndex);
+            var matched = isContains ? text.Contains(value, StringComparison.Ordinal) : string.Equals(text, value, StringComparison.Ordinal);
+            if (matched)
+            {
+                matches.Add(row);
+            }
+        }
+
+        if (matches.Count == 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotFound,
+                $"No DataGrid row matched columnKey '{columnKey}' ({matchMode}) value '{value}'."
+            );
+        }
+
+        if (matches.Count > 1)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementAmbiguous,
+                $"Multiple DataGrid rows matched columnKey '{columnKey}' ({matchMode}) value '{value}' ({matches.Count})."
+            );
+        }
+
+        return matches[0];
+    }
+
+    /// <summary>
     /// Returns the text shown in a text cell.
     /// </summary>
     /// <param name="content">Cell content element.</param>
@@ -348,6 +456,12 @@ internal static class WpfDataGridCells
         }
 
         return ReadDisplayText(content);
+    }
+
+    private static string FormatUnsupportedColumnMessage(DataGridColumn column, int? columnIndex)
+    {
+        var label = columnIndex is { } idx ? $"Column {idx}" : $"Column '{FormatHeader(column.Header)}'";
+        return $"{label} is '{column.GetType().Name}'; only DataGridTextColumn, DataGridCheckBoxColumn, DataGridComboBoxColumn, DataGridHyperlinkColumn, and DataGridTemplateColumn are supported.";
     }
 
     private static bool HasTextBlockOutside(DependencyObject root, DependencyObject excludedSubtree)

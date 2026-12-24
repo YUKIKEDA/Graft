@@ -392,6 +392,38 @@ public sealed partial class AgentConnection
         GetCellTextAsync(ByAutomationId(automationId), row, columnKey, cancellationToken);
 
     /// <summary>
+    /// Calls <c>getCellText</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column index.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Cell display text.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task<string> GetCellTextAsync(
+        string automationId,
+        DataGridRowCondition rowWhere,
+        int column,
+        CancellationToken cancellationToken = default
+    ) => GetCellTextAsync(ByAutomationId(automationId), rowWhere, column, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>getCellText</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column Header key.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Cell display text.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task<string> GetCellTextAsync(
+        string automationId,
+        DataGridRowCondition rowWhere,
+        string columnKey,
+        CancellationToken cancellationToken = default
+    ) => GetCellTextAsync(ByAutomationId(automationId), rowWhere, columnKey, cancellationToken);
+
+    /// <summary>
     /// Calls <c>setCellValue</c> for a DataGrid cell by column index.
     /// </summary>
     /// <param name="automationId">DataGrid automation id.</param>
@@ -418,6 +450,42 @@ public sealed partial class AgentConnection
         SetCellValueAsync(ByAutomationId(automationId), row, columnKey, value, cancellationToken);
 
     /// <summary>
+    /// Calls <c>setCellValue</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column index.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="value">Replacement text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setCellValue succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task SetCellValueAsync(
+        string automationId,
+        DataGridRowCondition rowWhere,
+        int column,
+        string value,
+        CancellationToken cancellationToken = default
+    ) => SetCellValueAsync(ByAutomationId(automationId), rowWhere, column, value, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>setCellValue</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column Header key.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="value">Replacement text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setCellValue succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task SetCellValueAsync(
+        string automationId,
+        DataGridRowCondition rowWhere,
+        string columnKey,
+        string value,
+        CancellationToken cancellationToken = default
+    ) => SetCellValueAsync(ByAutomationId(automationId), rowWhere, columnKey, value, cancellationToken);
+
+    /// <summary>
     /// Calls <c>selectCell</c> by column index.
     /// </summary>
     /// <param name="automationId">DataGrid automation id.</param>
@@ -440,6 +508,32 @@ public sealed partial class AgentConnection
         SelectCellAsync(ByAutomationId(automationId), row, columnKey, cancellationToken);
 
     /// <summary>
+    /// Calls <c>selectCell</c> on the row matched by <paramref name="rowWhere"/> using a column index.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when selectCell succeeds.</returns>
+    public Task SelectCellAsync(string automationId, DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default) =>
+        SelectCellAsync(ByAutomationId(automationId), rowWhere, column, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>selectCell</c> on the row matched by <paramref name="rowWhere"/> using a column Header key.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when selectCell succeeds.</returns>
+    public Task SelectCellAsync(
+        string automationId,
+        DataGridRowCondition rowWhere,
+        string columnKey,
+        CancellationToken cancellationToken = default
+    ) => SelectCellAsync(ByAutomationId(automationId), rowWhere, columnKey, cancellationToken);
+
+    /// <summary>
     /// Calls <c>selectRow</c> by column Header key and cell value.
     /// </summary>
     /// <param name="automationId">DataGrid automation id.</param>
@@ -449,6 +543,18 @@ public sealed partial class AgentConnection
     /// <returns>A task that completes when selectRow succeeds.</returns>
     public Task SelectRowAsync(string automationId, string columnKey, string value, CancellationToken cancellationToken = default) =>
         SelectRowAsync(ByAutomationId(automationId), columnKey, value, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>selectRow</c> by column Header key, cell value, and ordinal match mode.
+    /// </summary>
+    /// <param name="automationId">DataGrid automation id.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="value">Cell display text to match.</param>
+    /// <param name="match">Ordinal match mode (<see cref="DataGridRowMatchModes.Exact"/> or <see cref="DataGridRowMatchModes.Contains"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when selectRow succeeds.</returns>
+    public Task SelectRowAsync(string automationId, string columnKey, string value, string match, CancellationToken cancellationToken = default) =>
+        SelectRowAsync(ByAutomationId(automationId), columnKey, value, match, cancellationToken);
 
     /// <summary>
     /// Calls <c>clickColumnHeader</c> for the DataGrid with the given automation id.

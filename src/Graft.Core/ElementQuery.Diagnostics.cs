@@ -96,6 +96,11 @@ public sealed partial class ElementQuery
                 case ChildStep child:
                     steps.Add(new FailureReportRelativeStep { Kind = "child", Selector = FailureReportSelector.FromSelector(child.Selector) });
                     break;
+                case DescendantStep descendant:
+                    steps.Add(
+                        new FailureReportRelativeStep { Kind = "descendant", Selector = FailureReportSelector.FromSelector(descendant.Selector) }
+                    );
+                    break;
                 case SiblingStep sibling:
                     steps.Add(new FailureReportRelativeStep { Kind = "sibling", Selector = FailureReportSelector.FromSelector(sibling.Selector) });
                     break;
@@ -127,6 +132,8 @@ public sealed partial class ElementQuery
             Nth = baseSelector.Nth,
             Has = baseSelector.Has,
             HasText = baseSelector.HasText,
+            Child = baseSelector.Child,
+            Descendant = baseSelector.Descendant,
             RelativeSteps = steps,
         };
     }

@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Graft.Protocol;
 
 namespace Graft.Core.Selectors;
@@ -8,6 +7,11 @@ namespace Graft.Core.Selectors;
 /// </summary>
 public sealed class Selector
 {
+    /// <summary>
+    /// Maximum allowed nesting depth across <see cref="Has"/>, <see cref="Child"/>, and <see cref="Descendant"/> (root selector is depth 0).
+    /// </summary>
+    public const int MaxNestingDepth = 8;
+
     /// <summary>
     /// Gets the automation id criterion (exact match; hard when set).
     /// </summary>
@@ -38,9 +42,7 @@ public sealed class Selector
     /// </summary>
     /// <remarks>
     /// Evaluated on the Core side over <c>getTree</c>; not sent on the wire protocol (v1).
-    /// Ignored during JSON serialization so MCP tool schemas stay flat per Q145.
     /// </remarks>
-    [JsonIgnore]
     public Selector? Has { get; init; }
 
     /// <summary>
@@ -48,10 +50,24 @@ public sealed class Selector
     /// </summary>
     /// <remarks>
     /// Evaluated on the Core side over <c>getTree</c>; not sent on the wire protocol (v1).
-    /// Ignored during JSON serialization so MCP tool schemas stay flat per Q145.
     /// </remarks>
-    [JsonIgnore]
     public string? HasText { get; init; }
+
+    /// <summary>
+    /// Gets an optional direct child selector; narrows each matched element to matching direct children. Mutually exclusive with <see cref="Descendant"/>.
+    /// </summary>
+    /// <remarks>
+    /// Evaluated on the Core side over <c>getTree</c>; not sent on the wire protocol (v1).
+    /// </remarks>
+    public Selector? Child { get; init; }
+
+    /// <summary>
+    /// Gets an optional strict descendant selector; narrows each matched element to matching descendants anywhere in its subtree. Mutually exclusive with <see cref="Child"/>.
+    /// </summary>
+    /// <remarks>
+    /// Evaluated on the Core side over <c>getTree</c>; not sent on the wire protocol (v1).
+    /// </remarks>
+    public Selector? Descendant { get; init; }
 
     /// <summary>
     /// Creates a shorthand selector that matches <paramref name="automationId"/> only.
@@ -130,10 +146,12 @@ public sealed class Selector
             Nth = Nth,
             Has = has ?? Has,
             HasText = hasText ?? HasText,
+            Child = Child,
+            Descendant = Descendant,
         };
     }
 
-    internal bool HasFilter => Has is not null || HasText is not null;
+    internal bool HasFilter => Has is not null || HasText is not null || Child is not null || Descendant is not null;
 
     internal Selector WithNth(int? index) =>
         new()
@@ -145,6 +163,8 @@ public sealed class Selector
             Nth = index,
             Has = Has,
             HasText = HasText,
+            Child = Child,
+            Descendant = Descendant,
         };
 
     internal SelectorQuery ToQuery() =>
