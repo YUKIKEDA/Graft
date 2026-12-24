@@ -70,6 +70,9 @@ internal sealed class WpfWindowHost : IWindowCatalog
     /// <inheritdoc />
     public void SetWindowState(int? windowId, string state) => InvokeGeometryOnUi(windowId, window => ApplyWindowState(window, state));
 
+    /// <inheritdoc />
+    public void RequestShutdown() => ScheduleShutdown(Application.Current?.Dispatcher, CloseOpenApplicationWindows);
+
     /// <summary>
     /// Gets the current target window (defaults to <see cref="Application.MainWindow"/>).
     /// </summary>
@@ -79,6 +82,37 @@ internal sealed class WpfWindowHost : IWindowCatalog
             PruneClosed_NoLock();
             return ResolveTarget_NoLock();
         });
+
+    /// <summary>
+    /// Queues <paramref name="closeWindows"/> on <paramref name="dispatcher"/> at normal priority unless the dispatcher is unavailable or already shutting down.
+    /// </summary>
+    internal static void ScheduleShutdown(Dispatcher? dispatcher, Action closeWindows)
+    {
+        if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        _ = dispatcher.BeginInvoke(closeWindows, DispatcherPriority.Normal);
+    }
+
+    /// <summary>
+    /// Closes every window in <paramref name="windows"/>, ignoring <see cref="InvalidOperationException"/> when a window closes mid-iteration.
+    /// </summary>
+    internal static void CloseWindows(IReadOnlyList<Window> windows)
+    {
+        foreach (var window in windows)
+        {
+            try
+            {
+                window.Close();
+            }
+            catch (InvalidOperationException)
+            {
+                // Window closed or application shutdown progressed mid-iteration.
+            }
+        }
+    }
 
     /// <summary>
     /// Applies a DIP resize on a WPF window (restoring from non-normal state first), updates layout, and pumps idle.
@@ -272,6 +306,17 @@ internal sealed class WpfWindowHost : IWindowCatalog
         var id = _nextId++;
         _idsByWindow[window] = id;
         _windowsById[id] = window;
+    }
+
+    private static void CloseOpenApplicationWindows()
+    {
+        var app = Application.Current;
+        if (app is null || app.Dispatcher.HasShutdownStarted || app.Dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        CloseWindows(app.Windows.OfType<Window>().ToList());
     }
 
     private static bool IsOpen(Window window)

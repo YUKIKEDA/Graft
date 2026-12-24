@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
@@ -104,8 +105,37 @@ internal sealed class WpfTreeSelector : ITreeSelector
         return treeView;
     }
 
-    private static TreeViewItem FindTreeItem(ItemsControl parent, string automationId, string path) =>
-        WpfItemContainers.FindUniqueContainer<TreeViewItem>(parent, automationId, "Tree", path);
+    private static TreeViewItem FindTreeItem(ItemsControl parent, string segment, string path)
+    {
+        var byAutomationId = WpfItemContainers.TryFindUniqueContainer<TreeViewItem>(
+            parent,
+            (container, _) => string.Equals(AutomationProperties.GetAutomationId(container), segment, StringComparison.Ordinal),
+            $"AutomationId '{segment}'",
+            "Tree",
+            path
+        );
+        if (byAutomationId is not null)
+        {
+            return byAutomationId;
+        }
+
+        var byDisplayText = WpfItemContainers.TryFindUniqueContainer<TreeViewItem>(
+            parent,
+            (container, item) => string.Equals(WpfDisplayText.ResolveItemDisplayText(parent, container, item), segment, StringComparison.Ordinal),
+            $"display text '{segment}'",
+            "Tree",
+            path
+        );
+        if (byDisplayText is not null)
+        {
+            return byDisplayText;
+        }
+
+        throw new ElementResolveException(
+            GraftErrorCodes.ElementNotFound,
+            $"Tree item '{segment}' was not found under current node for path '{path}'."
+        );
+    }
 
     private static string[] SplitPath(string path)
     {

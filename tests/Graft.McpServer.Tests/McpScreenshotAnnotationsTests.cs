@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Reflection;
+using System.Text.Json;
 using System.Xml.Linq;
 using Graft.Core;
 using Graft.Core.Scenario;
@@ -7,8 +11,10 @@ using Graft.McpServer.Security;
 using Graft.McpServer.Session;
 using Graft.McpServer.Tools;
 using Graft.Protocol;
+using Graft.Protocol.Framing;
 using Graft.Protocol.Messages;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
 
 namespace Graft.McpServer.Tests;
 
@@ -480,6 +486,302 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// McpScreenshotAnnotationHelper.Prepare forwards valid dpi into ScreenshotCaptureOptions and ScreenshotOperation and rejects invalid dpi with GraftException action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid dpi=144.0 with annotations and invalid dpi values (23.9, 960.1, 0, -96, NaN, infinities)
+    ///
+    /// Steps:
+    /// - Call McpScreenshotAnnotationHelper.Prepare with valid and invalid dpi values
+    /// - Canonicalize the resulting ScreenshotOperation through McpPathPolicy.CanonicalizeScenario
+    ///
+    /// Expected:
+    /// - Valid dpi populates both ScreenshotCaptureOptions.Dpi and ScreenshotOperation.Dpi and survives McpPathPolicy.CanonicalizeScenario
+    /// - Invalid dpi throws GraftException with code GraftErrorCodes.ActionFailed
+    /// </remarks>
+    [Fact]
+    public void Prepare_ValidatesAndForwardsDpi()
+    {
+        var svgPath = Path.Combine(_root, "dpi.svg");
+        var sidecarPath = Path.Combine(_root, "dpi.graft.json");
+
+        var (validOptions, validOperation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+            [new McpScreenshotAnnotation { Type = "highlight", AutomationId = "SaveButton" }],
+            paddingPx: 6,
+            background: "white",
+            ScreenshotOutputFormat.Svg,
+            svgPath,
+            sidecarPath,
+            dpi: 144.0
+        );
+        Assert.Equal(144.0, validOptions.Dpi);
+        Assert.Equal(144.0, validOperation.Dpi);
+        Assert.Equal(6, validOptions.PaddingPx);
+        Assert.Equal("white", validOptions.Background);
+        Assert.Equal("SaveButton", targetIds[0].TargetId);
+
+        var canonical = McpPathPolicy.CanonicalizeScenario(
+            new ScenarioDocument { Version = ScenarioDocument.CurrentVersion, Operations = [validOperation] },
+            appPathOverride: null
+        );
+        Assert.Equal(144.0, Assert.IsType<ScreenshotOperation>(canonical.Operations[0]).Dpi);
+
+        foreach (var badDpi in new[] { 23.9, 960.1, 0.0, -96.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            var ex = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare(
+                    annotations: null,
+                    paddingPx: null,
+                    background: null,
+                    ScreenshotOutputFormat.Png,
+                    svgPath,
+                    sidecarPath: null,
+                    dpi: badDpi
+                )
+            );
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
+    /// <summary>
+    /// graft_screenshot forwards dpi through McpScreenshotAnnotationHelper and DocsScenarioAnnotationWriter for SVG, sidecar JSON, and bakedPng outputs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Open GraftSessionHub backed by a recording mock agent echoing dpiX/dpiY and requested target bounds
+    /// - GraftAtomicTools constructed with a recording IAnnotationRenderer
+    ///
+    /// Steps:
+    /// - Call tools.Screenshot with format="svg", sidecarPath, annotations, paddingPx=4, background="white", and dpi=144.0
+    /// - Call tools.Screenshot with format="bakedPng", sidecarPath, annotations, and dpi=192.0
+    /// - Call tools.Screenshot with format="svg", annotations, and invalid dpi=10.0
+    ///
+    /// Expected:
+    /// - SVG call sends dpi=144.0 and deduplicated targets, returns dpiX/dpiY=144.0, and writes valid SVG plus sidecar JSON with dpiX/dpiY=144.0
+    /// - bakedPng call sends dpi=192.0, invokes IAnnotationRenderer with DpiX/DpiY=192.0, writes baked PNG bytes, and writes sidecar JSON with dpiX/dpiY=192.0
+    /// - Invalid dpi call returns IsError=true with action.failed without sending an RPC or creating files
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotTool_AnnotatedSvgSidecarAndBakedPng_ForwardsDpiThroughDocsWriter()
+    {
+        var svgPath = Path.Combine(_root, "mcp-doc.svg");
+        var svgSidecar = Path.Combine(_root, "mcp-doc.graft.json");
+        var bakedPath = Path.Combine(_root, "mcp-baked.png");
+        var bakedSidecar = Path.Combine(_root, "mcp-baked.graft.json");
+        var rejectedPath = Path.Combine(_root, "mcp-rejected.svg");
+
+        var capturedParams = new List<JsonElement?>();
+        await using var hub = new GraftSessionHub();
+        var pipeName = "graft-mcp-annot-dpi-" + Guid.NewGuid().ToString("N");
+        var serverTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            try
+            {
+                var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = handshake.Id,
+                        Ok = true,
+                    }
+                );
+
+                while (true)
+                {
+                    var req = await JsonMessageCodec.ReadRequestAsync(server);
+                    capturedParams.Add(req.Params?.Clone());
+
+                    double? echoDpi = null;
+                    var bounds = new List<ScreenshotElementBounds>();
+                    if (req.Params is { ValueKind: JsonValueKind.Object } paramsEl)
+                    {
+                        if (paramsEl.TryGetProperty("dpi", out var dpiEl) && dpiEl.TryGetDouble(out var parsedDpi))
+                        {
+                            echoDpi = parsedDpi;
+                        }
+
+                        if (paramsEl.TryGetProperty("targets", out var targetsEl))
+                        {
+                            var x = 10;
+                            foreach (var target in targetsEl.EnumerateArray())
+                            {
+                                var id = target.GetProperty("id").GetString()!;
+                                bounds.Add(
+                                    new ScreenshotElementBounds
+                                    {
+                                        Id = id,
+                                        X = x,
+                                        Y = 20,
+                                        Width = 80,
+                                        Height = 30,
+                                    }
+                                );
+                                x += 100;
+                            }
+                        }
+                    }
+
+                    var meta = new ScreenshotResult
+                    {
+                        Format = "png",
+                        Width = 400,
+                        Height = 240,
+                        PixelWidth = 400,
+                        PixelHeight = 240,
+                        DpiX = echoDpi,
+                        DpiY = echoDpi,
+                        ByteLength = MinimalPng.Length,
+                        Bounds = bounds,
+                    };
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = req.Id,
+                            Ok = true,
+                            Result = JsonSerializer.SerializeToElement(meta, JsonMessageCodec.Options),
+                        }
+                    );
+                    await FrameIO.WriteAsync(server, MinimalPng);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or EndOfStreamException or ObjectDisposedException)
+            {
+                // Client disconnected.
+            }
+        });
+
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var sessionCtor = typeof(GraftSession).GetConstructor(
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            [typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)],
+            modifiers: null
+        )!;
+        hub.SetSession((GraftSession)sessionCtor.Invoke([new Process(), connection, null]));
+
+        var sentinel = new byte[] { 0x89, 0x50, 0x4E, 0x47, 4, 3, 2, 1 };
+        var fakeRenderer = new RecordingRenderer(sentinel);
+
+        try
+        {
+            var tools = new GraftAtomicTools(hub, fakeRenderer);
+
+            var svgResult = await tools.Screenshot(
+                path: svgPath,
+                paddingPx: 4,
+                background: "white",
+                format: ScreenshotOutputFormat.Svg,
+                sidecarPath: svgSidecar,
+                annotations:
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "highlight",
+                        AutomationId = "SaveButton",
+                        Spotlight = true,
+                    },
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "callout",
+                        Target = Selector.ByName("Submit"),
+                        Label = "Submit",
+                        Placement = "top",
+                    },
+                ],
+                dpi: 144.0
+            );
+            Assert.False(svgResult.IsError ?? false);
+            var svgPayloadText = string.Join("\n", svgResult.Content.OfType<TextContentBlock>().Select(b => b.Text));
+            using (var doc = JsonDocument.Parse(svgPayloadText))
+            {
+                Assert.Equal(ScreenshotOutputFormat.Svg, doc.RootElement.GetProperty("format").GetString());
+                Assert.Equal(144.0, doc.RootElement.GetProperty("dpiX").GetDouble());
+                Assert.Equal(144.0, doc.RootElement.GetProperty("dpiY").GetDouble());
+            }
+
+            var bakedResult = await tools.Screenshot(
+                path: bakedPath,
+                format: ScreenshotOutputFormat.BakedPng,
+                sidecarPath: bakedSidecar,
+                annotations: [new McpScreenshotAnnotation { Type = "highlight", AutomationId = "SaveButton" }],
+                dpi: 192.0
+            );
+            Assert.False(bakedResult.IsError ?? false);
+            var bakedPayloadText = string.Join("\n", bakedResult.Content.OfType<TextContentBlock>().Select(b => b.Text));
+            using (var doc = JsonDocument.Parse(bakedPayloadText))
+            {
+                Assert.Equal(ScreenshotOutputFormat.BakedPng, doc.RootElement.GetProperty("format").GetString());
+                Assert.Equal(192.0, doc.RootElement.GetProperty("dpiX").GetDouble());
+                Assert.Equal(192.0, doc.RootElement.GetProperty("dpiY").GetDouble());
+            }
+
+            var badResult = await tools.Screenshot(
+                path: rejectedPath,
+                format: ScreenshotOutputFormat.Svg,
+                annotations: [new McpScreenshotAnnotation { Type = "highlight", AutomationId = "SaveButton" }],
+                dpi: 10.0
+            );
+            Assert.True(badResult.IsError);
+            var badText = string.Join("\n", badResult.Content.OfType<TextContentBlock>().Select(b => b.Text));
+            Assert.Contains(GraftErrorCodes.ActionFailed, badText, StringComparison.Ordinal);
+            Assert.False(File.Exists(rejectedPath));
+
+            Assert.Equal(2, capturedParams.Count);
+            Assert.Equal(144.0, capturedParams[0]!.Value.GetProperty("dpi").GetDouble());
+            Assert.Equal(4, capturedParams[0]!.Value.GetProperty("paddingPx").GetInt32());
+            Assert.Equal("white", capturedParams[0]!.Value.GetProperty("background").GetString());
+            Assert.Equal(
+                ["SaveButton", "target-1"],
+                capturedParams[0]!.Value.GetProperty("targets").EnumerateArray().Select(t => t.GetProperty("id").GetString()!)
+            );
+            Assert.Equal(192.0, capturedParams[1]!.Value.GetProperty("dpi").GetDouble());
+            Assert.Equal(
+                ["SaveButton"],
+                capturedParams[1]!.Value.GetProperty("targets").EnumerateArray().Select(t => t.GetProperty("id").GetString()!)
+            );
+
+            Assert.Equal("svg", XDocument.Parse(await File.ReadAllTextAsync(svgPath)).Root?.Name.LocalName);
+            var parsedSvgSidecar = await SidecarJson.ReadAsync(svgSidecar);
+            Assert.Equal(1, parsedSvgSidecar.V);
+            Assert.Equal(144.0, parsedSvgSidecar.Image.DpiX);
+            Assert.Equal(144.0, parsedSvgSidecar.Image.DpiY);
+            Assert.Equal("white", parsedSvgSidecar.Image.Background);
+            Assert.Equal(2, parsedSvgSidecar.Bounds.Count);
+            Assert.Equal(2, parsedSvgSidecar.Annotations.Count);
+
+            Assert.True(fakeRenderer.WasCalled);
+            Assert.NotNull(fakeRenderer.LastDocument);
+            Assert.Equal(192.0, fakeRenderer.LastDocument.Screenshot.DpiX);
+            Assert.Equal(192.0, fakeRenderer.LastDocument.Screenshot.DpiY);
+            Assert.Equal(sentinel, await File.ReadAllBytesAsync(bakedPath));
+            var parsedBakedSidecar = await SidecarJson.ReadAsync(bakedSidecar);
+            Assert.Equal(1, parsedBakedSidecar.V);
+            Assert.Equal("mcp-baked.png", parsedBakedSidecar.Image.Path);
+            Assert.Equal(192.0, parsedBakedSidecar.Image.DpiX);
+            Assert.Equal(192.0, parsedBakedSidecar.Image.DpiY);
+            Assert.Single(parsedBakedSidecar.Annotations);
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     private static Screenshot CreateBoundsScreenshot(params (string Id, string? AutomationId, int X, int Y, int Width, int Height)[] bounds) =>
         new(
             "png",
@@ -511,9 +813,12 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
 
         public bool WasCalled { get; private set; }
 
+        public AnnotatedScreenshot? LastDocument { get; private set; }
+
         public byte[] RenderPng(AnnotatedScreenshot document)
         {
             WasCalled = true;
+            LastDocument = document;
             return _bytes;
         }
     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Graft.Core.Scenario;
 using Graft.Protocol;
 
 namespace Graft.Core.Imaging;
@@ -85,6 +86,8 @@ internal static class ScreenshotExpectEvaluator
     )
     {
         var fullBaselinePath = Path.GetFullPath(baselinePath);
+        var artifactRecorder = ScenarioExecutionScope.Current?.CurrentArtifacts;
+        artifactRecorder?.RecordBaseline(fullBaselinePath);
         PngCodec.RgbaImage actualImage;
         try
         {
@@ -144,6 +147,7 @@ internal static class ScreenshotExpectEvaluator
         if (!File.Exists(fullBaselinePath))
         {
             await WriteFileEnsuringDirectoryAsync(actualPath, actualPngBytes, cancellationToken).ConfigureAwait(false);
+            artifactRecorder?.RecordActual(actualPath);
             var message =
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -197,6 +201,7 @@ internal static class ScreenshotExpectEvaluator
         if (baselineImage.Width != actualImage.Width || baselineImage.Height != actualImage.Height)
         {
             await WriteFileEnsuringDirectoryAsync(actualPath, actualPngBytes, cancellationToken).ConfigureAwait(false);
+            artifactRecorder?.RecordActual(actualPath);
             var message =
                 string.Create(
                     CultureInfo.InvariantCulture,
@@ -238,7 +243,9 @@ internal static class ScreenshotExpectEvaluator
         }
 
         await WriteFileEnsuringDirectoryAsync(actualPath, actualPngBytes, cancellationToken).ConfigureAwait(false);
+        artifactRecorder?.RecordActual(actualPath);
         await WriteFileEnsuringDirectoryAsync(diffPath, comparison.DiffPngBytes!, cancellationToken).ConfigureAwait(false);
+        artifactRecorder?.RecordDiff(diffPath);
 
         var failMessage =
             string.Create(

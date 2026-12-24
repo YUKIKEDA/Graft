@@ -111,6 +111,14 @@ internal sealed class WpfElementHighlighter : IElementHighlighter
     /// <inheritdoc />
     public void ClearHighlight()
     {
+        lock (_activeGate)
+        {
+            if (_active.Count == 0)
+            {
+                return;
+            }
+        }
+
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null)
         {

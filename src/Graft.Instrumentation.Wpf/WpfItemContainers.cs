@@ -112,6 +112,52 @@ internal static class WpfItemContainers
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentException.ThrowIfNullOrEmpty(automationId);
 
+        var match = TryFindUniqueContainer<TContainer>(
+            parent,
+            (container, _) => string.Equals(AutomationProperties.GetAutomationId(container), automationId, StringComparison.Ordinal),
+            $"AutomationId '{automationId}'",
+            itemKind,
+            path,
+            timeout
+        );
+
+        if (match is null)
+        {
+            throw new ElementResolveException(
+                GraftErrorCodes.ElementNotFound,
+                $"{itemKind} item '{automationId}' was not found under current node for path '{path}'."
+            );
+        }
+
+        return match;
+    }
+
+    /// <summary>
+    /// Finds the unique sibling container under <paramref name="parent"/> matching <paramref name="predicate"/>,
+    /// returning <see langword="null"/> when no sibling matches and throwing on duplicates.
+    /// </summary>
+    /// <typeparam name="TContainer">Expected container type (for example <see cref="MenuItem"/> or <see cref="TreeViewItem"/>).</typeparam>
+    /// <param name="parent">Parent items control.</param>
+    /// <param name="predicate">Matcher receiving the realized container and its backing item.</param>
+    /// <param name="ambiguousDescription">Description placed in the ambiguous-match message.</param>
+    /// <param name="itemKind">Human-readable item noun for error messages.</param>
+    /// <param name="path">Full navigation path for error messages.</param>
+    /// <param name="timeout">Optional override for <see cref="DefaultTimeout"/>.</param>
+    /// <returns>The unique matching container (re-realized if recycled), or <see langword="null"/> when none matched.</returns>
+    /// <exception cref="ElementResolveException">Thrown with <c>element.ambiguous</c> when multiple siblings match.</exception>
+    internal static TContainer? TryFindUniqueContainer<TContainer>(
+        ItemsControl parent,
+        Func<TContainer, object?, bool> predicate,
+        string ambiguousDescription,
+        string itemKind,
+        string path,
+        TimeSpan? timeout = null
+    )
+        where TContainer : FrameworkElement
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(predicate);
+
         WaitForContainersGenerated(parent, timeout);
 
         var itemCount = parent.Items.Count;
@@ -123,7 +169,8 @@ internal static class WpfItemContainers
 
         for (var i = 0; i < itemCount; i++)
         {
-            var container = parent.Items[i] as TContainer ?? parent.ItemContainerGenerator.ContainerFromIndex(i) as TContainer;
+            var item = parent.Items[i];
+            var container = item as TContainer ?? parent.ItemContainerGenerator.ContainerFromIndex(i) as TContainer;
             if (container is null)
             {
                 if (!searchedForVirtualPanel)
@@ -146,8 +193,13 @@ internal static class WpfItemContainers
                 continue;
             }
 
-            var id = AutomationProperties.GetAutomationId(container);
-            if (!string.Equals(id, automationId, StringComparison.Ordinal))
+            if (VisualTreeHelper.GetChildrenCount(container) == 0 && VisualTreeHelper.GetParent(container) is not null)
+            {
+                container.ApplyTemplate();
+                container.UpdateLayout();
+            }
+
+            if (!predicate(container, item))
             {
                 continue;
             }
@@ -157,7 +209,7 @@ internal static class WpfItemContainers
             {
                 throw new ElementResolveException(
                     GraftErrorCodes.ElementAmbiguous,
-                    $"Multiple {itemKind} items share AutomationId '{automationId}' under current node for path '{path}'."
+                    $"Multiple {itemKind} items share {ambiguousDescription} under current node for path '{path}'."
                 );
             }
 
@@ -167,10 +219,7 @@ internal static class WpfItemContainers
 
         if (matchCount == 0 || match is null)
         {
-            throw new ElementResolveException(
-                GraftErrorCodes.ElementNotFound,
-                $"{itemKind} item '{automationId}' was not found under current node for path '{path}'."
-            );
+            return null;
         }
 
         if (parent.Items[matchIndex] is not TContainer && parent.ItemContainerGenerator.ContainerFromIndex(matchIndex) is not TContainer)

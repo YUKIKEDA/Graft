@@ -85,6 +85,16 @@ internal static class RequestParamsReader
             );
         }
 
+        if (!ScreenshotDpi.IsValid(parsed.Dpi))
+        {
+            throw new InvalidParamsException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"params.dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}."
+                )
+            );
+        }
+
         var hasSelector = parsed.ToQuery().HasCriterion || parsed.RuntimeId is not null;
         if (parsed.Nth is < 0)
         {
@@ -125,7 +135,7 @@ internal static class RequestParamsReader
             targets = list;
         }
 
-        if (!hasSelector && targets is null && parsed.PaddingPx is null && background is null)
+        if (!hasSelector && targets is null && parsed.PaddingPx is null && background is null && parsed.Dpi is null)
         {
             return ScreenshotOptions.Default;
         }
@@ -136,6 +146,7 @@ internal static class RequestParamsReader
             Targets = targets,
             PaddingPx = parsed.PaddingPx,
             Background = background,
+            Dpi = parsed.Dpi,
         };
     }
 

@@ -36,6 +36,11 @@ public sealed class ScreenshotOptions
     public string? Background { get; init; }
 
     /// <summary>
+    /// Gets the optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.
+    /// </summary>
+    public double? Dpi { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether an element clip was requested.
     /// </summary>
     public bool HasElementSelector =>

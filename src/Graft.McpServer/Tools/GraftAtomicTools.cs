@@ -53,6 +53,8 @@ public sealed partial class GraftAtomicTools
     /// <param name="initialWindowX">Optional initial window X coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowY"/>.</param>
     /// <param name="initialWindowY">Optional initial window Y coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowX"/>.</param>
     /// <param name="environment">Optional extra environment variables passed to the launched process. Values are never emitted in logs, failure reports, or tool output.</param>
+    /// <param name="gracefulShutdown">When <see langword="true"/> (default), requests graceful application shutdown on dispose before falling back to process termination.</param>
+    /// <param name="shutdownTimeoutSeconds">Optional graceful shutdown timeout in seconds before killing the process (default 5; 0 kills immediately).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_launch")]
@@ -72,6 +74,8 @@ public sealed partial class GraftAtomicTools
         [Description("Initial window X coordinate in device-independent pixels (DIP). Requires initialWindowY.")] int? initialWindowX = null,
         [Description("Initial window Y coordinate in device-independent pixels (DIP). Requires initialWindowX.")] int? initialWindowY = null,
         [Description("Optional env vars (no GRAFT_*, blank, or duplicate keys).")] Dictionary<string, string>? environment = null,
+        [Description("Request graceful shutdown on dispose before killing (default true).")] bool gracefulShutdown = true,
+        [Description("Graceful shutdown timeout in seconds (default 5; 0 kills immediately).")] double? shutdownTimeoutSeconds = null,
         CancellationToken cancellationToken = default
     ) =>
         _hub.RunAsync(
@@ -100,6 +104,8 @@ public sealed partial class GraftAtomicTools
                                 AppPath = fullAppPath,
                                 Configuration = LaunchOptions.NormalizeConfiguration(configuration),
                                 Timeout = ResolveLaunchTimeout(timeoutSeconds),
+                                GracefulShutdown = gracefulShutdown,
+                                ShutdownTimeout = ResolveShutdownTimeout(shutdownTimeoutSeconds),
                                 WorkingDirectory = fullWorkingDir,
                                 Arguments = arguments,
                                 NoBuild = noBuild,
@@ -170,7 +176,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_dispose")]
-    [Description("Dispose the open Graft session (closes pipe and kills the app process).")]
+    [Description("Dispose the open Graft session (requests graceful shutdown when enabled, closes pipe, and kills the app process on timeout).")]
     public partial Task<CallToolResult> DisposeSession(CancellationToken cancellationToken = default) =>
         _hub.RunAsync(
             async session =>
@@ -225,6 +231,31 @@ public sealed partial class GraftAtomicTools
         return timeout;
     }
 
+    internal static TimeSpan ResolveShutdownTimeout(double? shutdownTimeoutSeconds)
+    {
+        if (shutdownTimeoutSeconds is not { } seconds)
+        {
+            return LaunchOptions.DefaultShutdownTimeout;
+        }
+
+        if (!double.IsFinite(seconds) || seconds < 0 || seconds > MaxLaunchTimeout.TotalSeconds)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shutdownTimeoutSeconds),
+                shutdownTimeoutSeconds,
+                "shutdownTimeoutSeconds must be a finite non-negative number at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
+        var timeout = TimeSpan.FromSeconds(seconds);
+        if (timeout < TimeSpan.Zero || timeout > MaxLaunchTimeout)
+        {
+            throw new ArgumentOutOfRangeException(nameof(shutdownTimeoutSeconds), shutdownTimeoutSeconds, "shutdownTimeoutSeconds is out of range.");
+        }
+
+        return timeout;
+    }
+
     internal static (int Depth, int MaxNodes) ResolveGetTreeLimits(int? depth, int? maxNodes)
     {
         var resolvedDepth = depth ?? MaxGetTreeDepth;
@@ -274,47 +305,8 @@ public sealed partial class GraftAtomicTools
         }
     }
 
-    internal static Graft.Core.Diagnostics.FailureReport? ScrubReport(Graft.Core.Diagnostics.FailureReport? report, string secret)
-    {
-        if (report is null || string.IsNullOrEmpty(secret))
-        {
-            return report;
-        }
-
-        var expected = report.Expected is null ? null : ElementQuery.ScrubSecret(report.Expected, secret);
-        var actual = report.Actual is null ? null : ElementQuery.ScrubSecret(report.Actual, secret);
-        var recent = report
-            .RecentOperations?.Select(entry =>
-                entry.Detail is null
-                    ? entry
-                    : new Graft.Core.Diagnostics.OperationLogEntry
-                    {
-                        At = entry.At,
-                        Action = entry.Action,
-                        Detail = ElementQuery.ScrubSecret(entry.Detail, secret),
-                    }
-            )
-            .ToArray();
-        var failures = report.Failures?.Select(f => ScrubReport(f, secret)!).ToArray();
-
-        return new Graft.Core.Diagnostics.FailureReport
-        {
-            Step = report.Step,
-            StepPath = report.StepPath,
-            StepDescription = report.StepDescription,
-            Expected = expected,
-            Actual = actual,
-            TimedOut = report.TimedOut,
-            Selector = report.Selector,
-            RecentOperations = recent,
-            Tree = null,
-            ScreenshotPath = null,
-            HealingCandidates = null,
-            TreeDiff = null,
-            AppDiagnostics = null,
-            Failures = failures,
-        };
-    }
+    internal static Graft.Core.Diagnostics.FailureReport? ScrubReport(Graft.Core.Diagnostics.FailureReport? report, string secret) =>
+        FailureReportFactory.Scrub(report, secret);
 
     private Task<CallToolResult> WithSessionAsync(
         Func<GraftSession, Task<CallToolResult>> action,

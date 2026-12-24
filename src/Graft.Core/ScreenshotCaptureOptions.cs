@@ -19,4 +19,9 @@ public sealed class ScreenshotCaptureOptions
     /// Gets the optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).
     /// </summary>
     public string? Background { get; init; }
+
+    /// <summary>
+    /// Gets the optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.
+    /// </summary>
+    public double? Dpi { get; init; }
 }

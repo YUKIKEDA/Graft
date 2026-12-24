@@ -71,5 +71,6 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.SetFixedTime] = typeof(SetFixedTimeParams),
             [ProtocolMethods.AdvanceTime] = typeof(AdvanceTimeParams),
             [ProtocolMethods.ResetClock] = typeof(EmptyParams),
+            [ProtocolMethods.Shutdown] = typeof(EmptyParams),
         };
 }

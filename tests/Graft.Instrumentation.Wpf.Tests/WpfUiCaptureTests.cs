@@ -44,6 +44,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise WpfElementValueSetter binding source update and ContextIdle flush on TextBox, PasswordBox, RichTextBox, and editable ComboBox
     /// - Exercise WpfMenuSelector rollback, duplicate detection, and ContextIdle flush, plus WpfTreeSelector duplicates and virtualization
     /// - Exercise WpfVisualTreeWalkerTests traversal limits, deep/large scored resolution, mnemonics, opacity/hit-test checks, adorners, non-default runtimeId lookup, window bounds origin, transparent composite background, screenshot window/OOM/empty-bounds guards, and closed-MenuItem header/icon/AccessText and ContextMenu ToolTip handle resolution
+    /// - Exercise WpfButtonNameFallbackTests icon+text child extraction, AccessText underscore stripping, icon-only ToolTip fallback, struct/class ToString guards, ButtonBase subclasses, header-only extraction on HeaderedContentControl/HeaderedItemsControl, layout-container isolation, and depth/node caps
     /// - Exercise DataGrid sort cycle/header resolution/ICollectionView delete, ListView GridView cells, and ComboBox single-open key selection
     /// - Exercise DataGrid ComboBox/Hyperlink columns, validation diagnostics, SelectionUnit=Cell, ReadOnly, placeholder, and tri-state CheckBox guards
     /// - Exercise chooser enablement/rollback, toggler RadioButton/tri-state/Command, Hyperlink visibility/handler, leaf expand guard, iterative visual walk, and WpfGraft.Use lock
@@ -56,6 +57,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
     /// - Exercise WpfActionabilityChecker stationary convergence, transform animations, timeout clamping, overlay/popup occlusion, ScrollViewer clipping, zero-size/detached/hitTestVisible guards, Hyperlink targets, occlusion-only mode, and shutdown cancellation
     /// - Exercise WpfElementHighlighter attachment, ClearHighlight, HitTestCore/DetectOccluder pass-through, badge placement above element and top-edge/right-edge clamping, RTL non-mirroring, screenshot visibility, timer expiry, Window.Closed, Adorner.Unloaded, client disconnect, Agent.Stop, and WpfGraft.ResetForTests cleanup
+    /// - Exercise WpfItemDisplayTextTests shared display-text resolution across ComboBox, ListBox, ListView, TabControl, TreeView, headered controls, and getTree
     ///
     /// Expected:
     /// - SampleButton name/bounds and PNG signature as before
@@ -69,6 +71,7 @@ public sealed class WpfUiCaptureTests
     /// - TextBox and editable ComboBox LostFocus bindings update without moving focus, and ContextIdle runs for all four controls
     /// - Failed menu navigation closes opened submenus; duplicate sibling AutomationIds throw element.ambiguous; virtualized tree item is selected
     /// - Deep/large trees truncate on default GetTreeOptions, resolve via scored selectors, honor custom MaxDepth/MaxNodes, reject invalid options, strip AccessText mnemonics, enforce opacity/hit-test actionability, walk adorners once, resolve non-default runtimeIds, match Window bounds origin, keep composite background transparent, and reject minimized/unshown/oversized/empty-bounds screenshots
+    /// - Icon+text buttons, icon-only buttons with static ToolTips, and headered controls resolve expected Names without leaking hidden visuals, PasswordBox passwords, raw CLR/ValueType type names, or body/item descendants
     /// - DataGrid sort transitions deterministically without double-toggle; ICollectionView delete removes row; templated headers resolve; ListView reads exact column; ComboBox opens dropdown once
     /// - ComboBox/Hyperlink columns read and write; validation errors surface on CommitEdit failure; ReadOnly/SelectionUnit/placeholder/template guards throw element.notActionable; tri-state null round-trips as Indeterminate
     /// - Chooser rejects disabled/Cell-unit and rolls back SelectMany; toggler runs Click/Command and tri-state; hidden Hyperlink rejected; leaf expand rejected; visual walk preserves pre-order; concurrent WpfGraft.Use stays initialized
@@ -80,6 +83,7 @@ public sealed class WpfUiCaptureTests
     /// - Clipped elements scroll into view before click-point computation; unrecoverable clipping and out-of-viewport ClickAt offsets throw element.notActionable
     /// - WpfActionabilityChecker converges on stationary and Hyperlink targets, flags animating/occluded/zero-size/detached/clipped/non-hit-testable controls as element.notActionable, clamps waits, detects open Popup overlays, supports Popup targets and occlusion-only mode, and cancels promptly on Agent.ShutdownToken
     /// - WpfElementHighlighter attaches and clears adorners, passes point/geometry hit-tests and DetectOccluder, places the caption badge above the element (clamped inside AdornerLayer at edges), preserves LTR text orientation inside RTL containers, appears in screenshots until cleared, expires via timer, and clears active highlights on Window.Closed, Adorner.Unloaded, client disconnect, Agent.Stop, and WpfGraft.ResetForTests
+    /// - ComboBox, ListBox, ListView, TabControl, TreeView, headered controls, and getTree resolve visible DataTemplate, DisplayMemberPath, and overridden-only ToString() text without emitting CLR type names
     /// </remarks>
     [StaFact]
     public void GetTreeScreenshotResolveInvokeAndSetValue_OnShownWindow_Succeed()
@@ -384,12 +388,14 @@ public sealed class WpfUiCaptureTests
             WpfElementPasterTests.Exercise(window);
             WpfMenuAndTreeSelectorTests.Exercise(window);
             WpfVisualTreeWalkerTests.Exercise(window);
+            WpfButtonNameFallbackTests.Exercise(window);
             WpfDataGridListViewComboBoxTests.Exercise(window);
             WpfDataGridColumnsAndGuardsTests.Exercise(window);
             WpfControlsHardeningTests.Exercise(window);
             WpfBeginInvokeGuardTests.Exercise(window);
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
+            WpfItemDisplayTextTests.Exercise(window);
             WpfScreenshotGeometryTests.Exercise();
             WpfWindowGeometryTests.Exercise(window);
             WpfWindowAndInputHardeningTests.Exercise(window);
