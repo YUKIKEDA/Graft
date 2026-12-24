@@ -1,0 +1,322 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text.Json;
+using Graft.Core;
+using Graft.Core.Selectors;
+using Graft.Protocol;
+using Graft.Protocol.Framing;
+using Graft.Protocol.Messages;
+
+namespace Graft.Docs.Tests;
+
+public sealed class SessionScreenshotAnnotatorTests
+{
+    private static readonly byte[] MinimalPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+
+    /// <summary>
+    /// Selector overloads deduplicate equivalent selectors across string and Selector forms and allocate collision-free fallback ids.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Empty SessionScreenshotAnnotator
+    /// - Selectors mixing automationId "target-1", matching string "target-1", non-AutomationId name "Save", nth 1, and distinct arrow targets
+    ///
+    /// Steps:
+    /// - Register all five annotation kinds using both string and Selector overloads
+    /// - Apply the recorded pending actions to an AnnotatedScreenshotBuilder with matching bounds
+    ///
+    /// Expected:
+    /// - Matching selectors share target id "target-1"
+    /// - Distinct non-AutomationId and nth selectors receive "target-2" and "target-3" without colliding with "target-1"
+    /// - Pending actions produce all five expected annotations
+    /// </remarks>
+    [Fact]
+    public void SelectorOverloads_DeduplicateMatchingSelectorsAndAvoidFallbackCollisions()
+    {
+        var annotator = new SessionScreenshotAnnotator()
+            .Highlight(Selector.ByAutomationId("target-1"), spotlight: true)
+            .Redact("target-1", RedactionMode.Pixelate)
+            .Callout(new Selector { Name = "Save" }, "Save changes", CalloutPlacement.Top)
+            .NumberedStep(new Selector { AutomationId = "target-1", Nth = 1 }, 2)
+            .Arrow(Selector.ByAutomationId("target-1"), new Selector { Name = "Save" }, "Next");
+
+        Assert.Equal(["target-1", "target-2", "target-3"], annotator.Targets.Select(t => t.Id));
+        Assert.Equal("target-1", annotator.Targets[0].Selector.AutomationId);
+        Assert.Equal("Save", annotator.Targets[1].Selector.Name);
+        Assert.Equal(1, annotator.Targets[2].Selector.Nth);
+
+        var shot = new Screenshot(
+            "png",
+            400,
+            240,
+            MinimalPng,
+            pixelWidth: 400,
+            pixelHeight: 240,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "target-1",
+                    AutomationId = "target-1",
+                    X = 10,
+                    Y = 10,
+                    Width = 80,
+                    Height = 30,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "target-2",
+                    X = 110,
+                    Y = 10,
+                    Width = 80,
+                    Height = 30,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "target-3",
+                    AutomationId = "target-1",
+                    X = 210,
+                    Y = 10,
+                    Width = 80,
+                    Height = 30,
+                },
+            ]
+        );
+        var builder = new AnnotatedScreenshotBuilder(shot);
+        foreach (var apply in annotator.PendingActions)
+        {
+            apply(builder);
+        }
+
+        var built = builder.Build();
+        Assert.Equal(5, built.Annotations.Count);
+        Assert.Equal("target-1", built.Annotations[0].TargetId);
+        Assert.Equal("target-1", built.Annotations[1].TargetId);
+        Assert.Equal("target-2", built.Annotations[2].TargetId);
+        Assert.Equal("target-3", built.Annotations[3].TargetId);
+        Assert.Equal("target-1", built.Annotations[4].FromTargetId);
+        Assert.Equal("target-2", built.Annotations[4].ToTargetId);
+    }
+
+    /// <summary>
+    /// Selector overloads reject null, empty, and Has/HasText filtered selectors with ArgumentException.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Empty SessionScreenshotAnnotator
+    /// - Filtered selectors using Has and HasText, an empty Selector, a Nth-only Selector, and null
+    ///
+    /// Steps:
+    /// - Invoke Highlight, Callout, NumberedStep, Arrow (both from and to), and Redact with invalid selectors
+    ///
+    /// Expected:
+    /// - Every invalid call throws ArgumentException (or ArgumentNullException for null)
+    /// </remarks>
+    [Fact]
+    public void SelectorOverloads_HasFilterEmptyOrNull_ThrowsArgumentException()
+    {
+        var annotator = new SessionScreenshotAnnotator();
+        var valid = Selector.ByAutomationId("Valid");
+        Selector[] invalidSelectors =
+        [
+            Selector.ByAutomationId("Item").Filter(hasText: "Save"),
+            Selector.ByControlType("Row").Filter(has: Selector.ByName("Edit")),
+            new Selector(),
+            new Selector { Nth = 0 },
+        ];
+
+        foreach (var bad in invalidSelectors)
+        {
+            Assert.Throws<ArgumentException>(() => annotator.Highlight(bad));
+            Assert.Throws<ArgumentException>(() => annotator.Callout(bad, "Label"));
+            Assert.Throws<ArgumentException>(() => annotator.NumberedStep(bad, 1));
+            Assert.Throws<ArgumentException>(() => annotator.Arrow(bad, valid));
+            Assert.Throws<ArgumentException>(() => annotator.Arrow(valid, bad));
+            Assert.Throws<ArgumentException>(() => annotator.Redact(bad));
+        }
+
+        Assert.Throws<ArgumentNullException>(() => annotator.Highlight((Selector)null!));
+        Assert.Throws<ArgumentNullException>(() => annotator.Callout((Selector)null!, "Label"));
+        Assert.Throws<ArgumentNullException>(() => annotator.NumberedStep((Selector)null!, 1));
+        Assert.Throws<ArgumentNullException>(() => annotator.Arrow(null!, valid));
+        Assert.Throws<ArgumentNullException>(() => annotator.Arrow(valid, null!));
+        Assert.Throws<ArgumentNullException>(() => annotator.Redact((Selector)null!));
+        Assert.Empty(annotator.Targets);
+    }
+
+    /// <summary>
+    /// WithPaddingPx accepts null, zero, and positive values and rejects negative values with ArgumentOutOfRangeException.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - SessionScreenshotAnnotator instance
+    ///
+    /// Steps:
+    /// - Call WithPaddingPx with null, 0, and 12
+    /// - Call WithPaddingPx with -1 and -25
+    ///
+    /// Expected:
+    /// - Non-negative and null values update PaddingPx
+    /// - Negative values throw ArgumentOutOfRangeException
+    /// </remarks>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(12)]
+    public void WithPaddingPx_ValidValues_SetsPadding(int? paddingPx)
+    {
+        var annotator = new SessionScreenshotAnnotator().WithPaddingPx(paddingPx);
+        Assert.Equal(paddingPx, annotator.PaddingPx);
+    }
+
+    /// <summary>
+    /// WithPaddingPx throws ArgumentOutOfRangeException for negative pixel padding values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - SessionScreenshotAnnotator instance
+    /// - Theory cases -1 and -25
+    ///
+    /// Steps:
+    /// - Call WithPaddingPx with each negative value
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException is thrown
+    /// </remarks>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-25)]
+    public void WithPaddingPx_NegativeValue_ThrowsArgumentOutOfRangeException(int paddingPx)
+    {
+        var annotator = new SessionScreenshotAnnotator();
+        Assert.Throws<ArgumentOutOfRangeException>(() => annotator.WithPaddingPx(paddingPx));
+    }
+
+    /// <summary>
+    /// CaptureAnnotatedScreenshotAsync forwards PaddingPx, Background, and deduplicated Selector targets over the screenshot RPC.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In-memory named-pipe fake agent capturing the incoming screenshot RPC params
+    /// - Annotator configured with WithPaddingPx(8), WithBackground("white"), and duplicate plus non-AutomationId selectors
+    ///
+    /// Steps:
+    /// - Call session.CaptureAnnotatedScreenshotAsync
+    ///
+    /// Expected:
+    /// - RPC params contain paddingPx=8, background="white", and deduplicated targets ["SaveButton", "target-1"]
+    /// - Returned AnnotatedScreenshot contains both annotations bound to the returned bounds
+    /// </remarks>
+    [Fact]
+    public async Task CaptureAnnotatedScreenshotAsync_ForwardsPaddingPxBackgroundAndDeduplicatedTargets()
+    {
+        var pipeName = "graft-docs-annot-" + Guid.NewGuid().ToString("N");
+        int? receivedPaddingPx = null;
+        string? receivedBackground = null;
+        List<string> receivedTargetIds = [];
+
+        var agentTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            var shotRequest = await JsonMessageCodec.ReadRequestAsync(server);
+            var bounds = new List<ScreenshotElementBounds>();
+            if (shotRequest.Params is { } paramsEl)
+            {
+                if (paramsEl.TryGetProperty("paddingPx", out var paddingEl))
+                {
+                    receivedPaddingPx = paddingEl.GetInt32();
+                }
+
+                if (paramsEl.TryGetProperty("background", out var bgEl))
+                {
+                    receivedBackground = bgEl.GetString();
+                }
+
+                if (paramsEl.TryGetProperty("targets", out var targetsEl))
+                {
+                    var x = 10;
+                    foreach (var target in targetsEl.EnumerateArray())
+                    {
+                        var id = target.GetProperty("id").GetString()!;
+                        receivedTargetIds.Add(id);
+                        bounds.Add(
+                            new ScreenshotElementBounds
+                            {
+                                Id = id,
+                                X = x,
+                                Y = 20,
+                                Width = 80,
+                                Height = 30,
+                            }
+                        );
+                        x += 100;
+                    }
+                }
+            }
+
+            var result = new ScreenshotResult
+            {
+                Format = "png",
+                Width = 300,
+                Height = 120,
+                PixelWidth = 300,
+                PixelHeight = 120,
+                ByteLength = MinimalPng.Length,
+                Bounds = bounds,
+            };
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = shotRequest.Id,
+                    Ok = true,
+                    Result = JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options),
+                }
+            );
+            await FrameIO.WriteAsync(server, MinimalPng);
+        });
+
+        await using var connection = await AgentConnection.ConnectAsync(pipeName, "test-token", TimeSpan.FromSeconds(5));
+        using var process = new Process();
+        var session = new GraftSession(process, connection);
+
+        var annotated = await session.CaptureAnnotatedScreenshotAsync(a =>
+            a.WithPaddingPx(8)
+                .WithBackground("white")
+                .Highlight(Selector.ByAutomationId("SaveButton"), spotlight: true)
+                .Callout("SaveButton", "Save", CalloutPlacement.Top)
+                .Redact(new Selector { Name = "ApiToken", ControlType = "Edit" }, RedactionMode.Solid)
+        );
+
+        await agentTask;
+
+        Assert.Equal(8, receivedPaddingPx);
+        Assert.Equal("white", receivedBackground);
+        Assert.Equal(["SaveButton", "target-1"], receivedTargetIds);
+        Assert.Equal("white", annotated.Background);
+        Assert.Equal(3, annotated.Annotations.Count);
+        Assert.Equal(2, annotated.Bounds.Count);
+    }
+}

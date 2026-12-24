@@ -18,7 +18,7 @@ namespace Graft.McpServer.Tools;
 public sealed class GraftRunScenarioTool
 {
     private readonly GraftSessionHub _hub;
-    private readonly McpScenarioAnnotationWriter _annotationWriter;
+    private readonly DocsScenarioAnnotationWriter _annotationWriter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftRunScenarioTool"/> class.
@@ -29,7 +29,7 @@ public sealed class GraftRunScenarioTool
     {
         ArgumentNullException.ThrowIfNull(hub);
         _hub = hub;
-        _annotationWriter = new McpScenarioAnnotationWriter(annotationRenderer);
+        _annotationWriter = new DocsScenarioAnnotationWriter(annotationRenderer);
     }
 
     /// <summary>

@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Graft.Docs.Skia" />
+    <InternalsVisibleTo Include="Graft.Docs.Tests" />
+    <InternalsVisibleTo Include="Graft.McpServer" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Graft.Core\Graft.Core.csproj" />

@@ -74,48 +74,23 @@ public static class ScenarioRunner
         Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
     ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
     {
-        var targets = new List<ScreenshotTarget>();
-        var idsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        var registry = new ScreenshotTargetRegistry();
         var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
-
-        string AllocateFallbackId()
-        {
-            var index = targets.Count;
-            while (true)
-            {
-                var candidate = $"target-{index++}";
-                if (usedIds.Add(candidate))
-                {
-                    return candidate;
-                }
-            }
-        }
-
-        string Register(Selectors.Selector selector)
-        {
-            var query = selector.ToQuery();
-            var key = $"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}";
-            if (idsByKey.TryGetValue(key, out var existing))
-            {
-                return existing;
-            }
-
-            var id = !string.IsNullOrWhiteSpace(query.AutomationId) && usedIds.Add(query.AutomationId) ? query.AutomationId : AllocateFallbackId();
-
-            idsByKey[key] = id;
-            targets.Add(new ScreenshotTarget { Id = id, Selector = query });
-            return id;
-        }
 
         if (screenshot.Annotations is { Count: > 0 } annotations)
         {
             for (var i = 0; i < annotations.Count; i++)
             {
                 var entry = annotations[i];
-                var targetId = entry.Target is not null ? Register(entry.Target) : null;
-                var fromId = entry.From is not null ? Register(entry.From) : null;
-                var toId = entry.To is not null ? Register(entry.To) : null;
+                if (entry is null)
+                {
+                    map[i] = (null, null, null);
+                    continue;
+                }
+
+                var targetId = entry.Target is not null ? registry.Register(entry.Target) : null;
+                var fromId = entry.From is not null ? registry.Register(entry.From) : null;
+                var toId = entry.To is not null ? registry.Register(entry.To) : null;
                 map[i] = (targetId, fromId, toId);
             }
         }
@@ -124,7 +99,7 @@ public static class ScenarioRunner
         {
             PaddingPx = screenshot.PaddingPx,
             Background = screenshot.Background,
-            Targets = targets.Count > 0 ? targets : null,
+            Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
         return (options, map);
     }
