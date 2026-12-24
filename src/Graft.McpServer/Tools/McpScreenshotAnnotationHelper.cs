@@ -1,3 +1,4 @@
+using System.Globalization;
 using Graft.Core;
 using Graft.Core.Scenario;
 using Graft.Docs;
@@ -22,7 +23,8 @@ internal static class McpScreenshotAnnotationHelper
         string? background,
         string format,
         string outputPath,
-        string? sidecarPath
+        string? sidecarPath,
+        double? dpi = null
     )
     {
         if (paddingPx is < 0)
@@ -33,6 +35,14 @@ internal static class McpScreenshotAnnotationHelper
         if (!ScreenshotBackground.TryNormalize(background, out var normalizedBackground))
         {
             throw new GraftException(GraftErrorCodes.ActionFailed, "background must be 'transparent', 'theme', or 'white'.");
+        }
+
+        if (!ScreenshotDpi.IsValid(dpi))
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                string.Create(CultureInfo.InvariantCulture, $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
+            );
         }
 
         List<ScreenshotAnnotationSpec>? specs = null;
@@ -79,7 +89,8 @@ internal static class McpScreenshotAnnotationHelper
             Background: normalizedBackground,
             Format: format,
             SidecarPath: sidecarPath,
-            Annotations: specs
+            Annotations: specs,
+            Dpi: dpi
         );
         var (captureOptions, targetIds) = ScenarioRunner.BuildScreenshotCaptureOptions(operation);
         _ = DocsScenarioAnnotationWriter.CompileAnnotations(operation.Annotations, targetIds);

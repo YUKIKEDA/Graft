@@ -12,6 +12,7 @@ namespace Graft.Core.Scenario;
 /// <param name="Format">Optional output format (<c>png</c>, <c>svg</c>, or <c>bakedPng</c>).</param>
 /// <param name="SidecarPath">Optional path for the versioned (<c>v: 1</c>) sidecar JSON file.</param>
 /// <param name="Annotations">Optional declarative annotations to render.</param>
+/// <param name="Dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
 public sealed record ScreenshotOperation(
     string Path,
     Selector? Target = null,
@@ -19,5 +20,6 @@ public sealed record ScreenshotOperation(
     string? Background = null,
     string? Format = null,
     string? SidecarPath = null,
-    IReadOnlyList<ScreenshotAnnotationSpec>? Annotations = null
+    IReadOnlyList<ScreenshotAnnotationSpec>? Annotations = null,
+    double? Dpi = null
 ) : ScenarioOperation(ScenarioActions.Screenshot);

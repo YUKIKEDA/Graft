@@ -1029,20 +1029,18 @@ internal static class WpfVisualTreeWalker
         return element switch
         {
             Window window => window.Title ?? string.Empty,
-            AccessText accessText => WpfVisibleText.StripAccessKey(accessText.Text),
+            AccessText accessText => WpfDisplayText.StripAccessKey(accessText.Text),
             TextBlock textBlock => textBlock.Text ?? string.Empty,
             TextBox textBox => textBox.Text ?? string.Empty,
 
+            // Item containers (ListBoxItem covers ListViewItem and ComboBoxItem) and headered controls share WpfDisplayText.
+            ListBoxItem or TabItem or TreeViewItem => ResolveOrElementName(WpfDisplayText.ResolveContainerDisplayText(element), element),
+            HeaderedItemsControl or HeaderedContentControl => ResolveOrElementName(WpfDisplayText.ResolveHeaderedDisplayText(element), element),
+
             // Only controls whose default templates set RecognizesAccessKey=True strip single underscores.
-            MenuItem menuItem => ResolveHeaderedName(menuItem, menuItem.Header, stripAccessKey: true),
-            TabItem tabItem => ResolveHeaderedName(tabItem, tabItem.Header, stripAccessKey: true),
-            GroupBox groupBox => ResolveHeaderedName(groupBox, groupBox.Header, stripAccessKey: true),
-            Expander expander => ResolveHeaderedName(expander, expander.Header, stripAccessKey: true),
             ButtonBase button => ResolveButtonBaseName(button),
-            Label { Content: string labelContent } => WpfVisibleText.StripAccessKey(labelContent),
-            HeaderedItemsControl headeredItems => ResolveHeaderedName(headeredItems, headeredItems.Header, stripAccessKey: false),
-            HeaderedContentControl headeredContent => ResolveHeaderedName(headeredContent, headeredContent.Header, stripAccessKey: false),
-            ContentControl { Content: AccessText accessText } when accessText.Visibility == Visibility.Visible => WpfVisibleText.StripAccessKey(
+            Label { Content: string labelContent } => WpfDisplayText.StripAccessKey(labelContent),
+            ContentControl { Content: AccessText accessText } when accessText.Visibility == Visibility.Visible => WpfDisplayText.StripAccessKey(
                 accessText.Text
             ),
             ContentControl { Content: string content } => content,
@@ -1054,7 +1052,7 @@ internal static class WpfVisualTreeWalker
     {
         if (button.Content is string buttonContent)
         {
-            var stripped = WpfVisibleText.StripAccessKey(buttonContent);
+            var stripped = WpfDisplayText.StripAccessKey(buttonContent);
             if (!string.IsNullOrWhiteSpace(stripped))
             {
                 return stripped;
@@ -1062,7 +1060,7 @@ internal static class WpfVisualTreeWalker
         }
         else if (button.Content is AccessText accessText && accessText.Visibility == Visibility.Visible)
         {
-            var stripped = WpfVisibleText.StripAccessKey(accessText.Text);
+            var stripped = WpfDisplayText.StripAccessKey(accessText.Text);
             if (!string.IsNullOrWhiteSpace(stripped))
             {
                 return stripped;
@@ -1084,33 +1082,8 @@ internal static class WpfVisualTreeWalker
         return button.Name ?? string.Empty;
     }
 
-    private static string ResolveHeaderedName(FrameworkElement control, object? header, bool stripAccessKey)
-    {
-        if (header is string headerText)
-        {
-            var resolved = stripAccessKey ? WpfVisibleText.StripAccessKey(headerText) : headerText;
-            if (!string.IsNullOrWhiteSpace(resolved))
-            {
-                return resolved;
-            }
-        }
-        else if (header is AccessText accessText && accessText.Visibility == Visibility.Visible)
-        {
-            var resolved = WpfVisibleText.StripAccessKey(accessText.Text);
-            if (!string.IsNullOrWhiteSpace(resolved))
-            {
-                return resolved;
-            }
-        }
-
-        var extracted = WpfVisibleText.ExtractHeaderText(control, header);
-        if (!string.IsNullOrWhiteSpace(extracted))
-        {
-            return extracted;
-        }
-
-        return control.Name ?? string.Empty;
-    }
+    private static string ResolveOrElementName(string resolved, FrameworkElement element) =>
+        !string.IsNullOrEmpty(resolved) ? resolved : element.Name ?? string.Empty;
 
     private static ElementBounds ResolveBounds(FrameworkElement element, Window window, Visual boundsOrigin)
     {

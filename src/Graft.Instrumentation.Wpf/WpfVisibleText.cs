@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -10,80 +9,33 @@ using System.Windows.Media.Media3D;
 namespace Graft.Instrumentation.Wpf;
 
 /// <summary>
-/// Extracts visible display text from WPF visual subtrees, headers, and static tooltips with safety guards.
+/// Extracts visible display text from WPF control subtrees and static tooltips with safety guards.
 /// </summary>
 internal static class WpfVisibleText
 {
     /// <summary>
     /// Maximum traversal depth per element for visible-text extraction.
     /// </summary>
-    internal const int MaxDepth = 16;
+    internal const int MaxDepth = WpfDisplayText.MaxTraversalDepth;
 
     /// <summary>
     /// Maximum visited nodes per element for visible-text extraction.
     /// </summary>
-    internal const int MaxNodes = 128;
+    internal const int MaxNodes = WpfDisplayText.MaxVisitedNodes;
 
     /// <summary>
     /// Strips WPF access-key underscores, turning doubled underscores into literal underscores and omitting the first single underscore.
     /// </summary>
     /// <param name="text">Raw text that may contain WPF access-key underscores.</param>
     /// <returns>The text with access-key underscores stripped, or an empty string when <paramref name="text"/> is <see langword="null"/> or empty.</returns>
-    internal static string StripAccessKey(string? text)
-    {
-        if (string.IsNullOrEmpty(text) || !text.Contains('_', StringComparison.Ordinal))
-        {
-            return text ?? string.Empty;
-        }
-
-        var builder = new StringBuilder(text.Length);
-        var accessKeyConsumed = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (ch == '_' && i + 1 < text.Length)
-            {
-                if (text[i + 1] == '_')
-                {
-                    builder.Append('_');
-                    i++;
-                    continue;
-                }
-
-                if (!accessKeyConsumed)
-                {
-                    accessKeyConsumed = true;
-                    continue;
-                }
-            }
-
-            builder.Append(ch);
-        }
-
-        return builder.ToString();
-    }
+    internal static string StripAccessKey(string? text) => WpfDisplayText.StripAccessKey(text);
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="type"/> overrides <see cref="object.ToString"/> beyond <see cref="object"/> and <see cref="ValueType"/>.
     /// </summary>
     /// <param name="type">Runtime type to inspect.</param>
     /// <returns><see langword="true"/> if <see cref="object.ToString"/> has a custom override; otherwise <see langword="false"/>.</returns>
-    internal static bool HasCustomToString(Type type)
-    {
-        ArgumentNullException.ThrowIfNull(type);
-
-        var method = type.GetMethod(
-            nameof(object.ToString),
-            BindingFlags.Public | BindingFlags.Instance,
-            binder: null,
-            types: Type.EmptyTypes,
-            modifiers: null
-        );
-        return method is not null
-            && method.DeclaringType != typeof(object)
-            && method.DeclaringType != typeof(ValueType)
-            && method.GetBaseDefinition().DeclaringType == typeof(object);
-    }
+    internal static bool HasCustomToString(Type type) => WpfDisplayText.HasOverriddenToString(type);
 
     /// <summary>
     /// Extracts visible descendant <see cref="TextBlock"/> and <see cref="AccessText"/> text from <paramref name="element"/>.
@@ -114,46 +66,6 @@ internal static class WpfVisibleText
         }
 
         return IsDefaultClrTypeName(content, extracted) ? string.Empty : extracted;
-    }
-
-    /// <summary>
-    /// Extracts visible header text from a <see cref="HeaderedContentControl"/> or <see cref="HeaderedItemsControl"/> without reading body content or child items.
-    /// </summary>
-    /// <param name="control">Headered control to inspect.</param>
-    /// <param name="header">Header property value of <paramref name="control"/>.</param>
-    /// <returns>Joined distinct trimmed header segments, or an empty string when none exist.</returns>
-    internal static string ExtractHeaderText(FrameworkElement control, object? header)
-    {
-        ArgumentNullException.ThrowIfNull(control);
-
-        if (header is null)
-        {
-            return string.Empty;
-        }
-
-        if (header is DependencyObject headerDep)
-        {
-            if (HasNonVisibleIntermediateAncestor(headerDep, control))
-            {
-                return string.Empty;
-            }
-
-            var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
-            var visitedCount = 0;
-            return ExtractVisibleTextFromNode(headerDep, startDepth: 0, visited, ref visitedCount);
-        }
-
-        var presenter = FindHeaderPresenter(control, header);
-        if (presenter is null)
-        {
-            return string.Empty;
-        }
-
-        var presenterVisited = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        presenterVisited.Add(presenter);
-        var presenterVisitedCount = 0;
-        var extracted = ExtractVisibleTextFromChildren(presenter, startDepth: 1, presenterVisited, ref presenterVisitedCount);
-        return IsDefaultClrTypeName(header, extracted) ? string.Empty : extracted;
     }
 
     /// <summary>
@@ -342,143 +254,6 @@ internal static class WpfVisibleText
         if (parent is ContentControl contentControl and not HeaderedContentControl && contentControl.Content is DependencyObject contentDep)
         {
             stack.Push((contentDep, childDepth));
-        }
-    }
-
-    private static FrameworkElement? FindHeaderPresenter(FrameworkElement control, object header)
-    {
-        var visited = new HashSet<object>(ReferenceEqualityComparer.Instance) { control };
-        var visitedCount = 0;
-        var stack = new Stack<(DependencyObject Node, int Depth)>();
-        PushVisualChildrenOnly(control, childDepth: 1, stack);
-
-        FrameworkElement? namedCandidate = null;
-        ContentPresenter? fallbackCandidate = null;
-
-        while (stack.Count > 0 && visitedCount < MaxNodes)
-        {
-            var (current, depth) = stack.Pop();
-            if (!visited.Add(current))
-            {
-                continue;
-            }
-
-            visitedCount++;
-
-            if (current is PasswordBox or Popup or ItemsPresenter || current is Panel { IsItemsHost: true })
-            {
-                continue;
-            }
-
-            if (current is UIElement ui && ui.Visibility != Visibility.Visible)
-            {
-                continue;
-            }
-
-            if (current is ContentPresenter presenter && ReferenceEquals(presenter.TemplatedParent, control))
-            {
-                if (string.Equals(presenter.ContentSource, "Header", StringComparison.Ordinal))
-                {
-                    return presenter;
-                }
-
-                if (string.Equals(presenter.Name, "ExpandSite", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                if (
-                    string.Equals(presenter.Name, "PART_Header", StringComparison.Ordinal)
-                    || string.Equals(presenter.Name, "HeaderSite", StringComparison.Ordinal)
-                )
-                {
-                    namedCandidate ??= presenter;
-                    continue;
-                }
-
-                if (fallbackCandidate is null && MatchesHeaderValue(control, presenter, header))
-                {
-                    fallbackCandidate = presenter;
-                }
-
-                continue;
-            }
-
-            if (
-                current is FrameworkElement frameworkElement
-                && ReferenceEquals(frameworkElement.TemplatedParent, control)
-                && (
-                    string.Equals(frameworkElement.Name, "PART_Header", StringComparison.Ordinal)
-                    || string.Equals(frameworkElement.Name, "HeaderSite", StringComparison.Ordinal)
-                )
-            )
-            {
-                namedCandidate ??= frameworkElement;
-                continue;
-            }
-
-            if (depth >= MaxDepth)
-            {
-                continue;
-            }
-
-            PushVisualChildrenOnly(current, depth + 1, stack);
-        }
-
-        return namedCandidate ?? fallbackCandidate;
-    }
-
-    private static bool MatchesHeaderValue(FrameworkElement control, ContentPresenter presenter, object header)
-    {
-        if (string.Equals(presenter.ContentSource, "Icon", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (!Equals(presenter.Content, header))
-        {
-            return false;
-        }
-
-        if (control is HeaderedContentControl headeredContent && Equals(headeredContent.Content, header))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool HasNonVisibleIntermediateAncestor(DependencyObject child, DependencyObject stopAt)
-    {
-        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
-        DependencyObject? current = child is Visual or Visual3D ? VisualTreeHelper.GetParent(child) : null;
-        var steps = 0;
-
-        while (current is not null && !ReferenceEquals(current, stopAt) && steps < MaxDepth && visited.Add(current))
-        {
-            if (current is UIElement ui && ui.Visibility != Visibility.Visible)
-            {
-                return true;
-            }
-
-            current = current is Visual or Visual3D ? VisualTreeHelper.GetParent(current) : null;
-            steps++;
-        }
-
-        return false;
-    }
-
-    private static void PushVisualChildrenOnly(DependencyObject parent, int childDepth, Stack<(DependencyObject Node, int Depth)> stack)
-    {
-        if (parent is not (Visual or Visual3D))
-        {
-            return;
-        }
-
-        var count = VisualTreeHelper.GetChildrenCount(parent);
-        for (var i = count - 1; i >= 0; i--)
-        {
-            stack.Push((VisualTreeHelper.GetChild(parent, i), childDepth));
         }
     }
 

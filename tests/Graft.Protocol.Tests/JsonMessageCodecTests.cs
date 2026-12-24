@@ -162,6 +162,68 @@ public sealed class JsonMessageCodecTests
     }
 
     /// <summary>
+    /// JsonMessageCodec.Options configures MaxDepth 256 so depth-100 trees round-trip cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Static <see cref="JsonMessageCodec.Options"/> instance
+    ///
+    /// Steps:
+    /// - Read MaxDepth on JsonMessageCodec.Options
+    ///
+    /// Expected:
+    /// - MaxDepth equals 256
+    /// </remarks>
+    [Fact]
+    public void Options_MaxDepth_Is256()
+    {
+        Assert.Equal(256, JsonMessageCodec.Options.MaxDepth);
+    }
+
+    /// <summary>
+    /// A depth-100 TreeNode chain round-trips through JsonMessageCodec without hitting the default 64 JSON depth cap.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Empty MemoryStream
+    /// - GetTreeResult containing a 101-node chain (depth 0 root to depth 100 leaf, over 200 JSON nesting levels)
+    ///
+    /// Steps:
+    /// - Serialize GetTreeResult with JsonMessageCodec.Options into a ResponseMessage
+    /// - WriteResponseAsync, seek to 0, ReadResponseAsync, and deserialize GetTreeResult
+    ///
+    /// Expected:
+    /// - Round-trip succeeds without JsonException and preserves the leaf at depth 100
+    /// </remarks>
+    [Fact]
+    public async Task Response_DeepTreeAtDepth100_RoundTripsOverMemoryStream()
+    {
+        await using var stream = new MemoryStream();
+        var deepTree = BuildDeepTree(depth: 100);
+        var response = new ResponseMessage
+        {
+            V = ProtocolVersion.Current,
+            Id = "deep-1",
+            Ok = true,
+            Result = JsonSerializer.SerializeToElement(new GetTreeResult { Root = deepTree, Truncated = false }, JsonMessageCodec.Options),
+        };
+
+        await JsonMessageCodec.WriteResponseAsync(stream, response);
+        stream.Position = 0;
+
+        var decoded = await JsonMessageCodec.ReadResponseAsync(stream);
+        Assert.True(decoded.Ok);
+        Assert.True(decoded.Result.HasValue);
+
+        var result = decoded.Result.Value.Deserialize<GetTreeResult>(JsonMessageCodec.Options);
+        Assert.NotNull(result);
+
+        var (leafDepth, leaf) = WalkToDeepestLeaf(result.Root);
+        Assert.Equal(100, leafDepth);
+        Assert.Equal("Depth100Leaf", leaf.AutomationId);
+    }
+
+    /// <summary>
     /// NullAsEmptyStringConverter is internal rather than part of the public protocol API.
     /// </summary>
     /// <remarks>
@@ -180,5 +242,44 @@ public sealed class JsonMessageCodecTests
         var type = typeof(JsonMessageCodec).Assembly.GetType("Graft.Protocol.Messages.NullAsEmptyStringConverter", throwOnError: true);
         Assert.NotNull(type);
         Assert.False(type.IsPublic);
+    }
+
+    private static TreeNode BuildDeepTree(int depth)
+    {
+        var current = new TreeNode
+        {
+            ControlType = "Button",
+            Name = $"Leaf {depth}",
+            AutomationId = $"Depth{depth}Leaf",
+            Bounds = new ElementBounds(),
+            Children = [],
+        };
+
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            current = new TreeNode
+            {
+                ControlType = level == 0 ? "Window" : "Border",
+                Name = $"Level {level}",
+                AutomationId = $"Level{level}",
+                Bounds = new ElementBounds(),
+                Children = [current],
+            };
+        }
+
+        return current;
+    }
+
+    private static (int Depth, TreeNode Leaf) WalkToDeepestLeaf(TreeNode root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.Children.Count > 0)
+        {
+            current = current.Children[0];
+            depth++;
+        }
+
+        return (depth, current);
     }
 }

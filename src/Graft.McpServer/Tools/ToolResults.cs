@@ -11,7 +11,7 @@ namespace Graft.McpServer.Tools;
 /// </summary>
 internal static class ToolResults
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = null, WriteIndented = false };
+    private static readonly JsonSerializerOptions JsonOptions = CreateOptions();
 
     public static CallToolResult Ok(JsonObject payload)
     {
@@ -30,7 +30,7 @@ internal static class ToolResults
 
         if (report is not null)
         {
-            node["report"] = JsonNode.Parse(FailureReportJson.Serialize(report));
+            node["report"] = JsonSerializer.SerializeToNode(report, FailureReportJson.Options);
         }
 
         return Text(node.ToJsonString(JsonOptions), isError: true);
@@ -39,4 +39,16 @@ internal static class ToolResults
     public static CallToolResult FromException(GraftException ex) => Error(ex.Code, ex.Message, ex.Report);
 
     private static CallToolResult Text(string text, bool isError) => new() { IsError = isError, Content = [new TextContentBlock { Text = text }] };
+
+    private static JsonSerializerOptions CreateOptions()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = null,
+            WriteIndented = false,
+            MaxDepth = 256,
+        };
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
+    }
 }

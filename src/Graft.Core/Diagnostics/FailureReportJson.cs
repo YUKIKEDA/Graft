@@ -43,6 +43,7 @@ public static class FailureReportJson
             PropertyNamingPolicy = null,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             WriteIndented = false,
+            MaxDepth = 256,
         };
         options.MakeReadOnly(populateMissingResolver: true);
         return options;

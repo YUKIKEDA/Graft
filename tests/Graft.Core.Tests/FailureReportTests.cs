@@ -415,6 +415,99 @@ public sealed class FailureReportTests
         }
     }
 
+    /// <summary>
+    /// FailureReportJson round-trips a FailureReport containing depth-100 trees directly and under soft-assert Failures.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - FailureReportJson.Options configured with MaxDepth 256
+    /// - FailureReport containing a depth-100 TreeNode chain on Tree and inside Failures[0].Tree
+    ///
+    /// Steps:
+    /// - Verify FailureReportJson.Options.MaxDepth is 256 and IsReadOnly is true
+    /// - Serialize and deserialize the report via FailureReportJson
+    ///
+    /// Expected:
+    /// - Round-trip succeeds without JsonException
+    /// - Decoded Tree and Failures[0].Tree preserve the depth-100 leaf
+    /// </remarks>
+    [Fact]
+    public void Serialize_ThenDeserialize_DeepTreeAtDepth100_RoundTrips()
+    {
+        Assert.Equal(256, FailureReportJson.Options.MaxDepth);
+        Assert.True(FailureReportJson.Options.IsReadOnly);
+
+        var deepTree = BuildDeepTree(depth: 100);
+        var original = new FailureReport
+        {
+            Step = FailureSteps.SoftAssert,
+            TimedOut = true,
+            Selector = new FailureReportSelector { AutomationId = "Depth100Leaf" },
+            Tree = deepTree,
+            Failures =
+            [
+                new FailureReport
+                {
+                    Step = FailureSteps.ExpectName,
+                    Expected = "Ready",
+                    Actual = "Busy",
+                    TimedOut = true,
+                    Selector = new FailureReportSelector { AutomationId = "Depth100Leaf" },
+                    Tree = deepTree,
+                },
+            ],
+        };
+
+        var json = FailureReportJson.Serialize(original);
+        var decoded = FailureReportJson.Deserialize(json);
+
+        Assert.NotNull(decoded.Tree);
+        Assert.Equal((100, "Depth100Leaf"), WalkToDeepestLeaf(decoded.Tree));
+        Assert.NotNull(decoded.Failures);
+        Assert.Single(decoded.Failures);
+        Assert.NotNull(decoded.Failures[0].Tree);
+        Assert.Equal((100, "Depth100Leaf"), WalkToDeepestLeaf(decoded.Failures[0].Tree!));
+    }
+
+    private static TreeNode BuildDeepTree(int depth)
+    {
+        var current = new TreeNode
+        {
+            ControlType = "Button",
+            Name = $"Leaf {depth}",
+            AutomationId = $"Depth{depth}Leaf",
+            Bounds = new ElementBounds(),
+            Children = [],
+        };
+
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            current = new TreeNode
+            {
+                ControlType = level == 0 ? "Window" : "Border",
+                Name = $"Level {level}",
+                AutomationId = $"Level{level}",
+                Bounds = new ElementBounds(),
+                Children = [current],
+            };
+        }
+
+        return current;
+    }
+
+    private static (int Depth, string AutomationId) WalkToDeepestLeaf(TreeNode root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.Children.Count > 0)
+        {
+            current = current.Children[0];
+            depth++;
+        }
+
+        return (depth, current.AutomationId);
+    }
+
     private static async Task RunStallingAgentAsync(string pipeName, Task release)
     {
         await using var server = new NamedPipeServerStream(

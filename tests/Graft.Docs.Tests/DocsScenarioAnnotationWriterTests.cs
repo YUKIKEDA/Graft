@@ -1,8 +1,12 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text.Json;
 using System.Xml.Linq;
 using Graft.Core;
 using Graft.Core.Scenario;
 using Graft.Core.Selectors;
 using Graft.Protocol;
+using Graft.Protocol.Framing;
 using Graft.Protocol.Messages;
 
 namespace Graft.Docs.Tests;
@@ -270,6 +274,206 @@ public sealed class DocsScenarioAnnotationWriterTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// ScenarioRunner with DocsScenarioAnnotationWriter forwards dpi and targets over the wire and preserves DPI in SVG, sidecar, and bakedPng outputs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON containing annotated svg (dpi=144.0) and bakedPng (dpi=192.0) screenshot steps with sidecar paths
+    /// - In-memory named-pipe mock agent recording screenshot RPC params and echoing dpiX/dpiY and matching bounds
+    /// - DocsScenarioAnnotationWriter configured with a recording IAnnotationRenderer
+    ///
+    /// Steps:
+    /// - Parse the scenario JSON with ScenarioJson.Parse
+    /// - Execute ScenarioRunner.RunAsync with DocsScenarioAnnotationWriter
+    ///
+    /// Expected:
+    /// - Agent receives dpi=144.0 with deduplicated targets ["target-1", "target-2"] for svg and dpi=192.0 with ["target-1"] for bakedPng
+    /// - SVG parses as XML and its v:1 sidecar records dpiX=144.0, dpiY=144.0, two bounds, and two annotations
+    /// - IAnnotationRenderer receives an AnnotatedScreenshot with DpiX=192.0 and DpiY=192.0, baked PNG bytes are written, and baked sidecar records dpiX=192.0 and dpiY=192.0
+    /// </remarks>
+    [Fact]
+    public async Task ScenarioRunner_WithDocsWriter_ForwardsDpiForSvgSidecarAndBakedPng()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                { "action": "launch", "appPath": "App.exe" },
+                {
+                  "action": "screenshot",
+                  "path": "out/doc.svg",
+                  "paddingPx": 4,
+                  "background": "white",
+                  "format": "svg",
+                  "sidecarPath": "out/doc.graft.json",
+                  "dpi": 144.0,
+                  "annotations": [
+                    { "type": "redact", "automationId": "target-1", "mode": "Solid" },
+                    { "type": "callout", "target": { "name": "Save" }, "label": "Save changes", "placement": "top" }
+                  ]
+                },
+                {
+                  "action": "screenshot",
+                  "path": "out/baked.png",
+                  "format": "bakedPng",
+                  "sidecarPath": "out/baked.graft.json",
+                  "dpi": 192.0,
+                  "annotations": [
+                    { "type": "highlight", "automationId": "target-1", "spotlight": true }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var pipeName = "graft-docs-writer-dpi-" + Guid.NewGuid().ToString("N");
+        var capturedParams = new List<JsonElement?>();
+
+        var agentTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            try
+            {
+                var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = handshake.Id,
+                        Ok = true,
+                    }
+                );
+
+                for (var i = 0; i < 2; i++)
+                {
+                    var req = await JsonMessageCodec.ReadRequestAsync(server);
+                    capturedParams.Add(req.Params?.Clone());
+
+                    double? echoDpi = null;
+                    var bounds = new List<ScreenshotElementBounds>();
+                    if (req.Params is { ValueKind: JsonValueKind.Object } paramsEl)
+                    {
+                        if (paramsEl.TryGetProperty("dpi", out var dpiEl) && dpiEl.TryGetDouble(out var parsedDpi))
+                        {
+                            echoDpi = parsedDpi;
+                        }
+
+                        if (paramsEl.TryGetProperty("targets", out var targetsEl))
+                        {
+                            var x = 10;
+                            foreach (var target in targetsEl.EnumerateArray())
+                            {
+                                var id = target.GetProperty("id").GetString()!;
+                                bounds.Add(
+                                    new ScreenshotElementBounds
+                                    {
+                                        Id = id,
+                                        X = x,
+                                        Y = 20,
+                                        Width = 80,
+                                        Height = 30,
+                                    }
+                                );
+                                x += 100;
+                            }
+                        }
+                    }
+
+                    var meta = new ScreenshotResult
+                    {
+                        Format = "png",
+                        Width = 300,
+                        Height = 120,
+                        PixelWidth = 300,
+                        PixelHeight = 120,
+                        DpiX = echoDpi,
+                        DpiY = echoDpi,
+                        ByteLength = MinimalPng.Length,
+                        Bounds = bounds,
+                    };
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = req.Id,
+                            Ok = true,
+                            Result = JsonSerializer.SerializeToElement(meta, JsonMessageCodec.Options),
+                        }
+                    );
+                    await FrameIO.WriteAsync(server, MinimalPng);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or EndOfStreamException or ObjectDisposedException)
+            {
+                // Client disconnected.
+            }
+        });
+
+        var sentinel = new byte[] { 0x89, 0x50, 0x4E, 0x47, 5, 6, 7, 8 };
+        var renderer = new StubRenderer(sentinel);
+        var writer = new DocsScenarioAnnotationWriter(renderer);
+
+        await ScenarioRunner.RunAsync(
+            scenario,
+            new ScenarioRunOptions { WorkingDirectory = _root, AnnotationWriter = writer },
+            async (_, ct) =>
+            {
+                var connection = await AgentConnection.ConnectAsync(pipeName, "test-token", TimeSpan.FromSeconds(5), ct);
+                return new GraftSession(new Process(), connection);
+            }
+        );
+
+        await agentTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, capturedParams.Count);
+        Assert.Equal(144.0, capturedParams[0]!.Value.GetProperty("dpi").GetDouble());
+        Assert.Equal(4, capturedParams[0]!.Value.GetProperty("paddingPx").GetInt32());
+        Assert.Equal("white", capturedParams[0]!.Value.GetProperty("background").GetString());
+        Assert.Equal(
+            ["target-1", "target-2"],
+            capturedParams[0]!.Value.GetProperty("targets").EnumerateArray().Select(t => t.GetProperty("id").GetString()!)
+        );
+
+        Assert.Equal(192.0, capturedParams[1]!.Value.GetProperty("dpi").GetDouble());
+        Assert.Equal(["target-1"], capturedParams[1]!.Value.GetProperty("targets").EnumerateArray().Select(t => t.GetProperty("id").GetString()!));
+
+        var svgPath = Path.Combine(_root, "out", "doc.svg");
+        var svgSidecarPath = Path.Combine(_root, "out", "doc.graft.json");
+        Assert.Equal("svg", XDocument.Parse(await File.ReadAllTextAsync(svgPath)).Root?.Name.LocalName);
+        var svgSidecar = await SidecarJson.ReadAsync(svgSidecarPath);
+        Assert.Equal(1, svgSidecar.V);
+        Assert.Equal(144.0, svgSidecar.Image.DpiX);
+        Assert.Equal(144.0, svgSidecar.Image.DpiY);
+        Assert.Equal("white", svgSidecar.Image.Background);
+        Assert.Equal(2, svgSidecar.Bounds.Count);
+        Assert.Equal(2, svgSidecar.Annotations.Count);
+
+        var bakedPath = Path.Combine(_root, "out", "baked.png");
+        var bakedSidecarPath = Path.Combine(_root, "out", "baked.graft.json");
+        Assert.True(renderer.WasCalled);
+        Assert.NotNull(renderer.LastDocument);
+        Assert.Equal(192.0, renderer.LastDocument.Screenshot.DpiX);
+        Assert.Equal(192.0, renderer.LastDocument.Screenshot.DpiY);
+        Assert.Equal(sentinel, await File.ReadAllBytesAsync(bakedPath));
+        var bakedSidecar = await SidecarJson.ReadAsync(bakedSidecarPath);
+        Assert.Equal(1, bakedSidecar.V);
+        Assert.Equal("baked.png", bakedSidecar.Image.Path);
+        Assert.Equal(192.0, bakedSidecar.Image.DpiX);
+        Assert.Equal(192.0, bakedSidecar.Image.DpiY);
+        Assert.Single(bakedSidecar.Annotations);
+    }
+
     private static Screenshot CreateBoundsScreenshot(params (string Id, string? AutomationId, int X, int Y, int Width, int Height)[] bounds) =>
         new(
             "png",
@@ -297,9 +501,12 @@ public sealed class DocsScenarioAnnotationWriterTests : IDisposable
     {
         public bool WasCalled { get; private set; }
 
+        public AnnotatedScreenshot? LastDocument { get; private set; }
+
         public byte[] RenderPng(AnnotatedScreenshot document)
         {
             WasCalled = true;
+            LastDocument = document;
             return bytes;
         }
     }
