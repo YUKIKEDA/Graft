@@ -176,7 +176,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
   Existing immediate mouse actions (`invoke`, `rightClick`, `doubleClick`, `hover`, `drag`, `clickAt`, `wheel`) are unchanged
 - SendInput click point: the Peer's clickable point, otherwise the center of the bounds. An offset is optional
 - DPI and coordinate conversion are centralized in the agent. Callers see only logical coordinates
-- Actions that walk the tree, use a pattern, or take a screenshot are **marshalled to the UI dispatcher and waited on synchronously**.
+- Actions that walk the tree, use a pattern, or take a screenshot are **marshalled to the UI dispatcher and waited on synchronously** (except async WebView2 CDP subtree and action calls, which await off the UI dispatcher as specified in section 12).
   The action pipeline is serial
 - An action waits by default until it is actionable (visible, enabled, and hittable)
 - Opt-in stability and occlusion checks (issue #253): wire `waitForStable` samples element screen bounds across consecutive frames off the UI thread and optionally runs `VisualTreeHelper.HitTest` at the element center, failing with `element.notActionable` (`animating` or `occluded by <Type(id)>`) on timeout. Callers enable automatic pre-action checks via `WaitOptions.RequireStable` / `WaitOptions.RequireUnoccluded` or call `WaitForStableAsync` explicitly
@@ -568,10 +568,10 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q152 | Passive app runtime diagnostics capture WPF `PresentationTraceSources.DataBindingSource` errors plus `DispatcherUnhandledException` and `AppDomain.UnhandledException` into a bounded ring buffer (default 256) without swallowing exceptions. Additive wire methods `getDiagnostics` and `clearDiagnostics` (`ProtocolVersion.Current` stays `1`) return/reset `AppDiagnosticEntry` records. `GraftSession` exposes `GetDiagnosticsAsync`, `ClearDiagnosticsAsync`, `ExpectNoBindingErrorsAsync`, `ExpectNoUnhandledExceptionsAsync`, and `IncludeAppDiagnostics` (default `true`, attaching `appDiagnostics` to `FailureReport`). Exposed via Scenario JSON (`expectNoBindingErrors`) and MCP (`graft_get_diagnostics`). Issue #254. |
 | Q153 | Structured logical test steps (`GraftSession.BeginStep` and `GraftSession.StepAsync`, supporting nesting) group `OperationTimeline` frames in `timeline.json` (`steps[]` with `id`, `name`, `parentId`, `status`, `durationMs`, `startFrameIndex`, `endFrameIndex`) and render collapsible `<details>` step groups with jump navigation in the self-contained HTML viewer. Failures inside active steps record `FailureReport.stepPath` (outermost to innermost). Scenario JSON (`v` stays `1`) adds the recursive `group` action (`name` + `steps[]`). Issue #259. |
 | Q154 | Deterministic clock seam `GraftClock` (`TimeProvider` subclass in `Graft.Instrumentation`) compiles to a zero-overhead `TimeProvider.System` passthrough (`GraftClock.Current`) in non-`GRAFT_TEST` builds. Under `GRAFT_TEST`, additive wire methods `setFixedTime` (ISO-8601 UTC), `advanceTime` (`deltaMs >= 0`, firing due `ITimer` callbacks deterministically in order), and `resetClock` (`ProtocolVersion.Current` stays `1`) return `action.failed` on negative delta, invalid timestamp, or unregistered clock. Exposed via `GraftSession`, Scenario JSON (`setFixedTime`, `advanceTime`), and MCP (`graft_set_fixed_time`, `graft_advance_time`). Issue #260. |
-| Q155 | Clipboard paste (`#116` / V06) runs in-process on the WPF UI thread (`IElementPaster` / `WpfElementPaster`) via `ApplicationCommands.Paste` (with `TextBoxBase.Paste()` / `PasswordBox.Paste()` fallback) and no `SendInput`, restoring the original clipboard `IDataObject` by default (`PasteOptions.RestoreClipboard = true`). Additive wire method `paste` keeps `ProtocolVersion.Current` at `1`. Exposed via `ElementQuery.PasteAsync`, `AgentConnection.PasteAsync`, Scenario JSON (`paste`), and MCP (`graft_paste`). See section 12. |
-| Q156 | Transient notification wait (`#117` / W12) is a Core-side composite helper `ElementQuery.WaitForTransientAsync` built on existing `getTree` polling with no new wire method. It waits for appearance, captures the matched `UiNode`, and waits for disappearance by default. Exposed via Scenario JSON (`waitForTransient`), MCP (`graft_wait_for_transient`), a recipe in `docs/graft-core.md`, and a sample test. See section 12. |
-| Q157 | Screenshot expect and pixel diff (`#119` / P03) keeps `Graft.Core` free of `SkiaSharp` by using a minimal pure-managed PNG codec over `System.IO.Compression.ZLibStream`. `ExpectScreenshotAsync` on `GraftSession` and `ElementQuery` uses strict defaults (`ChannelTolerance = 0`, `MaxDiffPixelRatio = 0.0`), supports optional tolerance, pixel cap, `MaskRegions`, and baseline updates (`UpdateBaseline` / `GRAFT_UPDATE_SNAPSHOTS`), writes `actual.png` and `diff.png` on mismatch, and throws `GraftException` (`expect.failed`). Exposed via Scenario JSON (`expectScreenshot`) and MCP (`graft_expect_screenshot`, validated by `McpPathPolicy`). See section 12. |
-| Q158 | WebView2 CDP support (`#93`) detects `Microsoft.Web.WebView2.Wpf.WebView2` by reflection in `Graft.Instrumentation.Wpf` (zero new NuGet dependency) through an internal `IWebView2CdpBridge`, while general `HwndHost` controls stay outside the visual tree. `AgentPipeDispatch` awaits default-implemented async methods on `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` so CDP calls never block the UI dispatcher. Merged DOM nodes use synthetic `wv2:<hostRuntimeId>:<backendNodeId>` ids, translate CSS bounds to window-relative DIPs, support `invoke` and `setValue`, and degrade gracefully when `CoreWebView2` is null or CDP fails. See section 12. |
+| Q155 | Clipboard paste (`#116` / V06) runs in-process on the WPF UI thread (`IElementPaster` / `WpfElementPaster`) via `ApplicationCommands.Paste` (with `TextBoxBase.Paste()` / `PasswordBox.Paste()` fallback) and no `SendInput`, restoring the original clipboard `IDataObject` by default (`PasteOptions.RestoreClipboard = true`). Additive wire method `paste` (`PasteParams` inheriting `ElementTargetParams`) keeps `ProtocolVersion.Current` at `1`. Exposed via `ElementQuery.PasteAsync(string text, PasteOptions? options = null, CancellationToken cancellationToken = default)`, `AgentConnection.PasteAsync`, Scenario JSON (`paste`), and MCP (`graft_paste`), with optional `redact` and mandatory redaction for `PasswordBox` targets. See section 12. |
+| Q156 | Transient notification wait (`#117` / W12) is a Core-side composite helper `ElementQuery.WaitForTransientAsync(TransientWaitOptions? options = null, CancellationToken cancellationToken = default)` built on existing `getTree` polling with no new wire method. It waits for appearance, captures the matched `TreeNode`, and waits for disappearance by default. Exposed via Scenario JSON (`waitForTransient`), MCP (`graft_wait_for_transient`), a recipe in `docs/graft-core.md`, and a sample test. See section 12. |
+| Q157 | Screenshot expect and pixel diff (`#119` / P03) keeps `Graft.Core` free of `SkiaSharp` by using a minimal pure-managed PNG codec over `System.IO.Compression.ZLibStream` with decompression-bomb and dimension caps. `ExpectScreenshotAsync` on `GraftSession` and `ElementQuery` uses strict defaults (`ChannelTolerance = 0`, `MaxDiffPixelRatio = 0.0`), supports optional tolerance, pixel cap, `MaskRegions` (`ScreenshotMaskRegion`), and baseline updates (`UpdateBaseline` / case-insensitive `GRAFT_UPDATE_SNAPSHOTS`), writes `<baselineFileNameWithoutExt>.actual.png` and `<baselineFileNameWithoutExt>.diff.png` on mismatch, and throws `GraftException` (`GraftErrorCodes.ExpectFailed`, `"expect.failed"`). Exposed via Scenario JSON (`expectScreenshot`, canonicalized by `McpPathPolicy.CanonicalizeScenario`) and MCP (`graft_expect_screenshot`, validated by `McpPathPolicy`). See section 12. |
+| Q158 | WebView2 CDP support (`#93`) detects `Microsoft.Web.WebView2.Wpf.WebView2` by reflection in `Graft.Instrumentation.Wpf` (zero new NuGet dependency, no TCP `--remote-debugging-port` listener) through an internal `IWebView2CdpBridge`, while general `HwndHost` controls stay outside the visual tree. `AgentPipeServer` (`AgentPipeDispatch.cs` / `HandleConnectionAsync`) awaits default-implemented async methods on `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` so CDP calls never block the UI dispatcher. Merged DOM `TreeNode`s use agent-local synthetic `int` `RuntimeId` mappings (keeping `TreeNode.RuntimeId` as `int`, Q144 selector-based wire targeting, and `ProtocolVersion.Current == 1`), omit `<input type="password">` values, translate CSS bounds to window-relative DIPs, execute `invoke` and `setValue` safely via `Runtime.callFunctionOn` JSON arguments, and degrade gracefully when `CoreWebView2` is null or CDP fails. See section 12. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -746,9 +746,11 @@ This section specifies the public APIs, wire and schema contracts, dependency bo
 
 **Public Core API**
 
-- `ElementQuery.PasteAsync(string text, PasteOptions? options = null, ActionOptions? actionOptions = null, CancellationToken cancellationToken = default)`
-- `AgentConnection.PasteAsync(...)` (low-level wire caller)
-- `FailureSteps.Paste` for failure reports and timeline entries
+- `ElementQuery.PasteAsync(string text, PasteOptions? options = null, CancellationToken cancellationToken = default)` (relying on session `WaitOptions`, matching `SetValueAsync`, `SendKeysAsync`, and `TypeHumanAsync`).
+- `PasteOptions` in `Graft.Core`: `bool RestoreClipboard { get; init; } = true`, `bool Redact { get; init; } = false`.
+- `AgentConnection.PasteAsync(SelectorQuery target, string text, bool restoreClipboard = true, CancellationToken cancellationToken = default)` and `AgentConnection.PasteAsync(string automationId, string text, bool restoreClipboard = true, CancellationToken cancellationToken = default)` (following `AgentConnection` and `AgentConnection.SelectorOverloads.cs` conventions).
+- `FailureSteps.Paste` for failure reports and timeline entries.
+- Redaction: when `PasteOptions.Redact` (or Scenario/MCP `redact`) is `true`, or when the resolved target has `ControlType == "PasswordBox"`, the pasted text is masked (`OperationLog.RedactedValue`) in operation logs, timelines, failure reports (and scrubbed from exception messages), and MCP `graft_paste` output.
 
 **Execution model**
 
@@ -761,35 +763,37 @@ This section specifies the public APIs, wire and schema contracts, dependency bo
   4. Execute `ApplicationCommands.Paste` against the target element, falling back to `TextBoxBase.Paste()` or `PasswordBox.Paste()` if needed.
   5. Restore the previous clipboard contents in a `finally` block by default (`PasteOptions.RestoreClipboard = true`).
 - Returns `action.failed` when the target is not editable or paste-capable, or when clipboard access still fails after bounded retries.
+- Clipboard caveats: best-effort restore cannot guarantee round-tripping of delayed-rendering (`WM_RENDERFORMAT`) or non-serializable process-private `IDataObject` formats. Because the Windows clipboard is shared per desktop session, the pasted text is briefly visible to other processes in the same session (such as clipboard managers) between `Clipboard.SetText` and restore.
 
 **Wire protocol**
 
 - Additive method `paste` (`ProtocolMethods.Paste`); `ProtocolVersion.Current` stays `1`.
-- `PasteParams`: element selector fields (`automationId` / `name` / `controlType` / `nearAutomationId` / `nth`, plus optional `runtimeId`), required `text`, and optional `restoreClipboard` (defaults to `true`).
+- `PasteParams`: inherits `ElementTargetParams` (Q144: `automationId` / `name` / `controlType` / `nearAutomationId` / `nth`, plus optional `runtimeId` not sent by Core), required `text` (using `NullAsEmptyStringConverter` like `SetValueParams` and `SendKeysParams`: JSON `null` is coerced to `""`, while an omitted `text` property is rejected as `selector.invalid`), and optional `restoreClipboard` (defaults to `true`).
 
 **Scenario JSON and MCP**
 
-- Scenario JSON (`v: 1`): additive `paste` action accepting `automationId` XOR `target`, `text`, and optional `restoreClipboard`.
-- MCP (`Graft.McpServer`): `graft_paste` tool exposing the same parameters.
+- Scenario JSON (`v: 1`): additive `paste` action accepting `automationId` XOR `target`, `text`, optional `restoreClipboard` (defaults to `true`), and optional `redact` (defaults to `false`).
+- MCP (`Graft.McpServer`): `graft_paste` tool exposing the same parameters (`text`, `automationId` XOR `target`, optional `restoreClipboard`, optional `redact`) and applying mandatory `PasswordBox` redaction to tool output and diagnostics.
 
 ### Transient notification wait (#117 / W12)
 
 **Public Core API**
 
-- `ElementQuery.WaitForTransientAsync(WaitOptions? appearOptions = null, WaitOptions? disappearOptions = null, CancellationToken cancellationToken = default)` (with optional `TransientWaitOptions` or predicate overload kept minimal alongside `ElementQuery.Waits.cs`).
-- Returns the captured `UiNode` from the appearance phase so callers can assert toast text or attributes after the element has vanished.
+- `TransientWaitOptions` in `Graft.Core`: `WaitOptions? Appear { get; init; } = null`, `WaitOptions? Disappear { get; init; } = null`, `bool ExpectDisappear { get; init; } = true`, and `Func<TreeNode, bool>? Predicate { get; init; } = null`.
+- `ElementQuery.WaitForTransientAsync(TransientWaitOptions? options = null, CancellationToken cancellationToken = default)` returning `Task<TreeNode>`.
+- Returns the captured `TreeNode` from the appearance phase so callers can assert toast text or attributes after the element has vanished.
 
 **Semantics**
 
 - Composite Core-side helper built purely on existing `getTree` polling (**no new wire method**).
-- Phase 1 waits for the selector to appear and captures the matched `UiNode`.
-- Phase 2 waits for the element to disappear (`ExpectDisappear` defaults to `true` and can be disabled when only transient capture is needed).
+- Phase 1 waits for the selector (and optional `Predicate`) to appear using `Appear` (falling back to session `WaitOptions`) and captures the matched `TreeNode`.
+- Phase 2 waits for the element to disappear using `Disappear` (falling back to session `WaitOptions`) when `ExpectDisappear` is `true` (default).
 - Throws `GraftException` (`action.timeout`) with `FailureSteps.WaitForTransient` and phase context (appear versus disappear) if either wait times out.
 
 **Scenario JSON, MCP, and documentation**
 
-- Scenario JSON (`v: 1`): additive `waitForTransient` action accepting `automationId` XOR `target`, optional `appearTimeoutMs`, `disappearTimeoutMs`, `expectedName`, and `expectedNameContains`.
-- MCP (`Graft.McpServer`): `graft_wait_for_transient` tool returning the captured node metadata (`name`, `automationId`, `runtimeId`, `controlType`, and `disappeared`).
+- Scenario JSON (`v: 1`): additive `waitForTransient` action accepting `automationId` XOR `target`, optional `appearTimeoutMs`, `disappearTimeoutMs`, `expectDisappear` (defaults to `true`), `expectedName`, and `expectedNameContains`.
+- MCP (`Graft.McpServer`): `graft_wait_for_transient` tool accepting the same input parameters (`automationId` XOR `target`, optional `appearTimeoutMs`, `disappearTimeoutMs`, `expectDisappear` default `true`, `expectedName`, `expectedNameContains`) and returning JSON metadata (`name`, `automationId`, `runtimeId`, `controlType`, and `disappeared`).
 - Documentation: add a concise recipe in `docs/graft-core.md` and a sample test demonstrating transient toast verification.
 
 ### Screenshot expect and pixel diff (#119 / P03)
@@ -798,58 +802,66 @@ This section specifies the public APIs, wire and schema contracts, dependency bo
 
 - **`Graft.Core` stays strictly free of `SkiaSharp`** and native graphics packages.
 - Implement a minimal pure-managed PNG decoder and encoder inside `Graft.Core` using `System.IO.Compression.ZLibStream`, supporting 8-bit RGB, RGBA, Grayscale, and GrayscaleAlpha PNGs and scanline filters 0–4 (covering all PNGs produced by WPF's `PngBitmapEncoder`).
+- Decompression-bomb and dimension caps: reject PNGs whose width or height exceeds `16,384` px or whose total pixel count exceeds `67,108,864` (64 MP), and bound the decompressed scanline buffer strictly to `height * (1 + width * bytesPerPixel)` bytes.
 - Non-goals remain unchanged: video recording (P04) and full-desktop capture (P05) stay out of scope.
 
 **Public Core API**
 
 - `GraftSession.ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions? options = null, CancellationToken cancellationToken = default)`
 - `ElementQuery.ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions? options = null, CancellationToken cancellationToken = default)`
+- `ScreenshotMaskRegion(int X, int Y, int Width, int Height)` in `Graft.Core` (matching `ScreenshotElementBounds`'s integer pixel space and avoiding collisions with `Graft.Docs` layout types).
 - Returns `ScreenshotDiffResult` with `Matched`, `Width`, `Height`, `DiffPixelCount`, `TotalPixelCount`, `DiffPixelRatio`, `BaselinePath`, `ActualPath`, `DiffPath`, and `BaselineUpdated`.
 
 **Defaults and options (`ScreenshotExpectOptions`)**
 
-- Strict defaults: `ChannelTolerance = 0` (0–255 per-channel max absolute difference), `MaxDiffPixelRatio = 0.0` (0.0–1.0), `MaxDiffPixels = null` (optional absolute mismatched pixel cap).
-- `MaskRegions`: optional list of pixel-space rectangles (`PixelRect`) excluded from comparison and shown neutralized in diff output.
-- `UpdateBaseline`: `bool` (defaults to `false`; also enabled when environment variable `GRAFT_UPDATE_SNAPSHOTS` is `1` or `true`). When enabled, creates or overwrites `baselinePath` and returns matched with `BaselineUpdated = true`.
-- `DiffOutputDirectory`: optional directory for mismatch artifacts (defaults to a sibling directory of `baselinePath` or alongside test output).
+- Strict defaults: `ChannelTolerance = 0` (`0`–`255` per-channel max absolute difference), `MaxDiffPixelRatio = 0.0` (`0.0`–`1.0`), `MaxDiffPixels = null` (optional absolute mismatched pixel cap `>= 0`). Reject `NaN`, `Infinity`, or out-of-range values for `ChannelTolerance`, `MaxDiffPixelRatio`, and `MaxDiffPixels`.
+- `MaskRegions`: optional list of pixel-space rectangles (`ScreenshotMaskRegion`) excluded from comparison and shown neutralized in diff output.
+- `UpdateBaseline`: `bool` (defaults to `false`; also enabled when environment variable `GRAFT_UPDATE_SNAPSHOTS` is `"1"` or `"true"`, case-insensitive). When enabled, creates or overwrites `baselinePath` and returns matched with `BaselineUpdated = true`.
+- `DiffOutputDirectory`: optional directory for mismatch artifacts. When omitted, defaults deterministically to the sibling directory containing `baselinePath`.
 - `CaptureOptions`: optional `ScreenshotCaptureOptions` (`PaddingPx`, `Background`, and related capture fields).
 
 **Failure behavior**
 
 - On a missing baseline (when not updating), a dimension mismatch, or a diff exceeding the configured threshold:
-  - Writes `actual.png` and, when dimensions match, writes `diff.png` highlighting mismatched pixels in magenta/red over the dimmed actual image.
-  - Throws `GraftException` (`GraftErrorCodes.ExpectationFailed`, `FailureSteps.ExpectScreenshot`) with diff pixel count, ratio, dimensions, and artifact paths.
+  - Writes `<baselineFileNameWithoutExt>.actual.png` and, when dimensions match, writes `<baselineFileNameWithoutExt>.diff.png` highlighting mismatched pixels in magenta/red over the dimmed actual image inside `DiffOutputDirectory` (or the sibling directory of `baselinePath` by default).
+  - Throws `GraftException` (`GraftErrorCodes.ExpectFailed`, `"expect.failed"`, `FailureSteps.ExpectScreenshot`) with diff pixel count, ratio, dimensions, and artifact paths.
 
 **Scenario JSON and MCP**
 
-- Scenario JSON (`v: 1`): additive `expectScreenshot` action accepting `baselinePath`, optional `automationId` XOR `target`, `channelTolerance`, `maxDiffPixelRatio`, `maxDiffPixels`, `maskRegions`, `updateBaseline`, `diffOutputDir`, `paddingPx`, and `background`.
-- MCP (`Graft.McpServer`): `graft_expect_screenshot` tool validating both `baselinePath` and `diffOutputDir` through `McpPathPolicy` so file access stays confined to allowed roots.
+- Scenario JSON (`v: 1`): additive `expectScreenshot` action accepting `baselinePath`, optional `automationId` XOR `target` (omitting both captures the full target window), `channelTolerance`, `maxDiffPixelRatio`, `maxDiffPixels`, `maskRegions` (`[{ "x": int, "y": int, "width": int, "height": int }]`), `updateBaseline`, `diffOutputDir`, `paddingPx`, and `background`.
+- MCP (`Graft.McpServer`):
+  - `graft_expect_screenshot` tool exposing the same parameters, validating both `baselinePath` and `diffOutputDir` through `McpPathPolicy` so file access stays confined to allowed roots. `updateBaseline: true` is permitted only when `baselinePath` passes `McpPathPolicy`.
+  - `McpPathPolicy.CanonicalizeScenario` (`CanonicalizeOperations`, including nested `group` steps) MUST also validate and canonicalize `expectScreenshot` (`baselinePath` and optional `diffOutputDir`) for `graft_run_scenario`.
 
 ### WebView2 CDP subtree and basic actions (#93)
 
 **Scope and dependency boundary**
 
 - Scope is **WebView2 only** (`Microsoft.Web.WebView2.Wpf.WebView2` via `CoreWebView2.CallDevToolsProtocolMethodAsync`). General `HwndHost` controls (WinForms and native Win32 child windows) remain outside the WPF visual tree.
+- In-process `CoreWebView2.CallDevToolsProtocolMethodAsync` avoids opening a TCP `--remote-debugging-port` listener.
 - **Zero new NuGet dependency in `Graft.Instrumentation.Wpf`**. Detect `WebView2` at runtime by reflection (`Type.FullName == "Microsoft.Web.WebView2.Wpf.WebView2"`), inspect `CoreWebView2`, and call `CallDevToolsProtocolMethodAsync(string methodName, string parametersAsJson)` behind an internal `IWebView2CdpBridge` abstraction so unit tests can inject a mock bridge without the WebView2 Runtime.
 
 **Deadlock-free async integration**
 
-- `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` gain default-implemented async methods (`GetTreeAsync`, `InvokeAsync`, `SetValueAsync`) called by `AgentPipeDispatch`.
+- `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` gain default-implemented async methods (`GetTreeAsync`, `InvokeAsync`, `SetValueAsync`) called by `AgentPipeServer` (`AgentPipeDispatch.cs` / `AgentPipeServer.HandleConnectionAsync`).
 - `WpfUiTreeProvider` walks the WPF visual tree synchronously on the UI `Dispatcher`, records discovered `WebView2` hosts and their window-relative DIP bounds, and awaits CDP calls off the UI dispatcher lock so `CoreWebView2` callbacks never deadlock.
 
-**DOM-to-`UiNode` mapping**
+**DOM-to-`TreeNode` mapping**
 
-- Synthetic `RuntimeId`: `wv2:<hostRuntimeId>:<backendNodeId>`, disambiguating WebView2 DOM targets from WPF elements in `invoke` and `setValue`.
-- `AutomationId`: HTML `id` attribute, falling back to `data-testid` when non-empty.
+- Synthetic `RuntimeId`: the agent maintains a session-local `int` synthetic ID table (for example, negative `int` IDs allocated per walk/session) mapping `int syntheticRuntimeId -> (hostWebView2, backendNodeId)`. This keeps `TreeNode.RuntimeId` (`int`), `ElementTargetParams.RuntimeId` (`int?`), and `ProtocolVersion.Current == 1` intact.
+- Q144 selector-based targeting: Core continues sending standard selector-based `ElementTargetParams` (`automationId`, `name`, `controlType`, `nearAutomationId`, `nth`) — never raw `runtimeId` over the wire. The agent resolves selectors against the merged WPF + WebView2 tree using the same scoring rules and hard gates, and routes matched synthetic WebView2 `int` IDs through the agent-local table to the WebView2 CDP bridge for `invoke` and `setValue`.
+- `AutomationId`: HTML `id` attribute when non-empty, otherwise non-empty `data-testid`.
 - `Name`: `aria-label`, falling back to accessible text, `innerText`, `value`, `alt`, or `title`.
-- `ControlType`: mapped from ARIA `role` or HTML tag (`button` → `Button`, `input`/`textarea` → `Edit`/`CheckBox`/`RadioButton`, `a` → `Hyperlink`, `select` → `ComboBox`, and similar).
+- `ControlType`: mapped from ARIA `role` or HTML tag to match WPF control types (`button` → `Button`, `<input type="text"|...>` / `<textarea>` → `TextBox`, `<input type="password">` → `PasswordBox`, `<input type="checkbox">` → `CheckBox`, `<input type="radio">` → `RadioButton`, `a` → `Hyperlink`, `select` → `ComboBox`, and similar).
+- Password privacy: `<input type="password">` values are omitted from `TreeNode.Value` (and `Name`) in `getTree`, matching `WpfVisualTreeWalker.cs` where `PasswordBox` values are intentionally omitted.
 - `Bounds`: DOM `getBoundingClientRect()` (CSS pixels) translated into window-relative DIPs using the `WebView2` host's bounding box; respects `GetTreeOptions.MaxDepth` and `MaxNodes`.
 - Graceful degradation: an uninitialized `CoreWebView2` (`null`) or a CDP error leaves the host node in the WPF tree without failing `getTree`, recording diagnostic context when appropriate.
 
 **Basic actions**
 
-- `invoke`: resolves `backendNodeId` from the synthetic `wv2:` target and triggers a CDP click (`DOM.focus` + `Input.dispatchMouseEvent` or JS `.click()`).
-- `setValue`: resolves `backendNodeId`, focuses the node via `DOM.focus`, sets its value on editable DOM nodes, and dispatches `input` and `change` events.
+- Safe JS execution: pass values and actions via CDP `Runtime.callFunctionOn` with JSON-serialized `arguments` (never raw JavaScript string interpolation).
+- `invoke`: resolves the selector against the merged tree, maps the matched synthetic WebView2 `int` ID to `(hostWebView2, backendNodeId)`, and triggers a CDP click (`DOM.focus` + `Input.dispatchMouseEvent` or `Runtime.callFunctionOn` invoking `.click()`).
+- `setValue`: resolves the selector to `(hostWebView2, backendNodeId)`, focuses the node via `DOM.focus`, sets its value on editable DOM nodes via `Runtime.callFunctionOn` with JSON-serialized `arguments`, and dispatches `input` and `change` events.
 
 **Verification strategy**
 
