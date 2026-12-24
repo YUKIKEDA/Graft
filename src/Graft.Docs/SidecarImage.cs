@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Graft.Core;
 
 namespace Graft.Docs;
 
@@ -51,4 +52,25 @@ public sealed class SidecarImage
     [JsonPropertyName("background")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Background { get; init; }
+
+    /// <summary>
+    /// Gets the resolved pixel-space crop rectangle applied to the captured screenshot, when cropped.
+    /// </summary>
+    [JsonPropertyName("crop")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScreenshotRect? Crop { get; init; }
+
+    /// <summary>
+    /// Gets the outer canvas padding added around the screenshot, when non-zero.
+    /// </summary>
+    [JsonPropertyName("canvasPadding")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CanvasPadding? CanvasPadding { get; init; }
+
+    /// <summary>
+    /// Gets the CSS background color used for outer canvas padding, emitted only when <see cref="CanvasPadding"/> is non-zero.
+    /// </summary>
+    [JsonPropertyName("canvasBackground")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CanvasBackground { get; init; }
 }

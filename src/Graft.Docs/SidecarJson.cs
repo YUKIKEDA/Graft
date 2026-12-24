@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Graft.Core.Imaging;
 
 namespace Graft.Docs;
 
@@ -43,7 +44,7 @@ public static class SidecarJson
         {
             document = JsonSerializer.Deserialize<SidecarDocument>(json, FrozenOptions);
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or ArgumentOutOfRangeException)
         {
             throw new InvalidDataException($"Invalid sidecar JSON: {ex.Message}", ex);
         }
@@ -73,6 +74,18 @@ public static class SidecarJson
             throw new InvalidDataException(
                 $"Sidecar JSON image dimensions must be positive (got {document.Image.PixelWidth}x{document.Image.PixelHeight})."
             );
+        }
+
+        if (document.Image.Crop is { } crop && (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0))
+        {
+            throw new InvalidDataException(
+                $"Sidecar JSON field 'image.crop' must have non-negative x/y and positive width/height (got {crop.X},{crop.Y},{crop.Width}x{crop.Height})."
+            );
+        }
+
+        if (document.Image.CanvasBackground is { } canvasBackground && !CssColorParser.TryParseRgba(canvasBackground, out _, out _, out _, out _))
+        {
+            throw new InvalidDataException($"Sidecar JSON field 'image.canvasBackground' has an invalid CSS color '{canvasBackground}'.");
         }
 
         if (document.Bounds is null)

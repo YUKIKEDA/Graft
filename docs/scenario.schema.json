@@ -1677,6 +1677,17 @@
           "items": {
             "$ref": "#/$defs/screenshotAnnotation"
           }
+        },
+        "crop": {
+          "$ref": "#/$defs/screenshotCrop"
+        },
+        "canvasPadding": {
+          "$ref": "#/$defs/canvasPadding"
+        },
+        "canvasBackground": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       },
       "not": {
@@ -4613,6 +4624,107 @@
           "maximum": 2147483647
         }
       }
+    },
+    "pixelRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "screenshotCrop": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/pixelRect"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "targets"
+          ],
+          "properties": {
+            "targets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/target"
+              }
+            },
+            "paddingPx": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "const": "annotations"
+            },
+            "paddingPx": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "canvasPadding": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "top": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "right": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "bottom": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "left": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ]
     },
     "target": {
       "type": "object",

@@ -43,6 +43,11 @@ public static class ScreenshotAnnotationExtensions
         var annotator = new SessionScreenshotAnnotator();
         configure(annotator);
 
+        if (annotator.Crop?.Kind == ScreenshotCropKind.Annotations && annotator.PendingActions.Count == 0)
+        {
+            throw new InvalidOperationException("Annotation auto-crop requires at least one annotation.");
+        }
+
         var options = new ScreenshotCaptureOptions
         {
             PaddingPx = annotator.PaddingPx,
@@ -56,6 +61,27 @@ public static class ScreenshotAnnotationExtensions
         foreach (var apply in annotator.PendingActions)
         {
             apply(builder);
+        }
+
+        if (annotator.Crop is { } crop)
+        {
+            switch (crop.Kind)
+            {
+                case ScreenshotCropKind.Rect:
+                    builder.WithCrop(crop.Rect!.Value);
+                    break;
+                case ScreenshotCropKind.Targets:
+                    builder.WithCropTargets(annotator.CropTargetIds!, crop.PaddingPx);
+                    break;
+                case ScreenshotCropKind.Annotations:
+                    builder.WithCropToAnnotations(crop.PaddingPx);
+                    break;
+            }
+        }
+
+        if (annotator.CanvasPadding is not null || annotator.CanvasBackground is not null)
+        {
+            builder.WithCanvasPadding(annotator.CanvasPadding ?? CanvasPadding.Zero, annotator.CanvasBackground);
         }
 
         return builder.Build();

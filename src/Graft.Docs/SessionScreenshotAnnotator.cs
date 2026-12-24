@@ -1,5 +1,6 @@
 using System.Globalization;
 using Graft.Core;
+using Graft.Core.Imaging;
 using Graft.Core.Scenario;
 using Graft.Core.Selectors;
 using Graft.Protocol.Messages;
@@ -27,6 +28,14 @@ public sealed class SessionScreenshotAnnotator
     internal string? Background { get; private set; } = "transparent";
 
     internal double? Dpi { get; private set; }
+
+    internal ScreenshotCropSpec? Crop { get; private set; }
+
+    internal IReadOnlyList<string>? CropTargetIds { get; private set; }
+
+    internal CanvasPadding? CanvasPadding { get; private set; }
+
+    internal string? CanvasBackground { get; private set; }
 
     /// <summary>
     /// Sets the visual theme tokens.
@@ -100,6 +109,134 @@ public sealed class SessionScreenshotAnnotator
         Dpi = dpi;
         return this;
     }
+
+    /// <summary>
+    /// Configures post-capture cropping using a <see cref="ScreenshotCropSpec"/>.
+    /// </summary>
+    /// <param name="crop">Crop specification (explicit pixel rect, element union, or annotation auto-crop).</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="crop"/> is <see langword="null"/>.</exception>
+    public SessionScreenshotAnnotator WithCrop(ScreenshotCropSpec crop)
+    {
+        ArgumentNullException.ThrowIfNull(crop);
+        if (crop.Kind == ScreenshotCropKind.Targets)
+        {
+            var ids = new string[crop.Targets!.Count];
+            for (var i = 0; i < crop.Targets.Count; i++)
+            {
+                ids[i] = _registry.Register(crop.Targets[i], nameof(crop));
+            }
+
+            CropTargetIds = ids;
+        }
+        else
+        {
+            CropTargetIds = null;
+        }
+
+        Crop = crop;
+        return this;
+    }
+
+    /// <summary>
+    /// Configures an explicit pixel-space crop rectangle applied after capture.
+    /// </summary>
+    /// <param name="rect">Crop rectangle in captured PNG pixel coordinates.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rect"/> has negative origin or non-positive size.</exception>
+    public SessionScreenshotAnnotator WithCrop(ScreenshotRect rect) => WithCrop(ScreenshotCropSpec.FromRect(rect));
+
+    /// <summary>
+    /// Configures an explicit pixel-space crop rectangle applied after capture.
+    /// </summary>
+    /// <param name="x">Zero-based left coordinate in captured PNG pixels.</param>
+    /// <param name="y">Zero-based top coordinate in captured PNG pixels.</param>
+    /// <param name="width">Crop width in PNG pixels.</param>
+    /// <param name="height">Crop height in PNG pixels.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Origin is negative or size is non-positive.</exception>
+    public SessionScreenshotAnnotator WithCrop(int x, int y, int width, int height) => WithCrop(ScreenshotCropSpec.FromRect(x, y, width, height));
+
+    /// <summary>
+    /// Configures cropping to the union bounding box of one or more wire-compatible selectors measured in the same UI dispatcher frame.
+    /// </summary>
+    /// <param name="targets">Non-empty list of wire-compatible element selectors.</param>
+    /// <param name="paddingPx">Optional non-negative pixel padding expanded around the union before clamping to captured bounds.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="targets"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="targets"/> is empty or contains an invalid or filtered selector.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="paddingPx"/> is negative.</exception>
+    public SessionScreenshotAnnotator WithCropTargets(IReadOnlyList<Selector> targets, int paddingPx = 0) =>
+        WithCrop(ScreenshotCropSpec.FromTargets(targets, paddingPx));
+
+    /// <summary>
+    /// Configures cropping to the union bounding box of one or more automation ids measured in the same UI dispatcher frame.
+    /// </summary>
+    /// <param name="automationIds">Non-empty list of element automation ids.</param>
+    /// <param name="paddingPx">Optional non-negative pixel padding expanded around the union before clamping to captured bounds.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="automationIds"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="automationIds"/> is empty or contains a null or whitespace entry.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="paddingPx"/> is negative.</exception>
+    public SessionScreenshotAnnotator WithCropTargets(IReadOnlyList<string> automationIds, int paddingPx = 0)
+    {
+        ArgumentNullException.ThrowIfNull(automationIds);
+        if (automationIds.Count == 0)
+        {
+            throw new ArgumentException("Crop target list must contain at least one automation id.", nameof(automationIds));
+        }
+
+        var selectors = new Selector[automationIds.Count];
+        for (var i = 0; i < automationIds.Count; i++)
+        {
+            if (string.IsNullOrWhiteSpace(automationIds[i]))
+            {
+                throw new ArgumentException($"Crop automationIds[{i}] must not be null or whitespace.", nameof(automationIds));
+            }
+
+            selectors[i] = Selector.ByAutomationId(automationIds[i]);
+        }
+
+        return WithCropTargets(selectors, paddingPx);
+    }
+
+    /// <summary>
+    /// Configures automatic cropping to the minimal bounding box enclosing all annotations.
+    /// </summary>
+    /// <param name="paddingPx">Optional non-negative pixel padding expanded around the annotation bounding box before clamping to captured bounds.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="paddingPx"/> is negative.</exception>
+    public SessionScreenshotAnnotator WithCropToAnnotations(int paddingPx = 0) => WithCrop(ScreenshotCropSpec.FromAnnotations(paddingPx));
+
+    /// <summary>
+    /// Configures outer canvas padding added around the screenshot after cropping.
+    /// </summary>
+    /// <param name="padding">Non-negative per-side padding in pixels.</param>
+    /// <param name="canvasBackground">Optional CSS background color (defaults to <c>"transparent"</c>).</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="canvasBackground"/> is not a valid CSS color.</exception>
+    public SessionScreenshotAnnotator WithCanvasPadding(CanvasPadding padding, string? canvasBackground = null)
+    {
+        if (canvasBackground is not null)
+        {
+            _ = CssColorParser.ParseCanvasBackground(canvasBackground, nameof(canvasBackground));
+        }
+
+        CanvasPadding = padding;
+        CanvasBackground = canvasBackground?.Trim();
+        return this;
+    }
+
+    /// <summary>
+    /// Configures uniform outer canvas padding added on all four sides after cropping.
+    /// </summary>
+    /// <param name="padding">Non-negative uniform padding in pixels.</param>
+    /// <param name="canvasBackground">Optional CSS background color (defaults to <c>"transparent"</c>).</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="padding"/> is negative.</exception>
+    /// <exception cref="ArgumentException"><paramref name="canvasBackground"/> is not a valid CSS color.</exception>
+    public SessionScreenshotAnnotator WithCanvasPadding(int padding, string? canvasBackground = null) =>
+        WithCanvasPadding(Graft.Core.CanvasPadding.Uniform(padding), canvasBackground);
 
     /// <summary>
     /// Highlights the element matching <paramref name="automationId"/>.

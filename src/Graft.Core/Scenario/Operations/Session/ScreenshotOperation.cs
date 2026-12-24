@@ -22,4 +22,20 @@ public sealed record ScreenshotOperation(
     string? SidecarPath = null,
     IReadOnlyList<ScreenshotAnnotationSpec>? Annotations = null,
     double? Dpi = null
-) : TimedScenarioOperation(ScenarioActions.Screenshot);
+) : TimedScenarioOperation(ScenarioActions.Screenshot)
+{
+    /// <summary>
+    /// Gets the optional post-capture crop specification.
+    /// </summary>
+    public ScreenshotCropSpec? Crop { get; init; }
+
+    /// <summary>
+    /// Gets the optional outer canvas padding applied around the screenshot after cropping.
+    /// </summary>
+    public CanvasPadding? CanvasPadding { get; init; }
+
+    /// <summary>
+    /// Gets the optional CSS color string used for outer canvas padding (defaults to <c>"transparent"</c>).
+    /// </summary>
+    public string? CanvasBackground { get; init; }
+}

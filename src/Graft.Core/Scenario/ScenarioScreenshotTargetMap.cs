@@ -1,0 +1,59 @@
+namespace Graft.Core.Scenario;
+
+/// <summary>
+/// Resolved capture target identifiers for a scenario <c>screenshot</c> step, including annotation targets and element-union crop targets.
+/// </summary>
+public sealed class ScenarioScreenshotTargetMap
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ScenarioScreenshotTargetMap"/> class.
+    /// </summary>
+    /// <param name="annotations">Optional mapping from annotation index to resolved annotation target identifiers.</param>
+    /// <param name="cropTargetIds">Optional ordered target identifiers registered for element-union cropping.</param>
+    public ScenarioScreenshotTargetMap(
+        IReadOnlyDictionary<int, ScenarioAnnotationTargets>? annotations = null,
+        IReadOnlyList<string>? cropTargetIds = null
+    )
+    {
+        Annotations = annotations is null
+            ? new Dictionary<int, ScenarioAnnotationTargets>()
+            : new Dictionary<int, ScenarioAnnotationTargets>(annotations);
+        CropTargetIds = cropTargetIds is null ? [] : Array.AsReadOnly(cropTargetIds.ToArray());
+    }
+
+    /// <summary>
+    /// Gets the mapping from annotation index to resolved target identifiers.
+    /// </summary>
+    public IReadOnlyDictionary<int, ScenarioAnnotationTargets> Annotations { get; }
+
+    /// <summary>
+    /// Gets the ordered target identifiers registered for element-union cropping.
+    /// </summary>
+    public IReadOnlyList<string> CropTargetIds { get; }
+
+    /// <summary>
+    /// Converts <see cref="Annotations"/> into the legacy tuple dictionary shape for backward-compatible writers.
+    /// </summary>
+    /// <returns>A dictionary mapping annotation index to <c>(TargetId, FromId, ToId)</c>.</returns>
+    public Dictionary<int, (string? TargetId, string? FromId, string? ToId)> ToLegacyDictionary() =>
+        Annotations.ToDictionary(kvp => kvp.Key, kvp => (kvp.Value.TargetId, kvp.Value.FromId, kvp.Value.ToId));
+
+    /// <summary>
+    /// Creates a <see cref="ScenarioScreenshotTargetMap"/> from a legacy tuple dictionary.
+    /// </summary>
+    /// <param name="targetIds">Legacy annotation target map.</param>
+    /// <param name="cropTargetIds">Optional ordered target identifiers registered for element-union cropping.</param>
+    /// <returns>A new <see cref="ScenarioScreenshotTargetMap"/>.</returns>
+    public static ScenarioScreenshotTargetMap FromLegacyDictionary(
+        IReadOnlyDictionary<int, (string? TargetId, string? FromId, string? ToId)> targetIds,
+        IReadOnlyList<string>? cropTargetIds = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(targetIds);
+        var mapped = targetIds.ToDictionary(
+            kvp => kvp.Key,
+            kvp => new ScenarioAnnotationTargets(kvp.Value.TargetId, kvp.Value.FromId, kvp.Value.ToId)
+        );
+        return new ScenarioScreenshotTargetMap(mapped, cropTargetIds);
+    }
+}
