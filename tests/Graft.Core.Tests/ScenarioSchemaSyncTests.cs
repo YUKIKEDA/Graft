@@ -189,15 +189,31 @@ public sealed class ScenarioSchemaSyncTests
             Assert.Equal(Order(expectedEasings), Order(easingEnum));
         }
 
-        var expectedButtons = new HashSet<string>(StringComparer.Ordinal) { Graft.Protocol.MouseButtons.Left, Graft.Protocol.MouseButtons.Right };
-        var buttonEnum = defs.GetProperty("clickHuman")
-            .GetProperty("properties")
-            .GetProperty("button")
-            .GetProperty("enum")
-            .EnumerateArray()
-            .Select(e => e.GetString()!)
-            .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(Order(expectedButtons), Order(buttonEnum));
+        var expectedButtons = Graft.Protocol.MouseButtons.All.ToHashSet(StringComparer.Ordinal);
+        foreach (var buttonAction in new[] { "clickHuman", "drag", "dragHuman" })
+        {
+            var buttonEnum = defs.GetProperty(buttonAction)
+                .GetProperty("properties")
+                .GetProperty("button")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(e => e.GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(expectedButtons), Order(buttonEnum));
+        }
+
+        var expectedOrigins = Graft.Protocol.DragPointOrigins.All.ToHashSet(StringComparer.Ordinal);
+        foreach (var originAction in new[] { "drag", "dragHuman" })
+        {
+            var originEnum = defs.GetProperty(originAction)
+                .GetProperty("properties")
+                .GetProperty("origin")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(e => e.GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(expectedOrigins), Order(originEnum));
+        }
 
         var expectedStates = Graft.Protocol.Messages.WindowStates.All.ToHashSet(StringComparer.Ordinal);
         var stateEnum = defs.GetProperty("setWindowState")
@@ -220,6 +236,27 @@ public sealed class ScenarioSchemaSyncTests
             .Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..])
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(Order(selectorProps), Order(targetSchemaProps));
+
+        var themeSchemaProps = defs.GetProperty("screenshotTheme")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(themeSchemaProps), Order(ScenarioJson.AllowedScreenshotThemeProperties));
+
+        var styleSchemaProps = defs.GetProperty("screenshotAnnotationStyle")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(styleSchemaProps), Order(ScenarioJson.AllowedScreenshotAnnotationStyleProperties));
+
+        var calloutStyleEnum = defs.GetProperty("calloutStyle")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(calloutStyleEnum), Order(ScenarioJson.AllowedCalloutStyles));
     }
 
     /// <summary>
@@ -275,13 +312,19 @@ public sealed class ScenarioSchemaSyncTests
             Assert.Equal(1, props.GetProperty("targets").GetProperty("minItems").GetInt32());
             Assert.Equal("#/$defs/pixelRect", props.GetProperty("rect").GetProperty("$ref").GetString());
 
-            var oneOfRequired = branch
-                .GetProperty("oneOf")
-                .EnumerateArray()
-                .Select(o => o.GetProperty("required")[0].GetString()!)
-                .ToHashSet(StringComparer.Ordinal);
+            var targetOneOf = nonArrowType == "badge" ? branch.GetProperty("allOf")[0].GetProperty("oneOf") : branch.GetProperty("oneOf");
+            var oneOfRequired = targetOneOf.EnumerateArray().Select(o => o.GetProperty("required")[0].GetString()!).ToHashSet(StringComparer.Ordinal);
             Assert.Equal(Order(["automationId", "rect", "target", "targets"]), Order(oneOfRequired));
         }
+
+        var badgeAllOf = branches["badge"].GetProperty("allOf").EnumerateArray().ToArray();
+        Assert.Equal(2, badgeAllOf.Length);
+        var badgeContentOneOf = badgeAllOf[1]
+            .GetProperty("oneOf")
+            .EnumerateArray()
+            .Select(o => o.GetProperty("required")[0].GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(["label", "step"]), Order(badgeContentOneOf));
 
         var highlightProps = branches["highlight"].GetProperty("properties");
         var borderPlacementEnum = highlightProps

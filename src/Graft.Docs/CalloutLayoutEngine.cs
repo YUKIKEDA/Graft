@@ -65,7 +65,9 @@ public static class CalloutLayoutEngine
 {
     private const double MarginPx = 8.0;
     private const double GapPx = 12.0;
+    private const double TagGapPx = CalloutPathGeometry.TagPointerHeight;
     private const double MinBubbleWidth = 64.0;
+    private const double MinTagBubbleWidth = 36.0;
     private const double HorizontalPadding = 20.0;
     private const double BubbleHeight = 32.0;
 
@@ -83,14 +85,8 @@ public static class CalloutLayoutEngine
         }
 
         var safeLabel = label ?? string.Empty;
-        var units = 0.0;
-        foreach (var ch in safeLabel)
-        {
-            // Wide CJK / fullwidth characters occupy roughly twice the advance width of Latin glyphs.
-            units += ch > 0x00FF ? 1.0 : 0.58;
-        }
-
-        var width = Math.Max(MinBubbleWidth, (units * fontSize) + HorizontalPadding);
+        var textWidth = AnnotationTextMetrics.EstimateTextWidth(safeLabel, fontSize);
+        var width = Math.Max(MinBubbleWidth, textWidth + HorizontalPadding);
         var height = Math.Max(BubbleHeight, fontSize + 16.0);
         return (width, height);
     }
@@ -109,6 +105,58 @@ public static class CalloutLayoutEngine
     public static ResolvedCalloutLayout PlaceCallout(
         PixelRect target,
         string label,
+        CalloutPlacement preferredPlacement,
+        int imageWidth,
+        int imageHeight,
+        IReadOnlyList<PixelRect> obstacles,
+        IReadOnlyList<PixelRect> existingBubbles
+    ) => PlaceCalloutCore(target, EstimateBubbleSize(label), GapPx, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
+
+    internal static (double Width, double Height) EstimateBubbleSize(
+        string label,
+        double fontSize,
+        AnnotationPadding padding,
+        int numericFontWeight = 400,
+        CalloutStyle calloutStyle = CalloutStyle.Leader
+    )
+    {
+        if (!double.IsFinite(fontSize) || fontSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "Font size must be finite and positive.");
+        }
+
+        var safeLabel = label ?? string.Empty;
+        var textWidth = AnnotationTextMetrics.EstimateTextWidth(safeLabel, fontSize, numericFontWeight);
+        var minWidth = calloutStyle == CalloutStyle.Tag ? MinTagBubbleWidth : MinBubbleWidth;
+        var width = Math.Max(minWidth, textWidth + padding.Left + padding.Right);
+        var contentHeight = Math.Max(1.0, (fontSize * 1.15) + padding.Top + padding.Bottom);
+        var height = calloutStyle == CalloutStyle.Tag ? contentHeight : Math.Max(fontSize + padding.Top + padding.Bottom, contentHeight);
+        return (width, height);
+    }
+
+    internal static ResolvedCalloutLayout PlaceCallout(
+        PixelRect target,
+        string label,
+        CalloutPlacement preferredPlacement,
+        int imageWidth,
+        int imageHeight,
+        IReadOnlyList<PixelRect> obstacles,
+        IReadOnlyList<PixelRect> existingBubbles,
+        double fontSize,
+        AnnotationPadding padding,
+        int numericFontWeight,
+        CalloutStyle calloutStyle
+    )
+    {
+        var estimated = EstimateBubbleSize(label, fontSize, padding, numericFontWeight, calloutStyle);
+        var gap = calloutStyle == CalloutStyle.Tag ? TagGapPx : GapPx;
+        return PlaceCalloutCore(target, estimated, gap, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
+    }
+
+    private static ResolvedCalloutLayout PlaceCalloutCore(
+        PixelRect target,
+        (double Width, double Height) estimatedSize,
+        double gapPx,
         CalloutPlacement preferredPlacement,
         int imageWidth,
         int imageHeight,
@@ -146,7 +194,7 @@ public static class CalloutLayoutEngine
             ValidateRect(existingBubbles[i], requirePositiveSize: false, nameof(existingBubbles));
         }
 
-        var (bubbleW, bubbleH) = EstimateBubbleSize(label);
+        var (bubbleW, bubbleH) = estimatedSize;
         bubbleW = Math.Min(bubbleW, Math.Min(imageWidth, Math.Max(1.0, imageWidth - (2 * MarginPx))));
         bubbleH = Math.Min(bubbleH, Math.Min(imageHeight, Math.Max(1.0, imageHeight - (2 * MarginPx))));
 
@@ -160,7 +208,7 @@ public static class CalloutLayoutEngine
 
         foreach (var side in sides)
         {
-            var raw = CandidateBubble(target, bubbleW, bubbleH, side);
+            var raw = CandidateBubble(target, bubbleW, bubbleH, side, gapPx);
             var clipPenalty = ComputeClipPenalty(raw, imageWidth, imageHeight);
             var clamped = Clamp(raw, imageWidth, imageHeight);
 
@@ -187,14 +235,14 @@ public static class CalloutLayoutEngine
         return best!.Value;
     }
 
-    private static PixelRect CandidateBubble(PixelRect target, double bubbleW, double bubbleH, CalloutPlacement side) =>
+    private static PixelRect CandidateBubble(PixelRect target, double bubbleW, double bubbleH, CalloutPlacement side, double gapPx) =>
         side switch
         {
-            CalloutPlacement.Top => new PixelRect(target.CenterX - (bubbleW / 2.0), target.Y - GapPx - bubbleH, bubbleW, bubbleH),
-            CalloutPlacement.Bottom => new PixelRect(target.CenterX - (bubbleW / 2.0), target.Bottom + GapPx, bubbleW, bubbleH),
-            CalloutPlacement.Left => new PixelRect(target.X - GapPx - bubbleW, target.CenterY - (bubbleH / 2.0), bubbleW, bubbleH),
-            CalloutPlacement.Right => new PixelRect(target.Right + GapPx, target.CenterY - (bubbleH / 2.0), bubbleW, bubbleH),
-            _ => new PixelRect(target.CenterX - (bubbleW / 2.0), target.Y - GapPx - bubbleH, bubbleW, bubbleH),
+            CalloutPlacement.Top => new PixelRect(target.CenterX - (bubbleW / 2.0), target.Y - gapPx - bubbleH, bubbleW, bubbleH),
+            CalloutPlacement.Bottom => new PixelRect(target.CenterX - (bubbleW / 2.0), target.Bottom + gapPx, bubbleW, bubbleH),
+            CalloutPlacement.Left => new PixelRect(target.X - gapPx - bubbleW, target.CenterY - (bubbleH / 2.0), bubbleW, bubbleH),
+            CalloutPlacement.Right => new PixelRect(target.Right + gapPx, target.CenterY - (bubbleH / 2.0), bubbleW, bubbleH),
+            _ => new PixelRect(target.CenterX - (bubbleW / 2.0), target.Y - gapPx - bubbleH, bubbleW, bubbleH),
         };
 
     private static (double X, double Y) AnchorPoint(PixelRect target, CalloutPlacement side) =>

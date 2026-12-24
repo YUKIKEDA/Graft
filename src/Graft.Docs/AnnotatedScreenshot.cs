@@ -198,11 +198,13 @@ public sealed class AnnotatedScreenshot
                         ToRect = a.ToRect,
                         Label = a.Label,
                         Placement = a.Placement?.ToString().ToLowerInvariant(),
+                        CalloutStyle = a.CalloutStyle?.ToString().ToLowerInvariant(),
                         Step = a.Step,
                         Spotlight = a.Spotlight ? true : null,
                         BorderPlacement = a.BorderPlacement is { } bp ? HighlightGeometry.ToWireString(bp) : null,
                         BorderOffsetPx = a.BorderOffsetPx,
                         Mode = a.Mode?.ToString(),
+                        Style = a.Style,
                     };
                 })
                 .ToArray(),

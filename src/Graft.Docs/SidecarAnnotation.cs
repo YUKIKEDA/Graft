@@ -78,7 +78,7 @@ public sealed class SidecarAnnotation
     public ScreenshotRect? ToRect { get; init; }
 
     /// <summary>
-    /// Gets the optional text label for <c>callout</c> or <c>arrow</c>.
+    /// Gets the optional text label for <c>callout</c>, <c>badge</c> (mutually exclusive with <see cref="Step"/>), or <c>arrow</c>.
     /// </summary>
     [JsonPropertyName("label")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -92,7 +92,14 @@ public sealed class SidecarAnnotation
     public string? Placement { get; init; }
 
     /// <summary>
-    /// Gets the positive step numeral for <c>badge</c>.
+    /// Gets the optional callout shape style string (<c>leader</c>, <c>speech</c>, <c>tag</c>, or <c>plain</c>).
+    /// </summary>
+    [JsonPropertyName("calloutStyle")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CalloutStyle { get; init; }
+
+    /// <summary>
+    /// Gets the positive step numeral for <c>badge</c> (mutually exclusive with <see cref="Label"/>).
     /// </summary>
     [JsonPropertyName("step")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -125,4 +132,11 @@ public sealed class SidecarAnnotation
     [JsonPropertyName("mode")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mode { get; init; }
+
+    /// <summary>
+    /// Gets optional per-annotation visual style overrides.
+    /// </summary>
+    [JsonPropertyName("style")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnnotationStyle? Style { get; init; }
 }

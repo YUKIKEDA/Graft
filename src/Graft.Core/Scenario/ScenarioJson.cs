@@ -48,6 +48,53 @@ public static class ScenarioJson
     internal static readonly HashSet<string> AllowedMessageBoxResults = new(StringComparer.Ordinal) { "None", "OK", "Cancel", "Yes", "No" };
 
     /// <summary>
+    /// Allowed <c>screenshotTheme</c> properties matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly HashSet<string> AllowedScreenshotThemeProperties = Props(
+        "accentColor",
+        "arrowFontSize",
+        "arrowFontWeight",
+        "badgeBorderColor",
+        "badgeFillColor",
+        "badgeFontSize",
+        "badgeFontWeight",
+        "badgeRadius",
+        "badgeTextColor",
+        "calloutBackgroundColor",
+        "calloutBorderColor",
+        "calloutFontSize",
+        "calloutFontWeight",
+        "calloutPadding",
+        "calloutStyle",
+        "calloutTextColor",
+        "cornerRadius",
+        "fontFamily",
+        "highlightFillColor",
+        "redactColor",
+        "spotlightColor",
+        "strokeWidth"
+    );
+
+    /// <summary>
+    /// Allowed <c>screenshotAnnotationStyle</c> properties matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly HashSet<string> AllowedScreenshotAnnotationStyleProperties = Props(
+        "borderColor",
+        "cornerRadius",
+        "fillColor",
+        "fontSize",
+        "fontWeight",
+        "padding",
+        "strokeWidth",
+        "textColor"
+    );
+
+    /// <summary>
+    /// Allowed <c>calloutStyle</c> enum values matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly HashSet<string> AllowedCalloutStyles = ScreenshotStyleValidation.AllowedCalloutStyles;
+
+    /// <summary>
     /// Allowed property sets per step action matching <c>docs/scenario.schema.json</c>.
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, HashSet<string>> AllowedStepProperties = new Dictionary<string, HashSet<string>>(
@@ -76,7 +123,22 @@ public static class ScenarioJson
         [ScenarioActions.RightClick] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.DoubleClick] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.Hover] = Props("action", "automationId", "description", "target", "timeoutMs"),
-        [ScenarioActions.Drag] = Props("action", "automationId", "description", "target", "timeoutMs", "to", "toAutomationId"),
+        [ScenarioActions.Drag] = Props(
+            "action",
+            "automationId",
+            "button",
+            "description",
+            "fromOffsetX",
+            "fromOffsetY",
+            "modifiers",
+            "origin",
+            "target",
+            "timeoutMs",
+            "to",
+            "toAutomationId",
+            "toOffsetX",
+            "toOffsetY"
+        ),
         [ScenarioActions.ClickAt] = Props("action", "automationId", "description", "offsetX", "offsetY", "target", "timeoutMs"),
         [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "description", "target", "timeoutMs"),
         [ScenarioActions.MoveHuman] = Props(
@@ -125,17 +187,24 @@ public static class ScenarioJson
         [ScenarioActions.DragHuman] = Props(
             "action",
             "automationId",
+            "button",
             "curvature",
             "description",
             "durationMs",
             "easing",
+            "fromOffsetX",
+            "fromOffsetY",
             "holdMs",
+            "modifiers",
             "moveDurationMs",
+            "origin",
             "steps",
             "target",
             "timeoutMs",
             "to",
-            "toAutomationId"
+            "toAutomationId",
+            "toOffsetX",
+            "toOffsetY"
         ),
         [ScenarioActions.WheelHuman] = Props(
             "action",
@@ -166,6 +235,7 @@ public static class ScenarioJson
             "path",
             "sidecarPath",
             "target",
+            "theme",
             "timeoutMs"
         ),
         [ScenarioActions.ExpectScreenshot] = Props(
@@ -796,8 +866,9 @@ public static class ScenarioJson
     private static DragOperation CompileDrag(JsonElement step, int index)
     {
         var from = RequireTarget(step, index);
-        var to = RequireSide(step, index, "toAutomationId", "to", required: true)!;
-        return new DragOperation(from, to);
+        var to = RequireSide(step, index, "toAutomationId", "to", required: false);
+        var (button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY) = ReadDragFields(step, index);
+        return new DragOperation(from, to, button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY);
     }
 
     private static ClickAtOperation CompileClickAt(JsonElement step, int index)
@@ -831,9 +902,9 @@ public static class ScenarioJson
         string? button = null;
         if (step.TryGetProperty("button", out var buttonEl))
         {
-            if (buttonEl.ValueKind != JsonValueKind.String || buttonEl.GetString() is not (MouseButtons.Left or MouseButtons.Right))
+            if (buttonEl.ValueKind != JsonValueKind.String || !MouseButtons.IsValid(buttonEl.GetString()))
             {
-                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'.");
             }
 
             button = buttonEl.GetString();
@@ -865,14 +936,123 @@ public static class ScenarioJson
     private static DragHumanOperation CompileDragHuman(JsonElement step, int index)
     {
         var from = RequireTarget(step, index);
-        var to = RequireSide(step, index, "toAutomationId", "to", required: true)!;
+        var to = RequireSide(step, index, "toAutomationId", "to", required: false);
         var durationMs = RequireNonNegativeInt(step, "durationMs", index);
         var moveDurationMs = TryReadNonNegativeOptionalInt(step, "moveDurationMs", index) ?? 0;
         var holdMs = TryReadNonNegativeOptionalInt(step, "holdMs", index);
         var steps = TryReadPositiveOptionalInt(step, "steps", index);
         var easing = TryReadEasing(step, index);
         var curvature = TryReadFiniteDouble(step, "curvature", index) ?? 0;
-        return new DragHumanOperation(from, to, durationMs, moveDurationMs, holdMs, steps, easing, curvature);
+        var (button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY) = ReadDragFields(step, index);
+        return new DragHumanOperation(
+            from,
+            to,
+            durationMs,
+            moveDurationMs,
+            holdMs,
+            steps,
+            easing,
+            curvature,
+            button,
+            modifiers,
+            origin,
+            fromOffsetX,
+            fromOffsetY,
+            toOffsetX,
+            toOffsetY
+        );
+    }
+
+    private static (
+        string? Button,
+        IReadOnlyList<string>? Modifiers,
+        string? Origin,
+        double? FromOffsetX,
+        double? FromOffsetY,
+        double? ToOffsetX,
+        double? ToOffsetY
+    ) ReadDragFields(JsonElement step, int index)
+    {
+        string? button = null;
+        if (step.TryGetProperty("button", out var buttonEl))
+        {
+            if (buttonEl.ValueKind != JsonValueKind.String || !MouseButtons.IsValid(buttonEl.GetString()))
+            {
+                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'.");
+            }
+
+            button = buttonEl.GetString();
+        }
+
+        IReadOnlyList<string>? modifiers = null;
+        if (step.TryGetProperty("modifiers", out var modifiersEl))
+        {
+            if (modifiersEl.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}].modifiers must be an array of strings.");
+            }
+
+            var rawList = new List<string>();
+            var itemIndex = 0;
+            foreach (var item in modifiersEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                {
+                    throw Invalid($"steps[{index}].modifiers[{itemIndex}] must be a string.");
+                }
+
+                rawList.Add(item.GetString() ?? string.Empty);
+                itemIndex++;
+            }
+
+            try
+            {
+                var normalized = KeyChordParser.NormalizeModifiers(rawList);
+                modifiers = normalized.Count == 0 ? null : normalized;
+            }
+            catch (ArgumentException ex)
+            {
+                throw Invalid($"steps[{index}].modifiers: {ex.Message}");
+            }
+        }
+
+        string? origin = null;
+        if (step.TryGetProperty("origin", out var originEl))
+        {
+            if (originEl.ValueKind != JsonValueKind.String || !DragPointOrigins.IsValid(originEl.GetString()))
+            {
+                throw Invalid(
+                    $"steps[{index}].origin must be '{DragPointOrigins.Center}', '{DragPointOrigins.TopLeft}', or '{DragPointOrigins.Ratio}'."
+                );
+            }
+
+            origin = originEl.GetString();
+        }
+
+        var fromOffsetX = TryReadFiniteDouble(step, "fromOffsetX", index);
+        var fromOffsetY = TryReadFiniteDouble(step, "fromOffsetY", index);
+        var toOffsetX = TryReadFiniteDouble(step, "toOffsetX", index);
+        var toOffsetY = TryReadFiniteDouble(step, "toOffsetY", index);
+
+        try
+        {
+            _ = new DragOptions
+            {
+                Button = button ?? MouseButtons.Left,
+                Modifiers = modifiers,
+                Origin = origin ?? DragPointOrigins.Center,
+                FromOffsetX = fromOffsetX,
+                FromOffsetY = fromOffsetY,
+                ToOffsetX = toOffsetX,
+                ToOffsetY = toOffsetY,
+            }.ValidateAndNormalize();
+        }
+        catch (ArgumentException ex)
+        {
+            throw Invalid($"steps[{index}]: {ex.Message}");
+        }
+
+        return (button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY);
     }
 
     private static WheelHumanOperation CompileWheelHuman(JsonElement step, int index)
@@ -1166,13 +1346,14 @@ public static class ScenarioJson
             annotations = list;
         }
 
+        var theme = TryCompileScreenshotTheme(step, $"steps[{index}].theme");
         var dpi = TryReadOptionalDpi(step, "screenshot", index);
         if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
         {
             throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
         }
 
-        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi);
+        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi) { Theme = theme };
     }
 
     private static ExpectScreenshotOperation CompileExpectScreenshot(JsonElement step, int index)
@@ -1332,7 +1513,7 @@ public static class ScenarioJson
             {
                 EnsureAllowedProperties(
                     entry,
-                    Props("type", "automationId", "target", "targets", "rect", "spotlight", "borderPlacement", "borderOffsetPx"),
+                    Props("type", "automationId", "target", "targets", "rect", "spotlight", "borderPlacement", "borderOffsetPx", "style"),
                     context
                 );
                 var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
@@ -1378,18 +1559,24 @@ public static class ScenarioJson
                     borderOffsetPx = parsedOffset;
                 }
 
+                var style = TryCompileScreenshotAnnotationStyle(entry, context);
                 return new ScreenshotAnnotationSpec("highlight", Target: target, Spotlight: spotlight)
                 {
                     Targets = targets,
                     Rect = rect,
                     BorderPlacement = borderPlacement,
                     BorderOffsetPx = borderOffsetPx,
+                    Style = style,
                 };
             }
 
             case "callout":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "label", "placement"), context);
+                EnsureAllowedProperties(
+                    entry,
+                    Props("type", "automationId", "target", "targets", "rect", "label", "placement", "calloutStyle", "style"),
+                    context
+                );
                 var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
                 var label = RequireNonEmptyString(entry, "label", stepIndex);
                 string? placement = null;
@@ -1407,31 +1594,81 @@ public static class ScenarioJson
                     }
                 }
 
-                return new ScreenshotAnnotationSpec("callout", Target: target, Label: label, Placement: placement) { Targets = targets, Rect = rect };
+                var calloutStyle = TryReadOptionalCalloutStyle(entry, $"{context}.calloutStyle");
+                var style = TryCompileScreenshotAnnotationStyle(entry, context);
+                return new ScreenshotAnnotationSpec("callout", Target: target, Label: label, Placement: placement)
+                {
+                    Targets = targets,
+                    Rect = rect,
+                    CalloutStyle = calloutStyle,
+                    Style = style,
+                };
             }
 
             case "badge":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "step"), context);
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "step", "label", "style"), context);
                 var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
-                if (
-                    !entry.TryGetProperty("step", out var stepEl)
-                    || stepEl.ValueKind != JsonValueKind.Number
-                    || !stepEl.TryGetInt32(out var stepNumber)
-                    || stepNumber <= 0
-                )
+                var hasStep = entry.TryGetProperty("step", out var stepEl);
+                var hasLabel = entry.TryGetProperty("label", out var labelEl);
+                if (hasStep && hasLabel)
                 {
-                    throw Invalid($"{context}.step must be a positive integer.");
+                    throw Invalid($"{context} must specify either 'step' or 'label', not both.");
                 }
 
-                return new ScreenshotAnnotationSpec("badge", Target: target, Step: stepNumber) { Targets = targets, Rect = rect };
+                if (!hasStep && !hasLabel)
+                {
+                    throw Invalid($"{context} requires either 'step' (positive integer) or 'label' (non-empty string).");
+                }
+
+                int? stepNumber = null;
+                string? badgeLabel = null;
+                if (hasStep)
+                {
+                    if (stepEl.ValueKind != JsonValueKind.Number || !stepEl.TryGetInt32(out var parsedStep) || parsedStep <= 0)
+                    {
+                        throw Invalid($"{context}.step must be a positive integer.");
+                    }
+
+                    stepNumber = parsedStep;
+                }
+                else
+                {
+                    if (labelEl.ValueKind != JsonValueKind.String)
+                    {
+                        throw Invalid($"{context}.label must be a string.");
+                    }
+
+                    badgeLabel = labelEl.GetString();
+                }
+
+                ScreenshotStyleValidation.ValidateBadgeStepOrLabel(stepNumber, badgeLabel, context);
+                var style = TryCompileScreenshotAnnotationStyle(entry, context);
+                return new ScreenshotAnnotationSpec("badge", Target: target, Label: badgeLabel, Step: stepNumber)
+                {
+                    Targets = targets,
+                    Rect = rect,
+                    Style = style,
+                };
             }
 
             case "arrow":
             {
                 EnsureAllowedProperties(
                     entry,
-                    Props("type", "fromAutomationId", "from", "fromTargets", "fromRect", "toAutomationId", "to", "toTargets", "toRect", "label"),
+                    Props(
+                        "type",
+                        "fromAutomationId",
+                        "from",
+                        "fromTargets",
+                        "fromRect",
+                        "toAutomationId",
+                        "to",
+                        "toTargets",
+                        "toRect",
+                        "label",
+                        "style"
+                    ),
                     context
                 );
                 var (from, fromTargets, fromRect) = RequireAnnotationTargetSlot(
@@ -1454,18 +1691,20 @@ public static class ScenarioJson
                     label = labelEl.GetString();
                 }
 
+                var style = TryCompileScreenshotAnnotationStyle(entry, context);
                 return new ScreenshotAnnotationSpec("arrow", From: from, To: to, Label: label)
                 {
                     FromTargets = fromTargets,
                     FromRect = fromRect,
                     ToTargets = toTargets,
                     ToRect = toRect,
+                    Style = style,
                 };
             }
 
             case "redact":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "mode"), context);
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "mode", "style"), context);
                 var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
                 string? mode = null;
                 if (entry.TryGetProperty("mode", out var modeEl))
@@ -1482,7 +1721,13 @@ public static class ScenarioJson
                     }
                 }
 
-                return new ScreenshotAnnotationSpec("redact", Target: target, Mode: mode) { Targets = targets, Rect = rect };
+                var style = TryCompileScreenshotAnnotationStyle(entry, context);
+                return new ScreenshotAnnotationSpec("redact", Target: target, Mode: mode)
+                {
+                    Targets = targets,
+                    Rect = rect,
+                    Style = style,
+                };
             }
 
             default:
@@ -1641,6 +1886,184 @@ public static class ScenarioJson
         var width = RequireMaskRegionInt(entry, "width", context, minimum: 1);
         var height = RequireMaskRegionInt(entry, "height", context, minimum: 1);
         return new ScreenshotRect(x, y, width, height);
+    }
+
+    private static ScreenshotThemeSpec? TryCompileScreenshotTheme(JsonElement step, string context)
+    {
+        if (!step.TryGetProperty("theme", out var themeEl))
+        {
+            return null;
+        }
+
+        if (themeEl.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        EnsureAllowedProperties(themeEl, AllowedScreenshotThemeProperties, context);
+
+        var theme = new ScreenshotThemeSpec
+        {
+            AccentColor = TryReadOptionalStringProperty(themeEl, "accentColor", context),
+            StrokeWidth = TryReadOptionalNumberProperty(themeEl, "strokeWidth", context),
+            FontFamily = TryReadOptionalStringProperty(themeEl, "fontFamily", context),
+            BadgeRadius = TryReadOptionalNumberProperty(themeEl, "badgeRadius", context),
+            CornerRadius = TryReadOptionalNumberProperty(themeEl, "cornerRadius", context),
+            SpotlightColor = TryReadOptionalStringProperty(themeEl, "spotlightColor", context),
+            BadgeTextColor = TryReadOptionalStringProperty(themeEl, "badgeTextColor", context),
+            CalloutBackgroundColor = TryReadOptionalStringProperty(themeEl, "calloutBackgroundColor", context),
+            CalloutTextColor = TryReadOptionalStringProperty(themeEl, "calloutTextColor", context),
+            RedactColor = TryReadOptionalStringProperty(themeEl, "redactColor", context),
+            HighlightFillColor = TryReadOptionalStringProperty(themeEl, "highlightFillColor", context),
+            CalloutStyle = TryReadOptionalCalloutStyle(themeEl, $"{context}.calloutStyle"),
+            CalloutBorderColor = TryReadOptionalStringProperty(themeEl, "calloutBorderColor", context),
+            CalloutFontSize = TryReadOptionalNumberProperty(themeEl, "calloutFontSize", context),
+            CalloutFontWeight = TryReadOptionalFontWeight(themeEl, "calloutFontWeight", context),
+            CalloutPadding = TryReadOptionalPadding(themeEl, "calloutPadding", context),
+            BadgeFillColor = TryReadOptionalStringProperty(themeEl, "badgeFillColor", context),
+            BadgeBorderColor = TryReadOptionalStringProperty(themeEl, "badgeBorderColor", context),
+            BadgeFontSize = TryReadOptionalNumberProperty(themeEl, "badgeFontSize", context),
+            BadgeFontWeight = TryReadOptionalFontWeight(themeEl, "badgeFontWeight", context),
+            ArrowFontSize = TryReadOptionalNumberProperty(themeEl, "arrowFontSize", context),
+            ArrowFontWeight = TryReadOptionalFontWeight(themeEl, "arrowFontWeight", context),
+        };
+        ScreenshotStyleValidation.ValidateTheme(theme, context);
+        return theme;
+    }
+
+    private static ScreenshotAnnotationStyleSpec? TryCompileScreenshotAnnotationStyle(JsonElement entry, string entryContext)
+    {
+        if (!entry.TryGetProperty("style", out var styleEl))
+        {
+            return null;
+        }
+
+        var context = $"{entryContext}.style";
+        if (styleEl.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        EnsureAllowedProperties(styleEl, AllowedScreenshotAnnotationStyleProperties, context);
+
+        var style = new ScreenshotAnnotationStyleSpec
+        {
+            BorderColor = TryReadOptionalStringProperty(styleEl, "borderColor", context),
+            StrokeWidth = TryReadOptionalNumberProperty(styleEl, "strokeWidth", context),
+            FillColor = TryReadOptionalStringProperty(styleEl, "fillColor", context),
+            TextColor = TryReadOptionalStringProperty(styleEl, "textColor", context),
+            FontSize = TryReadOptionalNumberProperty(styleEl, "fontSize", context),
+            FontWeight = TryReadOptionalFontWeight(styleEl, "fontWeight", context),
+            Padding = TryReadOptionalPadding(styleEl, "padding", context),
+            CornerRadius = TryReadOptionalNumberProperty(styleEl, "cornerRadius", context),
+        };
+        ScreenshotStyleValidation.ValidateStyle(style, context);
+        return style;
+    }
+
+    private static string? TryReadOptionalCalloutStyle(JsonElement obj, string fieldContext)
+    {
+        if (!obj.TryGetProperty("calloutStyle", out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid($"{fieldContext} must be a string.");
+        }
+
+        var value = element.GetString();
+        ScreenshotStyleValidation.ValidateOptionalCalloutStyle(value, fieldContext);
+        return value;
+    }
+
+    private static string? TryReadOptionalFontWeight(JsonElement obj, string propertyName, string context)
+    {
+        if (!obj.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        var fieldContext = $"{context}.{propertyName}";
+        string? raw;
+        if (element.ValueKind == JsonValueKind.String)
+        {
+            raw = element.GetString();
+        }
+        else if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out var numeric))
+        {
+            raw = numeric.ToString(CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            throw Invalid($"{fieldContext} must be 'normal', 'bold', or an integer between 100 and 900.");
+        }
+
+        return ScreenshotStyleValidation.NormalizeOptionalFontWeight(raw, fieldContext);
+    }
+
+    private static ScreenshotPaddingSpec? TryReadOptionalPadding(JsonElement obj, string propertyName, string context)
+    {
+        if (!obj.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        var fieldContext = $"{context}.{propertyName}";
+        if (element.ValueKind == JsonValueKind.Number)
+        {
+            if (!element.TryGetDouble(out var all) || !double.IsFinite(all) || all < 0)
+            {
+                throw Invalid($"{fieldContext} must be a finite non-negative number.");
+            }
+
+            return ScreenshotPaddingSpec.Uniform(all);
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{fieldContext} must be a non-negative number or an object with top/right/bottom/left properties.");
+        }
+
+        EnsureAllowedProperties(element, Props("top", "right", "bottom", "left"), fieldContext);
+        var top = TryReadOptionalNumberProperty(element, "top", fieldContext) ?? 0.0;
+        var right = TryReadOptionalNumberProperty(element, "right", fieldContext) ?? 0.0;
+        var bottom = TryReadOptionalNumberProperty(element, "bottom", fieldContext) ?? 0.0;
+        var left = TryReadOptionalNumberProperty(element, "left", fieldContext) ?? 0.0;
+        var padding = new ScreenshotPaddingSpec(top, right, bottom, left);
+        ScreenshotStyleValidation.ValidateOptionalPadding(padding, fieldContext);
+        return padding;
+    }
+
+    private static string? TryReadOptionalStringProperty(JsonElement obj, string propertyName, string context)
+    {
+        if (!obj.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid($"{context}.{propertyName} must be a string.");
+        }
+
+        return element.GetString();
+    }
+
+    private static double? TryReadOptionalNumberProperty(JsonElement obj, string propertyName, string context)
+    {
+        if (!obj.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out var value) || !double.IsFinite(value))
+        {
+            throw Invalid($"{context}.{propertyName} must be a finite number.");
+        }
+
+        return value;
     }
 
     private static ScrollIntoViewOperation CompileScrollIntoView(JsonElement step, int index)

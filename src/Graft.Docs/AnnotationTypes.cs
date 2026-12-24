@@ -51,6 +51,33 @@ public enum CalloutPlacement
 }
 
 /// <summary>
+/// Visual shape variant rendered for a <c>callout</c> annotation.
+/// </summary>
+[JsonConverter(typeof(CalloutStyleJsonConverter))]
+public enum CalloutStyle
+{
+    /// <summary>
+    /// Rounded rectangle bubble connected to the target anchor by a straight leader line (default).
+    /// </summary>
+    Leader,
+
+    /// <summary>
+    /// Single continuous speech-bubble contour combining the rounded rectangle body and a triangular tail pointing to the target anchor.
+    /// </summary>
+    Speech,
+
+    /// <summary>
+    /// Compact label box with a short directional pointer triangle attached directly to the target-facing edge as one closed path.
+    /// </summary>
+    Tag,
+
+    /// <summary>
+    /// Styled rounded rectangle box with no leader line and no directional tail.
+    /// </summary>
+    Plain,
+}
+
+/// <summary>
 /// Redaction rendering mode for sensitive regions.
 /// </summary>
 /// <remarks>
@@ -178,7 +205,7 @@ public sealed class AnnotationSpec
     public ScreenshotRect? ToRect { get; init; }
 
     /// <summary>
-    /// Gets the optional text label for <c>callout</c> or <c>arrow</c>.
+    /// Gets the optional text label for <c>callout</c>, <c>badge</c> (mutually exclusive with <see cref="Step"/>), or <c>arrow</c>.
     /// </summary>
     public string? Label { get; init; }
 
@@ -188,7 +215,12 @@ public sealed class AnnotationSpec
     public CalloutPlacement? Placement { get; init; }
 
     /// <summary>
-    /// Gets the positive step numeral for <c>badge</c>.
+    /// Gets the optional shape variant for <c>callout</c>.
+    /// </summary>
+    public CalloutStyle? CalloutStyle { get; init; }
+
+    /// <summary>
+    /// Gets the positive step numeral for <c>badge</c> (mutually exclusive with <see cref="Label"/>).
     /// </summary>
     public int? Step { get; init; }
 
@@ -211,4 +243,9 @@ public sealed class AnnotationSpec
     /// Gets the redaction mode for <c>redact</c>.
     /// </summary>
     public RedactionMode? Mode { get; init; }
+
+    /// <summary>
+    /// Gets optional per-annotation visual style overrides layered on top of <see cref="AnnotationTheme"/>.
+    /// </summary>
+    public AnnotationStyle? Style { get; init; }
 }

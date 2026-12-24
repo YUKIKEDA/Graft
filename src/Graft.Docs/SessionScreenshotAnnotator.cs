@@ -120,13 +120,32 @@ public sealed class SessionScreenshotAnnotator
         Highlight(Selector.ByAutomationId(automationId), options);
 
     /// <summary>
+    /// Highlights the element matching <paramref name="automationId"/> with style overrides.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(string automationId, AnnotationStyle? style) =>
+        Highlight(Selector.ByAutomationId(automationId), spotlight: false, style);
+
+    /// <summary>
+    /// Highlights the element matching <paramref name="automationId"/> with spotlight and style overrides.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(string automationId, bool spotlight, AnnotationStyle? style) =>
+        Highlight(Selector.ByAutomationId(automationId), spotlight, style);
+
+    /// <summary>
     /// Highlights the element matching <paramref name="selector"/>.
     /// </summary>
     /// <param name="selector">Wire-compatible element selector.</param>
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <returns>This configurator instance.</returns>
     public SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight = false) =>
-        Highlight(selector, new HighlightOptions(Spotlight: spotlight));
+        Highlight(selector, new HighlightOptions(Spotlight: spotlight), style: null);
 
     /// <summary>
     /// Highlights the element matching <paramref name="selector"/> with custom highlight options.
@@ -134,11 +153,38 @@ public sealed class SessionScreenshotAnnotator
     /// <param name="selector">Wire-compatible element selector.</param>
     /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options)
+    public SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options) => Highlight(selector, options, style: null);
+
+    /// <summary>
+    /// Highlights the element matching <paramref name="selector"/> with style overrides.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(Selector selector, AnnotationStyle? style) => Highlight(selector, new HighlightOptions(), style);
+
+    /// <summary>
+    /// Highlights the element matching <paramref name="selector"/> with spotlight and style overrides.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight, AnnotationStyle? style) =>
+        Highlight(selector, new HighlightOptions(Spotlight: spotlight), style);
+
+    /// <summary>
+    /// Highlights the element matching <paramref name="selector"/> with custom highlight options and style overrides.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options, AnnotationStyle? style)
     {
         HighlightGeometry.ValidateHighlightOptions(options, nameof(options));
         var id = _registry.Register(selector);
-        _pendingActions.Add(builder => builder.Highlight(id, options));
+        _pendingActions.Add(builder => builder.Highlight(id, options, style));
         return this;
     }
 
@@ -149,7 +195,7 @@ public sealed class SessionScreenshotAnnotator
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <returns>This configurator instance.</returns>
     public SessionScreenshotAnnotator Highlight(CaptureTarget target, bool spotlight = false) =>
-        Highlight(target, new HighlightOptions(Spotlight: spotlight));
+        Highlight(target, new HighlightOptions(Spotlight: spotlight), style: null);
 
     /// <summary>
     /// Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options.
@@ -157,11 +203,20 @@ public sealed class SessionScreenshotAnnotator
     /// <param name="target">Discriminated capture target.</param>
     /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator Highlight(CaptureTarget target, HighlightOptions options)
+    public SessionScreenshotAnnotator Highlight(CaptureTarget target, HighlightOptions options) => Highlight(target, options, style: null);
+
+    /// <summary>
+    /// Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options and style overrides.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(CaptureTarget target, HighlightOptions options, AnnotationStyle? style)
     {
         HighlightGeometry.ValidateHighlightOptions(options, nameof(options));
         var annotationTarget = RegisterCaptureTarget(target, nameof(target));
-        _pendingActions.Add(builder => builder.Highlight(annotationTarget, options));
+        _pendingActions.Add(builder => builder.Highlight(annotationTarget, options, style));
         return this;
     }
 
@@ -176,16 +231,80 @@ public sealed class SessionScreenshotAnnotator
         Callout(Selector.ByAutomationId(automationId), text, placement);
 
     /// <summary>
+    /// Adds a callout label pointing to <paramref name="automationId"/> with a specific <paramref name="calloutStyle"/> and optional <paramref name="style"/>.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="calloutStyle">Callout shape variant.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Callout(string automationId, string text, CalloutStyle calloutStyle, AnnotationStyle? style = null) =>
+        Callout(Selector.ByAutomationId(automationId), text, CalloutPlacement.Auto, calloutStyle, style);
+
+    /// <summary>
+    /// Adds a callout label pointing to <paramref name="automationId"/> with custom shape and style overrides.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
+    /// <param name="calloutStyle">Optional callout shape variant.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Callout(
+        string automationId,
+        string text,
+        CalloutPlacement placement,
+        CalloutStyle? calloutStyle,
+        AnnotationStyle? style = null
+    ) => Callout(Selector.ByAutomationId(automationId), text, placement, calloutStyle, style);
+
+    /// <summary>
     /// Adds a callout label pointing to <paramref name="selector"/>.
     /// </summary>
     /// <param name="selector">Wire-compatible element selector.</param>
     /// <param name="text">Callout label text.</param>
     /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator Callout(Selector selector, string text, CalloutPlacement placement = CalloutPlacement.Auto)
+    public SessionScreenshotAnnotator Callout(Selector selector, string text, CalloutPlacement placement = CalloutPlacement.Auto) =>
+        Callout(selector, text, placement, calloutStyle: null, style: null);
+
+    /// <summary>
+    /// Adds a callout label pointing to <paramref name="selector"/> with a specific <paramref name="calloutStyle"/> and optional <paramref name="style"/>.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="calloutStyle">Callout shape variant.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Callout(Selector selector, string text, CalloutStyle calloutStyle, AnnotationStyle? style = null) =>
+        Callout(selector, text, CalloutPlacement.Auto, calloutStyle, style);
+
+    /// <summary>
+    /// Adds a callout label pointing to <paramref name="selector"/> with custom shape and style overrides.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
+    /// <param name="calloutStyle">Optional callout shape variant.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Callout(
+        Selector selector,
+        string text,
+        CalloutPlacement placement,
+        CalloutStyle? calloutStyle,
+        AnnotationStyle? style = null
+    )
     {
+        ScreenshotTargetRegistry.Validate(selector, nameof(selector));
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        if (calloutStyle is { } cs && !Enum.IsDefined(cs))
+        {
+            throw new ArgumentOutOfRangeException(nameof(calloutStyle), cs, "Unsupported callout style.");
+        }
+
         var id = _registry.Register(selector);
-        _pendingActions.Add(builder => builder.Callout(id, text, placement));
+        _pendingActions.Add(builder => builder.Callout(id, text, placement, calloutStyle, style));
         return this;
     }
 
@@ -213,15 +332,66 @@ public sealed class SessionScreenshotAnnotator
     public SessionScreenshotAnnotator NumberedStep(string automationId, int step) => NumberedStep(Selector.ByAutomationId(automationId), step);
 
     /// <summary>
+    /// Adds a styled numbered step badge anchored to <paramref name="automationId"/>.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="step">Positive step number.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator NumberedStep(string automationId, int step, AnnotationStyle? style) =>
+        NumberedStep(Selector.ByAutomationId(automationId), step, style);
+
+    /// <summary>
     /// Adds a numbered step badge anchored to <paramref name="selector"/>.
     /// </summary>
     /// <param name="selector">Wire-compatible element selector.</param>
     /// <param name="step">Positive step number.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator NumberedStep(Selector selector, int step)
+    public SessionScreenshotAnnotator NumberedStep(Selector selector, int step) => NumberedStep(selector, step, style: null);
+
+    /// <summary>
+    /// Adds a styled numbered step badge anchored to <paramref name="selector"/>.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="step">Positive step number.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator NumberedStep(Selector selector, int step, AnnotationStyle? style)
     {
+        ScreenshotTargetRegistry.Validate(selector, nameof(selector));
+        if (step <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(step), step, "Step number must be positive.");
+        }
+
         var id = _registry.Register(selector);
-        _pendingActions.Add(builder => builder.NumberedStep(id, step));
+        _pendingActions.Add(builder => builder.NumberedStep(id, step, style));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a string-labeled badge (such as <c>"7-1"</c> or <c>"1-a"</c>) anchored to <paramref name="automationId"/>.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="label">Non-empty badge label without XML control characters.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Badge(string automationId, string label, AnnotationStyle? style = null) =>
+        Badge(Selector.ByAutomationId(automationId), label, style);
+
+    /// <summary>
+    /// Adds a string-labeled badge (such as <c>"7-1"</c> or <c>"1-a"</c>) anchored to <paramref name="selector"/>.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="label">Non-empty badge label without XML control characters.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Badge(Selector selector, string label, AnnotationStyle? style = null)
+    {
+        ScreenshotTargetRegistry.Validate(selector, nameof(selector));
+        AnnotationStyleResolver.ValidateBadgeLabel(label, nameof(label));
+        var id = _registry.Register(selector);
+        _pendingActions.Add(builder => builder.Badge(id, label, style));
         return this;
     }
 
@@ -254,19 +424,40 @@ public sealed class SessionScreenshotAnnotator
         Arrow(Selector.ByAutomationId(fromAutomationId), Selector.ByAutomationId(toAutomationId), label);
 
     /// <summary>
+    /// Adds a styled arrow connecting <paramref name="fromAutomationId"/> to <paramref name="toAutomationId"/>.
+    /// </summary>
+    /// <param name="fromAutomationId">Source element automation id.</param>
+    /// <param name="toAutomationId">Destination element automation id.</param>
+    /// <param name="label">Optional arrow label.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Arrow(string fromAutomationId, string toAutomationId, string? label, AnnotationStyle? style) =>
+        Arrow(Selector.ByAutomationId(fromAutomationId), Selector.ByAutomationId(toAutomationId), label, style);
+
+    /// <summary>
     /// Adds an arrow connecting <paramref name="from"/> to <paramref name="to"/>.
     /// </summary>
     /// <param name="from">Wire-compatible source element selector.</param>
     /// <param name="to">Wire-compatible destination element selector.</param>
     /// <param name="label">Optional arrow label.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator Arrow(Selector from, Selector to, string? label = null)
+    public SessionScreenshotAnnotator Arrow(Selector from, Selector to, string? label = null) => Arrow(from, to, label, style: null);
+
+    /// <summary>
+    /// Adds a styled arrow connecting <paramref name="from"/> to <paramref name="to"/>.
+    /// </summary>
+    /// <param name="from">Wire-compatible source element selector.</param>
+    /// <param name="to">Wire-compatible destination element selector.</param>
+    /// <param name="label">Optional arrow label.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Arrow(Selector from, Selector to, string? label, AnnotationStyle? style)
     {
         ScreenshotTargetRegistry.Validate(from, nameof(from));
         ScreenshotTargetRegistry.Validate(to, nameof(to));
         var fromId = _registry.Register(from, nameof(from));
         var toId = _registry.Register(to, nameof(to));
-        _pendingActions.Add(builder => builder.Arrow(fromId, toId, label));
+        _pendingActions.Add(builder => builder.Arrow(fromId, toId, label, style));
         return this;
     }
 
@@ -298,15 +489,34 @@ public sealed class SessionScreenshotAnnotator
         Redact(Selector.ByAutomationId(automationId), mode);
 
     /// <summary>
+    /// Redacts the region matching <paramref name="automationId"/> with style overrides.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="mode">Redaction mode.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Redact(string automationId, RedactionMode mode, AnnotationStyle? style) =>
+        Redact(Selector.ByAutomationId(automationId), mode, style);
+
+    /// <summary>
     /// Redacts the region matching <paramref name="selector"/>.
     /// </summary>
     /// <param name="selector">Wire-compatible element selector.</param>
     /// <param name="mode">Redaction mode.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator Redact(Selector selector, RedactionMode mode = RedactionMode.Solid)
+    public SessionScreenshotAnnotator Redact(Selector selector, RedactionMode mode = RedactionMode.Solid) => Redact(selector, mode, style: null);
+
+    /// <summary>
+    /// Redacts the region matching <paramref name="selector"/> with style overrides.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="mode">Redaction mode.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Redact(Selector selector, RedactionMode mode, AnnotationStyle? style)
     {
         var id = _registry.Register(selector);
-        _pendingActions.Add(builder => builder.Redact(id, mode));
+        _pendingActions.Add(builder => builder.Redact(id, mode, style));
         return this;
     }
 

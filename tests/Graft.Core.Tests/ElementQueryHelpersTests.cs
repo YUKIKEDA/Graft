@@ -548,6 +548,86 @@ public sealed class ElementQueryHelpersTests
     }
 
     /// <summary>
+    /// ElementQuery extended DragAsync, DragHumanAsync, and middle-button ClickHumanAsync overloads send expected wire payloads and reject invalid options before IPC.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent serving Canvas and Target elements and recording drag, dragHuman, and clickHuman RPC payloads
+    ///
+    /// Steps:
+    /// - Call ElementQuery.DragAsync and DragHumanAsync with invalid DragOptions before any RPC
+    /// - Call same-element DragAsync(DragOptions), element-to-element DragAsync(string, DragOptions), same-element DragHumanAsync(int, DragOptions), element-to-element DragHumanAsync(Selector, int, DragOptions), and ClickHumanAsync with middle button
+    ///
+    /// Expected:
+    /// - Invalid calls throw ArgumentException / ArgumentOutOfRangeException before sending getTree
+    /// - Valid calls send matching same-element (no toAutomationId), button, modifiers, origin, and offset fields
+    /// </remarks>
+    [Fact]
+    public async Task ElementQuery_ExtendedDragAndMiddleClickHuman_ValidateUpfrontAndSendWireFields()
+    {
+        var tree = Node("Window", "Main", "Main", [Node("Border", "Canvas", "Canvas"), Node("Border", "Target", "Target")]);
+        var received = new List<(string Method, JsonElement? Params)>();
+        var (session, server) = await CreateCustomSessionAsync(req =>
+        {
+            received.Add((req.Method, req.Params?.Clone()));
+            if (req.Method == ProtocolMethods.GetTree)
+            {
+                return JsonSerializer.SerializeToElement(new GetTreeResult { Root = tree }, JsonMessageCodec.Options);
+            }
+
+            return req.Method is ProtocolMethods.Drag or ProtocolMethods.DragHuman or ProtocolMethods.ClickHuman
+                ? JsonSerializer.SerializeToElement(new { })
+                : null;
+        });
+        try
+        {
+            var canvas = session.GetByAutomationId("Canvas");
+            await Assert.ThrowsAsync<ArgumentNullException>(() => canvas.DragAsync((DragOptions)null!));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => canvas.DragAsync(new DragOptions { Button = "xbutton1" }));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => canvas.ClickHumanAsync(50, "xbutton1"));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                canvas.DragHumanAsync(50, new DragOptions { Origin = DragPointOrigins.Ratio, FromOffsetX = 0.2 })
+            );
+            Assert.Empty(received);
+
+            await canvas.DragAsync(DragOptions.ByRatio(0.1, 0.5, 0.9, 0.5, MouseButtons.Middle, ["Ctrl"]));
+            await canvas.DragAsync("Target", DragOptions.ByTopLeft(5, 10, 20, 30, MouseButtons.Right));
+            await canvas.DragHumanAsync(
+                100,
+                DragOptions.ByCenterOffset(-10, 0, 10, 0, MouseButtons.Right, ["Shift"]),
+                moveDurationMs: 20,
+                holdMs: 15
+            );
+            await canvas.DragHumanAsync(Selector.ByAutomationId("Target"), 150, DragOptions.ByRatio(0.2, 0.2, 0.8, 0.8));
+            await canvas.ClickHumanAsync(40, MouseButtons.Middle);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        var drags = received.Where(r => r.Method == ProtocolMethods.Drag).ToArray();
+        Assert.Equal(2, drags.Length);
+        Assert.False(drags[0].Params!.Value.TryGetProperty("toAutomationId", out _));
+        Assert.Equal(MouseButtons.Middle, drags[0].Params!.Value.GetProperty("button").GetString());
+        Assert.Equal(["Control"], drags[0].Params!.Value.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(DragPointOrigins.Ratio, drags[0].Params!.Value.GetProperty("origin").GetString());
+        Assert.Equal("Target", drags[1].Params!.Value.GetProperty("toAutomationId").GetString());
+        Assert.Equal(DragPointOrigins.TopLeft, drags[1].Params!.Value.GetProperty("origin").GetString());
+
+        var humanDrags = received.Where(r => r.Method == ProtocolMethods.DragHuman).ToArray();
+        Assert.Equal(2, humanDrags.Length);
+        Assert.False(humanDrags[0].Params!.Value.TryGetProperty("toAutomationId", out _));
+        Assert.Equal(MouseButtons.Right, humanDrags[0].Params!.Value.GetProperty("button").GetString());
+        Assert.Equal("Target", humanDrags[1].Params!.Value.GetProperty("toAutomationId").GetString());
+        Assert.Equal(DragPointOrigins.Ratio, humanDrags[1].Params!.Value.GetProperty("origin").GetString());
+
+        var clickHuman = Assert.Single(received, r => r.Method == ProtocolMethods.ClickHuman);
+        Assert.Equal(MouseButtons.Middle, clickHuman.Params!.Value.GetProperty("button").GetString());
+    }
+
+    /// <summary>
     /// TreeSelector rejects negative relative Nth with selector.invalid, preserves ancestors for Has filters, and ApplyRelativeSteps validates Child/Sibling upfront.
     /// </summary>
     /// <remarks>

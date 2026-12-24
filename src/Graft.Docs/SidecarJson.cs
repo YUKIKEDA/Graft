@@ -136,6 +136,46 @@ public static class SidecarJson
             }
         }
 
+        try
+        {
+            AnnotationStyleResolver.ValidateTheme(document.Theme);
+            for (var i = 0; i < document.Annotations.Count; i++)
+            {
+                var annotation = document.Annotations[i];
+                if (annotation.CalloutStyle is not null && annotation.CalloutStyle is not ("leader" or "speech" or "tag" or "plain"))
+                {
+                    throw new InvalidDataException(
+                        $"Sidecar JSON field 'annotations[{i}].calloutStyle' has unsupported value '{annotation.CalloutStyle}'."
+                    );
+                }
+
+                AnnotationStyleResolver.ValidateStyle(annotation.Style);
+                if (string.Equals(annotation.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal))
+                {
+                    var hasStep = annotation.Step.HasValue;
+                    var hasLabel = annotation.Label is not null;
+                    if (hasStep == hasLabel)
+                    {
+                        throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}]' badge must specify either 'step' or 'label'.");
+                    }
+
+                    if (hasStep && annotation.Step!.Value <= 0)
+                    {
+                        throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].step' must be a positive integer.");
+                    }
+
+                    if (hasLabel)
+                    {
+                        AnnotationStyleResolver.ValidateBadgeLabel(annotation.Label!, "label");
+                    }
+                }
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidDataException($"Invalid sidecar styling token: {ex.Message}", ex);
+        }
+
         return document;
     }
 

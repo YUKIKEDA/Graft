@@ -65,6 +65,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
         EnsureAnnotationsSupportedForFormat(resolvedFormat, operation.Annotations is { Count: > 0 });
 
+        var resolvedTheme = ValidateAndConvertTheme(operation.Theme);
         var compiled = CompileAnnotations(operation.Annotations, targetMap);
         return WriteOutputsAsync(
             screenshot,
@@ -72,6 +73,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
             resolvedFormat,
             sidecarPath,
             operation.Background,
+            resolvedTheme,
             compiled,
             _annotationRenderer,
             cancellationToken
@@ -104,16 +106,61 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         }
     }
 
+    internal static AnnotationTheme ValidateAndConvertTheme(ScreenshotThemeSpec? themeSpec)
+    {
+        if (themeSpec is null)
+        {
+            return AnnotationTheme.Default;
+        }
+
+        ScreenshotStyleValidation.ValidateTheme(themeSpec, "theme");
+        var defaults = AnnotationTheme.Default;
+        return new AnnotationTheme
+        {
+            AccentColor = themeSpec.AccentColor ?? defaults.AccentColor,
+            StrokeWidth = themeSpec.StrokeWidth ?? defaults.StrokeWidth,
+            FontFamily = themeSpec.FontFamily ?? defaults.FontFamily,
+            BadgeRadius = themeSpec.BadgeRadius ?? defaults.BadgeRadius,
+            CornerRadius = themeSpec.CornerRadius ?? defaults.CornerRadius,
+            SpotlightColor = themeSpec.SpotlightColor ?? defaults.SpotlightColor,
+            BadgeTextColor = themeSpec.BadgeTextColor ?? defaults.BadgeTextColor,
+            CalloutBackgroundColor = themeSpec.CalloutBackgroundColor ?? defaults.CalloutBackgroundColor,
+            CalloutTextColor = themeSpec.CalloutTextColor ?? defaults.CalloutTextColor,
+            RedactColor = themeSpec.RedactColor ?? defaults.RedactColor,
+            HighlightFillColor = themeSpec.HighlightFillColor,
+            CalloutStyle = ParseCalloutStyle(themeSpec.CalloutStyle, "theme.calloutStyle"),
+            CalloutBorderColor = themeSpec.CalloutBorderColor,
+            CalloutFontSize = themeSpec.CalloutFontSize,
+            CalloutFontWeight = ScreenshotStyleValidation.NormalizeOptionalFontWeight(themeSpec.CalloutFontWeight, "theme.calloutFontWeight"),
+            CalloutPadding = ToAnnotationPadding(themeSpec.CalloutPadding),
+            BadgeFillColor = themeSpec.BadgeFillColor,
+            BadgeBorderColor = themeSpec.BadgeBorderColor,
+            BadgeFontSize = themeSpec.BadgeFontSize,
+            BadgeFontWeight = ScreenshotStyleValidation.NormalizeOptionalFontWeight(themeSpec.BadgeFontWeight, "theme.badgeFontWeight"),
+            ArrowFontSize = themeSpec.ArrowFontSize,
+            ArrowFontWeight = ScreenshotStyleValidation.NormalizeOptionalFontWeight(themeSpec.ArrowFontWeight, "theme.arrowFontWeight"),
+        };
+    }
+
     internal static (
         CalloutPlacement? Placement,
+        CalloutStyle? CalloutStyle,
         RedactionMode? Mode,
         HighlightBorderPlacement? BorderPlacement,
-        double? BorderOffsetPx
+        double? BorderOffsetPx,
+        AnnotationStyle? Style
     ) ValidateEntryFields(ScreenshotAnnotationSpec? entry, int index)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.Type))
         {
             throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].type is required.");
+        }
+
+        var style = ValidateAndConvertStyle(entry.Style, $"annotations[{index}].style");
+
+        if (!string.Equals(entry.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal) && entry.CalloutStyle is not null)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].calloutStyle is only supported for callout annotations.");
         }
 
         switch (entry.Type)
@@ -122,12 +169,12 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
             {
                 var borderPlacement = ParseBorderPlacement(entry.BorderPlacement, index);
                 var borderOffsetPx = ValidateBorderOffsetPx(entry.BorderOffsetPx, index);
-                return (null, null, borderPlacement, borderOffsetPx);
+                return (null, null, null, borderPlacement, borderOffsetPx, style);
             }
 
             case AnnotationSpec.ArrowType:
                 EnsureNoHighlightOnlyFields(entry, index);
-                return (null, null, null, null);
+                return (null, null, null, null, null, style);
 
             case AnnotationSpec.CalloutType:
                 EnsureNoHighlightOnlyFields(entry, index);
@@ -136,20 +183,23 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].label is required for callout.");
                 }
 
-                return (ParsePlacement(entry.Placement, index), null, null, null);
+                return (
+                    ParsePlacement(entry.Placement, index),
+                    ParseCalloutStyle(entry.CalloutStyle, $"annotations[{index}].calloutStyle"),
+                    null,
+                    null,
+                    null,
+                    style
+                );
 
             case AnnotationSpec.BadgeType:
                 EnsureNoHighlightOnlyFields(entry, index);
-                if (entry.Step is not > 0)
-                {
-                    throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].step must be a positive integer.");
-                }
-
-                return (null, null, null, null);
+                ScreenshotStyleValidation.ValidateBadgeStepOrLabel(entry.Step, entry.Label, $"annotations[{index}]");
+                return (null, null, null, null, null, style);
 
             case AnnotationSpec.RedactType:
                 EnsureNoHighlightOnlyFields(entry, index);
-                return (null, ParseRedactionMode(entry.Mode, index), null, null);
+                return (null, null, ParseRedactionMode(entry.Mode, index), null, null, style);
 
             default:
                 throw new GraftException(
@@ -173,7 +223,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         for (var i = 0; i < annotations.Count; i++)
         {
             var entry = annotations[i];
-            var (placement, mode, borderPlacement, borderOffsetPx) = ValidateEntryFields(entry, i);
+            var (placement, calloutStyle, mode, borderPlacement, borderOffsetPx, style) = ValidateEntryFields(entry, i);
 
             targetMap.Annotations.TryGetValue(i, out var ids);
             if (ids is null && entry.Rect is null && entry.FromRect is null && entry.ToRect is null)
@@ -224,6 +274,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                         ToTargetIds = toIds,
                         ToRect = toRect,
                         Label = entry.Label,
+                        Style = style,
                     }
                 );
                 continue;
@@ -269,6 +320,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                             Spotlight = entry.Spotlight,
                             BorderPlacement = borderPlacement,
                             BorderOffsetPx = borderOffsetPx,
+                            Style = style,
                         }
                     );
                     break;
@@ -283,6 +335,8 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                             Rect = rect,
                             Label = entry.Label,
                             Placement = placement,
+                            CalloutStyle = calloutStyle,
+                            Style = style,
                         }
                     );
                     break;
@@ -296,6 +350,8 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                             TargetIds = targetIds,
                             Rect = rect,
                             Step = entry.Step,
+                            Label = entry.Label,
+                            Style = style,
                         }
                     );
                     break;
@@ -309,6 +365,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                             TargetIds = targetIds,
                             Rect = rect,
                             Mode = mode,
+                            Style = style,
                         }
                     );
                     break;
@@ -324,6 +381,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         string format,
         string? sidecarPath,
         string? background,
+        AnnotationTheme theme,
         IReadOnlyList<AnnotationSpec> annotations,
         IAnnotationRenderer? renderer,
         CancellationToken cancellationToken
@@ -332,14 +390,14 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         if (string.Equals(format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal))
         {
             EnsureRendererAvailable(format, renderer);
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, annotations);
+            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, theme, annotations);
             await annotated.SaveBakedPngAsync(renderer!, outputPath, sidecarPath, cancellationToken).ConfigureAwait(false);
             return;
         }
 
         if (string.Equals(format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal))
         {
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, annotations);
+            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, theme, annotations);
             await annotated
                 .SaveSvgAsync(outputPath, embedPng: true, sidecarPath: sidecarPath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
@@ -351,7 +409,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         await screenshot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(sidecarPath))
         {
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, annotations);
+            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, theme, annotations);
             await annotated.SaveSidecarAsync(sidecarPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
     }
@@ -360,12 +418,13 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         Screenshot screenshot,
         string imagePath,
         string? background,
+        AnnotationTheme theme,
         IReadOnlyList<AnnotationSpec> annotations
     )
     {
         try
         {
-            var builder = screenshot.Annotate(imagePath: imagePath, background: background);
+            var builder = screenshot.Annotate(theme: theme, imagePath: imagePath, background: background);
             foreach (var entry in annotations)
             {
                 switch (entry.Type)
@@ -373,28 +432,45 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                     case AnnotationSpec.HighlightType:
                         builder.Highlight(
                             ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect),
-                            new HighlightOptions(entry.Spotlight, entry.BorderPlacement, entry.BorderOffsetPx)
+                            new HighlightOptions(entry.Spotlight, entry.BorderPlacement, entry.BorderOffsetPx),
+                            entry.Style
                         );
                         break;
                     case AnnotationSpec.CalloutType:
                         builder.Callout(
                             ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect),
                             entry.Label!,
-                            entry.Placement ?? CalloutPlacement.Auto
+                            entry.Placement ?? CalloutPlacement.Auto,
+                            entry.CalloutStyle,
+                            entry.Style
                         );
                         break;
                     case AnnotationSpec.BadgeType:
-                        builder.NumberedStep(ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect), entry.Step!.Value);
+                        var badgeTarget = ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect);
+                        if (entry.Step.HasValue)
+                        {
+                            builder.NumberedStep(badgeTarget, entry.Step.Value, entry.Style);
+                        }
+                        else
+                        {
+                            builder.Badge(badgeTarget, entry.Label!, entry.Style);
+                        }
+
                         break;
                     case AnnotationSpec.ArrowType:
                         builder.Arrow(
                             ToAnnotationTarget(entry.FromTargetId, entry.FromTargetIds, entry.FromRect),
                             ToAnnotationTarget(entry.ToTargetId, entry.ToTargetIds, entry.ToRect),
-                            entry.Label
+                            entry.Label,
+                            entry.Style
                         );
                         break;
                     case AnnotationSpec.RedactType:
-                        builder.Redact(ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect), entry.Mode ?? RedactionMode.Solid);
+                        builder.Redact(
+                            ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect),
+                            entry.Mode ?? RedactionMode.Solid,
+                            entry.Style
+                        );
                         break;
                 }
             }
@@ -534,6 +610,30 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         return value;
     }
 
+    private static AnnotationStyle? ValidateAndConvertStyle(ScreenshotAnnotationStyleSpec? styleSpec, string context)
+    {
+        if (styleSpec is null)
+        {
+            return null;
+        }
+
+        ScreenshotStyleValidation.ValidateStyle(styleSpec, context);
+        return new AnnotationStyle
+        {
+            BorderColor = styleSpec.BorderColor,
+            StrokeWidth = styleSpec.StrokeWidth,
+            FillColor = styleSpec.FillColor,
+            TextColor = styleSpec.TextColor,
+            FontSize = styleSpec.FontSize,
+            FontWeight = ScreenshotStyleValidation.NormalizeOptionalFontWeight(styleSpec.FontWeight, $"{context}.fontWeight"),
+            Padding = ToAnnotationPadding(styleSpec.Padding),
+            CornerRadius = styleSpec.CornerRadius,
+        };
+    }
+
+    private static AnnotationPadding? ToAnnotationPadding(ScreenshotPaddingSpec? spec) =>
+        spec is { } p ? new AnnotationPadding(p.Top, p.Right, p.Bottom, p.Left) : null;
+
     private static CalloutPlacement ParsePlacement(string? value, int index) =>
         value switch
         {
@@ -546,6 +646,17 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                 GraftErrorCodes.ActionFailed,
                 $"annotations[{index}].placement must be 'auto', 'top', 'bottom', 'left', or 'right'."
             ),
+        };
+
+    private static CalloutStyle? ParseCalloutStyle(string? value, string fieldContext) =>
+        value switch
+        {
+            null or "" => null,
+            "leader" => CalloutStyle.Leader,
+            "speech" => CalloutStyle.Speech,
+            "tag" => CalloutStyle.Tag,
+            "plain" => CalloutStyle.Plain,
+            _ => throw new GraftException(GraftErrorCodes.ActionFailed, $"{fieldContext} must be 'leader', 'speech', 'tag', or 'plain'."),
         };
 
     private static RedactionMode ParseRedactionMode(string? value, int index) =>
