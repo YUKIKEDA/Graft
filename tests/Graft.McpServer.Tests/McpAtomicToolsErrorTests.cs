@@ -118,6 +118,71 @@ public sealed class McpAtomicToolsErrorTests
     }
 
     /// <summary>
+    /// ResolveShutdownTimeout accepts null, zero, and finite non-negative durations up to MaxLaunchTimeout, and rejects invalid values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid cases: null (default 5s), 0, 2.5, and 4294967.294 seconds
+    /// - Invalid cases: -0.1, -5, 4294967.295, 5000000, NaN, PositiveInfinity, NegativeInfinity, double.MaxValue
+    ///
+    /// Steps:
+    /// - Call GraftAtomicTools.ResolveShutdownTimeout for valid and invalid values
+    ///
+    /// Expected:
+    /// - Valid values return LaunchOptions.DefaultShutdownTimeout, TimeSpan.Zero, 2.5s, and MaxLaunchTimeout
+    /// - Each invalid value throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Theory]
+    [InlineData(-0.1)]
+    [InlineData(-5d)]
+    [InlineData(4_294_967.295)]
+    [InlineData(5_000_000d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.MaxValue)]
+    public void ResolveShutdownTimeout_ValidAndInvalidValues_EnforcesBounds(double seconds)
+    {
+        Assert.Equal(LaunchOptions.DefaultShutdownTimeout, GraftAtomicTools.ResolveShutdownTimeout(null));
+        Assert.Equal(TimeSpan.Zero, GraftAtomicTools.ResolveShutdownTimeout(0));
+        Assert.Equal(TimeSpan.FromSeconds(2.5), GraftAtomicTools.ResolveShutdownTimeout(2.5));
+        Assert.Equal(GraftAtomicTools.MaxLaunchTimeout, GraftAtomicTools.ResolveShutdownTimeout(4_294_967.294));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveShutdownTimeout(seconds));
+    }
+
+    /// <summary>
+    /// graft_launch returns a structured action.failed error when shutdownTimeoutSeconds is negative or out of range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh GraftSessionHub with no active session
+    /// - appPath under Environment.CurrentDirectory (default allowed root)
+    ///
+    /// Steps:
+    /// - Call tools.Launch with shutdownTimeoutSeconds = -1 and shutdownTimeoutSeconds = 5_000_000
+    ///
+    /// Expected:
+    /// - Both return IsError true with ok=false and code=action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(-1d)]
+    [InlineData(5_000_000d)]
+    public async Task Launch_InvalidShutdownTimeout_ReturnsActionFailedError(double shutdownTimeoutSeconds)
+    {
+        await using var hub = new GraftSessionHub();
+        var tools = new GraftAtomicTools(hub);
+        var appPath = Path.Combine(Environment.CurrentDirectory, "missing.exe");
+
+        var result = await tools.Launch(appPath, gracefulShutdown: true, shutdownTimeoutSeconds: shutdownTimeoutSeconds);
+
+        Assert.True(result.IsError);
+        using var doc = JsonDocument.Parse(GetText(result));
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+        Assert.Contains("shutdownTimeoutSeconds", doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// ResolveGetTreeLimits applies defaults and enforces hard depth and maxNodes ceilings.
     /// </summary>
     /// <remarks>

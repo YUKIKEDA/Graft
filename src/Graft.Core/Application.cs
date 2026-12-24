@@ -48,6 +48,15 @@ public static class Application
             );
         }
 
+        if (options.ShutdownTimeout < TimeSpan.Zero || options.ShutdownTimeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.ShutdownTimeout,
+                "ShutdownTimeout must be zero or positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var pipeName = string.IsNullOrWhiteSpace(options.PipeName) ? "graft-" + Guid.NewGuid().ToString("N") : options.PipeName!;
 
@@ -77,7 +86,7 @@ public static class Application
             _ = await WindowPlacement
                 .TryApplyInitialBoundsAsync(connection, options, remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, cancellationToken)
                 .ConfigureAwait(false);
-            return new GraftSession(process, connection, options.Timeline);
+            return new GraftSession(process, connection, options.Timeline, options.GracefulShutdown, options.ShutdownTimeout);
         }
         catch
         {

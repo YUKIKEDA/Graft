@@ -76,6 +76,8 @@ Additional optional `LaunchOptions` properties (also exposed in Scenario JSON `l
 - `Arguments`: command-line arguments passed via `ProcessStartInfo.ArgumentList` (after `--` when launching a `.csproj`)
 - `NoBuild`: passes `--no-build` when launching a `.csproj`
 - `InitialWindowWidth`, `InitialWindowHeight`, `InitialWindowX`, `InitialWindowY`: initial window size and position in pixels applied after connect on Windows
+- `GracefulShutdown`: requests graceful shutdown via the `shutdown` RPC on `DisposeAsync` before falling back to process termination (default `true`)
+- `ShutdownTimeout`: maximum time `DisposeAsync` waits for graceful exit before forcibly killing the child process (default 5 seconds; `TimeSpan.Zero` kills immediately)
 
 ## Connect to an already-running process
 
@@ -110,7 +112,7 @@ Behavior and limits:
 
 ## Reuse a session across tests (opt-in)
 
-The default lifetime is **launch then exit**. Each `Application.LaunchAsync` call starts a new process, and `GraftSession.DisposeAsync` finalizes any timeline artifacts, closes the pipe, kills the child process, and disposes it. Do not change this default unless your suite explicitly opts in to sharing one process across tests.
+The default lifetime is **launch then exit**. Each `Application.LaunchAsync` call starts a new process, and `GraftSession.DisposeAsync` finalizes any timeline artifacts, requests graceful shutdown when enabled, closes the pipe, waits up to `ShutdownTimeout` before killing the child process if still running, and disposes it. Do not change this default unless your suite explicitly opts in to sharing one process across tests.
 
 To reuse one process across an xUnit collection, reference `Graft.TestUtilities` alongside `Graft.Core`, subclass `GraftAppFixture`, and declare the collection in the **test assembly** (`CollectionDefinitionAttribute` is sealed and is not inherited):
 

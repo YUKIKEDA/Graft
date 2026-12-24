@@ -663,6 +663,8 @@ internal sealed partial class AgentPipeServer
                         return Ok(request.Id);
                     }
                 ),
+            [ProtocolMethods.Shutdown] = (server, request) =>
+                Call(request, server.Backend?.WindowCatalog, windowsMissing, catalog => catalog.RequestShutdown(), MapAllFailed),
         };
     }
 

@@ -18,6 +18,11 @@ public sealed class LaunchOptions
     public static TimeSpan DefaultTimeout { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// Gets the default graceful shutdown timeout (5 seconds).
+    /// </summary>
+    public static TimeSpan DefaultShutdownTimeout { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Gets the path to an executable or <c>.csproj</c> to launch.
     /// </summary>
     /// <remarks>
@@ -40,6 +45,22 @@ public sealed class LaunchOptions
     /// Gets the overall process-start + connect + handshake budget.
     /// </summary>
     public TimeSpan Timeout { get; init; } = DefaultTimeout;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="GraftSession.DisposeAsync"/> requests graceful shutdown before falling back to process termination.
+    /// </summary>
+    /// <remarks>
+    /// Default is <see langword="true"/>. Set to <see langword="false"/> to skip graceful shutdown and terminate immediately on dispose.
+    /// </remarks>
+    public bool GracefulShutdown { get; init; } = true;
+
+    /// <summary>
+    /// Gets the maximum duration <see cref="GraftSession.DisposeAsync"/> waits for the app under test to exit gracefully before forcibly killing it.
+    /// </summary>
+    /// <remarks>
+    /// Default is <see cref="DefaultShutdownTimeout"/> (5 seconds). Set to <see cref="TimeSpan.Zero"/> to skip graceful shutdown and terminate immediately.
+    /// </remarks>
+    public TimeSpan ShutdownTimeout { get; init; } = DefaultShutdownTimeout;
 
     /// <summary>
     /// Gets the MSBuild configuration used when <see cref="AppPath"/> is a csproj.

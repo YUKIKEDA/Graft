@@ -364,6 +364,14 @@
           "exclusiveMinimum": 0,
           "maximum": 4294967.294
         },
+        "gracefulShutdown": {
+          "type": "boolean"
+        },
+        "shutdownTimeoutSeconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 4294967.294
+        },
         "workingDirectory": {
           "type": "string",
           "minLength": 1

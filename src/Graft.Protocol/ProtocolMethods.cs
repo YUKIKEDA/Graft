@@ -301,4 +301,9 @@ public static class ProtocolMethods
     /// Resets the app's registered <c>GraftClock</c> back to live system time.
     /// </summary>
     public const string ResetClock = "resetClock";
+
+    /// <summary>
+    /// Requests a graceful shutdown of the app under test by scheduling open windows to close on the UI thread.
+    /// </summary>
+    public const string Shutdown = "shutdown";
 }
