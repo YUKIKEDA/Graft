@@ -24,7 +24,8 @@ internal static class McpScreenshotAnnotationHelper
         string format,
         string outputPath,
         string? sidecarPath,
-        double? dpi = null
+        double? dpi = null,
+        ScreenshotThemeSpec? theme = null
     )
     {
         if (paddingPx is < 0)
@@ -44,6 +45,8 @@ internal static class McpScreenshotAnnotationHelper
                 string.Create(CultureInfo.InvariantCulture, $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
             );
         }
+
+        _ = DocsScenarioAnnotationWriter.ValidateAndConvertTheme(theme);
 
         List<ScreenshotAnnotationSpec>? specs = null;
         if (annotations is { Count: > 0 })
@@ -66,7 +69,11 @@ internal static class McpScreenshotAnnotationHelper
                     Step: entry.Step,
                     Spotlight: entry.Spotlight,
                     Mode: entry.Mode
-                );
+                )
+                {
+                    CalloutStyle = entry.CalloutStyle,
+                    Style = entry.Style,
+                };
                 _ = DocsScenarioAnnotationWriter.ValidateEntryFields(fieldSpec, i);
 
                 if (string.Equals(entry.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
@@ -91,7 +98,10 @@ internal static class McpScreenshotAnnotationHelper
             SidecarPath: sidecarPath,
             Annotations: specs,
             Dpi: dpi
-        );
+        )
+        {
+            Theme = theme,
+        };
         var (captureOptions, targetIds) = ScenarioRunner.BuildScreenshotCaptureOptions(operation);
         _ = DocsScenarioAnnotationWriter.CompileAnnotations(operation.Annotations, targetIds);
         return (captureOptions, operation, targetIds);

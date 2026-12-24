@@ -376,6 +376,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="sidecarPath">Optional path for the versioned (<c>v: 1</c>) sidecar JSON file inside allowed roots.</param>
     /// <param name="annotations">Optional declarative annotations to render.</param>
     /// <param name="dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
+    /// <param name="theme">Optional visual theme overrides for SVG, baked PNG, and sidecar outputs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result with pixel dimensions, DPI, bounds, and written paths.</returns>
     [McpServerTool(Name = "graft_screenshot")]
@@ -393,6 +394,7 @@ public sealed partial class GraftAtomicTools
         [Description("Optional path for the v:1 sidecar JSON file inside the allowed roots.")] string? sidecarPath = null,
         [Description("Optional array of annotation specs (highlight, callout, badge, arrow, redact).")] McpScreenshotAnnotation[]? annotations = null,
         [Description("Optional fixed capture DPI override (24.0-960.0), applied to both axes.")] double? dpi = null,
+        [Description("Optional visual theme overrides for SVG, baked PNG, and sidecar outputs.")] ScreenshotThemeSpec? theme = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -421,7 +423,8 @@ public sealed partial class GraftAtomicTools
                     resolvedFormat,
                     dest,
                     resolvedSidecar,
-                    dpi
+                    dpi,
+                    theme
                 );
                 var hasOptions =
                     captureOptions.PaddingPx is not null
