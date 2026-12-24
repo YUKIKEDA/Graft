@@ -595,6 +595,9 @@ GitHub Actions:
 | Q167 | `GraftSession.DisposeAsync()` で正常終了を試みるため、追加ワイヤメソッド `shutdown`（`EmptyParams`、`ProtocolVersion.Current == 1`、`IWindowCatalog` の既定実装付き `RequestShutdown`）を追加し、非ブロッキングな `BeginInvoke` で開いている全 WPF `Window` の `Close()` を予約する。これにより `.exe` 起動と `dotnet run` `.csproj` 起動の双方で終了ハンドラが走る。`LaunchOptions.GracefulShutdown`（既定 `true`）と `LaunchOptions.ShutdownTimeout`（既定 `5s`、`TimeSpan.Zero` で即座に強制終了）を追加し、Scenario の `launch`（`gracefulShutdown`、`shutdownTimeoutSeconds`）と MCP の `graft_launch` に公開する。`shutdown` RPC が失敗または利用不可なら `_process.CloseMainWindow()` へフォールバックし、残りの `ShutdownTimeout` だけ終了を待ってから `TryKill(_process)` へフォールバックする。Issue #388。14節を参照。 |
 | Q168 | `WpfVisualTreeWalker.ResolveName` を `ButtonBase`（および Q169 のヘッダー付きコントロール・項目コンテナ）向けに拡張する。優先順は `AutomationProperties.Name`、直接の文字列または `AccessText` の内容・ヘッダー、可視な子 `TextBlock`/`AccessText` テキスト（非表示ビジュアルと `PasswordBox` を除外）、アイコンのみの `ButtonBase` 限定の静的 `element.ToolTip` テキスト（文字列または `ToolTip.Content`。生の CLR 型名と `PasswordBox` は除外）、`element.Name` の順とする。`ProtocolVersion.Current` は `1` のまま。Issue #389。14節を参照。 |
 | Q169 | 共通の可視テキスト抽出ヘルパーを `WpfElementChooser.ResolveItemDisplayName`、`WpfElementChooser.ResolveTabItemKey`、`WpfTreeSelector.FindTreeItem`、`WpfVisualTreeWalker.ResolveName`（項目コンテナのみ）で共有する。優先順は `AutomationProperties.Name`、直接の文字列または `AccessText` の内容・ヘッダー、`ItemsControl.DisplayMemberPath`、実現済みコンテナのビジュアルツリー内の可視 `TextBlock`/`AccessText`（循環防止、深さ・ノード上限、非表示除外、`PasswordBox` 除外付き）、`item as string` またはオーバーライド済みのみの `ToString()` とする。`WpfTreeSelector` は `AutomationId` 優先の一致を維持し、未一致時のみ表示テキストへフォールバックする（同点は `GraftErrorCodes.ElementAmbiguous`）。`ProtocolVersion.Current` は `1` のまま。Issue #390。14節を参照。 |
+| Q170 | Scenario JSON のルートに任意の `waitOptions`（`{ actionTimeoutMs?, expectTimeoutMs?, pollIntervalMs? }`、正の 32 ビット整数。`ScenarioDocument.WaitOptions` は `ScenarioWaitOptions?`、`McpPathPolicy.CanonicalizeScenario` で保持）を追加し、`ScenarioRunOptions.WaitOptions` と `TimedScenarioOperation` によるステップ単位の `timeoutMs` を待機・検証・要素操作ステップへ導入する（`WaitForStableOperation.TimeoutMs`、`LaunchOperation.Timeout`、`WaitForTransientOperation.{AppearTimeoutMs, DisappearTimeoutMs}` は維持し、`launch`、`waitForTransient`、`group`、待機のない即時セッション操作には付けない）。優先順位はステップ `timeoutMs` > `ScenarioRunOptions.WaitOptions` > Scenario JSON ルート `waitOptions` > `WaitOptions` 既定値とする。Core に `ElementQuery.WithWaitOptions(WaitOptions)`、`ElementQuery.WithTimeout(TimeSpan)`、既存互換の `GraftSession.WaitForWindowAsync(TimeSpan timeout, ...)` / `WaitForWindowClosedAsync(TimeSpan timeout, ...)` を追加する。固定時間の `sleep` / `delay` ステップは追加しない。`ScenarioDocument.CurrentVersion` と `ProtocolVersion.Current` は `1` のまま。Issue #399。15節を参照。 |
+| Q171 | Q145 を拡張し、`Selector` の `has`、`hasText`、`child`、`descendant`（`Has`/`HasText` から `[JsonIgnore]` を外し、`Selector.Child`、`Selector.Descendant`、`Selector.MaxNestingDepth = 8`、`ElementQuery.Descendant` を追加。同一オブジェクト上の `child` と `descendant` は排他）を Scenario JSON の `$defs.target` と MCP の `target`（およびドラッグ先 `to`）で受け付ける。ワイヤの `SelectorQuery` は平坦なまま維持し（Q144）、スクリーンショット注釈対象はワイヤ専用とする（`$defs.wireTarget` / `ScreenshotTargetRegistry.Validate`）。併せて仮想化 `DataGrid` のテキスト条件行指定として、`selectRow` に `DataGridRowMatchModes`（`"exact"` 既定、`"contains"`、序数一致）を、`getCellText`・`setCellValue`・`selectCell`・`expectCellText` に `row` と排他の `rowWhere`（`DataGridRowWhereParams`: `columnKey`、`value`、`match?`）を Protocol、`IDataGridOperator` / `IElementCellAccessor` の既定実装付きメソッド、共通の `WpfDataGridCells.ResolveRowByCondition`、`Graft.Core`（`DataGridRowCondition`）、Scenario JSON、MCP へ追加する（`ListView` の `rowWhere` は `action.failed`）。`ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` は `1` のまま。Issue #400。15節を参照。 |
+| Q172 | `drag` と `dragHuman` を後方互換で拡張する（`ProtocolVersion.Current == 1`、`ScenarioDocument.CurrentVersion == 1`）。`MouseButtons.Middle = "middle"`（`clickHuman` にも揃える）、`DragPointOrigins`（`"center"` 既定、`"topLeft"`、`"ratio"`）、宛先省略による同一要素内ドラッグ（`to` / `toAutomationId` 省略）、`fromOffsetX`/`fromOffsetY`/`toOffsetX`/`toOffsetY`（`"ratio"` は `[0.0, 1.0]` で `1.0` を最後の内側ピクセルへクランプし、可視ビューポートを検査）、任意の修飾キー `modifiers`（`"Control"`/`"Ctrl"` を `"Control"` へ正規化、`"Shift"`、`"Alt"`、`KeyChordParser.NormalizeModifiers`）を追加する。`InputInjector.DragCore` と `DragHumanCore` は `finally` でマウスボタン解放と修飾キー逆順解放をベストエフォートで保証する。`IElementInvoker` の既定実装付きメソッド、`DragOptions` と曖昧さのない `ElementQuery` / `AgentConnection` オーバーロード、Scenario JSON、MCP（`graft_drag`、`graft_drag_human`、`graft_click_human`）へ公開する。Issue #401。15節を参照。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 
@@ -1283,3 +1286,239 @@ public static class WpfDialogHooks
 3. [#388](https://github.com/YUKIKEDA/Graft/issues/388): ワイヤメソッド `shutdown`、`LaunchOptions.GracefulShutdown` / `ShutdownTimeout`、Scenario の `launch` フィールド、MCP の `graft_launch` パラメータ、`CloseMainWindow` と `TryKill` フォールバック付き `GraftSession.DisposeAsync()` の追加。
 4. [#389](https://github.com/YUKIKEDA/Graft/issues/389): `WpfVisualTreeWalker.ResolveName` における `ButtonBase` の可視子 `TextBlock`/`AccessText` テキスト抽出と、アイコンのみボタン向けの静的 `ToolTip` フォールバックの追加。
 5. [#390](https://github.com/YUKIKEDA/Graft/issues/390): `ComboBox`、`ListBox`、`ListView`、`TabControl`、`TreeView`、`getTree` 項目コンテナ間での共通可視テキスト抽出（`DisplayMemberPath`、`DataTemplate` ビジュアル、オーバーライド済みのみの `ToString()`）の追加。
+
+## 15. タイムアウト上書き、セレクタ絞り込み、DataGrid rowWhere、拡張ドラッグの契約
+
+本節では、3 件の操作性改善に関する公開 API、Scenario JSON スキーマ、追加ワイヤ契約、検証規則、WPF 実行仕様を定める。対象は条件ベースのタイムアウト上書き（#399）、シナリオ・MCP のセレクタ絞り込みと仮想化 `DataGrid` の `rowWhere` 指定（#400）、右・中ボタンドラッグおよび同一要素内 DIP・比率ドラッグと修飾キー対応（#401）である。いずれの追加でも `ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` は `1` のままとする。
+
+### シナリオおよび Core のタイムアウト上書き（#399）
+
+**固定時間スリープの禁止**
+
+Graft は Scenario JSON、`Graft.Core`、MCP のいずれにも固定時間の `sleep` / `delay` ステップを追加しない。本契約のタイムアウトはすべて条件付きの待機またはポーリングの上限時間である。
+
+**Scenario JSON ルートの `waitOptions` と優先順位**
+
+- `docs/scenario.schema.json` と `ScenarioJson.AllowedRootProperties` に任意のルートプロパティ `waitOptions` を追加する。
+- `waitOptions` は追加プロパティを許さない JSON オブジェクト（`additionalProperties: false`）とし、任意の正の 32 ビット整数フィールド（`1`〜`int.MaxValue`）を受け取る。
+  - `actionTimeoutMs`: 操作前待機の既定上限（ミリ秒）。
+  - `expectTimeoutMs`: 待機および Expect ポーリングの既定上限（ミリ秒）。
+  - `pollIntervalMs`: ツリーポーリング間隔（ミリ秒）。
+- パース結果を表す `public sealed record ScenarioWaitOptions(TimeSpan? ActionTimeout = null, TimeSpan? ExpectTimeout = null, TimeSpan? PollInterval = null)` を `Graft.Core.Scenario` に追加し、`ScenarioDocument` に `public ScenarioWaitOptions? WaitOptions { get; init; }` を設ける。
+- `McpPathPolicy.CanonicalizeScenario`（`src/Graft.McpServer/Security/McpPathPolicy.cs`）が `ScenarioDocument` を複製するとき、`WaitOptions` を引き継ぐ。
+- `ScenarioRunOptions`（`src/Graft.Core/Scenario/ScenarioRunOptions.cs`）に `public WaitOptions? WaitOptions { get; init; }` を追加する。
+- `ScenarioRunner` は `LaunchOperation` の完了直後に、解決済みの `WaitOptions` を `holder.Session.WaitOptions` へ設定する。
+- 優先順位（高い順）:
+  1. ステップ単位の `timeoutMs`（または既存のステップ専用上限: `launch.timeoutSeconds`、`waitForTransient.appearTimeoutMs`、`waitForTransient.disappearTimeoutMs`、`waitForStable.timeoutMs`）。
+  2. 非 null の `ScenarioRunOptions.WaitOptions`（呼び出し側の実行時上書き。`ScenarioRunOptions.AppPath` や `ScenarioRunOptions.Environment` と同じ方針）。Scenario JSON ルートの `waitOptions` をオブジェクト単位で丸ごと置き換え、`GraftSession.WaitOptions` や `ElementQuery.WithWaitOptions(WaitOptions)` と同じく、`WaitOptions` 既存の `<= TimeSpan.Zero` フォールバック挙動（`ResolvedActionTimeout`、`ResolvedExpectTimeout`、`ResolvedPollInterval`）を維持する。
+  3. Scenario JSON ルートの `waitOptions`（非 null の項目だけ対応する `WaitOptions` 既定値を上書きし、省略項目は `WaitOptions` 既定値を使う）。
+  4. `WaitOptions` の既定値（`ActionTimeout = 5s`、`ExpectTimeout = 10s`、`PollInterval = 100ms`）。
+
+**シナリオ操作ごとの `timeoutMs`**
+
+- `public abstract record TimedScenarioOperation(string Action) : ScenarioOperation(Action)` を追加し、init 専用の `public int? TimeoutMs { get; init; }` を定義する。`timeoutMs` を受け取る全リーフ操作は `TimedScenarioOperation` を継承する。ただし `WaitForStableOperation` はすでに位置引数 `int? TimeoutMs = null` を持つため、`CS0108` のメンバー隠蔽を避けて `ScenarioOperation` の直接派生のままとする。この構造により既存の位置レコードコンストラクタ互換を保ちつつ、待機しないステップへ `TimeoutMs` を設定できない型設計とする。
+- `ScenarioJson.AllowedStepProperties` と `docs/scenario.schema.json` で任意の `timeoutMs`（正の 32 ビット整数 `1`〜`int.MaxValue`）を許可するステップは次のとおり。
+  - 待機ステップ: `waitFor`、`waitForStable`（既存）、`waitForWindow`、`waitForWindowClosed`、`invokeOpeningWindow`（操作前待機と新規ウィンドウ出現待機の双方へ適用）。
+  - Expect ステップ: `expectName`、`expectNameContains`、`expectNameMatches`、`expectSelected`、`expectExpanded`、`expectChecked`、`expectEnabled`、`expectVisible`、`expectFocused`、`expectValue`、`expectToolTip`、`expectGone`、`expectCount`、`expectCellText`、`expectScreenshot`（要素ターゲット指定時の出現待機へ適用。ウィンドウ全体指定時はポーリングなしで受理）。
+  - 要素操作ステップ: `invoke`、`rightClick`、`doubleClick`、`hover`、`drag`、`clickAt`、`wheel`、`moveHuman`、`clickHuman`、`doubleClickHuman`、`dragHuman`、`wheelHuman`、`setValue`、`toggle`、`sendKeys`、`typeHuman`、`pressKeys`、`paste`、`screenshot`（要素クリップ指定時の出現待機へ適用。ウィンドウ全体指定時はポーリングなしで受理）、`scrollIntoView`、`select`、`selectMany`、`selectMenu`、`selectTree`、`expand`、`collapse`、`highlight`、`dropFiles`、`getCellText`、`setCellValue`、`selectCell`、`selectRow`、`clickColumnHeader`、`addRow`、`deleteSelectedRows`。
+- `timeoutMs` を許可しないステップは次のとおり。
+  - `launch`（`timeoutSeconds` と `shutdownTimeoutSeconds` を使用）。
+  - `waitForTransient`（フェーズ別の `appearTimeoutMs` と `disappearTimeoutMs` を使用）。
+  - `group`（論理グループコンテナのみ。タイムアウト上限はリーフステップ側で明示する）。
+  - 待機のない即時セッション操作: `clearHighlight`、`expectNoBindingErrors`、`listWindows`、`switchWindow`、`resizeWindow`、`moveWindow`、`setWindowState`、`activateWindow`（#387）、`armOpenFile`、`armOpenFileCancel`、`armSaveFile`、`armSaveFileCancel`、`armOpenFolder`、`armOpenFolderCancel`、`armMessageBox`、`setFixedTime`、`advanceTime`。
+- 除外ステップに `timeoutMs` が指定された場合は、`ScenarioJson`（`GraftErrorCodes.ActionFailed`）および `docs/scenario.schema.json` で未知プロパティとして拒否する。コードから直接組み立てた `ScenarioDocument` でも、`ScenarioRunner` が非 null の `ScenarioWaitOptions` 項目で `<= TimeSpan.Zero` または `> TimeSpan.FromMilliseconds(int.MaxValue)` の値と、`TimeoutMs <= 0` の値を `GraftException(GraftErrorCodes.ActionFailed, ...)` で弾く。一方、`ScenarioRunOptions.WaitOptions` は非正の `TimeSpan` 項目で投げず、`WaitOptions` 既存の `<= TimeSpan.Zero` フォールバック挙動（`ResolvedActionTimeout`、`ResolvedExpectTimeout`、`ResolvedPollInterval`）を保つ。
+- `McpPathPolicy.CanonicalizeOperations` は `with` 式で操作を複製するため、書き換え対象ステップ（`screenshot`、`expectScreenshot`、`dropFiles`）の `TimeoutMs` は自動で保持される。
+
+**Core の C# API と MCP**
+
+- `SessionContext`（`src/Graft.Core/SessionContext.cs`）に、セッション共有コンポーネントをそのまま引き継ぎつつ `WaitOptions` だけを差し替える内部メソッド `WithWaitOptions(WaitOptions waitOptions)` を追加する。
+- `ElementQuery`（`src/Graft.Core/ElementQuery.cs`）に、`_selector` と `_relativeSteps` を保持した新しいインスタンスを返す 2 つのメソッドを追加する。
+  - `public ElementQuery WithWaitOptions(WaitOptions waitOptions)`: `waitOptions` が null なら `ArgumentNullException` を投げ、指定の `WaitOptions` を適用した新しい `ElementQuery` を返す。`WaitOptions` 既存の `<= TimeSpan.Zero` フォールバック挙動（`ResolvedActionTimeout`、`ResolvedExpectTimeout`、`ResolvedPollInterval`）をそのまま維持する。
+  - `public ElementQuery WithTimeout(TimeSpan timeout)`: `timeout > TimeSpan.Zero && timeout <= AgentConnection.MaxTimeout` を検証し（範囲外は `ArgumentOutOfRangeException`）、現在の `PollInterval`、`RequireStable`、`RequireUnoccluded`、`StableFrames`、`StabilitySampleInterval`、`StabilityTolerance` を保ったまま `ActionTimeout` と `ExpectTimeout` の両方を `timeout` に置き換えた `ElementQuery` を返す。
+- 既存の `GraftSession.WaitForWindowAsync` と `GraftSession.WaitForWindowClosedAsync` のシグネチャはバイナリ・ソース互換のため維持し、必須の `TimeSpan timeout` を第 1 引数に置くオーバーロードを追加する。
+  - `public Task<WindowInfo> WaitForWindowAsync(TimeSpan timeout, string? title = null, string? automationId = null, bool switchTo = true, CancellationToken cancellationToken = default)`
+  - `public Task WaitForWindowClosedAsync(TimeSpan timeout, string? title = null, string? automationId = null, CancellationToken cancellationToken = default)`
+  - `timeout > TimeSpan.Zero && timeout <= AgentConnection.MaxTimeout` を検証し、範囲外は `ArgumentOutOfRangeException` を投げる。必須の `TimeSpan` を先頭に置くことで、`WaitForWindowAsync(title: "Dialog")` のような既存呼び出しでの C# オーバーロード解決の曖昧さを防ぎつつ、`WaitForWindowAsync(TimeSpan.FromSeconds(20), title: "Dialog")` と `WaitForWindowAsync(title: "Dialog", timeout: TimeSpan.FromSeconds(20))` の双方をそのまま書ける。
+- MCP の `graft_run_scenario`（`src/Graft.McpServer/Tools/GraftRunScenarioTool.cs`）は、`ScenarioJson` と `ScenarioRunner` を通じてルート `waitOptions` とステップ `timeoutMs` を自動で反映する。
+
+### シナリオ・MCP のセレクタ絞り込みと仮想化 DataGrid の rowWhere（#400）
+
+**パート A: シナリオ JSON と MCP における汎用セレクタ絞り込み**
+
+- `ProtocolVersion.Current` は `1` のままとし、ワイヤ上の `SelectorQuery` / `ElementTargetParams` は平坦な構造を維持する（Q144）。Core が `getTree` 上で絞り込み・階層解決を行い、一致したノードを `ElementQuery.TargetFor` と `ElementQuery.ResolveDragDestination` で平坦なワイヤフィールドへ変換する。
+- `Selector`（`src/Graft.Core/Selectors/Selector.cs`）を次のように拡張する。
+  - `Has`（`Selector?`）と `HasText`（`string?`）から `[JsonIgnore]` を外す。
+  - `public Selector? Child { get; init; }`（直接の子要素への絞り込み。`ElementQuery.Child` と同じ意味）を追加する。
+  - `public Selector? Descendant { get; init; }`（一致した要素の配下にある真の子孫への絞り込み。`ListBoxItem` や `DataGridRow` と内部コントロールの間に `Border`、`ContentPresenter`、`Grid` が挟まる WPF テンプレートに対応する）を追加する。
+  - `public const int MaxNestingDepth = 8;` を追加する。
+  - `internal bool HasFilter => Has is not null || HasText is not null || Child is not null || Descendant is not null;` へ更新し、`WithNth` と `Filter` でも `Child` と `Descendant` を保持する。
+- `ElementQuery` に `public ElementQuery Descendant(Selector selector)` を追加する（`DescendantStep(Selector)` と `FailureReportRelativeStep` の `kind: "descendant"` を含む）。
+- `FailureReportSelector`（`src/Graft.Core/Diagnostics/FailureReportSelector.cs`）に任意の `Child`（`[JsonPropertyName("child")]`）と `Descendant`（`[JsonPropertyName("descendant")]`）を追加し、`FromSelector` / `ToSelector` で写像する。
+- `TreeSelector`（`src/Graft.Core/Selectors/TreeSelector.cs`）の検証と評価規則は次のとおり。
+  - トップレベル、`Has`、Scenario JSON、MCP で指定する各 `Selector` ノードは、`SelectorScoring` で `SelectorWeights.Threshold` に到達できるよう、基本一致条件（`AutomationId`、`Name`、`ControlType`、`NearAutomationId`）を少なくとも 1 つ必要とする（C# の `ElementQuery.Child` 向け `ValidateRelativeSelector` は引き続き `Nth` のみも許可する）。
+  - 非 null の `HasText` は空文字・空白のみを禁止し、自身または子孫の `Name` か `Value` に対する序数部分一致で判定する。
+  - 同一の `Selector` オブジェクト上で `Child` と `Descendant` を同時に指定できない。両方指定された場合、Core / MCP は `GraftErrorCodes.SelectorInvalid`、`ScenarioJson` は `GraftErrorCodes.ActionFailed` で拒否する。
+  - `Has`、`Child`、`Descendant` をまたぐ総入れ子深さは `Selector.MaxNestingDepth`（`8`。ルートが深さ `0`、1 段潜るごとに `+1`）を上限とする。`8` を超える場合は Core / MCP で `GraftErrorCodes.SelectorInvalid`、`ScenarioJson` で `GraftErrorCodes.ActionFailed` とする。
+  - `Selector` の評価順は次のとおり。外側の基本条件・`Has`・`HasText`・`Nth` を評価して候補親集合 `parents` を求め、`Child` があれば `ResolveChildren` で直接の子へ絞り込み、`Descendant` があれば `parent.Children` サブツリー（`parent` 自身は除外）に対して `FindBestTies` で真の子孫へ絞り込む。入れ子になった `Child`/`Descendant` も再帰的に適用し、結果はツリー順で重複排除する。
+  - `SelectorHealer.TryGetAutoHeal` は `failedSelector.HasFilter` が `true` のとき引き続き `false` を返し、関係条件を勝手に緩めない。
+- スクリーンショット注釈の境界:
+  - 同一フレーム計測用の `screenshot.targets` は平坦な `SelectorQuery` としてワイヤ送信されるため、`ScreenshotTargetRegistry.Validate`（`src/Graft.Core/Scenario/ScreenshotTargetRegistry.cs`）は引き続き `selector.HasFilter`（`Has`、`HasText`、`Child`、`Descendant` のすべて）を拒否する。
+  - `screenshot` / `expectScreenshot` のクリップ対象（トップレベルの `target`）は Core 側で `getTree` 解決してから平坦なワイヤクエリを送るため、絞り込み付き `Selector` をそのまま使える。
+- Scenario JSON（`docs/scenario.schema.json`、`ScenarioJson`、`ScenarioSchemaSyncTests`）:
+  - `$defs.target` を非 `[JsonIgnore]` な `Selector` の全 9 プロパティ（`automationId`、`name`、`controlType`、`nearAutomationId`、`nth`、`has`、`hasText`、`child`、`descendant`）へ拡張し、`has`・`child`・`descendant` は `#/$defs/target` を参照させ、`not: { required: ["child", "descendant"] }` を加える。これにより `ScenarioSchemaSyncTests.ParserAllowlists_MatchSchema` との一致を保つ。
+  - 平坦な 5 フィールドだけの `$defs.wireTarget` を追加し、`screenshot.annotations[]` の `target`・`from`・`to` から参照する。`ScenarioJson.CompileScreenshotAnnotation` と `McpScreenshotAnnotationHelper` でも注釈内の絞り込みセレクタを拒否する。
+- MCP（`Graft.McpServer`）:
+  - `ModelContextProtocol` 2.2.0（`McpServerTool.Create`）は再帰的な `Selector` 型を妥当な JSON Pointer `$ref` 付きスキーマへ出力することを確認済みである。既存の `Selector? target` / `Selector? to` シグネチャのまま、各原子的 MCP ツールで `has`、`hasText`、`child`、`descendant` が有効になる。
+  - `McpSelectors.RequireObject`（`src/Graft.McpServer/Tools/McpSelectors.cs`）で `Has`、`HasText`、`Child`、`Descendant`、`child` と `descendant` の排他、非空白 `HasText`、`Selector.MaxNestingDepth` を再帰検証し（違反時は `GraftErrorCodes.SelectorInvalid`）、`McpSelectors.ToSummary` にも設定済みフィールドを含める。
+  - `McpSelectorsTests.Selector_JsonSerialization_OmitsCoreOnlyFilters` は Q171 のシリアライズ仕様を検証するテストへ更新し、ワイヤ用 `SelectorQuery` が平坦なまま残ることも確認する。
+
+**パート B: 仮想化 `DataGrid` のテキスト条件による行指定**
+
+- `Graft.Protocol` に `DataGridRowMatchModes` を追加する。
+  - `public const string Exact = "exact";`（既定。`StringComparison.Ordinal` の完全一致）。
+  - `public const string Contains = "contains";`（`StringComparison.Ordinal` の部分一致）。
+  - `public static IReadOnlyList<string> All { get; }` と `public static bool IsValid(string? value)` を設ける。
+  - `value` は `"exact"` では空文字 `""` を許容し、`"contains"` では空でない文字列（`value.Length > 0`）を必須とする。
+- 追加ワイヤ DTO（`ProtocolVersion.Current` は `1` のまま）:
+  - `DataGridRowWhereParams`（`Graft.Protocol.Messages`）を追加する（`[JsonPropertyName("columnKey")] string? ColumnKey`、`[JsonPropertyName("value")] string? Value`、`[JsonPropertyName("match")] string? Match`）。
+  - `SelectRowParams`（`src/Graft.Protocol/Messages/SelectRowParams.cs`）に任意の `[JsonPropertyName("match")] public string? Match { get; init; }` を追加する。
+  - `CellParams`（`src/Graft.Protocol/Messages/CellParams.cs`、`getCellText`・`setCellValue`・`selectCell` で共有）に任意の `[JsonPropertyName("rowWhere")] public DataGridRowWhereParams? RowWhere { get; init; }` を追加する。
+- ワイヤ解析（`src/Graft.Instrumentation/Pipe/RequestParamsReader.cs`）:
+  - `ReadSelectRow`: 任意の `match`（既定 `"exact"`）を検証し、未知のモードまたは `"contains"` 時の空 `value` を `InvalidParamsException`（`GraftErrorCodes.SelectorInvalid`）で拒否する。
+  - `ReadCellCore`: `params.row` と `params.rowWhere` の排他（どちらか一方のみ必須。両方指定または両方省略は `InvalidParamsException` → `GraftErrorCodes.SelectorInvalid`）を検証する。`rowWhere` 指定時は非空白の `columnKey`、非 null の `value`（`"contains"` 時は非空）、妥当な `match` を確認する。`column` と `columnKey` の排他検証は従来どおりとする。
+- Instrumentation 契約（`#if GRAFT_TEST`）と後方互換:
+  - `Graft.Instrumentation.Actions` に `public sealed record DataGridRowCondition(string ColumnKey, string Value, string MatchMode = DataGridRowMatchModes.Exact)` を追加する。
+  - 既存のテストダブル（`tests/Graft.Instrumentation.Tests/Support/RecordingServices.cs` の `CellFake`、`GridFake`）を無修正でコンパイルできるよう、既定実装付きインタフェースメソッドを追加する。
+    - `IDataGridOperator.SelectRow(ElementSelector selector, string columnKey, string value, string matchMode)`（`"exact"` は既存の 3 引数 `SelectRow` へ委譲し、それ以外は `ElementActionException(GraftErrorCodes.ActionFailed, ...)` を投げる）。
+    - `IDataGridOperator.SelectCell(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey)`（既定では `ActionFailed` を投げる）。
+    - `IElementCellAccessor.GetCellText(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey)`（既定では `ActionFailed` を投げる）。
+    - `IElementCellAccessor.SetCellValue(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey, string value)`（既定では `ActionFailed` を投げる）。
+  - `AgentPipeDispatch.cs` で `selectRow` の `matchMode` と、`getCellText`・`setCellValue`・`selectCell` の `row` / `rowWhere` 分岐を接続する。
+- WPF の仮想化対応行解決（`Graft.Instrumentation.Wpf`）:
+  - `WpfDataGridCells.ResolveRowByCondition(DataGrid dataGrid, string columnKey, string value, string matchMode)` と `WpfDataGridCells.ReadCellDisplayText(DataGridColumn column, FrameworkElement content)` を抽出し、`WpfDataGridOperator`（`SelectRow`、`SelectCell`）と `WpfDataGridCellAccessor`（`GetCellText`、`SetCellValue`）で共有する。
+    1. `matchColumnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column: null, columnKey)` で対象列を解決する。
+    2. `0 .. dataGrid.Items.Count - 1` を走査し、`CollectionView.NewItemPlaceholder` をスキップする。
+    3. 各行をスクロール・実現し（`WpfElementScroller.ScrollListItem`、`dataGrid.ScrollIntoView(item, matchColumn)`、`UpdateLayout`、`WpfDispatch.Idle`）、`ReadCellDisplayText` で表示テキスト（`Text`・`CheckBox`・`ComboBox`・`Hyperlink`・`Template` 各列に対応）を読む。
+    4. `StringComparison.Ordinal` で比較する（`"exact"` は `Equals`、`"contains"` は `Contains`）。
+    5. 0 件なら `ElementActionException(GraftErrorCodes.ElementNotFound, ...)`、2 件以上なら `ElementActionException(GraftErrorCodes.ElementAmbiguous, ...)` を投げ、1 件のときだけ一意な行インデックスを返して後続の行・セル操作へ進む。
+  - `WpfDataGridCellAccessor.GetCellText` に `ListView`（`GridView`）かつ `rowWhere` が渡された場合は `ElementActionException(GraftErrorCodes.ActionFailed, "rowWhere requires a DataGrid (got ListView).")` を投げる。
+- Core の C# API（`Graft.Core`）:
+  - `namespace Graft.Core` に公開レコード `public sealed record DataGridRowCondition(string ColumnKey, string Value, string Match = DataGridRowMatchModes.Exact)` を追加し、Core 入口で検証する（空白 `ColumnKey` や `"contains"` 時の空 `Value` は `ArgumentException`、null の `rowWhere`/`Value` は `ArgumentNullException`、未知の `Match` は `ArgumentOutOfRangeException`）。
+  - 既存の `AgentConnection` / `ElementQuery` の DataGrid シグネチャはすべて維持し、次のオーバーロードを追加する。
+    - `SelectRowAsync(string columnKey, string value, string match, CancellationToken cancellationToken = default)`（および対応する `AgentConnection` オーバーロード）。
+    - `DataGridRowCondition rowWhere` と `int column` または `string columnKey` を受け取る `GetCellTextAsync`、`SetCellValueAsync`（`bool redact` の有無両方）、`SelectCellAsync`、`ExpectCellTextAsync`。
+  - `rowWhere` を使う `ElementQuery.ExpectCellTextAsync`（`src/Graft.Core/ElementQuery.DataGrid.cs`）のポーリングにおける再試行と即時失敗の区分は次のとおり。
+    - `ExpectTimeout` まで再試行するエラー（期限切れ時は `GraftErrorCodes.ActionTimeout`）: `GraftErrorCodes.ElementNotFound`。未検出ごとにキャッシュ済み `host = null` へ戻して再探索する。対象は、ホスト要素の未出現または再描画、`rowWhere` に一致する行の未出現（`ResolveRowByCondition` の 0 件）、未出現の `columnKey`、範囲外の `column` である。`WpfDataGridCells.ResolveColumnIndex` は後方互換と、データ到着後に列が生成される `AutoGenerateColumns` のため引き続き `GraftErrorCodes.ElementNotFound` を返し、Core 側でワイヤのエラー文字列照合は行わない。
+    - 即座に失敗させるエラー（ポーリングの catch で握り潰さず、`ex.Report is null` のときは `CreateFailureAsync` で失敗レポートを添付する）: `rowWhere` 経路の `getCellText` が返す `GraftErrorCodes.ActionFailed`、および `GraftErrorCodes.ElementAmbiguous`、`GraftErrorCodes.SelectorInvalid`、`GraftErrorCodes.ElementNotActionable`。`ActionFailed` を即時失敗とすることで、`ListView` への `rowWhere` 指定、`DataGrid` 以外の対象、非対応の `DataGridColumn` 派生型、`rowWhere` 未実装のバックエンドが `GraftErrorCodes.ActionTimeout` になるのを防ぐ。従来の行インデックス版 `ExpectCellTextAsync(int row, ...)` は既存の catch 挙動を維持する。
+    - タイムアウト時の不一致: セル読取に成功したうえで `ExpectTimeout` までテキストが異なる場合は、期待値と実測値を添えて `GraftErrorCodes.ExpectFailed` を投げる。
+- Scenario JSON（`v: 1`）と MCP（`Graft.McpServer`）:
+  - `docs/scenario.schema.json` に `$defs.rowWhere`（必須の非空文字列 `columnKey`、必須文字列 `value`、任意の `match` 列挙 `["exact", "contains"]`）を追加する。
+  - `selectRow` に任意の `match` を追加し、`SelectRowOperation` に `string Match = DataGridRowMatchModes.Exact` を足す。
+  - `getCellText`、`setCellValue`、`selectCell`、`expectCellText` に任意の `rowWhere` を追加し（スキーマの `oneOf`、`ScenarioJson`、`ScenarioRunner.ValidateOperationsCore` で `row` と `rowWhere` の排他を強制）、`GetCellTextOperation`、`SetCellValueOperation`、`SelectCellOperation`、`ExpectCellTextOperation` を `int? Row` と任意の `DataGridRowCondition? RowWhere = null` へ拡張する。
+  - `GraftAtomicTools.DataGrid.cs` を拡張する。
+    - `graft_select_row`: 任意の `string match = DataGridRowMatchModes.Exact` を追加する。
+    - `graft_get_cell_text`、`graft_set_cell_value`、`graft_select_cell`、`graft_expect_cell_text`: `row` を任意（`int? row = null`）にし、任意の `DataGridRowWhereParams? rowWhere = null` を追加する（`row` と `rowWhere` の排他違反は `GraftErrorCodes.SelectorInvalid`）。C# の省略可能引数規則を満たすため、必須の `string value`（`SetCellValue`）と `string text`（`ExpectCellText`）を `row` より前へ移し、`tests/Graft.McpServer.Tests/McpAtomicToolsErrorTests.cs` と `tests/Graft.McpServer.Tests/McpSecretRedactionTests.cs` の直接呼び出しを合わせて更新する。
+
+### 拡張ドラッグ: ボタン種別、同一要素内 DIP/比率座標、修飾キー（#401）
+
+**プロトコル型と追加ワイヤフィールド**
+
+- `ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` は `1` のままとする。
+- `MouseButtons`（`src/Graft.Protocol/MouseButtons.cs`）を拡張する。
+  - `public const string Middle = "middle";` を追加する。
+  - `public static IReadOnlyList<string> All { get; } = [Left, Right, Middle];` と `public static bool IsValid(string? value)` を追加する。
+  - `RequestParamsReader.ReadClickHuman`、`AgentConnection.ClickHumanAsync`、`ElementQuery.ClickHumanAsync`、`ScenarioJson.CompileClickHuman`、`docs/scenario.schema.json`、`ScenarioSchemaSyncTests`、`GraftAtomicTools.ClickHuman` の検証も揃え、`"middle"` が `clickHuman`、`drag`、`dragHuman` のすべてで一貫して使えるようにする。
+- `Graft.Protocol` に `DragPointOrigins` を追加する。
+  - `Center = "center"`（既定）、`TopLeft = "topLeft"`、`Ratio = "ratio"`、`All`、`IsValid(string?)`。
+- `src/Graft.Protocol/KeyChordParser.cs` に `KeyChordParser.NormalizeModifiers(IReadOnlyList<string>? modifiers)` を追加する。
+  - `null` または空リストには空リストを返す。
+  - `"Control"`、`"Ctrl"`（`"Control"` へ正規化する別名）、`"Shift"`、`"Alt"` を大文字小文字非区別で受理する。
+  - null / 空白要素、未知の修飾キー（Q135 で除外済みの `"Win"` や `"Meta"` を含む）、正規化後の重複（`["Ctrl", "Control"]` や `["Shift", "shift"]` など）には `ArgumentException` を投げる。
+- `DragParams`（`src/Graft.Protocol/Messages/DragParams.cs`）と `DragHumanParams`（`src/Graft.Protocol/Messages/DragHumanParams.cs`）に次の任意フィールドを追加する。
+  - `button`（`string?`）: `"left"`（既定）、`"right"`、`"middle"`。
+  - `modifiers`（`IReadOnlyList<string>?`）: 正規名または別名の修飾キー配列。
+  - `origin`（`string?`）: `"center"`（既定）、`"topLeft"`、`"ratio"`。
+  - `fromOffsetX`、`fromOffsetY`、`toOffsetX`、`toOffsetY`（`double?`）。
+- ワイヤ上の同一要素内ドラッグ: 宛先フィールド（`toAutomationId`、`toName`、`toControlType`、`toNearAutomationId`、`toNth`、`toRuntimeId`）をすべて任意とする。宛先フィールドが 1 つも指定されていない場合、エージェントは解決済みの開始要素をそのまま終了要素として扱う。基本の宛先条件（`toAutomationId`、`toName`、`toControlType`、`toNearAutomationId`）なしで `toNth` または `toRuntimeId` を指定した場合は `InvalidParamsException`（`GraftErrorCodes.SelectorInvalid`）を投げる。
+
+**座標検証と層ごとのエラー写像**
+
+- 指定されたすべての座標（`fromOffsetX`、`fromOffsetY`、`toOffsetX`、`toOffsetY`）は有限値（`double.IsFinite`）でなければならない。
+- `origin`（省略時は `"center"`）ごとの規則:
+  - `"center"`: 任意の部分集合を指定でき、省略された軸は要素のクリック可能点または可視中心からの DIP オフセット `0.0` とみなす。
+  - `"topLeft"`: `fromOffsetX` と `fromOffsetY` はどちらか一方を指定したら両方必須かつ `>= 0.0` とする（`toOffsetX` と `toOffsetY` も同じ）。片側の両方が省略された場合は、その要素の既定のクリック可能点または可視中心を使う。
+  - `"ratio"`: `fromOffsetX` と `fromOffsetY` はどちらか一方を指定したら両方必須かつ `[0.0, 1.0]` の閉区間内とする（`toOffsetX` と `toOffsetY` も同じ）。片側の両方が省略された場合は、その要素の既定のクリック可能点または可視中心を使う。
+- 層ごとのエラー写像:
+  - ワイヤ（`RequestParamsReader.ReadDrag` / `ReadDragHuman`）: 基本の宛先条件を欠く孤立 `toNth` および孤立 `toRuntimeId` は `InvalidParamsException`（`selector.invalid`）。不正な `button`・`modifiers`・`origin`、非有限または範囲外の座標、`topLeft`/`ratio` の片軸のみ指定は `ElementActionException(GraftErrorCodes.ActionFailed, ...)` とする（`ReadClickAt`・`ReadClickHuman` と統一）。
+  - Core（`ElementQuery` / `AgentConnection`）: `ArgumentException` または `ArgumentOutOfRangeException`。
+  - Scenario（`ScenarioJson` / `ScenarioRunner`）: `GraftException(GraftErrorCodes.ActionFailed, ...)`。
+  - MCP（`graft_drag` / `graft_drag_human` / `graft_click_human`）: `ToolResults.Error(GraftErrorCodes.ActionFailed, ...)`。
+
+**入力注入、確実なキー解放、WPF 座標変換**
+
+- `NativeMethods`（`src/Graft.Instrumentation/Input/NativeMethods.cs`）に `MouseEventFMiddleDown = 0x0020` と `MouseEventFMiddleUp = 0x0040` を追加する。
+- `KeyChordVirtualKeys`（`src/Graft.Instrumentation/Input/KeyChordVirtualKeys.cs`）に、`"Control"`→`VkControl`、`"Shift"`→`VkShift`、`"Alt"`→`VkMenu` へ変換する `ResolveModifiers(IReadOnlyList<string> modifiers)` を追加する。
+- `InputInjector`（`src/Graft.Instrumentation/Input/InputInjector.cs`）:
+  - `ResolveButtonFlags` に `MouseButtons.Middle` を追加する。
+  - `DragCore` と `DragHumanCore` を拡張し（既存の公開 `Drag` / `DragHuman` シグネチャは左ボタン・修飾キーなしとして委譲を維持）、手順 1 を `try` の外で実行したうえで、手順 2〜6 を単一の `try { ... } finally { ... }` ブロック内に収める。
+    1. カーソルを開始点へ移動する（`MoveTo` または開始軌道の `MoveHumanCore`）。
+    2. `try` 内で修飾キーの仮想キーを順に押下し、注入に成功した分だけ `pressedModCount` を進める。これにより後続の修飾キー押下やマウスボタン押下で `SendInput` が失敗しても、押下済み修飾キー数を保持したまま `finally` へ入る。
+    3. 指定マウスボタンを押下（`downFlag`）し、`buttonDownSent = true` とする。
+    4. 終了点へ移動する（`DragCore` の 30 ms 待機、または `DragHumanCore` の `holdMs` とイージング軌道）。
+    5. マウスボタンを解放（`upFlag`）し、`buttonDownSent = false` とする。
+    6. 修飾キーを逆順（LIFO）で解放し、注入に成功するたびに `pressedModCount` をデクリメントする（全件成功で `0` になる）。
+    7. `finally` で、`buttonDownSent` が `true` のままならマウスボタン解放をベストエフォートで送り、続けて残っている `pressedModCount` 分の修飾キー解放を逆順（`i = pressedModCount - 1` から `0` まで）でベストエフォート送信する。各解放呼び出しは個別の `try/catch` で囲み、元の例外や `Agent.ShutdownToken` によるキャンセルを覆い隠さない。
+- `IElementInvoker`（`src/Graft.Instrumentation/Actions/IElementInvoker.cs`）:
+  - `DragPointSpec(double X, double Y, string Origin = DragPointOrigins.Center)` と `DragActionOptions(string Button = MouseButtons.Left, IReadOnlyList<string>? Modifiers = null, DragPointSpec? FromPoint = null, DragPointSpec? ToPoint = null)`（`#if GRAFT_TEST`）を追加する。
+  - 既定実装付きメソッド `Drag(ElementSelector from, ElementSelector? to, DragActionOptions options)` と `DragHuman(ElementSelector from, ElementSelector? to, HumanMouseMotion motion, int moveDurationMs, int holdMs, DragActionOptions options)` を追加する。既定実装は通常の左ボタン・要素間ドラッグを既存の 2 引数 `Drag` / 5 引数 `DragHuman` へ委譲し、拡張オプション付き呼び出しでは `ElementActionException(GraftErrorCodes.ActionFailed, ...)` を投げる。これにより `RecordingElementInvoker`、`AsyncOnlyInvoker`、`SyncOnlyInvoker`、`FakeElementInvoker` は無修正のままコンパイル・通過する。
+- `WpfInputInjection`（`src/Graft.Instrumentation.Wpf/WpfInputInjection.cs`）と `WpfElementInvoker`:
+  - `to` が `null` の場合は解決済みの開始要素をそのまま終了要素（`toElement = fromElement`）とし、`EnsureVisibleViewportRect` を 1 回だけ実行した（`allowScroll: true`）うえで、開始点・終了点の双方を同じ可視矩形に対して計算する。
+  - `origin` ごとの座標計算:
+    - `"center"`: 既存の `ResolveClickScreenPoint(element, offsetX, offsetY)`（クリック可能点または可視中心 + DIP オフセット）を使う。
+    - `"topLeft"`: `element.ActualWidth > 0 && element.ActualHeight > 0` を要求し（空なら `GraftErrorCodes.ActionFailed`）、`new Point(x, y)` を `element.PointToScreen(...)` で変換し、`IsPointWithinVisibleRect(rootVisual, visibleRect, targetPoint)` で可視クリップ領域内であることを検証する（範囲外は `GraftErrorCodes.ElementNotActionable`）。
+    - `"ratio"`: `element.ActualWidth > 0 && element.ActualHeight > 0` を要求し、`localX = Math.Min(x * element.ActualWidth, Math.Max(0.0, element.ActualWidth - (1.0 / dpi.DpiScaleX)))`、`localY = Math.Min(y * element.ActualHeight, Math.Max(0.0, element.ActualHeight - (1.0 / dpi.DpiScaleY)))` を計算する。これにより内側の比率を正確に写像しつつ、`1.0` が要素外側の隣接 1 ピクセルへはみ出さず最後の内側物理ピクセルへ収まる。`element.PointToScreen(...)` 変換後に `IsPointWithinVisibleRect` を検証する（クリップ外は `GraftErrorCodes.ElementNotActionable`）。
+
+**Core・シナリオ・MCP の公開面**
+
+- `Graft.Core` に `DragOptions` を追加する。
+
+```csharp
+public sealed record DragOptions
+{
+    public static DragOptions Default { get; } = new();
+    public string Button { get; init; } = MouseButtons.Left;
+    public IReadOnlyList<string>? Modifiers { get; init; }
+    public string Origin { get; init; } = DragPointOrigins.Center;
+    public double? FromOffsetX { get; init; }
+    public double? FromOffsetY { get; init; }
+    public double? ToOffsetX { get; init; }
+    public double? ToOffsetY { get; init; }
+
+    public static DragOptions ByCenterOffset(double fromOffsetX, double fromOffsetY, double toOffsetX, double toOffsetY, string button = MouseButtons.Left, IReadOnlyList<string>? modifiers = null);
+    public static DragOptions ByTopLeft(double fromX, double fromY, double toX, double toY, string button = MouseButtons.Left, IReadOnlyList<string>? modifiers = null);
+    public static DragOptions ByRatio(double fromX, double fromY, double toX, double toY, string button = MouseButtons.Left, IReadOnlyList<string>? modifiers = null);
+}
+```
+
+- 既存の `AgentConnection` / `ElementQuery` の `DragAsync`・`DragHumanAsync` シグネチャはすべて維持し、曖昧さのないオーバーロードを追加する。
+  - 同一要素内ドラッグ:
+    - `ElementQuery.DragAsync(DragOptions options, CancellationToken cancellationToken = default)`
+    - `ElementQuery.DragHumanAsync(int durationMs, DragOptions? dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions? options = null, CancellationToken cancellationToken = default)`
+  - オプション付き要素間ドラッグ:
+    - `ElementQuery.DragAsync(string toAutomationId, DragOptions? options, CancellationToken cancellationToken = default)`
+    - `ElementQuery.DragAsync(Selector to, DragOptions? options, CancellationToken cancellationToken = default)`
+    - `ElementQuery.DragHumanAsync(string toAutomationId, int durationMs, DragOptions? dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions? options = null, CancellationToken cancellationToken = default)`
+    - `ElementQuery.DragHumanAsync(Selector to, int durationMs, DragOptions? dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions? options = null, CancellationToken cancellationToken = default)`
+  - 対応する `AgentConnection.DragAsync(SelectorQuery target, SelectorQuery? to, DragOptions? options, CancellationToken cancellationToken = default)` と `DragHumanAsync(SelectorQuery target, SelectorQuery? to, int durationMs, DragOptions? dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions? options = null, CancellationToken cancellationToken = default)`（および `AgentConnection.SelectorOverloads.cs` の `string` 短縮版）を追加する。
+- Scenario JSON（`docs/scenario.schema.json`、`ScenarioJson`、`ScenarioRunner`）:
+  - `drag` と `dragHuman` で `to` / `toAutomationId` を任意にし（指定時の排他は維持。両方省略時は開始要素を対象とする）、任意の `button`、`modifiers`、`origin`、`fromOffsetX`、`fromOffsetY`、`toOffsetX`、`toOffsetY` を追加する。
+  - `DragOperation` と `DragHumanOperation` を後方互換で拡張し（`Selector? To = null` と既定値付き任意パラメータ）、`ScenarioSchemaSyncTests` で `clickHuman`、`drag`、`dragHuman` の `button` 列挙が `MouseButtons.All` と一致することを検証する。
+- MCP（`GraftAtomicTools.Actions.cs`、`GraftAtomicTools.MouseHuman.cs`）:
+  - `graft_drag` と `graft_drag_human` で `toAutomationId` / `to` を任意にし（`McpSelectors.RequireSide` に並べて `McpSelectors.OptionalSide` を追加）、任意の `button`、`modifiers`、`origin`、`fromOffsetX`、`fromOffsetY`、`toOffsetX`、`toOffsetY` を公開する。
+  - `graft_click_human` も `"left"`・`"right"` に加えて `"middle"` を受け付ける。
+
+### 後続の実装 Issue
+
+1. [#399](https://github.com/YUKIKEDA/Graft/issues/399): Scenario JSON ルート `waitOptions`（`ScenarioWaitOptions`）、`ScenarioRunOptions.WaitOptions`、ステップ単位の `timeoutMs`（`TimedScenarioOperation`）、`ElementQuery.WithWaitOptions` / `WithTimeout`、`GraftSession.WaitForWindowAsync` / `WaitForWindowClosedAsync` タイムアウトオーバーロードの追加。
+2. [#400](https://github.com/YUKIKEDA/Graft/issues/400): Scenario JSON・MCP の `target` への `has`・`hasText`・`child`・`descendant` 公開（ワイヤ `SelectorQuery` は平坦維持、スクリーンショット注釈はワイヤ専用）、および Protocol・WPF・Core・Scenario JSON・MCP への仮想化 `DataGrid` `selectRow.match` / `rowWhere` の追加。
+3. [#401](https://github.com/YUKIKEDA/Graft/issues/401): `MouseButtons.Middle`（`clickHuman` と統一）、`DragPointOrigins`（`"center"`・`"topLeft"`・`"ratio"`）、同一要素内ドラッグ、`KeyChordParser.NormalizeModifiers`、`InputInjector` の `finally` 解放保証、`IElementInvoker` 既定実装付きメソッド、`DragOptions`、Scenario JSON・MCP ドラッグ拡張の追加。
