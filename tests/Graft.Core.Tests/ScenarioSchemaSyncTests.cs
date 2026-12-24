@@ -223,6 +223,102 @@ public sealed class ScenarioSchemaSyncTests
     }
 
     /// <summary>
+    /// Screenshot annotation schema definitions declare wireTarget, pixelRect, unified targeting mutual exclusion,
+    /// and highlight borderPlacement and borderOffsetPx properties.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Inspect $defs.wireTarget, $defs.pixelRect, and every branch of $defs.screenshotAnnotation
+    ///
+    /// Expected:
+    /// - $defs.wireTarget contains exactly the five flat wire selector properties
+    /// - $defs.pixelRect requires x, y, width, and height with valid minimum bounds
+    /// - All five screenshotAnnotation branches reference $defs.wireTarget and $defs.pixelRect with 4-way oneOf mutual exclusion
+    /// - The highlight branch declares borderPlacement enum (center, inside, outside) and non-negative borderOffsetPx
+    /// </remarks>
+    [Fact]
+    public void ScreenshotAnnotationSchema_DeclaresWireTargetPixelRectAndHighlightBorderProperties()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        var defs = schema.RootElement.GetProperty("$defs");
+
+        var wireTargetProps = defs.GetProperty("wireTarget")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(["automationId", "controlType", "name", "nearAutomationId", "nth"]), Order(wireTargetProps));
+
+        var pixelRect = defs.GetProperty("pixelRect");
+        var pixelRectProps = pixelRect.GetProperty("properties");
+        Assert.Equal(0, pixelRectProps.GetProperty("x").GetProperty("minimum").GetInt32());
+        Assert.Equal(0, pixelRectProps.GetProperty("y").GetProperty("minimum").GetInt32());
+        Assert.Equal(1, pixelRectProps.GetProperty("width").GetProperty("minimum").GetInt32());
+        Assert.Equal(1, pixelRectProps.GetProperty("height").GetProperty("minimum").GetInt32());
+
+        var branches = defs.GetProperty("screenshotAnnotation")
+            .GetProperty("oneOf")
+            .EnumerateArray()
+            .ToDictionary(b => b.GetProperty("properties").GetProperty("type").GetProperty("const").GetString()!, StringComparer.Ordinal);
+
+        Assert.Equal(Order(["arrow", "badge", "callout", "highlight", "redact"]), Order(branches.Keys.ToHashSet(StringComparer.Ordinal)));
+
+        foreach (var nonArrowType in new[] { "highlight", "callout", "badge", "redact" })
+        {
+            var branch = branches[nonArrowType];
+            var props = branch.GetProperty("properties");
+            Assert.Equal("#/$defs/wireTarget", props.GetProperty("target").GetProperty("$ref").GetString());
+            Assert.Equal("#/$defs/wireTarget", props.GetProperty("targets").GetProperty("items").GetProperty("$ref").GetString());
+            Assert.Equal(1, props.GetProperty("targets").GetProperty("minItems").GetInt32());
+            Assert.Equal("#/$defs/pixelRect", props.GetProperty("rect").GetProperty("$ref").GetString());
+
+            var oneOfRequired = branch
+                .GetProperty("oneOf")
+                .EnumerateArray()
+                .Select(o => o.GetProperty("required")[0].GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(["automationId", "rect", "target", "targets"]), Order(oneOfRequired));
+        }
+
+        var highlightProps = branches["highlight"].GetProperty("properties");
+        var borderPlacementEnum = highlightProps
+            .GetProperty("borderPlacement")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToArray();
+        Assert.Equal(["center", "inside", "outside"], borderPlacementEnum);
+        Assert.Equal(0, highlightProps.GetProperty("borderOffsetPx").GetProperty("minimum").GetDouble());
+
+        var arrowBranch = branches["arrow"];
+        var arrowProps = arrowBranch.GetProperty("properties");
+        Assert.Equal("#/$defs/wireTarget", arrowProps.GetProperty("from").GetProperty("$ref").GetString());
+        Assert.Equal("#/$defs/wireTarget", arrowProps.GetProperty("fromTargets").GetProperty("items").GetProperty("$ref").GetString());
+        Assert.Equal("#/$defs/pixelRect", arrowProps.GetProperty("fromRect").GetProperty("$ref").GetString());
+        Assert.Equal("#/$defs/wireTarget", arrowProps.GetProperty("to").GetProperty("$ref").GetString());
+        Assert.Equal("#/$defs/wireTarget", arrowProps.GetProperty("toTargets").GetProperty("items").GetProperty("$ref").GetString());
+        Assert.Equal("#/$defs/pixelRect", arrowProps.GetProperty("toRect").GetProperty("$ref").GetString());
+
+        var arrowSides = arrowBranch.GetProperty("allOf").EnumerateArray().ToArray();
+        Assert.Equal(2, arrowSides.Length);
+        var fromOneOf = arrowSides[0]
+            .GetProperty("oneOf")
+            .EnumerateArray()
+            .Select(o => o.GetProperty("required")[0].GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        var toOneOf = arrowSides[1]
+            .GetProperty("oneOf")
+            .EnumerateArray()
+            .Select(o => o.GetProperty("required")[0].GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(["from", "fromAutomationId", "fromRect", "fromTargets"]), Order(fromOneOf));
+        Assert.Equal(Order(["to", "toAutomationId", "toRect", "toTargets"]), Order(toOneOf));
+    }
+
+    /// <summary>
     /// The launch schema enforces symmetric dependentRequired pairing for initial window size and position properties.
     /// </summary>
     /// <remarks>

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Graft.Core;
 
 namespace Graft.Docs;
 
@@ -21,6 +22,20 @@ public sealed class SidecarAnnotation
     public string? TargetId { get; init; }
 
     /// <summary>
+    /// Gets the multi-target union ids when applicable.
+    /// </summary>
+    [JsonPropertyName("targetIds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? TargetIds { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space target rectangle when applicable.
+    /// </summary>
+    [JsonPropertyName("rect")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScreenshotRect? Rect { get; init; }
+
+    /// <summary>
     /// Gets the source target id for <c>arrow</c>.
     /// </summary>
     [JsonPropertyName("fromTargetId")]
@@ -28,11 +43,39 @@ public sealed class SidecarAnnotation
     public string? FromTargetId { get; init; }
 
     /// <summary>
+    /// Gets the multi-target union source ids for <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("fromTargetIds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FromTargetIds { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space source rectangle for <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("fromRect")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScreenshotRect? FromRect { get; init; }
+
+    /// <summary>
     /// Gets the destination target id for <c>arrow</c>.
     /// </summary>
     [JsonPropertyName("toTargetId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ToTargetId { get; init; }
+
+    /// <summary>
+    /// Gets the multi-target union destination ids for <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("toTargetIds")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ToTargetIds { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space destination rectangle for <c>arrow</c>.
+    /// </summary>
+    [JsonPropertyName("toRect")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ScreenshotRect? ToRect { get; init; }
 
     /// <summary>
     /// Gets the optional text label for <c>callout</c> or <c>arrow</c>.
@@ -61,6 +104,20 @@ public sealed class SidecarAnnotation
     [JsonPropertyName("spotlight")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Spotlight { get; init; }
+
+    /// <summary>
+    /// Gets the border placement string for <c>highlight</c> (<c>center</c>, <c>inside</c>, or <c>outside</c>).
+    /// </summary>
+    [JsonPropertyName("borderPlacement")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BorderPlacement { get; init; }
+
+    /// <summary>
+    /// Gets the finite non-negative border offset in pixels for <c>highlight</c>.
+    /// </summary>
+    [JsonPropertyName("borderOffsetPx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? BorderOffsetPx { get; init; }
 
     /// <summary>
     /// Gets the redaction mode (<c>Solid</c>, <c>Blur</c>, or <c>Pixelate</c>).

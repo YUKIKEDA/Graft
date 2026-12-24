@@ -37,6 +37,11 @@ internal sealed class ScreenshotTargetRegistry
         {
             throw new ArgumentException("Selector must specify at least one of automationId, name, controlType, or nearAutomationId.", paramName);
         }
+
+        if (selector.Nth is < 0)
+        {
+            throw new ArgumentOutOfRangeException(paramName, selector.Nth, "Selector nth must be non-negative.");
+        }
     }
 
     /// <summary>

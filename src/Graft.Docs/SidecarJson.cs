@@ -90,14 +90,50 @@ public static class SidecarJson
             throw new InvalidDataException("Sidecar JSON field 'theme' must not be null.");
         }
 
+        if (document.Theme.HighlightBorderOffsetPx is { } themeOffset && (!double.IsFinite(themeOffset) || themeOffset < 0.0))
+        {
+            throw new InvalidDataException("Sidecar JSON field 'theme.highlightBorderOffsetPx' must be a finite non-negative number.");
+        }
+
         if (document.Annotations is null)
         {
             throw new InvalidDataException("Sidecar JSON field 'annotations' must not be null.");
         }
 
-        if (document.Annotations.Any(a => a is null))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            throw new InvalidDataException("Sidecar JSON field 'annotations' must not contain null entries.");
+            var annotation = document.Annotations[i];
+            if (annotation is null)
+            {
+                throw new InvalidDataException("Sidecar JSON field 'annotations' must not contain null entries.");
+            }
+
+            if (annotation.BorderPlacement is not null && !HighlightGeometry.TryParse(annotation.BorderPlacement, out _))
+            {
+                throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].borderPlacement' must be 'center', 'inside', or 'outside'.");
+            }
+
+            if (annotation.BorderOffsetPx is { } borderOffset && (!double.IsFinite(borderOffset) || borderOffset < 0.0))
+            {
+                throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].borderOffsetPx' must be a finite non-negative number.");
+            }
+
+            if (annotation.Rect is { IsValid: false })
+            {
+                throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].rect' must have x >= 0, y >= 0, width > 0, and height > 0.");
+            }
+
+            if (annotation.FromRect is { IsValid: false })
+            {
+                throw new InvalidDataException(
+                    $"Sidecar JSON field 'annotations[{i}].fromRect' must have x >= 0, y >= 0, width > 0, and height > 0."
+                );
+            }
+
+            if (annotation.ToRect is { IsValid: false })
+            {
+                throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].toRect' must have x >= 0, y >= 0, width > 0, and height > 0.");
+            }
         }
 
         return document;

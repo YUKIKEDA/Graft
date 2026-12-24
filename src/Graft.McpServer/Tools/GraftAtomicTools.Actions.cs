@@ -369,7 +369,7 @@ public sealed partial class GraftAtomicTools
                     : McpPathPolicy.EnsureAllowed(path, "path");
                 var resolvedSidecar = string.IsNullOrWhiteSpace(sidecarPath) ? null : McpPathPolicy.EnsureAllowed(sidecarPath, "sidecarPath");
 
-                var (captureOptions, operation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+                var (captureOptions, operation, targetMap) = McpScreenshotAnnotationHelper.Prepare(
                     annotations,
                     paddingPx,
                     background,
@@ -397,7 +397,7 @@ public sealed partial class GraftAtomicTools
                             : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
                     );
 
-                await _annotationWriter.WriteAsync(shot, operation, dest, resolvedSidecar, targetIds, cancellationToken).ConfigureAwait(false);
+                await _annotationWriter.WriteAsync(shot, operation, dest, resolvedSidecar, targetMap, cancellationToken).ConfigureAwait(false);
 
                 var payload = new JsonObject
                 {

@@ -279,7 +279,7 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
     public async Task Prepare_TargetIdCollisionWithFallback_AllocatesDistinctIds()
     {
         var svgPath = Path.Combine(_root, "collision.svg");
-        var (options, operation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+        var (options, operation, targetMap) = McpScreenshotAnnotationHelper.Prepare(
             [
                 new McpScreenshotAnnotation { Type = "highlight", AutomationId = "target-1" },
                 new McpScreenshotAnnotation
@@ -305,17 +305,17 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
 
         Assert.NotNull(options.Targets);
         Assert.Equal(["target-1", "target-2", "target-3"], options.Targets.Select(t => t.Id));
-        Assert.Equal("target-1", targetIds[0].TargetId);
-        Assert.Equal("target-2", targetIds[1].TargetId);
-        Assert.Equal("target-3", targetIds[2].TargetId);
-        Assert.Equal("target-1", targetIds[3].TargetId);
+        Assert.Equal("target-1", targetMap.Annotations[0].TargetId);
+        Assert.Equal("target-2", targetMap.Annotations[1].TargetId);
+        Assert.Equal("target-3", targetMap.Annotations[2].TargetId);
+        Assert.Equal("target-1", targetMap.Annotations[3].TargetId);
 
         var shot = CreateBoundsScreenshot(
             ("target-1", "target-1", 10, 10, 80, 30),
             ("target-2", null, 110, 10, 80, 30),
             ("target-3", "target-1", 210, 10, 80, 30)
         );
-        await new DocsScenarioAnnotationWriter().WriteAsync(shot, operation, svgPath, sidecarPath: null, targetIds, CancellationToken.None);
+        await new DocsScenarioAnnotationWriter().WriteAsync(shot, operation, svgPath, sidecarPath: null, targetMap, CancellationToken.None);
         Assert.Equal("svg", XDocument.Parse(await File.ReadAllTextAsync(svgPath)).Root?.Name.LocalName);
     }
 
@@ -507,7 +507,7 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
         var svgPath = Path.Combine(_root, "dpi.svg");
         var sidecarPath = Path.Combine(_root, "dpi.graft.json");
 
-        var (validOptions, validOperation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+        var (validOptions, validOperation, targetMap) = McpScreenshotAnnotationHelper.Prepare(
             [new McpScreenshotAnnotation { Type = "highlight", AutomationId = "SaveButton" }],
             paddingPx: 6,
             background: "white",
@@ -520,7 +520,7 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
         Assert.Equal(144.0, validOperation.Dpi);
         Assert.Equal(6, validOptions.PaddingPx);
         Assert.Equal("white", validOptions.Background);
-        Assert.Equal("SaveButton", targetIds[0].TargetId);
+        Assert.Equal("SaveButton", targetMap.Annotations[0].TargetId);
 
         var canonical = McpPathPolicy.CanonicalizeScenario(
             new ScenarioDocument { Version = ScenarioDocument.CurrentVersion, Operations = [validOperation] },
@@ -780,6 +780,182 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
             await hub.DisposeAsync();
             await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
+    }
+
+    /// <summary>
+    /// Graft.Core, Graft.Docs, and Graft.McpServer keep zero SkiaSharp assembly references.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Loaded Graft.Core, Graft.Docs, and Graft.McpServer assemblies
+    ///
+    /// Steps:
+    /// - Inspect Assembly.GetReferencedAssemblies on each assembly
+    ///
+    /// Expected:
+    /// - None of the three assemblies references SkiaSharp
+    /// </remarks>
+    [Fact]
+    public void CoreDocsAndMcpServer_HaveZeroSkiaSharpDependencies()
+    {
+        foreach (var assembly in new[] { typeof(ScreenshotRect).Assembly, typeof(AnnotatedScreenshot).Assembly, typeof(GraftAtomicTools).Assembly })
+        {
+            Assert.DoesNotContain(
+                assembly.GetReferencedAssemblies(),
+                r => r.Name is not null && r.Name.Contains("SkiaSharp", StringComparison.OrdinalIgnoreCase)
+            );
+        }
+    }
+
+    /// <summary>
+    /// McpScreenshotAnnotationHelper.Prepare handles union targets, explicit pixel rects, mixed arrow sides,
+    /// and highlight borderPlacement/borderOffsetPx, and rejects mutual-exclusion, wire-filter, and bounds violations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid MCP annotations serialized/deserialized through JSON with targets, rect, fromTargets, toRect, borderPlacement, and borderOffsetPx
+    /// - Invalid MCP annotations covering mutual exclusion, empty targets, filtered selector in targets, invalid borderPlacement/offset, and out-of-bounds rect
+    ///
+    /// Steps:
+    /// - Deserialize valid MCP annotations, call McpScreenshotAnnotationHelper.Prepare, and write SVG + sidecar via DocsScenarioAnnotationWriter
+    /// - Call Prepare and WriteAsync on each invalid input
+    ///
+    /// Expected:
+    /// - Valid annotations deduplicate targets, emit expanded Outside highlight SVG, and round-trip sidecar fields
+    /// - Invalid inputs throw GraftException with SelectorInvalid or ActionFailed without writing files
+    /// </remarks>
+    [Fact]
+    public async Task PrepareAndWriteAsync_UnionTargetsRectsAndBorderPlacement_WorksAndValidates()
+    {
+        const string annotationsJson = """
+            [
+              {
+                "type": "highlight",
+                "targets": [{ "automationId": "A" }, { "name": "B" }],
+                "spotlight": true,
+                "borderPlacement": "outside",
+                "borderOffsetPx": 4
+              },
+              {
+                "type": "redact",
+                "rect": { "x": 10, "y": 20, "width": 50, "height": 30 },
+                "mode": "Solid"
+              },
+              {
+                "type": "arrow",
+                "fromTargets": [{ "automationId": "A" }, { "name": "B" }],
+                "toRect": { "x": 200, "y": 100, "width": 60, "height": 30 },
+                "label": "Next"
+              }
+            ]
+            """;
+
+        var parsedAnnotations = JsonSerializer.Deserialize<McpScreenshotAnnotation[]>(
+            annotationsJson,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        )!;
+        var svgPath = Path.Combine(_root, "mcp-unified.svg");
+        var sidecarPath = Path.Combine(_root, "mcp-unified.graft.json");
+
+        var (options, operation, targetMap) = McpScreenshotAnnotationHelper.Prepare(
+            parsedAnnotations,
+            paddingPx: null,
+            background: "white",
+            ScreenshotOutputFormat.Svg,
+            svgPath,
+            sidecarPath
+        );
+
+        Assert.NotNull(options.Targets);
+        Assert.Equal(["A", "target-1"], options.Targets.Select(t => t.Id));
+        Assert.Equal(["A", "target-1"], targetMap.Annotations[0].TargetIds);
+        Assert.Equal(["A", "target-1"], targetMap.Annotations[2].FromIds);
+
+        var shot = CreateBoundsScreenshot(("A", "A", 10, 20, 80, 30), ("target-1", null, 110, 40, 70, 40));
+        await new DocsScenarioAnnotationWriter().WriteAsync(shot, operation, svgPath, sidecarPath, targetMap, CancellationToken.None);
+
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var svgDoc = XDocument.Parse(await File.ReadAllTextAsync(svgPath));
+        var highlight = svgDoc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "highlight");
+        Assert.Equal("A,target-1", highlight.Attribute("data-graft-target")?.Value);
+        var sidecar = await SidecarJson.ReadAsync(sidecarPath);
+        Assert.Equal("outside", sidecar.Annotations[0].BorderPlacement);
+        Assert.Equal(4.0, sidecar.Annotations[0].BorderOffsetPx);
+        Assert.Equal(["A", "target-1"], sidecar.Annotations[0].TargetIds);
+        Assert.Equal(new ScreenshotRect(10, 20, 50, 30), sidecar.Annotations[1].Rect);
+        Assert.Equal(new ScreenshotRect(200, 100, 60, 30), sidecar.Annotations[2].ToRect);
+
+        // Mutual exclusion & selector validation.
+        var errPath = Path.Combine(_root, "mcp-err.svg");
+        (McpScreenshotAnnotation Annotation, string ExpectedCode)[] invalidCases =
+        [
+            (
+                new McpScreenshotAnnotation
+                {
+                    Type = "highlight",
+                    AutomationId = "A",
+                    Rect = new ScreenshotRect(0, 0, 10, 10),
+                },
+                GraftErrorCodes.SelectorInvalid
+            ),
+            (new McpScreenshotAnnotation { Type = "highlight", Targets = [] }, GraftErrorCodes.SelectorInvalid),
+            (
+                new McpScreenshotAnnotation
+                {
+                    Type = "arrow",
+                    FromAutomationId = "A",
+                    FromRect = new ScreenshotRect(0, 0, 10, 10),
+                    ToAutomationId = "B",
+                },
+                GraftErrorCodes.SelectorInvalid
+            ),
+            (
+                new McpScreenshotAnnotation { Type = "highlight", Targets = [Selector.ByAutomationId("A").Filter(hasText: "X")] },
+                GraftErrorCodes.ActionFailed
+            ),
+            (
+                new McpScreenshotAnnotation
+                {
+                    Type = "highlight",
+                    AutomationId = "A",
+                    BorderPlacement = "outer",
+                },
+                GraftErrorCodes.ActionFailed
+            ),
+            (
+                new McpScreenshotAnnotation
+                {
+                    Type = "highlight",
+                    AutomationId = "A",
+                    BorderOffsetPx = -1,
+                },
+                GraftErrorCodes.ActionFailed
+            ),
+            (new McpScreenshotAnnotation { Type = "highlight", Rect = new ScreenshotRect(-1, 0, 10, 10) }, GraftErrorCodes.ActionFailed),
+        ];
+
+        foreach (var (badAnnotation, expectedCode) in invalidCases)
+        {
+            var ex = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare([badAnnotation], null, null, ScreenshotOutputFormat.Svg, errPath, null)
+            );
+            Assert.Equal(expectedCode, ex.Code);
+        }
+
+        // Capture-space out-of-bounds rect fails fast in writer without creating files.
+        var (_, oobOp, oobMap) = McpScreenshotAnnotationHelper.Prepare(
+            [new McpScreenshotAnnotation { Type = "highlight", Rect = new ScreenshotRect(350, 0, 100, 20) }],
+            null,
+            null,
+            ScreenshotOutputFormat.Svg,
+            errPath,
+            null
+        );
+        var oobEx = await Assert.ThrowsAsync<GraftException>(() =>
+            new DocsScenarioAnnotationWriter().WriteAsync(shot, oobOp, errPath, null, oobMap, CancellationToken.None)
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, oobEx.Code);
+        Assert.False(File.Exists(errPath));
     }
 
     private static Screenshot CreateBoundsScreenshot(params (string Id, string? AutomationId, int X, int Y, int Width, int Height)[] bounds) =>

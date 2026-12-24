@@ -111,15 +111,57 @@ public sealed class SessionScreenshotAnnotator
         Highlight(Selector.ByAutomationId(automationId), spotlight);
 
     /// <summary>
+    /// Highlights the element matching <paramref name="automationId"/> with custom highlight options.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(string automationId, HighlightOptions options) =>
+        Highlight(Selector.ByAutomationId(automationId), options);
+
+    /// <summary>
     /// Highlights the element matching <paramref name="selector"/>.
     /// </summary>
     /// <param name="selector">Wire-compatible element selector.</param>
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <returns>This configurator instance.</returns>
-    public SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight = false)
+    public SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight = false) =>
+        Highlight(selector, new HighlightOptions(Spotlight: spotlight));
+
+    /// <summary>
+    /// Highlights the element matching <paramref name="selector"/> with custom highlight options.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options)
     {
+        HighlightGeometry.ValidateHighlightOptions(options, nameof(options));
         var id = _registry.Register(selector);
-        _pendingActions.Add(builder => builder.Highlight(id, spotlight));
+        _pendingActions.Add(builder => builder.Highlight(id, options));
+        return this;
+    }
+
+    /// <summary>
+    /// Highlights a single element, multi-element union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(CaptureTarget target, bool spotlight = false) =>
+        Highlight(target, new HighlightOptions(Spotlight: spotlight));
+
+    /// <summary>
+    /// Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Highlight(CaptureTarget target, HighlightOptions options)
+    {
+        HighlightGeometry.ValidateHighlightOptions(options, nameof(options));
+        var annotationTarget = RegisterCaptureTarget(target, nameof(target));
+        _pendingActions.Add(builder => builder.Highlight(annotationTarget, options));
         return this;
     }
 
@@ -148,6 +190,21 @@ public sealed class SessionScreenshotAnnotator
     }
 
     /// <summary>
+    /// Adds a callout label pointing to a single element, multi-element union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Callout(CaptureTarget target, string text, CalloutPlacement placement = CalloutPlacement.Auto)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var annotationTarget = RegisterCaptureTarget(target, nameof(target));
+        _pendingActions.Add(builder => builder.Callout(annotationTarget, text, placement));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a numbered step badge anchored to <paramref name="automationId"/>.
     /// </summary>
     /// <param name="automationId">Element automation id.</param>
@@ -165,6 +222,24 @@ public sealed class SessionScreenshotAnnotator
     {
         var id = _registry.Register(selector);
         _pendingActions.Add(builder => builder.NumberedStep(id, step));
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a numbered step badge anchored to a single element, multi-element union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="step">Positive step number.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator NumberedStep(CaptureTarget target, int step)
+    {
+        if (step <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(step), step, "Step number must be positive.");
+        }
+
+        var annotationTarget = RegisterCaptureTarget(target, nameof(target));
+        _pendingActions.Add(builder => builder.NumberedStep(annotationTarget, step));
         return this;
     }
 
@@ -196,6 +271,24 @@ public sealed class SessionScreenshotAnnotator
     }
 
     /// <summary>
+    /// Adds an arrow connecting <paramref name="from"/> to <paramref name="to"/>, where each side may independently be
+    /// a single element, multi-element union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="from">Discriminated source capture target.</param>
+    /// <param name="to">Discriminated destination capture target.</param>
+    /// <param name="label">Optional arrow label.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Arrow(CaptureTarget from, CaptureTarget to, string? label = null)
+    {
+        from.EnsureInitialized(nameof(from));
+        to.EnsureInitialized(nameof(to));
+        var fromTarget = RegisterCaptureTarget(from, nameof(from));
+        var toTarget = RegisterCaptureTarget(to, nameof(to));
+        _pendingActions.Add(builder => builder.Arrow(fromTarget, toTarget, label));
+        return this;
+    }
+
+    /// <summary>
     /// Redacts the region matching <paramref name="automationId"/>.
     /// </summary>
     /// <param name="automationId">Element automation id.</param>
@@ -215,5 +308,44 @@ public sealed class SessionScreenshotAnnotator
         var id = _registry.Register(selector);
         _pendingActions.Add(builder => builder.Redact(id, mode));
         return this;
+    }
+
+    /// <summary>
+    /// Redacts a single element, multi-element union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="mode">Redaction mode.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Redact(CaptureTarget target, RedactionMode mode = RedactionMode.Solid)
+    {
+        var annotationTarget = RegisterCaptureTarget(target, nameof(target));
+        _pendingActions.Add(builder => builder.Redact(annotationTarget, mode));
+        return this;
+    }
+
+    private AnnotationTarget RegisterCaptureTarget(CaptureTarget target, string paramName)
+    {
+        target.EnsureInitialized(paramName);
+
+        if (target.Selector is not null)
+        {
+            var id = _registry.Register(target.Selector, paramName);
+            return AnnotationTarget.FromId(id);
+        }
+
+        if (target.Selectors is not null)
+        {
+            var ids = new string[target.Selectors.Count];
+            for (var i = 0; i < target.Selectors.Count; i++)
+            {
+                ids[i] = _registry.Register(target.Selectors[i], paramName);
+            }
+
+            return AnnotationTarget.Union(ids);
+        }
+
+        var rect = target.Rect!.Value;
+        rect.ValidateBasic(paramName);
+        return AnnotationTarget.FromRect(rect);
     }
 }

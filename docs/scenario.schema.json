@@ -1812,32 +1812,54 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
+            },
+            "targets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/wireTarget"
+              }
+            },
+            "rect": {
+              "$ref": "#/$defs/pixelRect"
             },
             "spotlight": {
               "type": "boolean"
+            },
+            "borderPlacement": {
+              "type": "string",
+              "enum": [
+                "center",
+                "inside",
+                "outside"
+              ]
+            },
+            "borderOffsetPx": {
+              "type": "number",
+              "minimum": 0
             }
           },
           "oneOf": [
             {
               "required": [
                 "automationId"
-              ],
-              "not": {
-                "required": [
-                  "target"
-                ]
-              }
+              ]
             },
             {
               "required": [
                 "target"
-              ],
-              "not": {
-                "required": [
-                  "automationId"
-                ]
-              }
+              ]
+            },
+            {
+              "required": [
+                "targets"
+              ]
+            },
+            {
+              "required": [
+                "rect"
+              ]
             }
           ]
         },
@@ -1857,7 +1879,17 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
+            },
+            "targets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/wireTarget"
+              }
+            },
+            "rect": {
+              "$ref": "#/$defs/pixelRect"
             },
             "label": {
               "type": "string",
@@ -1878,22 +1910,22 @@
             {
               "required": [
                 "automationId"
-              ],
-              "not": {
-                "required": [
-                  "target"
-                ]
-              }
+              ]
             },
             {
               "required": [
                 "target"
-              ],
-              "not": {
-                "required": [
-                  "automationId"
-                ]
-              }
+              ]
+            },
+            {
+              "required": [
+                "targets"
+              ]
+            },
+            {
+              "required": [
+                "rect"
+              ]
             }
           ]
         },
@@ -1913,7 +1945,17 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
+            },
+            "targets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/wireTarget"
+              }
+            },
+            "rect": {
+              "$ref": "#/$defs/pixelRect"
             },
             "step": {
               "type": "integer",
@@ -1924,22 +1966,22 @@
             {
               "required": [
                 "automationId"
-              ],
-              "not": {
-                "required": [
-                  "target"
-                ]
-              }
+              ]
             },
             {
               "required": [
                 "target"
-              ],
-              "not": {
-                "required": [
-                  "automationId"
-                ]
-              }
+              ]
+            },
+            {
+              "required": [
+                "targets"
+              ]
+            },
+            {
+              "required": [
+                "rect"
+              ]
             }
           ]
         },
@@ -1958,14 +2000,34 @@
               "minLength": 1
             },
             "from": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
+            },
+            "fromTargets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/wireTarget"
+              }
+            },
+            "fromRect": {
+              "$ref": "#/$defs/pixelRect"
             },
             "toAutomationId": {
               "type": "string",
               "minLength": 1
             },
             "to": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
+            },
+            "toTargets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/wireTarget"
+              }
+            },
+            "toRect": {
+              "$ref": "#/$defs/pixelRect"
             },
             "label": {
               "type": "string"
@@ -1977,22 +2039,22 @@
                 {
                   "required": [
                     "fromAutomationId"
-                  ],
-                  "not": {
-                    "required": [
-                      "from"
-                    ]
-                  }
+                  ]
                 },
                 {
                   "required": [
                     "from"
-                  ],
-                  "not": {
-                    "required": [
-                      "fromAutomationId"
-                    ]
-                  }
+                  ]
+                },
+                {
+                  "required": [
+                    "fromTargets"
+                  ]
+                },
+                {
+                  "required": [
+                    "fromRect"
+                  ]
                 }
               ]
             },
@@ -2001,22 +2063,22 @@
                 {
                   "required": [
                     "toAutomationId"
-                  ],
-                  "not": {
-                    "required": [
-                      "to"
-                    ]
-                  }
+                  ]
                 },
                 {
                   "required": [
                     "to"
-                  ],
-                  "not": {
-                    "required": [
-                      "toAutomationId"
-                    ]
-                  }
+                  ]
+                },
+                {
+                  "required": [
+                    "toTargets"
+                  ]
+                },
+                {
+                  "required": [
+                    "toRect"
+                  ]
                 }
               ]
             }
@@ -2037,7 +2099,17 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
+            },
+            "targets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/wireTarget"
+              }
+            },
+            "rect": {
+              "$ref": "#/$defs/pixelRect"
             },
             "mode": {
               "type": "string",
@@ -2052,22 +2124,22 @@
             {
               "required": [
                 "automationId"
-              ],
-              "not": {
-                "required": [
-                  "target"
-                ]
-              }
+              ]
             },
             {
               "required": [
                 "target"
-              ],
-              "not": {
-                "required": [
-                  "automationId"
-                ]
-              }
+              ]
+            },
+            {
+              "required": [
+                "targets"
+              ]
+            },
+            {
+              "required": [
+                "rect"
+              ]
             }
           ]
         }
@@ -4662,6 +4734,84 @@
           ]
         }
       ]
+    },
+    "wireTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Wire-compatible element selector for screenshot annotations (no Core-side filters). Sets at least one string criterion.",
+      "properties": {
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "controlType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nearAutomationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nth": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "automationId"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "controlType"
+          ]
+        },
+        {
+          "required": [
+            "nearAutomationId"
+          ]
+        }
+      ]
+    },
+    "pixelRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Explicit pixel-space rectangle in captured PNG coordinates with origin (0, 0) at top-left.",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     }
   }
 }

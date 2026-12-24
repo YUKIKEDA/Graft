@@ -556,6 +556,277 @@ public sealed class GraftDocsSkiaTests
         }
     }
 
+    /// <summary>
+    /// RenderPng draws Inside highlight strokes strictly inside the target box, fills thin interiors, and skips collapsed interiors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 200x140 PNG with light-gray background (#F1F5F9) and three solid green (#00CC00) target boxes:
+    ///   normal (40, 30, 80, 50), thin (140, 30, 10, 10), and collapsed (160, 30, 8, 8)
+    /// - Theme with pure red accent (#FF0000), strokeWidth=4, cornerRadius=0
+    ///
+    /// Steps:
+    /// - Render baked PNG with Inside placement: offset=4 on normal box, offset=3 on thin box (availW=4 <= sw -> fill), offset=4 on collapsed box (availW=0 -> skip)
+    /// - Inspect pixels outside, in the inset gap, on the stroke, and in the center interior
+    ///
+    /// Expected:
+    /// - Pixels immediately outside every target remain light gray (#F1F5F9) with zero spill
+    /// - Normal box has untouched green in the 4px inset gap (42, 55), red stroke at (46, 55), and untouched green center (80, 55)
+    /// - Thin box fills its interior at (145, 35) with red while leaving outside (139, 35) untouched
+    /// - Collapsed box stays untouched green at (164, 34)
+    /// </remarks>
+    [Fact]
+    public void RenderPng_InsideHighlightPlacement_StaysStrictlyInsideFillsThinAndSkipsCollapsed()
+    {
+        var bg = new SKColor(241, 245, 249, 255);
+        var green = new SKColor(0, 204, 0, 255);
+        using var bitmap = new SKBitmap(200, 140, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(bg);
+            using var greenPaint = new SKPaint { Color = green };
+            canvas.DrawRect(40, 30, 80, 50, greenPaint);
+            canvas.DrawRect(140, 30, 10, 10, greenPaint);
+            canvas.DrawRect(160, 30, 8, 8, greenPaint);
+        }
+
+        using var img = SKImage.FromBitmap(bitmap);
+        using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+        var shot = new Screenshot(
+            "png",
+            200,
+            140,
+            data.ToArray(),
+            pixelWidth: 200,
+            pixelHeight: 140,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "normal",
+                    X = 40,
+                    Y = 30,
+                    Width = 80,
+                    Height = 50,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "thin",
+                    X = 140,
+                    Y = 30,
+                    Width = 10,
+                    Height = 10,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "collapsed",
+                    X = 160,
+                    Y = 30,
+                    Width = 8,
+                    Height = 8,
+                },
+            ]
+        );
+
+        var theme = new AnnotationTheme
+        {
+            AccentColor = "#FF0000",
+            StrokeWidth = 4,
+            CornerRadius = 0,
+        };
+        var annotated = shot.Annotate(theme)
+            .Highlight("normal", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 4))
+            .Highlight("thin", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 3))
+            .Highlight("collapsed", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 4))
+            .Build();
+
+        using var decoded = SKBitmap.Decode(new SkiaAnnotationRenderer().RenderPng(annotated));
+        Assert.NotNull(decoded);
+
+        // Zero pixels spill outside any target edge.
+        Assert.Equal(bg, decoded.GetPixel(39, 55));
+        Assert.Equal(bg, decoded.GetPixel(120, 55));
+        Assert.Equal(bg, decoded.GetPixel(80, 29));
+        Assert.Equal(bg, decoded.GetPixel(80, 80));
+
+        // Normal box: inset gap [40..44) untouched green, stroke [44..48) red, center (80, 55) untouched green.
+        Assert.Equal(green, decoded.GetPixel(41, 55));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(46, 55));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(114, 55));
+        Assert.Equal(green, decoded.GetPixel(80, 55));
+
+        // Thin box (availW=4 <= sw=4): filled red inside [143..147), untouched green in inset, untouched bg outside.
+        Assert.Equal(bg, decoded.GetPixel(139, 35));
+        Assert.Equal(green, decoded.GetPixel(141, 35));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(145, 35));
+
+        // Collapsed box (availW=0): skipped, target interior remains untouched green.
+        Assert.Equal(green, decoded.GetPixel(164, 34));
+    }
+
+    /// <summary>
+    /// RenderPng draws Outside highlight strokes at the requested offset without covering any target pixels,
+    /// keeps Outside strokes bright over spotlight dimming, and matches SvgRenderer geometry within 1 px even near canvas edges.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 220x140 PNG with solid green (#00CC00) targets at (60, 40, 80, 40) and near-edge (2, 2, 40, 24)
+    /// - Theme with pure red accent (#FF0000), strokeWidth=4, cornerRadius=0
+    ///
+    /// Steps:
+    /// - Render baked PNG and SVG with Outside placement (offset=4, spotlight=true) on center target and Outside (offset=4) on near-edge target
+    /// - Inspect every pixel inside the center target, the 4px gap, the 4px stroke band, the dimmed outer background, and the edge-clipped stroke
+    ///
+    /// Expected:
+    /// - Every pixel inside [60..140) x [40..80) equals untouched green (zero target pixels covered)
+    /// - Gap pixels at (58, 60) are dimmed background (not red), stroke pixels at (54, 60) and (145, 60) are bright red on top of dim overlay
+    /// - Near-edge target clips top/left naturally while drawing right/bottom stroke at exact HighlightGeometry / SVG positions within 1 px
+    /// </remarks>
+    [Fact]
+    public void RenderPng_OutsideHighlightPlacementAndEdgeClipping_LeavesTargetUncoveredAndMatchesSvg()
+    {
+        var bg = new SKColor(241, 245, 249, 255);
+        var green = new SKColor(0, 204, 0, 255);
+        using var bitmap = new SKBitmap(220, 140, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            canvas.Clear(bg);
+            using var greenPaint = new SKPaint { Color = green };
+            canvas.DrawRect(60, 40, 80, 40, greenPaint);
+            canvas.DrawRect(2, 2, 40, 24, greenPaint);
+        }
+
+        using var img = SKImage.FromBitmap(bitmap);
+        using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+        var shot = new Screenshot(
+            "png",
+            220,
+            140,
+            data.ToArray(),
+            pixelWidth: 220,
+            pixelHeight: 140,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "center",
+                    X = 60,
+                    Y = 40,
+                    Width = 80,
+                    Height = 40,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "edge",
+                    X = 2,
+                    Y = 2,
+                    Width = 40,
+                    Height = 24,
+                },
+            ]
+        );
+
+        var theme = new AnnotationTheme
+        {
+            AccentColor = "#FF0000",
+            StrokeWidth = 4,
+            CornerRadius = 0,
+        };
+        var annotated = shot.Annotate(theme)
+            .Highlight("center", new HighlightOptions(Spotlight: true, BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 4))
+            .Highlight("edge", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 4))
+            .Build();
+
+        var svg = annotated.ToSvg();
+        Assert.Contains("x=\"54\"", svg, StringComparison.Ordinal);
+        Assert.Contains("y=\"34\"", svg, StringComparison.Ordinal);
+        Assert.Contains("x=\"-4\"", svg, StringComparison.Ordinal);
+
+        using var decoded = SKBitmap.Decode(new SkiaAnnotationRenderer().RenderPng(annotated));
+        Assert.NotNull(decoded);
+
+        // Every pixel inside the center target [60..140) x [40..80) stays 100% untouched green.
+        for (var y = 40; y < 80; y++)
+        {
+            for (var x = 60; x < 140; x++)
+            {
+                Assert.Equal(green, decoded.GetPixel(x, y));
+            }
+        }
+
+        // 4px gap [56..60) is dimmed background, not red.
+        var gapPixel = decoded.GetPixel(58, 60);
+        Assert.True(gapPixel.Red < 200, $"Expected dimmed gap pixel, got {gapPixel}.");
+
+        // Outside stroke [52..56) and [144..148) is bright red on top of spotlight dim overlay.
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(54, 60));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(146, 60));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(100, 34));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(100, 86));
+
+        // Near-edge target (2, 2, 40, 24) with Outside d=4, sw=4 => right stroke spans [46..50), bottom stroke [30..34).
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(48, 15));
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(20, 32));
+    }
+
+    /// <summary>
+    /// RenderPng supports multi-element union targets and explicit pixel rects across redact, highlight, callout, badge, and arrow annotations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 320x200 striped screenshot with "secret" (40, 40, 140, 40) and "save" (200, 140, 90, 36) bounds
+    ///
+    /// Steps:
+    /// - Render baked PNG with an explicit rect Solid redaction at (10, 10, 20, 20),
+    ///   a multi-target union Solid redaction covering ["secret", "save"],
+    ///   an Outside highlight on explicit rect (10, 100, 40, 30), a union badge, a rect callout, and a mixed arrow (union -> rect)
+    /// - Inspect pixels inside the explicit rect, in the gap spanned by the union redaction, and outside all annotations
+    ///
+    /// Expected:
+    /// - Explicit rect redaction overwrites (15, 15) with opaque redaction color (#0F172A)
+    /// - Union redaction overwrites the bridge pixel (185, 100) between "secret" and "save" with opaque #0F172A
+    /// - Explicit rect Outside highlight draws red stroke at (8, 115) while leaving rect interior (20, 115) untouched
+    /// </remarks>
+    [Fact]
+    public void RenderPng_UnionAndExplicitRectTargets_RendersAllAnnotationTypes()
+    {
+        var shot = CreateStripedSecretScreenshot();
+        var theme = new AnnotationTheme
+        {
+            AccentColor = "#FF0000",
+            StrokeWidth = 4,
+            CornerRadius = 0,
+        };
+        var annotated = shot.Annotate(theme)
+            .Redact(AnnotationTarget.FromRect(new ScreenshotRect(10, 10, 20, 20)), RedactionMode.Solid)
+            .Redact(AnnotationTarget.Union("secret", "save"), RedactionMode.Solid)
+            .Highlight(
+                AnnotationTarget.FromRect(new ScreenshotRect(10, 100, 40, 30)),
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 0)
+            )
+            .NumberedStep(AnnotationTarget.Union("secret", "save"), 1)
+            .Callout(AnnotationTarget.FromRect(new ScreenshotRect(10, 100, 40, 30)), "Area", CalloutPlacement.Bottom)
+            .Arrow(AnnotationTarget.Union("secret", "save"), AnnotationTarget.FromRect(new ScreenshotRect(10, 10, 20, 20)), "Link")
+            .Build();
+
+        using var decoded = SKBitmap.Decode(new SkiaAnnotationRenderer().RenderPng(annotated));
+        Assert.NotNull(decoded);
+
+        var redactColor = new SKColor(15, 23, 42, 255);
+        Assert.Equal(redactColor, decoded.GetPixel(15, 15));
+
+        // Union of (40, 40, 140, 40) and (200, 140, 90, 36) is (40, 40, 250, 136), covering the gap at (185, 100).
+        Assert.Equal(redactColor, decoded.GetPixel(185, 100));
+
+        // Outside highlight on (10, 100, 40, 30) with sw=4, d=0 draws left border on [6..10) and leaves interior (20, 115) untouched.
+        Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(8, 115));
+        Assert.Equal(new SKColor(241, 245, 249, 255), decoded.GetPixel(20, 115));
+    }
+
     private static byte[] CreateSolidRectPng(int width, int height, SKRectI rect, SKColor fill)
     {
         using var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);

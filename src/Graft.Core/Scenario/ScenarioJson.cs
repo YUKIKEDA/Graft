@@ -1330,8 +1330,12 @@ public static class ScenarioJson
         {
             case "highlight":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "spotlight"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                EnsureAllowedProperties(
+                    entry,
+                    Props("type", "automationId", "target", "targets", "rect", "spotlight", "borderPlacement", "borderOffsetPx"),
+                    context
+                );
+                var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
                 var spotlight = false;
                 if (entry.TryGetProperty("spotlight", out var spotlightEl))
                 {
@@ -1343,13 +1347,50 @@ public static class ScenarioJson
                     spotlight = spotlightEl.GetBoolean();
                 }
 
-                return new ScreenshotAnnotationSpec("highlight", Target: target, Spotlight: spotlight);
+                string? borderPlacement = null;
+                if (entry.TryGetProperty("borderPlacement", out var borderPlacementEl))
+                {
+                    if (borderPlacementEl.ValueKind != JsonValueKind.String)
+                    {
+                        throw Invalid($"{context}.borderPlacement must be a string.");
+                    }
+
+                    borderPlacement = borderPlacementEl.GetString();
+                    if (borderPlacement is not ("center" or "inside" or "outside"))
+                    {
+                        throw Invalid($"{context}.borderPlacement must be 'center', 'inside', or 'outside'.");
+                    }
+                }
+
+                double? borderOffsetPx = null;
+                if (entry.TryGetProperty("borderOffsetPx", out var borderOffsetEl))
+                {
+                    if (
+                        borderOffsetEl.ValueKind != JsonValueKind.Number
+                        || !borderOffsetEl.TryGetDouble(out var parsedOffset)
+                        || !double.IsFinite(parsedOffset)
+                        || parsedOffset < 0.0
+                    )
+                    {
+                        throw Invalid($"{context}.borderOffsetPx must be a finite non-negative number.");
+                    }
+
+                    borderOffsetPx = parsedOffset;
+                }
+
+                return new ScreenshotAnnotationSpec("highlight", Target: target, Spotlight: spotlight)
+                {
+                    Targets = targets,
+                    Rect = rect,
+                    BorderPlacement = borderPlacement,
+                    BorderOffsetPx = borderOffsetPx,
+                };
             }
 
             case "callout":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "label", "placement"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "label", "placement"), context);
+                var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
                 var label = RequireNonEmptyString(entry, "label", stepIndex);
                 string? placement = null;
                 if (entry.TryGetProperty("placement", out var placementEl))
@@ -1366,13 +1407,13 @@ public static class ScenarioJson
                     }
                 }
 
-                return new ScreenshotAnnotationSpec("callout", Target: target, Label: label, Placement: placement);
+                return new ScreenshotAnnotationSpec("callout", Target: target, Label: label, Placement: placement) { Targets = targets, Rect = rect };
             }
 
             case "badge":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "step"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "step"), context);
+                var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
                 if (
                     !entry.TryGetProperty("step", out var stepEl)
                     || stepEl.ValueKind != JsonValueKind.Number
@@ -1383,14 +1424,25 @@ public static class ScenarioJson
                     throw Invalid($"{context}.step must be a positive integer.");
                 }
 
-                return new ScreenshotAnnotationSpec("badge", Target: target, Step: stepNumber);
+                return new ScreenshotAnnotationSpec("badge", Target: target, Step: stepNumber) { Targets = targets, Rect = rect };
             }
 
             case "arrow":
             {
-                EnsureAllowedProperties(entry, Props("type", "fromAutomationId", "from", "toAutomationId", "to", "label"), context);
-                var from = RequireSide(entry, stepIndex, "fromAutomationId", "from", required: true);
-                var to = RequireSide(entry, stepIndex, "toAutomationId", "to", required: true);
+                EnsureAllowedProperties(
+                    entry,
+                    Props("type", "fromAutomationId", "from", "fromTargets", "fromRect", "toAutomationId", "to", "toTargets", "toRect", "label"),
+                    context
+                );
+                var (from, fromTargets, fromRect) = RequireAnnotationTargetSlot(
+                    entry,
+                    context,
+                    "fromAutomationId",
+                    "from",
+                    "fromTargets",
+                    "fromRect"
+                );
+                var (to, toTargets, toRect) = RequireAnnotationTargetSlot(entry, context, "toAutomationId", "to", "toTargets", "toRect");
                 string? label = null;
                 if (entry.TryGetProperty("label", out var labelEl))
                 {
@@ -1402,13 +1454,19 @@ public static class ScenarioJson
                     label = labelEl.GetString();
                 }
 
-                return new ScreenshotAnnotationSpec("arrow", From: from, To: to, Label: label);
+                return new ScreenshotAnnotationSpec("arrow", From: from, To: to, Label: label)
+                {
+                    FromTargets = fromTargets,
+                    FromRect = fromRect,
+                    ToTargets = toTargets,
+                    ToRect = toRect,
+                };
             }
 
             case "redact":
             {
-                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "mode"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                EnsureAllowedProperties(entry, Props("type", "automationId", "target", "targets", "rect", "mode"), context);
+                var (target, targets, rect) = RequireAnnotationTargetSlot(entry, context, "automationId", "target", "targets", "rect");
                 string? mode = null;
                 if (entry.TryGetProperty("mode", out var modeEl))
                 {
@@ -1424,12 +1482,165 @@ public static class ScenarioJson
                     }
                 }
 
-                return new ScreenshotAnnotationSpec("redact", Target: target, Mode: mode);
+                return new ScreenshotAnnotationSpec("redact", Target: target, Mode: mode) { Targets = targets, Rect = rect };
             }
 
             default:
                 throw Invalid($"{context} has unsupported annotation type '{type}'.");
         }
+    }
+
+    private static (Selector? Target, IReadOnlyList<Selector>? Targets, ScreenshotRect? Rect) RequireAnnotationTargetSlot(
+        JsonElement entry,
+        string context,
+        string idName,
+        string targetName,
+        string targetsName,
+        string rectName
+    )
+    {
+        var hasId = entry.TryGetProperty(idName, out var idElement);
+        var hasTarget = entry.TryGetProperty(targetName, out var targetElement);
+        var hasTargets = entry.TryGetProperty(targetsName, out var targetsElement);
+        var hasRect = entry.TryGetProperty(rectName, out var rectElement);
+
+        var specifiedCount = (hasId ? 1 : 0) + (hasTarget ? 1 : 0) + (hasTargets ? 1 : 0) + (hasRect ? 1 : 0);
+        if (specifiedCount == 0)
+        {
+            throw Invalid($"{context} requires exactly one of '{idName}', '{targetName}', '{targetsName}', or '{rectName}'.");
+        }
+
+        if (specifiedCount > 1)
+        {
+            throw Invalid($"{context} must set only one of '{idName}', '{targetName}', '{targetsName}', or '{rectName}'.");
+        }
+
+        if (hasId)
+        {
+            if (idElement.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(idElement.GetString()))
+            {
+                throw Invalid($"{context}.{idName} must be a non-empty string.");
+            }
+
+            return (Selector.ByAutomationId(idElement.GetString()!), null, null);
+        }
+
+        if (hasTarget)
+        {
+            return (CompileWireSelector(targetElement, $"{context}.{targetName}"), null, null);
+        }
+
+        if (hasTargets)
+        {
+            if (targetsElement.ValueKind != JsonValueKind.Array || targetsElement.GetArrayLength() == 0)
+            {
+                throw Invalid($"{context}.{targetsName} must be a non-empty array of wire selectors.");
+            }
+
+            var selectors = new List<Selector>(targetsElement.GetArrayLength());
+            var itemIndex = 0;
+            foreach (var item in targetsElement.EnumerateArray())
+            {
+                selectors.Add(CompileWireSelector(item, $"{context}.{targetsName}[{itemIndex}]"));
+                itemIndex++;
+            }
+
+            return (null, selectors, null);
+        }
+
+        return (null, null, CompileScreenshotRect(rectElement, $"{context}.{rectName}"));
+    }
+
+    private static Selector CompileWireSelector(JsonElement element, string context)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be an object.");
+        }
+
+        string? automationId = null;
+        string? name = null;
+        string? controlType = null;
+        string? nearAutomationId = null;
+        int? nth = null;
+        foreach (var property in element.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "automationId":
+                    automationId = RequireWireTargetString(property.Value, context, property.Name);
+                    break;
+                case "name":
+                    name = RequireWireTargetString(property.Value, context, property.Name);
+                    break;
+                case "controlType":
+                    controlType = RequireWireTargetString(property.Value, context, property.Name);
+                    break;
+                case "nearAutomationId":
+                    nearAutomationId = RequireWireTargetString(property.Value, context, property.Name);
+                    break;
+                case "nth":
+                    if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetInt32(out var nthValue))
+                    {
+                        throw Invalid($"{context}.nth must be an integer.");
+                    }
+
+                    if (nthValue < 0)
+                    {
+                        throw Invalid($"{context}.nth must be >= 0.");
+                    }
+
+                    nth = nthValue;
+                    break;
+                default:
+                    throw Invalid($"{context} has unknown property '{property.Name}'.");
+            }
+        }
+
+        var selector = new Selector
+        {
+            AutomationId = automationId,
+            Name = name,
+            ControlType = controlType,
+            NearAutomationId = nearAutomationId,
+            Nth = nth,
+        };
+
+        try
+        {
+            ScreenshotTargetRegistry.Validate(selector, context);
+        }
+        catch (ArgumentException ex)
+        {
+            throw Invalid($"{context}: {ex.Message}");
+        }
+
+        return selector;
+    }
+
+    private static string RequireWireTargetString(JsonElement element, string context, string propertyName)
+    {
+        if (element.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(element.GetString()))
+        {
+            throw Invalid($"{context}.{propertyName} must be a non-empty string.");
+        }
+
+        return element.GetString()!;
+    }
+
+    private static ScreenshotRect CompileScreenshotRect(JsonElement entry, string context)
+    {
+        if (entry.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        EnsureAllowedProperties(entry, Props("x", "y", "width", "height"), context);
+        var x = RequireMaskRegionInt(entry, "x", context, minimum: 0);
+        var y = RequireMaskRegionInt(entry, "y", context, minimum: 0);
+        var width = RequireMaskRegionInt(entry, "width", context, minimum: 1);
+        var height = RequireMaskRegionInt(entry, "height", context, minimum: 1);
+        return new ScreenshotRect(x, y, width, height);
     }
 
     private static ScrollIntoViewOperation CompileScrollIntoView(JsonElement step, int index)

@@ -67,13 +67,12 @@ public static class ScenarioRunner
         CancellationToken cancellationToken = default
     ) => ExecuteWithResultAsync(scenario, options, launcher, throwOnWriteFailureWhenFailed: true, cancellationToken);
 
-    internal static (
-        ScreenshotCaptureOptions Options,
-        Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
-    ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
+    internal static (ScreenshotCaptureOptions Options, ScenarioScreenshotTargetMap TargetMap) BuildScreenshotCaptureOptions(
+        ScreenshotOperation screenshot
+    )
     {
         var registry = new ScreenshotTargetRegistry();
-        var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
+        var map = new Dictionary<int, ScenarioAnnotationTargets>();
 
         if (screenshot.Annotations is { Count: > 0 } annotations)
         {
@@ -82,14 +81,25 @@ public static class ScenarioRunner
                 var entry = annotations[i];
                 if (entry is null)
                 {
-                    map[i] = (null, null, null);
+                    map[i] = ScenarioAnnotationTargets.Empty;
                     continue;
                 }
 
-                var targetId = entry.Target is not null ? registry.Register(entry.Target) : null;
-                var fromId = entry.From is not null ? registry.Register(entry.From) : null;
-                var toId = entry.To is not null ? registry.Register(entry.To) : null;
-                map[i] = (targetId, fromId, toId);
+                var targetId = entry.Target is not null ? registry.Register(entry.Target, "target") : null;
+                var targetIds = RegisterSelectorList(registry, entry.Targets, "targets");
+                var fromId = entry.From is not null ? registry.Register(entry.From, "from") : null;
+                var fromIds = RegisterSelectorList(registry, entry.FromTargets, "fromTargets");
+                var toId = entry.To is not null ? registry.Register(entry.To, "to") : null;
+                var toIds = RegisterSelectorList(registry, entry.ToTargets, "toTargets");
+                map[i] = new ScenarioAnnotationTargets
+                {
+                    TargetId = targetId,
+                    TargetIds = targetIds,
+                    FromId = fromId,
+                    FromIds = fromIds,
+                    ToId = toId,
+                    ToIds = toIds,
+                };
             }
         }
 
@@ -100,7 +110,27 @@ public static class ScenarioRunner
             Dpi = screenshot.Dpi,
             Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
-        return (options, map);
+        return (options, new ScenarioScreenshotTargetMap(map));
+    }
+
+    private static IReadOnlyList<string>? RegisterSelectorList(
+        ScreenshotTargetRegistry registry,
+        IReadOnlyList<Selector>? selectors,
+        string paramName
+    )
+    {
+        if (selectors is null)
+        {
+            return null;
+        }
+
+        var ids = new string[selectors.Count];
+        for (var i = 0; i < selectors.Count; i++)
+        {
+            ids[i] = registry.Register(selectors[i], paramName);
+        }
+
+        return ids;
     }
 
     private static async Task<ScenarioRunResult> ExecuteWithResultAsync(
@@ -564,7 +594,7 @@ public static class ScenarioRunner
                     );
                 }
 
-                var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
+                var (captureOptions, targetMap) = BuildScreenshotCaptureOptions(screenshot);
                 var hasCaptureOptions =
                     captureOptions.PaddingPx is not null
                     || captureOptions.Background is not null
@@ -592,7 +622,7 @@ public static class ScenarioRunner
                         ? null
                         : ResolveScreenshotPath(screenshot.SidecarPath, options);
                     await options!
-                        .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetIds, cancellationToken)
+                        .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetMap, cancellationToken)
                         .ConfigureAwait(false);
                     artifacts.RecordScreenshot(outputPath);
                     if (sidecarPath is not null)
