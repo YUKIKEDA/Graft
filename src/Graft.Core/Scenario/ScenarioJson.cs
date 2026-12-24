@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Graft.Core.Selectors;
 using Graft.Protocol;
+using Graft.Protocol.Messages;
 
 namespace Graft.Core.Scenario;
 
@@ -41,6 +43,7 @@ public static class ScenarioJson
             "arguments",
             "configuration",
             "description",
+            "environment",
             "initialWindowHeight",
             "initialWindowWidth",
             "initialWindowX",
@@ -124,6 +127,7 @@ public static class ScenarioJson
             "automationId",
             "background",
             "description",
+            "dpi",
             "format",
             "paddingPx",
             "path",
@@ -138,6 +142,7 @@ public static class ScenarioJson
             "channelTolerance",
             "description",
             "diffOutputDir",
+            "dpi",
             "maskRegions",
             "maxDiffPixelRatio",
             "maxDiffPixels",
@@ -544,6 +549,28 @@ public static class ScenarioJson
             }
         }
 
+        Dictionary<string, string>? environment = null;
+        if (step.TryGetProperty("environment", out var envElement))
+        {
+            if (envElement.ValueKind != JsonValueKind.Object)
+            {
+                throw Invalid($"steps[{index}].environment must be a JSON object.");
+            }
+
+            var envContext = $"steps[{index}].environment";
+            environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in envElement.EnumerateObject())
+            {
+                LaunchEnvironment.ValidateKey(property.Name, envContext);
+                if (property.Value.ValueKind != JsonValueKind.String)
+                {
+                    throw Invalid($"{envContext}['{property.Name}'] must be a string.");
+                }
+
+                LaunchEnvironment.AddUniqueEntry(environment, property.Name, property.Value.GetString()!, envContext);
+            }
+        }
+
         var noBuild = false;
         if (step.TryGetProperty("noBuild", out var noBuildElement))
         {
@@ -580,7 +607,8 @@ public static class ScenarioJson
             initialWindowWidth,
             initialWindowHeight,
             initialWindowX,
-            initialWindowY
+            initialWindowY,
+            environment
         );
     }
 
@@ -991,12 +1019,13 @@ public static class ScenarioJson
             annotations = list;
         }
 
+        var dpi = TryReadOptionalDpi(step, "screenshot", index);
         if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
         {
             throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
         }
 
-        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations);
+        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi);
     }
 
     private static ExpectScreenshotOperation CompileExpectScreenshot(JsonElement step, int index)
@@ -1073,6 +1102,7 @@ public static class ScenarioJson
             }
         }
 
+        var dpi = TryReadOptionalDpi(step, "expectScreenshot", index);
         return new ExpectScreenshotOperation(
             baselinePath,
             target,
@@ -1083,8 +1113,25 @@ public static class ScenarioJson
             updateBaseline,
             diffOutputDir,
             paddingPx,
-            background
+            background,
+            dpi
         );
+    }
+
+    private static double? TryReadOptionalDpi(JsonElement step, string actionName, int index)
+    {
+        var dpi = TryReadFiniteDouble(step, "dpi", index);
+        if (!ScreenshotDpi.IsValid(dpi))
+        {
+            throw Invalid(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"steps[{index}] {actionName}.dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}."
+                )
+            );
+        }
+
+        return dpi;
     }
 
     private static ScreenshotMaskRegion CompileScreenshotMaskRegion(JsonElement entry, int stepIndex, int entryIndex)

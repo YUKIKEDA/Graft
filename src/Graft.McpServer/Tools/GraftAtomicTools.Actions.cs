@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Graft.Core;
@@ -8,6 +9,7 @@ using Graft.Docs;
 using Graft.McpServer.Security;
 using Graft.Protocol;
 using Graft.Protocol.Framing;
+using Graft.Protocol.Messages;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -328,6 +330,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="format">Optional output format (<c>png</c>, <c>svg</c>, or <c>bakedPng</c>).</param>
     /// <param name="sidecarPath">Optional path for the versioned (<c>v: 1</c>) sidecar JSON file inside allowed roots.</param>
     /// <param name="annotations">Optional declarative annotations to render.</param>
+    /// <param name="dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result with pixel dimensions, DPI, bounds, and written paths.</returns>
     [McpServerTool(Name = "graft_screenshot")]
@@ -344,6 +347,7 @@ public sealed partial class GraftAtomicTools
         [Description("Optional output format: png (default), svg, or bakedPng.")] string? format = null,
         [Description("Optional path for the v:1 sidecar JSON file inside the allowed roots.")] string? sidecarPath = null,
         [Description("Optional array of annotation specs (highlight, callout, badge, arrow, redact).")] McpScreenshotAnnotation[]? annotations = null,
+        [Description("Optional fixed capture DPI override (24.0-960.0), applied to both axes.")] double? dpi = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -355,14 +359,8 @@ public sealed partial class GraftAtomicTools
                 }
 
                 var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
-                McpScreenshotAnnotationHelper.EnsureAnnotationsSupportedForFormat(resolvedFormat, annotations is { Length: > 0 });
-                if (string.Equals(resolvedFormat, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal) && _annotationRenderer is null)
-                {
-                    throw new GraftException(
-                        GraftErrorCodes.ActionFailed,
-                        "format='bakedPng' requires an IAnnotationRenderer (for example Graft.Docs.Skia.SkiaAnnotationRenderer) to be registered."
-                    );
-                }
+                DocsScenarioAnnotationWriter.EnsureAnnotationsSupportedForFormat(resolvedFormat, annotations is { Length: > 0 });
+                DocsScenarioAnnotationWriter.EnsureRendererAvailable(resolvedFormat, _annotationRenderer);
 
                 // Validate all paths and annotation options before capturing so rejected requests have no side effects.
                 var defaultExt = string.Equals(resolvedFormat, ScreenshotOutputFormat.Svg, StringComparison.Ordinal) ? ".svg" : ".png";
@@ -371,9 +369,20 @@ public sealed partial class GraftAtomicTools
                     : McpPathPolicy.EnsureAllowed(path, "path");
                 var resolvedSidecar = string.IsNullOrWhiteSpace(sidecarPath) ? null : McpPathPolicy.EnsureAllowed(sidecarPath, "sidecarPath");
 
-                var (captureOptions, compiledAnnotations) = McpScreenshotAnnotationHelper.Prepare(annotations, paddingPx, background);
+                var (captureOptions, operation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+                    annotations,
+                    paddingPx,
+                    background,
+                    resolvedFormat,
+                    dest,
+                    resolvedSidecar,
+                    dpi
+                );
                 var hasOptions =
-                    captureOptions.PaddingPx is not null || captureOptions.Background is not null || captureOptions.Targets is { Count: > 0 };
+                    captureOptions.PaddingPx is not null
+                    || captureOptions.Background is not null
+                    || captureOptions.Dpi is not null
+                    || captureOptions.Targets is { Count: > 0 };
 
                 var clip = McpSelectors.Optional(automationId, target);
                 var shot = clip is null
@@ -388,18 +397,7 @@ public sealed partial class GraftAtomicTools
                             : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
                     );
 
-                await McpScreenshotAnnotationHelper
-                    .WriteOutputsAsync(
-                        shot,
-                        dest,
-                        resolvedFormat,
-                        resolvedSidecar,
-                        captureOptions.Background,
-                        compiledAnnotations,
-                        _annotationRenderer,
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
+                await _annotationWriter.WriteAsync(shot, operation, dest, resolvedSidecar, targetIds, cancellationToken).ConfigureAwait(false);
 
                 var payload = new JsonObject
                 {
@@ -455,6 +453,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="diffOutputDir">Optional directory inside the allowed roots for mismatch artifacts.</param>
     /// <param name="paddingPx">Optional non-negative pixel padding around an element clip.</param>
     /// <param name="background">Optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).</param>
+    /// <param name="dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result with comparison metrics and paths.</returns>
     [McpServerTool(Name = "graft_expect_screenshot")]
@@ -474,6 +473,7 @@ public sealed partial class GraftAtomicTools
         [Description("Optional directory inside the allowed roots for .actual.png and .diff.png mismatch artifacts.")] string? diffOutputDir = null,
         [Description("Optional non-negative padding in pixels around an element clip.")] int? paddingPx = null,
         [Description("Optional background mode: transparent, theme, or white.")] string? background = null,
+        [Description("Optional fixed capture DPI override (24.0-960.0), applied to both axes.")] double? dpi = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -485,18 +485,31 @@ public sealed partial class GraftAtomicTools
                 string? normalizedBackground = null;
                 if (background is not null)
                 {
-                    if (
-                        !Graft.Protocol.Messages.ScreenshotBackground.TryNormalize(background, out normalizedBackground)
-                        || normalizedBackground is null
-                    )
+                    if (!ScreenshotBackground.TryNormalize(background, out normalizedBackground) || normalizedBackground is null)
                     {
                         throw new GraftException(GraftErrorCodes.ActionFailed, "background must be 'transparent', 'theme', or 'white'.");
                     }
                 }
 
+                if (!ScreenshotDpi.IsValid(dpi))
+                {
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}."
+                        )
+                    );
+                }
+
                 var captureOptions =
-                    paddingPx is not null || normalizedBackground is not null
-                        ? new ScreenshotCaptureOptions { PaddingPx = paddingPx, Background = normalizedBackground }
+                    paddingPx is not null || normalizedBackground is not null || dpi is not null
+                        ? new ScreenshotCaptureOptions
+                        {
+                            PaddingPx = paddingPx,
+                            Background = normalizedBackground,
+                            Dpi = dpi,
+                        }
                         : null;
 
                 var expectOptions = maxDiffPixelRatio is { } ratio

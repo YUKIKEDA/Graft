@@ -1,5 +1,7 @@
 using System.Globalization;
 using Graft.Core;
+using Graft.Core.Scenario;
+using Graft.Core.Selectors;
 using Graft.Docs;
 using Graft.Protocol.Messages;
 using SkiaSharp;
@@ -481,6 +483,76 @@ public sealed class GraftDocsSkiaTests
         finally
         {
             CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// DocsScenarioAnnotationWriter with SkiaAnnotationRenderer bakes redactions and highlights into a PNG and writes sidecar JSON.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 320x200 striped screenshot with "secret" and "save" bounds
+    /// - ScreenshotOperation requesting format bakedPng with Solid redaction and spotlight highlight
+    ///
+    /// Steps:
+    /// - Invoke DocsScenarioAnnotationWriter(new SkiaAnnotationRenderer()).WriteAsync with sidecarPath
+    /// - Decode the output PNG and read back the sidecar JSON
+    ///
+    /// Expected:
+    /// - Output PNG overwrites secret stripes to a single opaque color
+    /// - Pixels outside the redacted region remain dimmed by the spotlight mask
+    /// - Sidecar JSON reports v:1 and two annotations
+    /// </remarks>
+    [Fact]
+    public async Task DocsScenarioAnnotationWriter_BakedPngWithSkiaRenderer_WritesBakedPngAndSidecar()
+    {
+        var shot = CreateStripedSecretScreenshot();
+        var dir = Path.Combine(Path.GetTempPath(), "graft-docs-skia-writer", Guid.NewGuid().ToString("N"));
+        var pngPath = Path.Combine(dir, "baked.png");
+        var sidecarPath = Path.Combine(dir, "baked.graft.json");
+
+        try
+        {
+            var op = new ScreenshotOperation(
+                pngPath,
+                Format: ScreenshotOutputFormat.BakedPng,
+                SidecarPath: sidecarPath,
+                Annotations:
+                [
+                    new ScreenshotAnnotationSpec("redact", Target: Selector.ByAutomationId("SecretBox"), Mode: "Solid"),
+                    new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("SaveButton"), Spotlight: true),
+                ]
+            );
+            var targetIds = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>
+            {
+                [0] = ("secret", null, null),
+                [1] = ("save", null, null),
+            };
+
+            IScenarioAnnotationWriter writer = new DocsScenarioAnnotationWriter(new SkiaAnnotationRenderer());
+            await writer.WriteAsync(shot, op, pngPath, sidecarPath, targetIds, CancellationToken.None);
+
+            using var decoded = SKBitmap.Decode(await File.ReadAllBytesAsync(pngPath));
+            Assert.NotNull(decoded);
+            Assert.Equal(320, decoded.Width);
+            Assert.Equal(200, decoded.Height);
+
+            var secretPixel = decoded.GetPixel(80, 60);
+            Assert.Equal(decoded.GetPixel(81, 60), secretPixel);
+            Assert.Equal(255, secretPixel.Alpha);
+            Assert.True(decoded.GetPixel(10, 10).Red < 200, "Expected spotlight mask to dim pixels outside the highlight cutout.");
+
+            var sidecar = await SidecarJson.ReadAsync(sidecarPath);
+            Assert.Equal(1, sidecar.V);
+            Assert.Equal("baked.png", sidecar.Image.Path);
+            Assert.Equal(2, sidecar.Annotations.Count);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
         }
     }
 

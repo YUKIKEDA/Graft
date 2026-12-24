@@ -176,4 +176,69 @@ public sealed class ScreenshotProtocolTests
         Assert.Equal(expectedValid, ok);
         Assert.Equal(expectedNormalized, normalized);
     }
+
+    /// <summary>
+    /// ScreenshotParams round-trips optional dpi and omits the property when null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ScreenshotParams instances with Dpi set to 144.0 and with Dpi omitted
+    ///
+    /// Steps:
+    /// - Serialize both instances with JsonMessageCodec.Options and deserialize the populated instance back
+    ///
+    /// Expected:
+    /// - Populated JSON contains "dpi":144 and round-trips to 144.0
+    /// - Null Dpi is omitted from serialized JSON
+    /// </remarks>
+    [Fact]
+    public void ScreenshotParams_Dpi_RoundTripsAndOmitsNull()
+    {
+        var withDpi = new ScreenshotParams { Dpi = 144.0 };
+        var jsonWithDpi = JsonSerializer.Serialize(withDpi, JsonMessageCodec.Options);
+        using (var doc = JsonDocument.Parse(jsonWithDpi))
+        {
+            Assert.Equal(144.0, doc.RootElement.GetProperty("dpi").GetDouble());
+        }
+
+        var roundTrip = JsonSerializer.Deserialize<ScreenshotParams>(jsonWithDpi, JsonMessageCodec.Options);
+        Assert.NotNull(roundTrip);
+        Assert.Equal(144.0, roundTrip.Dpi);
+
+        var withoutDpi = new ScreenshotParams();
+        var jsonWithoutDpi = JsonSerializer.Serialize(withoutDpi, JsonMessageCodec.Options);
+        Assert.DoesNotContain("\"dpi\"", jsonWithoutDpi, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ScreenshotDpi.IsValid accepts null and finite values in [24.0, 960.0] and rejects all other values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Null, boundary values (24.0, 960.0), typical DPI values, out-of-range values, zero, negative, NaN, and infinities
+    ///
+    /// Steps:
+    /// - Call ScreenshotDpi.IsValid for each input
+    ///
+    /// Expected:
+    /// - Null and values in [24.0, 960.0] return true
+    /// - Non-finite and out-of-range values return false
+    /// </remarks>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(24.0, true)]
+    [InlineData(96.0, true)]
+    [InlineData(144.0, true)]
+    [InlineData(960.0, true)]
+    [InlineData(23.999, false)]
+    [InlineData(960.001, false)]
+    [InlineData(0.0, false)]
+    [InlineData(-96.0, false)]
+    [InlineData(double.NaN, false)]
+    [InlineData(double.PositiveInfinity, false)]
+    [InlineData(double.NegativeInfinity, false)]
+    public void ScreenshotDpi_IsValid_EnforcesInclusiveRange(double? dpi, bool expected)
+    {
+        Assert.Equal(expected, ScreenshotDpi.IsValid(dpi));
+    }
 }

@@ -9,8 +9,8 @@ using Microsoft.CodeAnalysis.Operations;
 namespace Graft.Instrumentation.Analyzer;
 
 /// <summary>
-/// Reports <c>GRAFT001</c> when <c>GRAFT_TEST</c>-only <c>Agent</c>, <c>WpfGraft</c>, or
-/// <c>WpfControlActions</c> methods are invoked or referenced without <c>GRAFT_TEST</c>.
+/// Reports <c>GRAFT001</c> when <c>GRAFT_TEST</c>-only <c>Agent</c>, <c>WpfGraft</c>,
+/// <c>WpfControlActions</c>, or <c>WpfDialogHooks</c> methods are invoked or referenced without <c>GRAFT_TEST</c>.
 /// </summary>
 /// <remarks>
 /// Judgment uses only the preprocessor symbol <c>GRAFT_TEST</c> on the syntax tree
@@ -27,6 +27,7 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
     private const string WpfAssemblyName = "Graft.Instrumentation.Wpf";
     private const string WpfGraftMetadataName = "Graft.Instrumentation.Wpf.WpfGraft";
     private const string WpfControlActionsMetadataName = "Graft.Instrumentation.Wpf.WpfControlActions";
+    private const string WpfDialogHooksMetadataName = "Graft.Instrumentation.Wpf.WpfDialogHooks";
     private const string WpfInstrumentationAssemblyMetadataName = "Graft.Instrumentation.Wpf.WpfInstrumentationAssembly";
     private const string GraftTestSymbol = "GRAFT_TEST";
 
@@ -45,9 +46,11 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
             var agentType = compilation.GetTypeByMetadataName(AgentMetadataName);
             var wpfGraftType = compilation.GetTypeByMetadataName(WpfGraftMetadataName);
             var wpfControlActionsType = compilation.GetTypeByMetadataName(WpfControlActionsMetadataName);
+            var wpfDialogHooksType = compilation.GetTypeByMetadataName(WpfDialogHooksMetadataName);
             var hasWpfAssembly =
                 wpfGraftType is not null
                 || wpfControlActionsType is not null
+                || wpfDialogHooksType is not null
                 || compilation.GetTypeByMetadataName(WpfInstrumentationAssemblyMetadataName) is not null
                 || ReferencesAssembly(compilation, WpfAssemblyName);
             if (agentType is null && !hasWpfAssembly)
@@ -56,7 +59,14 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
             }
 
             var globalImports = GlobalImportInfo.Collect(compilation);
-            var analyzerContext = new ProtectedApiContext(agentType, wpfGraftType, wpfControlActionsType, hasWpfAssembly, globalImports);
+            var analyzerContext = new ProtectedApiContext(
+                agentType,
+                wpfGraftType,
+                wpfControlActionsType,
+                wpfDialogHooksType,
+                hasWpfAssembly,
+                globalImports
+            );
 
             compilationStartContext.RegisterOperationAction(
                 analysisContext => AnalyzeOperation(analysisContext, analyzerContext),
@@ -348,6 +358,15 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
             return $"WpfControlActions.{memberName}";
         }
 
+        if (
+            apiContext.WpfDialogHooksType is not null
+            && IsWpfDialogHooksPublicMethod(memberName)
+            && SymbolEqualityComparer.Default.Equals(original, apiContext.WpfDialogHooksType)
+        )
+        {
+            return $"WpfDialogHooks.{memberName}";
+        }
+
         return null;
     }
 
@@ -361,6 +380,11 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         if (typeName == "WpfControlActions" && IsWpfControlActionsPublicMethod(memberName))
         {
             return $"WpfControlActions.{memberName}";
+        }
+
+        if (typeName == "WpfDialogHooks" && IsWpfDialogHooksPublicMethod(memberName))
+        {
+            return $"WpfDialogHooks.{memberName}";
         }
 
         return null;
@@ -384,6 +408,11 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
             return "WpfControlActions";
         }
 
+        if (qualified == WpfDialogHooksMetadataName)
+        {
+            return "WpfDialogHooks";
+        }
+
         // Only match unqualified names when the scope imports Graft.Instrumentation.Wpf or defines a matching alias.
         if (qualified.IndexOf('.') >= 0)
         {
@@ -402,10 +431,18 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
                 return "WpfControlActions";
             }
 
+            if (aliasTarget == WpfDialogHooksMetadataName)
+            {
+                return "WpfDialogHooks";
+            }
+
             return null;
         }
 
-        if ((qualified == "WpfGraft" || qualified == "WpfControlActions") && HasNamespaceImport(receiver, WpfNamespaceName, globalImports))
+        if (
+            (qualified == "WpfGraft" || qualified == "WpfControlActions" || qualified == "WpfDialogHooks")
+            && HasNamespaceImport(receiver, WpfNamespaceName, globalImports)
+        )
         {
             return qualified;
         }
@@ -437,6 +474,11 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         if (IsWpfControlActionsPublicMethod(memberName) && HasStaticImport(node, WpfControlActionsMetadataName, apiContext.GlobalImports))
         {
             return $"WpfControlActions.{memberName}";
+        }
+
+        if (IsWpfDialogHooksPublicMethod(memberName) && HasStaticImport(node, WpfDialogHooksMetadataName, apiContext.GlobalImports))
+        {
+            return $"WpfDialogHooks.{memberName}";
         }
 
         return null;
@@ -650,6 +692,15 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
             return $"{method.ContainingType.Name}.{method.Name}";
         }
 
+        if (
+            apiContext.WpfDialogHooksType is not null
+            && IsWpfDialogHooksPublicMethod(method.Name)
+            && SymbolEqualityComparer.Default.Equals(containingType, apiContext.WpfDialogHooksType)
+        )
+        {
+            return $"{method.ContainingType.Name}.{method.Name}";
+        }
+
         return null;
     }
 
@@ -659,10 +710,21 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
 
     private static bool IsWpfControlActionsPublicMethod(string name) => name is "RegisterInvoke" or "RegisterSetValue" or "RegisterToggle" or "Clear";
 
+    private static bool IsWpfDialogHooksPublicMethod(string name) =>
+        name
+            is "RegisterOpenFolder"
+                or "RegisterOpenFile"
+                or "RegisterSaveFile"
+                or "TryConsumeOpenFolder"
+                or "TryConsumeOpenFile"
+                or "TryConsumeSaveFile"
+                or "Clear";
+
     private sealed class ProtectedApiContext(
         INamedTypeSymbol? agentType,
         INamedTypeSymbol? wpfGraftType,
         INamedTypeSymbol? wpfControlActionsType,
+        INamedTypeSymbol? wpfDialogHooksType,
         bool hasWpfAssembly,
         GlobalImportInfo globalImports
     )
@@ -672,6 +734,8 @@ public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
         public INamedTypeSymbol? WpfGraftType { get; } = wpfGraftType;
 
         public INamedTypeSymbol? WpfControlActionsType { get; } = wpfControlActionsType;
+
+        public INamedTypeSymbol? WpfDialogHooksType { get; } = wpfDialogHooksType;
 
         public bool HasWpfAssembly { get; } = hasWpfAssembly;
 

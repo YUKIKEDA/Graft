@@ -641,6 +641,119 @@ public sealed class ScenarioRunResultTests : IDisposable
         Assert.DoesNotContain(pasteSecret, ex.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// RunWithResultAsync merges launch and options environment variables, exports ResultOutputPath, validates options environment before launch, and never leaks values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario launch step with SHARED and SCENARIO_ONLY secret environment values
+    /// - ScenarioRunOptions supplying both Environment (overriding shared case-insensitively plus OPTIONS_ONLY) and ResultOutputPath
+    /// - A second run with a reserved GRAFT_ENABLE entry in ScenarioRunOptions.Environment and ResultOutputPath set
+    ///
+    /// Steps:
+    /// - Execute ScenarioRunner.RunWithResultAsync for the valid merged run and inspect captured LaunchOptions, returned result JSON, and exported file JSON
+    /// - Execute ScenarioRunner.RunWithResultAsync for the invalid options environment run with a launcher that fails if invoked
+    ///
+    /// Expected:
+    /// - Valid run passes merged case-insensitive environment to the launcher, returns status="passed", exports v:1 JSON, and omits all environment values from result and file JSON
+    /// - Invalid options environment fails validation before launch with status="failed", TotalSteps=0, action.failed, exports failed JSON, and omits the secret value
+    /// </remarks>
+    [Fact]
+    public async Task RunWithResultAsync_EnvironmentAndResultOutputPath_MergesValidatesExportsWithoutLeakingValues()
+    {
+        const string scenarioSharedSecret = "core-env-shared-scenario-111";
+        const string scenarioOnlySecret = "core-env-only-scenario-222";
+        const string optionsSharedSecret = "core-env-shared-options-333";
+        const string optionsOnlySecret = "core-env-only-options-444";
+        const string reservedSecret = "core-env-reserved-555";
+
+        var pipeName = "graft-res-env-" + Guid.NewGuid().ToString("N");
+        var server = RunFakeAgentAsync(pipeName, failListWindows: false);
+        var outputPath = Path.Combine(_tempDir, "env-pass.json");
+        LaunchOptions? capturedLaunch = null;
+
+        var scenario = new ScenarioDocument
+        {
+            Version = ScenarioDocument.CurrentVersion,
+            Name = "env-result",
+            Operations =
+            [
+                new LaunchOperation(
+                    "Fake.exe",
+                    Environment: new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["SHARED"] = scenarioSharedSecret,
+                        ["SCENARIO_ONLY"] = scenarioOnlySecret,
+                    }
+                ),
+                new ListWindowsOperation(),
+            ],
+        };
+
+        var options = new ScenarioRunOptions
+        {
+            ResultOutputPath = outputPath,
+            Environment = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["shared"] = optionsSharedSecret,
+                ["OPTIONS_ONLY"] = optionsOnlySecret,
+            },
+        };
+
+        var result = await ScenarioRunner.RunWithResultAsync(
+            scenario,
+            options,
+            (launchOptions, ct) =>
+            {
+                capturedLaunch = launchOptions;
+                return CreateSessionAsync(pipeName, ct);
+            }
+        );
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(ScenarioRunStatuses.Passed, result.Status);
+        Assert.Equal(2, result.TotalSteps);
+        Assert.NotNull(capturedLaunch?.Environment);
+        Assert.Equal(3, capturedLaunch.Environment.Count);
+        Assert.Equal(optionsSharedSecret, capturedLaunch.Environment["SHARED"]);
+        Assert.Equal(scenarioOnlySecret, capturedLaunch.Environment["SCENARIO_ONLY"]);
+        Assert.Equal(optionsOnlySecret, capturedLaunch.Environment["OPTIONS_ONLY"]);
+
+        var serialized = ScenarioRunResultJson.Serialize(result);
+        var fileJson = await File.ReadAllTextAsync(outputPath);
+        foreach (var secret in new[] { scenarioSharedSecret, scenarioOnlySecret, optionsSharedSecret, optionsOnlySecret })
+        {
+            Assert.DoesNotContain(secret, serialized, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, fileJson, StringComparison.Ordinal);
+        }
+
+        var invalidOutputPath = Path.Combine(_tempDir, "env-invalid.json");
+        var launcherCalled = false;
+        var invalidResult = await ScenarioRunner.RunWithResultAsync(
+            new ScenarioDocument { Version = ScenarioDocument.CurrentVersion, Operations = [new LaunchOperation("Fake.exe")] },
+            new ScenarioRunOptions
+            {
+                ResultOutputPath = invalidOutputPath,
+                Environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["graft_enable"] = reservedSecret },
+            },
+            (_, _) =>
+            {
+                launcherCalled = true;
+                throw new InvalidOperationException("Launcher must not run.");
+            }
+        );
+
+        Assert.False(launcherCalled);
+        Assert.Equal(ScenarioRunStatuses.Failed, invalidResult.Status);
+        Assert.Equal(0, invalidResult.TotalSteps);
+        Assert.Equal(GraftErrorCodes.ActionFailed, invalidResult.Error?.Code);
+        Assert.DoesNotContain(reservedSecret, invalidResult.Error?.Message ?? string.Empty, StringComparison.Ordinal);
+        Assert.True(File.Exists(invalidOutputPath));
+        var invalidFileJson = await File.ReadAllTextAsync(invalidOutputPath);
+        Assert.DoesNotContain(reservedSecret, invalidFileJson, StringComparison.Ordinal);
+        Assert.Equal(ScenarioRunStatuses.Failed, ScenarioRunResultJson.Deserialize(invalidFileJson).Status);
+    }
+
     private sealed class StubAnnotationWriter : IScenarioAnnotationWriter
     {
         public Task WriteAsync(

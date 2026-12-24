@@ -15,6 +15,7 @@ namespace Graft.Core.Scenario;
 /// <param name="DiffOutputDir">Optional directory for mismatch artifacts (<c>.actual.png</c> and <c>.diff.png</c>).</param>
 /// <param name="PaddingPx">Optional non-negative pixel padding around an element clip.</param>
 /// <param name="Background">Optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).</param>
+/// <param name="Dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
 public sealed record ExpectScreenshotOperation(
     string BaselinePath,
     Selector? Target = null,
@@ -25,5 +26,6 @@ public sealed record ExpectScreenshotOperation(
     bool UpdateBaseline = false,
     string? DiffOutputDir = null,
     int? PaddingPx = null,
-    string? Background = null
+    string? Background = null,
+    double? Dpi = null
 ) : ScenarioOperation(ScenarioActions.ExpectScreenshot);

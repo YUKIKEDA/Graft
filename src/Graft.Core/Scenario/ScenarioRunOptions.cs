@@ -28,4 +28,14 @@ public sealed class ScenarioRunOptions
     /// Gets an optional path to write the serialized <c>v: 1</c> <see cref="ScenarioRunResult"/> JSON inside a <c>finally</c> block.
     /// </summary>
     public string? ResultOutputPath { get; init; }
+
+    /// <summary>
+    /// Gets optional extra environment variables merged over <c>launch.environment</c> with case-insensitive precedence.
+    /// </summary>
+    /// <remarks>
+    /// Values are never emitted in logs, failure reports, or exception messages.
+    /// Reserved Graft variables (<c>GRAFT_ENABLE</c>, <c>GRAFT_PIPE_NAME</c>, <c>GRAFT_CONNECT_TOKEN</c>),
+    /// empty or whitespace-only keys, <see langword="null"/> values, and case-insensitive duplicate keys are rejected.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string>? Environment { get; init; }
 }

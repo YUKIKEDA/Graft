@@ -19,7 +19,7 @@ namespace Graft.McpServer.Tools;
 public sealed class GraftRunScenarioTool
 {
     private readonly GraftSessionHub _hub;
-    private readonly McpScenarioAnnotationWriter _annotationWriter;
+    private readonly DocsScenarioAnnotationWriter _annotationWriter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftRunScenarioTool"/> class.
@@ -30,7 +30,7 @@ public sealed class GraftRunScenarioTool
     {
         ArgumentNullException.ThrowIfNull(hub);
         _hub = hub;
-        _annotationWriter = new McpScenarioAnnotationWriter(annotationRenderer);
+        _annotationWriter = new DocsScenarioAnnotationWriter(annotationRenderer);
     }
 
     /// <summary>
@@ -39,6 +39,7 @@ public sealed class GraftRunScenarioTool
     /// <param name="scenarioJson">Scenario JSON text (exclusive with <paramref name="scenarioPath"/>).</param>
     /// <param name="scenarioPath">Path to a Scenario JSON file (exclusive with <paramref name="scenarioJson"/>).</param>
     /// <param name="appPath">Optional absolute app/csproj path overriding <c>launch.appPath</c>.</param>
+    /// <param name="environment">Optional extra environment variables overriding <c>launch.environment</c> case-insensitively. Values are never emitted in logs, failure reports, or tool output.</param>
     /// <param name="resultPath">Optional path under the allowed roots where the <c>v: 1</c> <see cref="ScenarioRunResult"/> JSON is written.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>
@@ -55,14 +56,16 @@ public sealed class GraftRunScenarioTool
         [Description("Scenario JSON document text.")] string? scenarioJson = null,
         [Description("Path to a Scenario .json file.")] string? scenarioPath = null,
         [Description("Absolute app/csproj path overriding launch.appPath.")] string? appPath = null,
+        [Description("Overrides launch.environment (no GRAFT_*, blank, or duplicate keys).")] Dictionary<string, string>? environment = null,
         [Description("Optional path under the allowed roots to write the v:1 ScenarioRunResult JSON.")] string? resultPath = null,
         CancellationToken cancellationToken = default
-    ) => RunScenarioAsync(scenarioJson, scenarioPath, appPath, resultPath, launcher: null, cancellationToken);
+    ) => RunScenarioAsync(scenarioJson, scenarioPath, appPath, environment, resultPath, launcher: null, cancellationToken);
 
     internal Task<CallToolResult> RunScenarioAsync(
         string? scenarioJson,
         string? scenarioPath,
         string? appPath,
+        Dictionary<string, string>? environment,
         string? resultPath,
         Func<LaunchOptions, CancellationToken, Task<GraftSession>>? launcher,
         CancellationToken cancellationToken = default
@@ -89,11 +92,13 @@ public sealed class GraftRunScenarioTool
                         ? ScenarioJson.ParseFile(McpPathPolicy.EnsureAllowed(scenarioPath, "scenarioPath"))
                         : ScenarioJson.Parse(scenarioJson!);
 
+                    var validatedEnvironment = LaunchEnvironment.ValidateAndCopy(environment, "environment");
                     var options = new ScenarioRunOptions
                     {
                         AppPath = string.IsNullOrWhiteSpace(appPath) ? null : McpPathPolicy.EnsureAllowed(appPath, "appPath"),
                         AnnotationWriter = _annotationWriter,
                         ResultOutputPath = resultPath is null ? null : McpPathPolicy.EnsureAllowed(resultPath, "resultPath"),
+                        Environment = validatedEnvironment,
                     };
                     document = McpPathPolicy.CanonicalizeScenario(document, options.AppPath);
 

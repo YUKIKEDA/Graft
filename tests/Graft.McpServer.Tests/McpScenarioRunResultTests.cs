@@ -73,6 +73,7 @@ public sealed class McpScenarioRunResultTests : IDisposable
                 scenarioJson,
                 scenarioPath: null,
                 appPath: null,
+                environment: null,
                 resultPath: badPath,
                 launcher: (_, _) =>
                 {
@@ -138,7 +139,7 @@ public sealed class McpScenarioRunResultTests : IDisposable
 
         await using var hub = new GraftSessionHub();
         var tool = new GraftRunScenarioTool(hub);
-        var response = await tool.RunScenarioAsync(scenarioJson, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
+        var response = await tool.RunScenarioAsync(scenarioJson, null, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
         await server.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(response.IsError, GetText(response));
@@ -210,7 +211,7 @@ public sealed class McpScenarioRunResultTests : IDisposable
 
         await using var hub = new GraftSessionHub();
         var tool = new GraftRunScenarioTool(hub);
-        var response = await tool.RunScenarioAsync(scenarioJson, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
+        var response = await tool.RunScenarioAsync(scenarioJson, null, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
         await server.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(response.IsError);
@@ -303,7 +304,7 @@ public sealed class McpScenarioRunResultTests : IDisposable
 
         await using var hub = new GraftSessionHub();
         var tool = new GraftRunScenarioTool(hub);
-        var response = await tool.RunScenarioAsync(scenarioJson, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
+        var response = await tool.RunScenarioAsync(scenarioJson, null, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
         await server.WaitAsync(TimeSpan.FromSeconds(5));
 
         var responseText = GetText(response);
@@ -348,7 +349,7 @@ public sealed class McpScenarioRunResultTests : IDisposable
 
         await using var hub = new GraftSessionHub();
         var tool = new GraftRunScenarioTool(hub);
-        var response = await tool.RunScenarioAsync(scenarioJson, null, null, _root, (_, ct) => CreateSessionAsync(pipeName, ct));
+        var response = await tool.RunScenarioAsync(scenarioJson, null, null, null, _root, (_, ct) => CreateSessionAsync(pipeName, ct));
         await server.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(response.IsError);
@@ -356,6 +357,135 @@ public sealed class McpScenarioRunResultTests : IDisposable
         Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
         Assert.Contains("Failed to write scenario result", doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// graft_run_scenario forwards environment, resultPath, and DocsScenarioAnnotationWriter together and never leaks environment values on pass or failure.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Allowed root _root with target SVG screenshot, sidecar, and resultPath inside _root
+    /// - Scenario JSON containing launch.environment, an SVG + sidecar screenshot step, and listWindows
+    /// - MCP environment override replacing SHARED case-insensitively and adding OPTIONS_ONLY
+    /// - Fake agent responding to screenshot and listWindows (first passing, then failing)
+    ///
+    /// Steps:
+    /// - Call RunScenarioAsync with both environment and resultPath on a passing scenario
+    /// - Call RunScenarioAsync with both environment and resultPath on a failing scenario
+    ///
+    /// Expected:
+    /// - Launcher receives the merged case-insensitive environment with MCP override precedence
+    /// - DocsScenarioAnnotationWriter writes the SVG and sidecar files and step artifacts record both paths
+    /// - Both passing and failing runs export v:1 resultPath JSON and omit every environment value from MCP payloads and files
+    /// </remarks>
+    [Fact]
+    public async Task RunScenario_WithEnvironmentResultPathAndAnnotatedScreenshot_IntegratesWithoutLeakingValues()
+    {
+        const string scenarioSharedSecret = "mcp-env-shared-scenario-101";
+        const string scenarioOnlySecret = "mcp-env-only-scenario-202";
+        const string overrideSharedSecret = "mcp-env-shared-override-303";
+        const string overrideOnlySecret = "mcp-env-only-override-404";
+
+        var appPath = Path.Combine(_root, "Fake.exe");
+        var svgPath = Path.Combine(_root, "shots", "annotated.svg");
+        var sidecarPath = Path.Combine(_root, "shots", "annotated.sidecar.json");
+        var passResultPath = Path.Combine(_root, "out", "env-pass.json");
+        var failResultPath = Path.Combine(_root, "out", "env-fail.json");
+
+        var scenarioJson = JsonSerializer.Serialize(
+            new
+            {
+                v = 1,
+                name = "mcp-env-and-result",
+                steps = new object[]
+                {
+                    new
+                    {
+                        action = "launch",
+                        appPath,
+                        environment = new Dictionary<string, string> { ["SHARED"] = scenarioSharedSecret, ["SCENARIO_ONLY"] = scenarioOnlySecret },
+                    },
+                    new
+                    {
+                        action = "screenshot",
+                        path = svgPath,
+                        format = ScreenshotOutputFormat.Svg,
+                        sidecarPath,
+                    },
+                    new { action = "listWindows" },
+                },
+            }
+        );
+
+        var envOverride = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["shared"] = overrideSharedSecret,
+            ["OPTIONS_ONLY"] = overrideOnlySecret,
+        };
+
+        var passPipe = "graft-mcp-env-res-pass-" + Guid.NewGuid().ToString("N");
+        var passServer = RunFakeAgentAsync(passPipe, failListWindows: false);
+        LaunchOptions? capturedLaunch = null;
+
+        await using var hub = new GraftSessionHub();
+        var tool = new GraftRunScenarioTool(hub);
+        var passResponse = await tool.RunScenarioAsync(
+            scenarioJson,
+            scenarioPath: null,
+            appPath: null,
+            environment: envOverride,
+            resultPath: passResultPath,
+            launcher: (launchOptions, ct) =>
+            {
+                capturedLaunch = launchOptions;
+                return CreateSessionAsync(passPipe, ct);
+            }
+        );
+        await passServer.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var passResponseText = GetText(passResponse);
+        Assert.False(passResponse.IsError, passResponseText);
+        Assert.NotNull(capturedLaunch?.Environment);
+        Assert.Equal(3, capturedLaunch.Environment.Count);
+        Assert.Equal(overrideSharedSecret, capturedLaunch.Environment["SHARED"]);
+        Assert.Equal(scenarioOnlySecret, capturedLaunch.Environment["SCENARIO_ONLY"]);
+        Assert.Equal(overrideOnlySecret, capturedLaunch.Environment["OPTIONS_ONLY"]);
+
+        Assert.True(File.Exists(svgPath));
+        Assert.True(File.Exists(sidecarPath));
+        Assert.True(File.Exists(passResultPath));
+
+        var passFileText = await File.ReadAllTextAsync(passResultPath);
+        var passExported = ScenarioRunResultJson.Deserialize(passFileText);
+        Assert.Equal(ScenarioRunStatuses.Passed, passExported.Status);
+        Assert.Equal(Path.GetFullPath(svgPath), passExported.Steps[1].Artifacts?.ScreenshotPath);
+        Assert.Equal(Path.GetFullPath(sidecarPath), passExported.Steps[1].Artifacts?.SidecarPath);
+
+        var failPipe = "graft-mcp-env-res-fail-" + Guid.NewGuid().ToString("N");
+        var failServer = RunFakeAgentAsync(failPipe, failListWindows: true, failMessage: "windows failed");
+        var failResponse = await tool.RunScenarioAsync(
+            scenarioJson,
+            scenarioPath: null,
+            appPath: null,
+            environment: envOverride,
+            resultPath: failResultPath,
+            launcher: (_, ct) => CreateSessionAsync(failPipe, ct)
+        );
+        await failServer.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var failResponseText = GetText(failResponse);
+        Assert.True(failResponse.IsError);
+        Assert.True(File.Exists(failResultPath));
+        var failFileText = await File.ReadAllTextAsync(failResultPath);
+        Assert.Equal(ScenarioRunStatuses.Failed, ScenarioRunResultJson.Deserialize(failFileText).Status);
+
+        foreach (var secret in new[] { scenarioSharedSecret, scenarioOnlySecret, overrideSharedSecret, overrideOnlySecret })
+        {
+            Assert.DoesNotContain(secret, passResponseText, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, passFileText, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, failResponseText, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, failFileText, StringComparison.Ordinal);
+        }
     }
 
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));
@@ -497,6 +627,32 @@ public sealed class McpScenarioRunResultTests : IDisposable
                                 },
                             }
                         );
+                        break;
+
+                    case ProtocolMethods.Screenshot:
+                        var png = Convert.FromBase64String(
+                            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                        );
+                        await JsonMessageCodec.WriteResponseAsync(
+                            server,
+                            new ResponseMessage
+                            {
+                                V = ProtocolVersion.Current,
+                                Id = request.Id,
+                                Ok = true,
+                                Result = JsonSerializer.SerializeToElement(
+                                    new ScreenshotResult
+                                    {
+                                        Format = "png",
+                                        Width = 1,
+                                        Height = 1,
+                                        ByteLength = png.Length,
+                                    },
+                                    JsonMessageCodec.Options
+                                ),
+                            }
+                        );
+                        await FrameIO.WriteAsync(server, png);
                         break;
 
                     default:

@@ -116,7 +116,7 @@ internal static class AppProcessLauncher
         {
             foreach (var (key, value) in extraEnvironment)
             {
-                if (string.IsNullOrWhiteSpace(key) || value is null || IsReservedGraftVariable(key))
+                if (string.IsNullOrWhiteSpace(key) || value is null || LaunchEnvironment.IsReservedGraftVariable(key))
                 {
                     continue;
                 }
@@ -167,11 +167,6 @@ internal static class AppProcessLauncher
 
         return psi;
     }
-
-    private static bool IsReservedGraftVariable(string key) =>
-        key.Equals(GraftEnvironmentNames.Enable, StringComparison.OrdinalIgnoreCase)
-        || key.Equals(GraftEnvironmentNames.PipeName, StringComparison.OrdinalIgnoreCase)
-        || key.Equals(GraftEnvironmentNames.ConnectToken, StringComparison.OrdinalIgnoreCase);
 
     private static List<string> FilterNonNullArguments(IReadOnlyList<string>? arguments)
     {

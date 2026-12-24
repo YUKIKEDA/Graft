@@ -24,6 +24,7 @@ public sealed partial class GraftAtomicTools
 
     private readonly GraftSessionHub _hub;
     private readonly IAnnotationRenderer? _annotationRenderer;
+    private readonly DocsScenarioAnnotationWriter _annotationWriter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftAtomicTools"/> class.
@@ -35,6 +36,7 @@ public sealed partial class GraftAtomicTools
         ArgumentNullException.ThrowIfNull(hub);
         _hub = hub;
         _annotationRenderer = annotationRenderer;
+        _annotationWriter = new DocsScenarioAnnotationWriter(annotationRenderer);
     }
 
     /// <summary>
@@ -50,6 +52,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="initialWindowHeight">Optional initial window height in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowWidth"/>.</param>
     /// <param name="initialWindowX">Optional initial window X coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowY"/>.</param>
     /// <param name="initialWindowY">Optional initial window Y coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="initialWindowX"/>.</param>
+    /// <param name="environment">Optional extra environment variables passed to the launched process. Values are never emitted in logs, failure reports, or tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_launch")]
@@ -68,6 +71,7 @@ public sealed partial class GraftAtomicTools
         [Description("Initial window height in device-independent pixels (DIP). Requires initialWindowWidth.")] int? initialWindowHeight = null,
         [Description("Initial window X coordinate in device-independent pixels (DIP). Requires initialWindowY.")] int? initialWindowX = null,
         [Description("Initial window Y coordinate in device-independent pixels (DIP). Requires initialWindowX.")] int? initialWindowY = null,
+        [Description("Optional env vars (no GRAFT_*, blank, or duplicate keys).")] Dictionary<string, string>? environment = null,
         CancellationToken cancellationToken = default
     ) =>
         _hub.RunAsync(
@@ -90,6 +94,7 @@ public sealed partial class GraftAtomicTools
                             var fullWorkingDir = string.IsNullOrWhiteSpace(workingDirectory)
                                 ? null
                                 : McpPathPolicy.EnsureAllowed(workingDirectory, "workingDirectory");
+                            var validatedEnvironment = LaunchEnvironment.ValidateAndCopy(environment, "environment");
                             var options = new LaunchOptions
                             {
                                 AppPath = fullAppPath,
@@ -102,6 +107,7 @@ public sealed partial class GraftAtomicTools
                                 InitialWindowHeight = initialWindowHeight,
                                 InitialWindowX = initialWindowX,
                                 InitialWindowY = initialWindowY,
+                                Environment = validatedEnvironment,
                             };
 
                             var launched = await Application.LaunchAsync(options, cancellationToken).ConfigureAwait(false);

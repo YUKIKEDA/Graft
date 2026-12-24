@@ -18,7 +18,7 @@ public static class ScenarioRunner
     /// Runs all operations in order, disposing the launched session afterwards.
     /// </summary>
     /// <param name="scenario">Compiled scenario.</param>
-    /// <param name="options">Optional path overrides for launch and result export.</param>
+    /// <param name="options">Optional overrides for launch paths, environment variables, annotation writer, and result export.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the scenario finishes successfully.</returns>
     /// <exception cref="GraftException">Validation, launch, step execution, or result export on a passing run failed.</exception>
@@ -34,7 +34,7 @@ public static class ScenarioRunner
     /// or write failures for <see cref="ScenarioRunOptions.ResultOutputPath"/>.
     /// </remarks>
     /// <param name="scenario">Compiled scenario.</param>
-    /// <param name="options">Optional path overrides for launch and result export.</param>
+    /// <param name="options">Optional overrides for launch paths, environment variables, annotation writer, and result export.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The structured execution result.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="scenario"/> is <see langword="null"/>.</exception>
@@ -69,48 +69,23 @@ public static class ScenarioRunner
         Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
     ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
     {
-        var targets = new List<ScreenshotTarget>();
-        var idsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
-        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        var registry = new ScreenshotTargetRegistry();
         var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
-
-        string AllocateFallbackId()
-        {
-            var index = targets.Count;
-            while (true)
-            {
-                var candidate = $"target-{index++}";
-                if (usedIds.Add(candidate))
-                {
-                    return candidate;
-                }
-            }
-        }
-
-        string Register(Selectors.Selector selector)
-        {
-            var query = selector.ToQuery();
-            var key = $"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}";
-            if (idsByKey.TryGetValue(key, out var existing))
-            {
-                return existing;
-            }
-
-            var id = !string.IsNullOrWhiteSpace(query.AutomationId) && usedIds.Add(query.AutomationId) ? query.AutomationId : AllocateFallbackId();
-
-            idsByKey[key] = id;
-            targets.Add(new ScreenshotTarget { Id = id, Selector = query });
-            return id;
-        }
 
         if (screenshot.Annotations is { Count: > 0 } annotations)
         {
             for (var i = 0; i < annotations.Count; i++)
             {
                 var entry = annotations[i];
-                var targetId = entry.Target is not null ? Register(entry.Target) : null;
-                var fromId = entry.From is not null ? Register(entry.From) : null;
-                var toId = entry.To is not null ? Register(entry.To) : null;
+                if (entry is null)
+                {
+                    map[i] = (null, null, null);
+                    continue;
+                }
+
+                var targetId = entry.Target is not null ? registry.Register(entry.Target) : null;
+                var fromId = entry.From is not null ? registry.Register(entry.From) : null;
+                var toId = entry.To is not null ? registry.Register(entry.To) : null;
                 map[i] = (targetId, fromId, toId);
             }
         }
@@ -119,7 +94,8 @@ public static class ScenarioRunner
         {
             PaddingPx = screenshot.PaddingPx,
             Background = screenshot.Background,
-            Targets = targets.Count > 0 ? targets : null,
+            Dpi = screenshot.Dpi,
+            Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
         return (options, map);
     }
@@ -152,6 +128,7 @@ public static class ScenarioRunner
             using (ScenarioExecutionScope.Enter(scope))
             {
                 ValidateOperations(scenario.Operations);
+                _ = LaunchEnvironment.ValidateAndCopy(options?.Environment, "ScenarioRunOptions.Environment");
                 await ExecuteAsync(scenario.Operations, holder, launcher, options, rootSteps, [], counts, scope, cancellationToken)
                     .ConfigureAwait(false);
             }
@@ -580,7 +557,10 @@ public static class ScenarioRunner
 
                 var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
                 var hasCaptureOptions =
-                    captureOptions.PaddingPx is not null || captureOptions.Background is not null || captureOptions.Targets is { Count: > 0 };
+                    captureOptions.PaddingPx is not null
+                    || captureOptions.Background is not null
+                    || captureOptions.Dpi is not null
+                    || captureOptions.Targets is { Count: > 0 };
 
                 var shot = screenshot.Target is { } shotTarget
                     ? (
@@ -624,8 +604,13 @@ public static class ScenarioRunner
                     ? null
                     : ResolveScreenshotPath(expectScreenshot.DiffOutputDir, options);
                 var expectCaptureOptions =
-                    expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null
-                        ? new ScreenshotCaptureOptions { PaddingPx = expectScreenshot.PaddingPx, Background = expectScreenshot.Background }
+                    expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null || expectScreenshot.Dpi is not null
+                        ? new ScreenshotCaptureOptions
+                        {
+                            PaddingPx = expectScreenshot.PaddingPx,
+                            Background = expectScreenshot.Background,
+                            Dpi = expectScreenshot.Dpi,
+                        }
                         : null;
                 var expectOptions = expectScreenshot.MaxDiffPixelRatio is { } maxRatio
                     ? new ScreenshotExpectOptions
@@ -1094,6 +1079,7 @@ public static class ScenarioRunner
                         );
                     }
 
+                    _ = LaunchEnvironment.ValidateAndCopy(launch.Environment, $"steps[{i}].environment");
                     break;
 
                 case ScreenshotOperation screenshot
@@ -1235,6 +1221,7 @@ public static class ScenarioRunner
             InitialWindowHeight = launch.InitialWindowHeight,
             InitialWindowX = launch.InitialWindowX,
             InitialWindowY = launch.InitialWindowY,
+            Environment = LaunchEnvironment.Merge(launch.Environment, options?.Environment, "steps[0].environment", "ScenarioRunOptions.Environment"),
         };
     }
 
