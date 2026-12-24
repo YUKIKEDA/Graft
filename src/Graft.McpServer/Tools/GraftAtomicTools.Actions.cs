@@ -355,14 +355,8 @@ public sealed partial class GraftAtomicTools
                 }
 
                 var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
-                McpScreenshotAnnotationHelper.EnsureAnnotationsSupportedForFormat(resolvedFormat, annotations is { Length: > 0 });
-                if (string.Equals(resolvedFormat, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal) && _annotationRenderer is null)
-                {
-                    throw new GraftException(
-                        GraftErrorCodes.ActionFailed,
-                        "format='bakedPng' requires an IAnnotationRenderer (for example Graft.Docs.Skia.SkiaAnnotationRenderer) to be registered."
-                    );
-                }
+                DocsScenarioAnnotationWriter.EnsureAnnotationsSupportedForFormat(resolvedFormat, annotations is { Length: > 0 });
+                DocsScenarioAnnotationWriter.EnsureRendererAvailable(resolvedFormat, _annotationRenderer);
 
                 // Validate all paths and annotation options before capturing so rejected requests have no side effects.
                 var defaultExt = string.Equals(resolvedFormat, ScreenshotOutputFormat.Svg, StringComparison.Ordinal) ? ".svg" : ".png";
@@ -371,7 +365,14 @@ public sealed partial class GraftAtomicTools
                     : McpPathPolicy.EnsureAllowed(path, "path");
                 var resolvedSidecar = string.IsNullOrWhiteSpace(sidecarPath) ? null : McpPathPolicy.EnsureAllowed(sidecarPath, "sidecarPath");
 
-                var (captureOptions, compiledAnnotations) = McpScreenshotAnnotationHelper.Prepare(annotations, paddingPx, background);
+                var (captureOptions, operation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+                    annotations,
+                    paddingPx,
+                    background,
+                    resolvedFormat,
+                    dest,
+                    resolvedSidecar
+                );
                 var hasOptions =
                     captureOptions.PaddingPx is not null || captureOptions.Background is not null || captureOptions.Targets is { Count: > 0 };
 
@@ -388,18 +389,7 @@ public sealed partial class GraftAtomicTools
                             : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
                     );
 
-                await McpScreenshotAnnotationHelper
-                    .WriteOutputsAsync(
-                        shot,
-                        dest,
-                        resolvedFormat,
-                        resolvedSidecar,
-                        captureOptions.Background,
-                        compiledAnnotations,
-                        _annotationRenderer,
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
+                await _annotationWriter.WriteAsync(shot, operation, dest, resolvedSidecar, targetIds, cancellationToken).ConfigureAwait(false);
 
                 var payload = new JsonObject
                 {

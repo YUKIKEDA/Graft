@@ -24,6 +24,7 @@ public sealed partial class GraftAtomicTools
 
     private readonly GraftSessionHub _hub;
     private readonly IAnnotationRenderer? _annotationRenderer;
+    private readonly DocsScenarioAnnotationWriter _annotationWriter;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GraftAtomicTools"/> class.
@@ -35,6 +36,7 @@ public sealed partial class GraftAtomicTools
         ArgumentNullException.ThrowIfNull(hub);
         _hub = hub;
         _annotationRenderer = annotationRenderer;
+        _annotationWriter = new DocsScenarioAnnotationWriter(annotationRenderer);
     }
 
     /// <summary>
