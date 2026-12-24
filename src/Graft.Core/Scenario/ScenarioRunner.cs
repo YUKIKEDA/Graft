@@ -430,7 +430,29 @@ public static class ScenarioRunner
 
             case DragOperation drag:
                 EnsureSession(session);
-                await GetTargetQuery(session!, drag.Target, drag).DragAsync(drag.To, cancellationToken).ConfigureAwait(false);
+                var dragQuery = GetTargetQuery(session!, drag.Target, drag);
+                var dragOptions = BuildDragOptions(
+                    drag.Button,
+                    drag.Modifiers,
+                    drag.Origin,
+                    drag.FromOffsetX,
+                    drag.FromOffsetY,
+                    drag.ToOffsetX,
+                    drag.ToOffsetY
+                );
+                if (drag.To is null)
+                {
+                    await dragQuery.DragAsync(dragOptions ?? DragOptions.Default, cancellationToken).ConfigureAwait(false);
+                }
+                else if (dragOptions is null)
+                {
+                    await dragQuery.DragAsync(drag.To, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await dragQuery.DragAsync(drag.To, dragOptions, cancellationToken).ConfigureAwait(false);
+                }
+
                 break;
 
             case ClickAtOperation clickAt:
@@ -505,21 +527,63 @@ public static class ScenarioRunner
 
             case DragHumanOperation dragHuman:
                 EnsureSession(session);
-                await GetTargetQuery(session!, dragHuman.Target, dragHuman)
-                    .DragHumanAsync(
-                        dragHuman.To,
-                        dragHuman.DurationMs,
-                        dragHuman.MoveDurationMs,
-                        dragHuman.HoldMs ?? 30,
-                        new HumanMouseOptions
-                        {
-                            Steps = dragHuman.Steps,
-                            Easing = dragHuman.Easing ?? MouseEasings.EaseInOut,
-                            Curvature = dragHuman.Curvature,
-                        },
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
+                var dragHumanQuery = GetTargetQuery(session!, dragHuman.Target, dragHuman);
+                var dragHumanOptions = BuildDragOptions(
+                    dragHuman.Button,
+                    dragHuman.Modifiers,
+                    dragHuman.Origin,
+                    dragHuman.FromOffsetX,
+                    dragHuman.FromOffsetY,
+                    dragHuman.ToOffsetX,
+                    dragHuman.ToOffsetY
+                );
+                var dragHumanMotion = new HumanMouseOptions
+                {
+                    Steps = dragHuman.Steps,
+                    Easing = dragHuman.Easing ?? MouseEasings.EaseInOut,
+                    Curvature = dragHuman.Curvature,
+                };
+                if (dragHuman.To is null)
+                {
+                    await dragHumanQuery
+                        .DragHumanAsync(
+                            dragHuman.DurationMs,
+                            dragHumanOptions,
+                            dragHuman.MoveDurationMs,
+                            dragHuman.HoldMs ?? 30,
+                            dragHumanMotion,
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+                else if (dragHumanOptions is null)
+                {
+                    await dragHumanQuery
+                        .DragHumanAsync(
+                            dragHuman.To,
+                            dragHuman.DurationMs,
+                            dragHuman.MoveDurationMs,
+                            dragHuman.HoldMs ?? 30,
+                            dragHumanMotion,
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await dragHumanQuery
+                        .DragHumanAsync(
+                            dragHuman.To,
+                            dragHuman.DurationMs,
+                            dragHumanOptions,
+                            dragHuman.MoveDurationMs,
+                            dragHuman.HoldMs ?? 30,
+                            dragHumanMotion,
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
                 break;
 
             case WheelHumanOperation wheelHuman:
@@ -1265,6 +1329,39 @@ public static class ScenarioRunner
                         );
                     }
 
+                    ScreenshotStyleValidation.ValidateTheme(screenshot.Theme, $"steps[{i}] screenshot.theme");
+                    if (screenshot.Annotations is { Count: > 0 } screenshotAnnotations)
+                    {
+                        for (var entryIndex = 0; entryIndex < screenshotAnnotations.Count; entryIndex++)
+                        {
+                            var entry = screenshotAnnotations[entryIndex];
+                            if (entry is null)
+                            {
+                                continue;
+                            }
+
+                            var entryContext = $"steps[{i}].annotations[{entryIndex}]";
+                            if (string.Equals(entry.Type, "badge", StringComparison.Ordinal))
+                            {
+                                ScreenshotStyleValidation.ValidateBadgeStepOrLabel(entry.Step, entry.Label, entryContext);
+                            }
+
+                            if (string.Equals(entry.Type, "callout", StringComparison.Ordinal))
+                            {
+                                ScreenshotStyleValidation.ValidateOptionalCalloutStyle(entry.CalloutStyle, $"{entryContext}.calloutStyle");
+                            }
+                            else if (entry.CalloutStyle is not null)
+                            {
+                                throw new GraftException(
+                                    GraftErrorCodes.ActionFailed,
+                                    $"{entryContext}.calloutStyle is only supported for callout annotations."
+                                );
+                            }
+
+                            ScreenshotStyleValidation.ValidateStyle(entry.Style, $"{entryContext}.style");
+                        }
+                    }
+
                     break;
 
                 case SelectOperation select when select.Key is null && select.Index is null:
@@ -1281,6 +1378,40 @@ public static class ScenarioRunner
 
                 case ExpectCellTextOperation expectCellText when expectCellText.ColumnKey is null && expectCellText.Column is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] expectCellText requires either 'columnKey' or 'column'.");
+
+                case ClickHumanOperation clickHuman when clickHuman.Button is not null && !MouseButtons.IsValid(clickHuman.Button):
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        $"steps[{i}] clickHuman.button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'."
+                    );
+
+                case DragOperation drag:
+                    ValidateProgrammaticDragOptions(
+                        i,
+                        ScenarioActions.Drag,
+                        drag.Button,
+                        drag.Modifiers,
+                        drag.Origin,
+                        drag.FromOffsetX,
+                        drag.FromOffsetY,
+                        drag.ToOffsetX,
+                        drag.ToOffsetY
+                    );
+                    break;
+
+                case DragHumanOperation dragHuman:
+                    ValidateProgrammaticDragOptions(
+                        i,
+                        ScenarioActions.DragHuman,
+                        dragHuman.Button,
+                        dragHuman.Modifiers,
+                        dragHuman.Origin,
+                        dragHuman.FromOffsetX,
+                        dragHuman.FromOffsetY,
+                        dragHuman.ToOffsetX,
+                        dragHuman.ToOffsetY
+                    );
+                    break;
 
                 case WaitForTransientOperation waitForTransient:
                     if (waitForTransient.AppearTimeoutMs is <= 0)
@@ -1303,6 +1434,63 @@ public static class ScenarioRunner
 
                     break;
             }
+        }
+    }
+
+    private static DragOptions? BuildDragOptions(
+        string? button,
+        IReadOnlyList<string>? modifiers,
+        string? origin,
+        double? fromOffsetX,
+        double? fromOffsetY,
+        double? toOffsetX,
+        double? toOffsetY
+    )
+    {
+        if (
+            button is null
+            && (modifiers is null || modifiers.Count == 0)
+            && origin is null
+            && fromOffsetX is null
+            && fromOffsetY is null
+            && toOffsetX is null
+            && toOffsetY is null
+        )
+        {
+            return null;
+        }
+
+        return new DragOptions
+        {
+            Button = button ?? MouseButtons.Left,
+            Modifiers = modifiers,
+            Origin = origin ?? DragPointOrigins.Center,
+            FromOffsetX = fromOffsetX,
+            FromOffsetY = fromOffsetY,
+            ToOffsetX = toOffsetX,
+            ToOffsetY = toOffsetY,
+        }.ValidateAndNormalize();
+    }
+
+    private static void ValidateProgrammaticDragOptions(
+        int stepIndex,
+        string action,
+        string? button,
+        IReadOnlyList<string>? modifiers,
+        string? origin,
+        double? fromOffsetX,
+        double? fromOffsetY,
+        double? toOffsetX,
+        double? toOffsetY
+    )
+    {
+        try
+        {
+            _ = BuildDragOptions(button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action}: {ex.Message}", ex);
         }
     }
 

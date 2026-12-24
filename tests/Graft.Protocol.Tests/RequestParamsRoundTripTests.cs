@@ -67,7 +67,22 @@ public sealed class RequestParamsRoundTripTests
             "paddingPx",
             covered
         );
-        AssertRoundTrip(new DragParams { AutomationId = "From", ToAutomationId = "To" }, "toAutomationId", covered);
+        AssertRoundTrip(
+            new DragParams
+            {
+                AutomationId = "From",
+                ToAutomationId = "To",
+                Button = MouseButtons.Middle,
+                Modifiers = ["Control", "Shift"],
+                Origin = DragPointOrigins.Ratio,
+                FromOffsetX = 0.1,
+                FromOffsetY = 0.2,
+                ToOffsetX = 0.9,
+                ToOffsetY = 0.8,
+            },
+            "toAutomationId",
+            covered
+        );
         AssertRoundTrip(
             new ClickAtParams
             {
@@ -100,7 +115,7 @@ public sealed class RequestParamsRoundTripTests
                 DurationMs = 200,
                 Steps = 10,
                 Easing = MouseEasings.Linear,
-                Button = MouseButtons.Right,
+                Button = MouseButtons.Middle,
                 PressMs = 55,
             },
             "pressMs",
@@ -128,6 +143,13 @@ public sealed class RequestParamsRoundTripTests
                 Steps = 15,
                 Easing = MouseEasings.EaseInOut,
                 Curvature = -0.15,
+                Button = MouseButtons.Right,
+                Modifiers = ["Alt"],
+                Origin = DragPointOrigins.TopLeft,
+                FromOffsetX = 12,
+                FromOffsetY = 24,
+                ToOffsetX = 120,
+                ToOffsetY = 48,
             },
             "moveDurationMs",
             covered
@@ -433,6 +455,71 @@ public sealed class RequestParamsRoundTripTests
         var decoded = JsonSerializer.Deserialize<PendingDialogArmsResult>(json, JsonMessageCodec.Options);
         Assert.Equal(original, decoded);
         Assert.Equal(expectedCount, decoded!.PendingCount);
+    }
+
+    /// <summary>
+    /// DragParams and DragHumanParams omit null destination fields for same-element drags and round-trip extended options cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Same-element DragParams and DragHumanParams with button, modifiers, origin, and start/end coordinates and no destination fields
+    ///
+    /// Steps:
+    /// - Serialize and deserialize both payloads with JsonMessageCodec
+    ///
+    /// Expected:
+    /// - Serialized JSON omits toAutomationId and preserves button, modifiers, origin, and all four offset properties
+    /// </remarks>
+    [Fact]
+    public void DragAndDragHumanParams_SameElementExtendedOptions_RoundTripWithoutDestinationFields()
+    {
+        var drag = new DragParams
+        {
+            AutomationId = "Canvas",
+            Button = MouseButtons.Middle,
+            Modifiers = ["Control", "Alt"],
+            Origin = DragPointOrigins.Ratio,
+            FromOffsetX = 0.25,
+            FromOffsetY = 0.5,
+            ToOffsetX = 0.75,
+            ToOffsetY = 0.5,
+        };
+        var dragEl = JsonMessageCodec.SerializeParams(drag);
+        var dragRaw = dragEl.GetRawText();
+        Assert.DoesNotContain("toAutomationId", dragRaw, StringComparison.Ordinal);
+        Assert.Contains("\"button\":\"middle\"", dragRaw, StringComparison.Ordinal);
+        Assert.Contains("\"origin\":\"ratio\"", dragRaw, StringComparison.Ordinal);
+        var dragBack = dragEl.Deserialize<DragParams>(JsonMessageCodec.Options);
+        Assert.NotNull(dragBack);
+        Assert.Null(dragBack.ToAutomationId);
+        Assert.Equal(MouseButtons.Middle, dragBack.Button);
+        Assert.Equal(["Control", "Alt"], dragBack.Modifiers);
+        Assert.Equal(DragPointOrigins.Ratio, dragBack.Origin);
+        Assert.Equal(0.25, dragBack.FromOffsetX);
+        Assert.Equal(0.75, dragBack.ToOffsetX);
+
+        var dragHuman = new DragHumanParams
+        {
+            AutomationId = "Canvas",
+            DurationMs = 200,
+            Button = MouseButtons.Right,
+            Modifiers = ["Shift"],
+            Origin = DragPointOrigins.TopLeft,
+            FromOffsetX = 10,
+            FromOffsetY = 20,
+            ToOffsetX = 110,
+            ToOffsetY = 120,
+        };
+        var dragHumanEl = JsonMessageCodec.SerializeParams(dragHuman);
+        Assert.DoesNotContain("toAutomationId", dragHumanEl.GetRawText(), StringComparison.Ordinal);
+        var dragHumanBack = dragHumanEl.Deserialize<DragHumanParams>(JsonMessageCodec.Options);
+        Assert.NotNull(dragHumanBack);
+        Assert.Null(dragHumanBack.ToAutomationId);
+        Assert.Equal(MouseButtons.Right, dragHumanBack.Button);
+        Assert.Equal(["Shift"], dragHumanBack.Modifiers);
+        Assert.Equal(DragPointOrigins.TopLeft, dragHumanBack.Origin);
+        Assert.Equal(10, dragHumanBack.FromOffsetX);
+        Assert.Equal(120, dragHumanBack.ToOffsetY);
     }
 
     private static void AssertRoundTrip<T>(T value, string expectedFragment, HashSet<Type> covered)

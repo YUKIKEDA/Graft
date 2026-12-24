@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Graft.Core;
 using Graft.Core.Selectors;
 using Graft.McpServer.Tools;
 
@@ -129,5 +130,40 @@ public sealed class McpSelectorsTests
         Assert.False(doc.RootElement.TryGetProperty("has", out _));
         Assert.False(doc.RootElement.TryGetProperty("HasText", out _));
         Assert.False(doc.RootElement.TryGetProperty("hasText", out _));
+    }
+
+    /// <summary>
+    /// OptionalSide returns null when both sides are omitted, resolves either side independently, and rejects dual or blank inputs with selector.invalid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Combinations of toAutomationId and to selector inputs
+    ///
+    /// Steps:
+    /// - Call McpSelectors.OptionalSide with (null, null), ("Dst", null), (null, Selector), ("Dst", Selector), and ("   ", null)
+    ///
+    /// Expected:
+    /// - (null, null) returns null
+    /// - Single side resolves cleanly
+    /// - Dual inputs or whitespace automationId throw GraftException with selector.invalid
+    /// </remarks>
+    [Fact]
+    public void OptionalSide_HandlesOmittedSingleDualAndBlankInputs()
+    {
+        Assert.Null(McpSelectors.OptionalSide(null, null, "toAutomationId", "to"));
+
+        var byId = McpSelectors.OptionalSide("Dst", null, "toAutomationId", "to");
+        Assert.NotNull(byId);
+        Assert.Equal("Dst", byId.AutomationId);
+
+        var byObj = McpSelectors.OptionalSide(null, Selector.ByName("DropZone"), "toAutomationId", "to");
+        Assert.NotNull(byObj);
+        Assert.Equal("DropZone", byObj.Name);
+
+        var bothEx = Assert.Throws<GraftException>(() => McpSelectors.OptionalSide("Dst", Selector.ByName("DropZone"), "toAutomationId", "to"));
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.SelectorInvalid, bothEx.Code);
+
+        var blankEx = Assert.Throws<GraftException>(() => McpSelectors.OptionalSide("   ", null, "toAutomationId", "to"));
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.SelectorInvalid, blankEx.Code);
     }
 }

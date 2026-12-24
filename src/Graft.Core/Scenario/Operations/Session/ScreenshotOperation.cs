@@ -25,6 +25,11 @@ public sealed record ScreenshotOperation(
 ) : TimedScenarioOperation(ScenarioActions.Screenshot)
 {
     /// <summary>
+    /// Gets optional visual theme overrides for SVG, baked PNG, and sidecar outputs.
+    /// </summary>
+    public ScreenshotThemeSpec? Theme { get; init; }
+
+    /// <summary>
     /// Gets the optional post-capture crop specification.
     /// </summary>
     public ScreenshotCropSpec? Crop { get; init; }

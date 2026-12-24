@@ -25,10 +25,11 @@ internal static class McpScreenshotAnnotationHelper
         string format,
         string outputPath,
         string? sidecarPath,
-        double? dpi = null
+        double? dpi = null,
+        ScreenshotThemeSpec? theme = null
     )
     {
-        var (options, operation, targetMap) = PreparePlan(annotations, paddingPx, background, format, outputPath, sidecarPath, dpi);
+        var (options, operation, targetMap) = PreparePlan(annotations, paddingPx, background, format, outputPath, sidecarPath, dpi, theme);
         return (options, operation, targetMap.ToLegacyDictionary());
     }
 
@@ -40,6 +41,7 @@ internal static class McpScreenshotAnnotationHelper
         string outputPath,
         string? sidecarPath,
         double? dpi = null,
+        ScreenshotThemeSpec? theme = null,
         JsonElement? crop = null,
         JsonElement? canvasPadding = null,
         string? canvasBackground = null
@@ -62,6 +64,8 @@ internal static class McpScreenshotAnnotationHelper
                 string.Create(CultureInfo.InvariantCulture, $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
             );
         }
+
+        _ = DocsScenarioAnnotationWriter.ValidateAndConvertTheme(theme);
 
         ScreenshotCropSpec? parsedCrop = null;
         if (crop is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } cropElement)
@@ -102,7 +106,11 @@ internal static class McpScreenshotAnnotationHelper
                     Step: entry.Step,
                     Spotlight: entry.Spotlight,
                     Mode: entry.Mode
-                );
+                )
+                {
+                    CalloutStyle = entry.CalloutStyle,
+                    Style = entry.Style,
+                };
                 _ = DocsScenarioAnnotationWriter.ValidateEntryFields(fieldSpec, i);
 
                 if (string.Equals(entry.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
@@ -134,6 +142,7 @@ internal static class McpScreenshotAnnotationHelper
             Dpi: dpi
         )
         {
+            Theme = theme,
             Crop = parsedCrop,
             CanvasPadding = parsedCanvasPadding,
             CanvasBackground = normalizedCanvasBackground,

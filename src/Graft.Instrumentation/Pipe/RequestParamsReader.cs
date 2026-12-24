@@ -150,26 +150,20 @@ internal static class RequestParamsReader
         };
     }
 
-    public static (ElementSelector Selector, ElementSelector To) ReadDrag(JsonElement? paramsElement)
+    public static (ElementSelector Selector, ElementSelector? To, DragActionOptions Options) ReadDrag(JsonElement? paramsElement)
     {
         var parsed = Read<DragParams>(paramsElement);
-        var toQuery = parsed.Value.ToTargetQuery();
-        if (!toQuery.HasCriterion)
-        {
-            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
-        }
-
-        var baseTo = ElementSelector.FromQuery(toQuery);
-        var to = new ElementSelector
-        {
-            AutomationId = baseTo.AutomationId,
-            Name = baseTo.Name,
-            ControlType = baseTo.ControlType,
-            NearAutomationId = baseTo.NearAutomationId,
-            Nth = baseTo.Nth,
-            RuntimeId = parsed.Value.ToRuntimeId,
-        };
-        return (ToSelector(parsed.Value), to);
+        var to = ReadOptionalDragDestination(parsed.Value.ToTargetQuery(), parsed.Value.ToRuntimeId);
+        var options = ReadDragActionOptions(
+            parsed.Value.Button,
+            parsed.Value.Modifiers,
+            parsed.Value.Origin,
+            parsed.Value.FromOffsetX,
+            parsed.Value.FromOffsetY,
+            parsed.Value.ToOffsetX,
+            parsed.Value.ToOffsetY
+        );
+        return (ToSelector(parsed.Value), to, options);
     }
 
     public static (ElementSelector Selector, double OffsetX, double OffsetY) ReadClickAt(JsonElement? paramsElement)
@@ -238,9 +232,12 @@ internal static class RequestParamsReader
             parsed.Value.OffsetY
         );
         var button = parsed.Value.Button ?? MouseButtons.Left;
-        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        if (!MouseButtons.IsValid(button))
         {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'."
+            );
         }
 
         var pressMs = parsed.Value.PressMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanPressMs;
@@ -267,33 +264,32 @@ internal static class RequestParamsReader
         return (ToSelector(parsed.Value), motion, pressMs, intervalMs);
     }
 
-    public static (ElementSelector From, ElementSelector To, HumanMouseMotion Motion, int MoveDurationMs, int HoldMs) ReadDragHuman(
-        JsonElement? paramsElement
-    )
+    public static (
+        ElementSelector From,
+        ElementSelector? To,
+        HumanMouseMotion Motion,
+        int MoveDurationMs,
+        int HoldMs,
+        DragActionOptions Options
+    ) ReadDragHuman(JsonElement? paramsElement)
     {
         var parsed = Read<DragHumanParams>(paramsElement);
-        var toQuery = parsed.Value.ToTargetQuery();
-        if (!toQuery.HasCriterion)
-        {
-            throw new InvalidParamsException("Drag destination must set automationId, name, controlType, or nearAutomationId.");
-        }
-
-        var baseTo = ElementSelector.FromQuery(toQuery);
-        var to = new ElementSelector
-        {
-            AutomationId = baseTo.AutomationId,
-            Name = baseTo.Name,
-            ControlType = baseTo.ControlType,
-            NearAutomationId = baseTo.NearAutomationId,
-            Nth = baseTo.Nth,
-            RuntimeId = parsed.Value.ToRuntimeId,
-        };
+        var to = ReadOptionalDragDestination(parsed.Value.ToTargetQuery(), parsed.Value.ToRuntimeId);
         var motion = BuildMotion(parsed, parsed.Value.DurationMs, parsed.Value.Steps, parsed.Value.Easing, parsed.Value.Curvature, 0, 0);
         var moveDurationMs = parsed.Value.MoveDurationMs ?? 0;
         var holdMs = parsed.Value.HoldMs ?? Graft.Instrumentation.Input.InputInjector.DefaultHumanDragHoldMs;
         RequireDurationAction(moveDurationMs, "moveDurationMs");
         RequireDurationAction(holdMs, "holdMs");
-        return (ToSelector(parsed.Value), to, motion, moveDurationMs, holdMs);
+        var options = ReadDragActionOptions(
+            parsed.Value.Button,
+            parsed.Value.Modifiers,
+            parsed.Value.Origin,
+            parsed.Value.FromOffsetX,
+            parsed.Value.FromOffsetY,
+            parsed.Value.ToOffsetX,
+            parsed.Value.ToOffsetY
+        );
+        return (ToSelector(parsed.Value), to, motion, moveDurationMs, holdMs, options);
     }
 
     public static (ElementSelector Selector, int Delta, int Steps, int IntervalMs, int MoveDurationMs) ReadWheelHuman(JsonElement? paramsElement)
@@ -718,6 +714,155 @@ internal static class RequestParamsReader
         }
 
         return (ToSelector(parsed.Value), row, null, parsed.Value.ColumnKey, parsed.Value);
+    }
+
+    private static ElementSelector? ReadOptionalDragDestination(SelectorQuery toQuery, int? toRuntimeId)
+    {
+        var hasAnyDestinationField =
+            toQuery.AutomationId is not null
+            || toQuery.Name is not null
+            || toQuery.ControlType is not null
+            || toQuery.NearAutomationId is not null
+            || toQuery.Nth is not null
+            || toRuntimeId is not null;
+        if (!hasAnyDestinationField)
+        {
+            return null;
+        }
+
+        if (!toQuery.HasCriterion)
+        {
+            throw new InvalidParamsException("Drag destination must set toAutomationId, toName, toControlType, or toNearAutomationId.");
+        }
+
+        if (toQuery.Nth is < 0)
+        {
+            throw new InvalidParamsException("params.toNth must be a non-negative integer.");
+        }
+
+        var baseTo = ElementSelector.FromQuery(toQuery);
+        return new ElementSelector
+        {
+            AutomationId = baseTo.AutomationId,
+            Name = baseTo.Name,
+            ControlType = baseTo.ControlType,
+            NearAutomationId = baseTo.NearAutomationId,
+            Nth = baseTo.Nth,
+            RuntimeId = toRuntimeId,
+        };
+    }
+
+    private static DragActionOptions ReadDragActionOptions(
+        string? buttonRaw,
+        IReadOnlyList<string>? modifiersRaw,
+        string? originRaw,
+        double? fromOffsetX,
+        double? fromOffsetY,
+        double? toOffsetX,
+        double? toOffsetY
+    )
+    {
+        var button = buttonRaw ?? MouseButtons.Left;
+        if (!MouseButtons.IsValid(button))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'."
+            );
+        }
+
+        IReadOnlyList<string> modifiers;
+        try
+        {
+            modifiers = KeyChordParser.NormalizeModifiers(modifiersRaw);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.modifiers: {ex.Message}");
+        }
+
+        var origin = originRaw ?? DragPointOrigins.Center;
+        if (!DragPointOrigins.IsValid(origin))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.origin must be '{DragPointOrigins.Center}', '{DragPointOrigins.TopLeft}', or '{DragPointOrigins.Ratio}'."
+            );
+        }
+
+        var fromPoint = ReadDragPoint(fromOffsetX, fromOffsetY, origin, "fromOffsetX", "fromOffsetY");
+        var toPoint = ReadDragPoint(toOffsetX, toOffsetY, origin, "toOffsetX", "toOffsetY");
+        return new DragActionOptions(button, modifiers.Count == 0 ? null : modifiers, fromPoint, toPoint);
+    }
+
+    private static DragPointSpec? ReadDragPoint(double? x, double? y, string origin, string xName, string yName)
+    {
+        if (x is { } xVal && !double.IsFinite(xVal))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.{xName} must be a finite number.");
+        }
+
+        if (y is { } yVal && !double.IsFinite(yVal))
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"params.{yName} must be a finite number.");
+        }
+
+        if (x is null && y is null)
+        {
+            return null;
+        }
+
+        if (string.Equals(origin, DragPointOrigins.Center, StringComparison.Ordinal))
+        {
+            return new DragPointSpec(x ?? 0.0, y ?? 0.0, DragPointOrigins.Center);
+        }
+
+        if (x is null || y is null)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.{xName} and params.{yName} must both be set when origin is '{origin}'."
+            );
+        }
+
+        if (string.Equals(origin, DragPointOrigins.TopLeft, StringComparison.Ordinal))
+        {
+            if (x.Value < 0.0)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"params.{xName} must be zero or positive when origin is '{DragPointOrigins.TopLeft}'."
+                );
+            }
+
+            if (y.Value < 0.0)
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"params.{yName} must be zero or positive when origin is '{DragPointOrigins.TopLeft}'."
+                );
+            }
+
+            return new DragPointSpec(x.Value, y.Value, DragPointOrigins.TopLeft);
+        }
+
+        if (x.Value is < 0.0 or > 1.0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.{xName} must be between 0.0 and 1.0 when origin is '{DragPointOrigins.Ratio}'."
+            );
+        }
+
+        if (y.Value is < 0.0 or > 1.0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"params.{yName} must be between 0.0 and 1.0 when origin is '{DragPointOrigins.Ratio}'."
+            );
+        }
+
+        return new DragPointSpec(x.Value, y.Value, DragPointOrigins.Ratio);
     }
 
     private static ElementSelector ToSelector(ElementTargetParams target)
