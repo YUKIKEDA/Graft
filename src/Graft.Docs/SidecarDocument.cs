@@ -39,6 +39,13 @@ public sealed class SidecarDocument
     public AnnotationTheme Theme { get; init; } = AnnotationTheme.Default;
 
     /// <summary>
+    /// Gets the optional annotation auto-layout mode (<c>strict</c> or <c>bestEffort</c>) when non-default.
+    /// </summary>
+    [JsonPropertyName("layoutMode")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LayoutMode { get; init; }
+
+    /// <summary>
     /// Gets the ordered annotation specifications.
     /// </summary>
     [JsonPropertyName("annotations")]

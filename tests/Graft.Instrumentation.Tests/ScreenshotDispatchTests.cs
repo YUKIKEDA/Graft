@@ -252,6 +252,7 @@ public sealed class ScreenshotDispatchTests : IDisposable
     [InlineData("""{"dpi":"144"}""")]
     [InlineData("""{"dpi":"NaN"}""")]
     [InlineData("""{"dpi":1e309}""")]
+    [InlineData("""{"includeObstacles":"yes"}""")]
     public async Task Screenshot_InvalidAtomicOptions_ReturnsSelectorInvalid(string paramsJson)
     {
         var png = BuildMinimalPngBytes();
@@ -367,6 +368,95 @@ public sealed class ScreenshotDispatchTests : IDisposable
         Assert.True(response.Ok, response.Error?.Message);
         Assert.NotNull(provider.LastOptions);
         Assert.Equal(expectedDpi, provider.LastOptions.Dpi);
+    }
+
+    /// <summary>
+    /// screenshot forwards includeObstacles to ScreenshotOptions and returns provider Obstacles in the JSON meta frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Capturing IScreenshotProvider returning an Obstacles entry whenever IncludeObstacles is true
+    /// - Theory cases for includeObstacles true, false, null, and omitted
+    ///
+    /// Steps:
+    /// - Handshake then send screenshot with each params JSON payload
+    ///
+    /// Expected:
+    /// - ScreenshotOptions.IncludeObstacles matches expectedIncludeObstacles
+    /// - JSON response includes obstacles when IncludeObstacles is true and omits obstacles otherwise
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"includeObstacles":true}""", true)]
+    [InlineData("""{"includeObstacles":false}""", false)]
+    [InlineData("""{"includeObstacles":null}""", false)]
+    [InlineData("""{}""", false)]
+    public async Task Screenshot_IncludeObstacles_ForwardsFlagAndSerializesObstacles(string paramsJson, bool expectedIncludeObstacles)
+    {
+        var png = BuildMinimalPngBytes();
+        ScreenshotOptions? capturedOptions = null;
+        Agent.Use(
+            new AgentBackend
+            {
+                ScreenshotProvider = new DelegateScreenshotProvider(options =>
+                {
+                    capturedOptions = options;
+                    return new ScreenshotCapture
+                    {
+                        Meta = new ScreenshotResult
+                        {
+                            Format = "png",
+                            Width = 100,
+                            Height = 80,
+                            ByteLength = png.Length,
+                            Obstacles = options.IncludeObstacles
+                                ?
+                                [
+                                    new ScreenshotElementBounds
+                                    {
+                                        AutomationId = "LeafBtn",
+                                        X = 10,
+                                        Y = 12,
+                                        Width = 40,
+                                        Height = 20,
+                                    },
+                                ]
+                                : null,
+                        },
+                        PngBytes = png,
+                    };
+                }),
+            }
+        );
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(paramsJson);
+        var request = new RequestMessage
+        {
+            V = ProtocolVersion.Current,
+            Id = "2",
+            Method = ProtocolMethods.Screenshot,
+            Params = doc.RootElement.Clone(),
+        };
+        var (response, _) = await PipeTestClient.ExchangeAsync(client, request);
+
+        Assert.True(response.Ok, response.Error?.Message);
+        Assert.NotNull(capturedOptions);
+        Assert.Equal(expectedIncludeObstacles, capturedOptions.IncludeObstacles);
+        var meta = response.Result!.Value.Deserialize<ScreenshotResult>(JsonMessageCodec.Options);
+        Assert.NotNull(meta);
+        if (expectedIncludeObstacles)
+        {
+            Assert.NotNull(meta.Obstacles);
+            var obstacle = Assert.Single(meta.Obstacles);
+            Assert.Equal("LeafBtn", obstacle.AutomationId);
+        }
+        else
+        {
+            Assert.Null(meta.Obstacles);
+        }
     }
 
     private sealed class CapturingScreenshotProvider : IScreenshotProvider

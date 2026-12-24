@@ -344,6 +344,29 @@ internal static class ScreenshotImageProcessor
             }
         }
 
+        List<ScreenshotElementBounds>? shiftedObstacles = null;
+        if (screenshot.Obstacles.Count > 0)
+        {
+            shiftedObstacles = new List<ScreenshotElementBounds>(screenshot.Obstacles.Count);
+            foreach (var obstacle in screenshot.Obstacles)
+            {
+                if (TryTransformBounds(obstacle.X, obstacle.Y, obstacle.Width, obstacle.Height, resolvedCrop, padding, out var shifted))
+                {
+                    shiftedObstacles.Add(
+                        new ScreenshotElementBounds
+                        {
+                            Id = obstacle.Id,
+                            AutomationId = obstacle.AutomationId,
+                            X = shifted.X,
+                            Y = shifted.Y,
+                            Width = shifted.Width,
+                            Height = shifted.Height,
+                        }
+                    );
+                }
+            }
+        }
+
         var encodedPng = PngCodec.EncodeRgba(outW, outH, outPixels);
         return new Screenshot(
             screenshot.Format,
@@ -354,7 +377,8 @@ internal static class ScreenshotImageProcessor
             pixelHeight: outH,
             dpiX: screenshot.DpiX,
             dpiY: screenshot.DpiY,
-            bounds: shiftedBounds
+            bounds: shiftedBounds,
+            obstacles: shiftedObstacles
         );
     }
 

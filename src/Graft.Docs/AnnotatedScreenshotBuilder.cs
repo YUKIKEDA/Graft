@@ -13,9 +13,11 @@ public sealed class AnnotatedScreenshotBuilder
     private readonly List<SidecarBounds> _bounds = [];
     private readonly Dictionary<string, SidecarBounds> _boundsById = new(StringComparer.Ordinal);
     private readonly List<AnnotationSpec> _annotations = [];
+    private readonly List<PixelRect> _avoidObstacles = [];
     private AnnotationTheme _theme;
     private string? _imagePath;
     private string? _background;
+    private AnnotationLayoutMode _layoutMode = AnnotationLayoutMode.Strict;
     private BuilderCropConfig? _crop;
     private CanvasPadding? _canvasPadding;
     private string? _canvasBackground;
@@ -87,6 +89,57 @@ public sealed class AnnotatedScreenshotBuilder
     public AnnotatedScreenshotBuilder WithBackground(string? background)
     {
         _background = background;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the auto-layout mode (<see cref="AnnotationLayoutMode.Strict"/> by default, or <see cref="AnnotationLayoutMode.BestEffort"/>).
+    /// </summary>
+    /// <param name="layoutMode">Desired annotation auto-layout mode.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layoutMode"/> is not a defined <see cref="AnnotationLayoutMode"/> value.</exception>
+    public AnnotatedScreenshotBuilder WithLayoutMode(AnnotationLayoutMode layoutMode)
+    {
+        if (!Enum.IsDefined(layoutMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layoutMode), layoutMode, "Unsupported annotation layout mode.");
+        }
+
+        _layoutMode = layoutMode;
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an existing bound target as an explicit obstacle avoided by auto-placed badges and callouts.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Avoid(string targetOrAutomationId)
+    {
+        var id = ResolveTargetId(targetOrAutomationId);
+        var bounds = _boundsById[id];
+        if (bounds.Width > 0 && bounds.Height > 0)
+        {
+            _avoidObstacles.Add(new PixelRect(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an explicit pixel-space rectangle as an obstacle avoided by auto-placed badges and callouts.
+    /// </summary>
+    /// <param name="rect">Pixel-space rectangle with non-negative origin and positive dimensions.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rect"/> has negative origin or non-positive dimensions.</exception>
+    public AnnotatedScreenshotBuilder Avoid(ScreenshotRect rect)
+    {
+        if (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rect), rect, "Avoid rectangle requires x >= 0, y >= 0, width > 0, and height > 0.");
+        }
+
+        _avoidObstacles.Add(new PixelRect(rect.X, rect.Y, rect.Width, rect.Height));
         return this;
     }
 
@@ -621,7 +674,7 @@ public sealed class AnnotatedScreenshotBuilder
 
         if (resolvedCrop is null && padding.IsZero)
         {
-            return new AnnotatedScreenshot(_screenshot, _bounds, _annotations, _theme, _imagePath, _background);
+            return new AnnotatedScreenshot(_screenshot, _bounds, _annotations, _theme, _imagePath, _background, _layoutMode, _avoidObstacles);
         }
 
         var referencedIds = CollectReferencedBoundIds();
@@ -664,6 +717,7 @@ public sealed class AnnotatedScreenshotBuilder
             }
         }
 
+        var shiftedAvoid = TransformAvoidObstacles(_avoidObstacles, resolvedCrop, padding);
         var transformedScreenshot = ScreenshotImageProcessor.TransformPixels(
             _screenshot,
             resolvedCrop,
@@ -681,6 +735,8 @@ public sealed class AnnotatedScreenshotBuilder
             _theme,
             _imagePath,
             _background,
+            _layoutMode,
+            shiftedAvoid,
             crop: resolvedCrop,
             canvasPadding: padding.IsZero ? null : padding,
             canvasBackground: padding.IsZero ? null : (_canvasBackground ?? CssColorParser.DefaultCanvasBackground)
@@ -1123,6 +1179,38 @@ public sealed class AnnotatedScreenshotBuilder
         {
             ids.Add(targetIds[i]);
         }
+    }
+
+    private static List<PixelRect> TransformAvoidObstacles(IReadOnlyList<PixelRect> avoidObstacles, ScreenshotRect? crop, CanvasPadding padding)
+    {
+        if (avoidObstacles.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<PixelRect>(avoidObstacles.Count);
+        foreach (var rect in avoidObstacles)
+        {
+            if (crop is { } cropRect)
+            {
+                var left = Math.Max(rect.X, cropRect.X);
+                var top = Math.Max(rect.Y, cropRect.Y);
+                var right = Math.Min(rect.Right, (double)cropRect.X + cropRect.Width);
+                var bottom = Math.Min(rect.Bottom, (double)cropRect.Y + cropRect.Height);
+                if (right <= left || bottom <= top)
+                {
+                    continue;
+                }
+
+                result.Add(new PixelRect(left - cropRect.X + padding.Left, top - cropRect.Y + padding.Top, right - left, bottom - top));
+            }
+            else
+            {
+                result.Add(new PixelRect(rect.X + padding.Left, rect.Y + padding.Top, rect.Width, rect.Height));
+            }
+        }
+
+        return result;
     }
 
     private sealed record BuilderCropConfig(ScreenshotCropKind Kind, ScreenshotRect? Rect, IReadOnlyList<string>? TargetIds, int PaddingPx)

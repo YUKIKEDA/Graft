@@ -25,6 +25,22 @@ public sealed record ScreenshotOperation(
 ) : TimedScenarioOperation(ScenarioActions.Screenshot)
 {
     /// <summary>
+    /// Gets the optional annotation auto-layout mode (<c>strict</c> or <c>bestEffort</c>).
+    /// </summary>
+    public string? LayoutMode { get; init; }
+
+    /// <summary>
+    /// Gets whether to automatically capture visible leaf UI obstacles during screenshot capture.
+    /// Defaults to <see langword="true"/> when <see cref="Annotations"/> contains a <c>callout</c> or <c>badge</c>, and <see langword="false"/> otherwise.
+    /// </summary>
+    public bool? AutoObstacles { get; init; }
+
+    /// <summary>
+    /// Gets optional explicit element selectors or pixel-space rectangles to avoid during annotation auto-layout.
+    /// </summary>
+    public IReadOnlyList<ScreenshotAvoidSpec>? Avoid { get; init; }
+
+    /// <summary>
     /// Gets optional visual theme overrides for SVG, baked PNG, and sidecar outputs.
     /// </summary>
     public ScreenshotThemeSpec? Theme { get; init; }

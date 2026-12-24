@@ -33,6 +33,7 @@ internal static class SvgRenderer
         var theme = document.Theme;
         ValidateTheme(theme);
         AnnotationStyleResolver.ValidateDocumentAnnotations(document);
+        var layoutPlan = CalloutLayoutEngine.ComputeLayout(document);
 
         var accentColor = AnnotationColorParser.Parse(theme.AccentColor, nameof(AnnotationTheme.AccentColor));
         var spotlightColor = AnnotationColorParser.Parse(
@@ -289,28 +290,17 @@ internal static class SvgRenderer
             }
         }
 
-        var obstacles = BuildCalloutObstacles(document);
-        var placedBubbles = new List<PixelRect>();
-
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal)))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            var targetRect = document.ResolveBounds(annotation);
+            var annotation = document.Annotations[i];
+            if (!string.Equals(annotation.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var sanitizedLabel = SanitizeXmlText(annotation.Label ?? string.Empty);
             var calloutStyle = AnnotationStyleResolver.ResolveCallout(theme, annotation);
-            var layout = CalloutLayoutEngine.PlaceCallout(
-                targetRect,
-                sanitizedLabel,
-                annotation.Placement ?? CalloutPlacement.Auto,
-                width,
-                height,
-                obstacles,
-                placedBubbles,
-                calloutStyle.FontSize,
-                calloutStyle.Padding,
-                calloutStyle.NumericFontWeight,
-                calloutStyle.CalloutStyle
-            );
-            placedBubbles.Add(layout.Bubble);
+            var layout = layoutPlan.Callouts[i];
 
             var styleName = calloutStyle.CalloutStyle.ToString().ToLowerInvariant();
             if (calloutStyle.CalloutStyle == CalloutStyle.Leader)
@@ -390,31 +380,27 @@ internal static class SvgRenderer
             root.Add(calloutText);
         }
 
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal)))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            var rect = document.ResolveBounds(annotation);
+            var annotation = document.Annotations[i];
+            if (!string.Equals(annotation.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var badgeTextValue = AnnotationStyleResolver.ResolveBadgeText(annotation);
             var badgeStyle = AnnotationStyleResolver.ResolveBadge(theme, annotation.Style);
-            var badgeLayout = BadgeGeometry.Compute(
-                rect,
-                badgeTextValue,
-                theme.BadgeRadius,
-                badgeStyle.FontSize,
-                badgeStyle.NumericFontWeight,
-                badgeStyle.Padding,
-                width,
-                height
-            );
+            var badgeLayout = layoutPlan.Badges[i];
 
             XElement shape;
             if (badgeLayout.IsPill)
             {
                 shape = new XElement(
                     SvgNs + "rect",
-                    new XAttribute("x", Format(badgeLayout.X)),
-                    new XAttribute("y", Format(badgeLayout.Y)),
-                    new XAttribute("width", Format(badgeLayout.Width)),
-                    new XAttribute("height", Format(badgeLayout.Height)),
+                    new XAttribute("x", Format(badgeLayout.Bounds.X)),
+                    new XAttribute("y", Format(badgeLayout.Bounds.Y)),
+                    new XAttribute("width", Format(badgeLayout.Bounds.Width)),
+                    new XAttribute("height", Format(badgeLayout.Bounds.Height)),
                     new XAttribute("rx", Format(badgeLayout.Radius)),
                     new XAttribute("ry", Format(badgeLayout.Radius)),
                     new XAttribute("stroke-width", Format(badgeStyle.StrokeWidth))
@@ -463,44 +449,7 @@ internal static class SvgRenderer
 
     internal static void ValidateTheme(AnnotationTheme theme) => AnnotationStyleResolver.ValidateTheme(theme);
 
-    internal static List<PixelRect> BuildCalloutObstacles(AnnotatedScreenshot document)
-    {
-        var obstacles = document.Bounds.Select(b => new PixelRect(b.X, b.Y, b.Width, b.Height)).ToList();
-        var seen = new HashSet<PixelRect>(obstacles);
-        foreach (var annotation in document.Annotations)
-        {
-            if (annotation.Rect is { } rect)
-            {
-                var pixelRect = new PixelRect(rect.X, rect.Y, rect.Width, rect.Height);
-                if (seen.Add(pixelRect))
-                {
-                    obstacles.Add(pixelRect);
-                }
-            }
-
-            if (annotation.FromRect is { } fromRect)
-            {
-                var pixelRect = new PixelRect(fromRect.X, fromRect.Y, fromRect.Width, fromRect.Height);
-                if (seen.Add(pixelRect))
-                {
-                    obstacles.Add(pixelRect);
-                }
-            }
-
-            if (annotation.ToRect is { } toRect)
-            {
-                var pixelRect = new PixelRect(toRect.X, toRect.Y, toRect.Width, toRect.Height);
-                if (seen.Add(pixelRect))
-                {
-                    obstacles.Add(pixelRect);
-                }
-            }
-        }
-
-        return obstacles;
-    }
-
-    private static string FormatTargetAttribute(AnnotationSpec annotation)
+    internal static string FormatTargetAttribute(AnnotationSpec annotation)
     {
         if (annotation.TargetId is not null)
         {
@@ -518,6 +467,42 @@ internal static class SvgRenderer
         }
 
         throw new ArgumentException("Annotation target must specify targetId, targetIds, or rect.", nameof(annotation));
+    }
+
+    internal static string SanitizeXmlText(string value)
+    {
+        if (value.Length == 0)
+        {
+            return value;
+        }
+
+        StringBuilder? builder = null;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsSurrogatePair(value, i))
+            {
+                if (builder is not null)
+                {
+                    builder.Append(value[i]);
+                    builder.Append(value[i + 1]);
+                }
+
+                i++;
+                continue;
+            }
+
+            var ch = value[i];
+            if (XmlConvert.IsXmlChar(ch))
+            {
+                builder?.Append(ch);
+            }
+            else
+            {
+                builder ??= new StringBuilder(value, 0, i, value.Length);
+            }
+        }
+
+        return builder is null ? value : builder.ToString();
     }
 
     private static string SerializeUtf8(XDocument doc)
@@ -589,42 +574,6 @@ internal static class SvgRenderer
         }
 
         return string.Join('/', segments);
-    }
-
-    private static string SanitizeXmlText(string value)
-    {
-        if (value.Length == 0)
-        {
-            return value;
-        }
-
-        StringBuilder? builder = null;
-        for (var i = 0; i < value.Length; i++)
-        {
-            if (char.IsSurrogatePair(value, i))
-            {
-                if (builder is not null)
-                {
-                    builder.Append(value[i]);
-                    builder.Append(value[i + 1]);
-                }
-
-                i++;
-                continue;
-            }
-
-            var ch = value[i];
-            if (XmlConvert.IsXmlChar(ch))
-            {
-                builder?.Append(ch);
-            }
-            else
-            {
-                builder ??= new StringBuilder(value, 0, i, value.Length);
-            }
-        }
-
-        return builder is null ? value : builder.ToString();
     }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);

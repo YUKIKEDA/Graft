@@ -63,7 +63,10 @@ public sealed class DocsScenarioAnnotationWriterTests : IDisposable
                 new ScreenshotAnnotationSpec("badge", Target: Selector.ByName("Save"), Step: 1),
                 new ScreenshotAnnotationSpec("arrow", From: Selector.ByAutomationId("target-1"), To: Selector.ByName("Save"), Label: "Next"),
             ]
-        );
+        )
+        {
+            LayoutMode = ScreenshotLayoutModes.BestEffort,
+        };
         var targetIds = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>
         {
             [0] = ("target-1", null, null),
@@ -308,6 +311,7 @@ public sealed class DocsScenarioAnnotationWriterTests : IDisposable
                   "format": "svg",
                   "sidecarPath": "out/doc.graft.json",
                   "dpi": 144.0,
+                  "layoutMode": "bestEffort",
                   "annotations": [
                     { "type": "redact", "automationId": "target-1", "mode": "Solid" },
                     { "type": "callout", "target": { "name": "Save" }, "label": "Save changes", "placement": "top" }
@@ -639,6 +643,84 @@ public sealed class DocsScenarioAnnotationWriterTests : IDisposable
             Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
             Assert.False(File.Exists(op.Path));
         }
+    }
+
+    /// <summary>
+    /// DocsScenarioAnnotationWriter maps strict AnnotationLayoutException to GraftException(action.failed) without creating output files, and honors avoid and bestEffort.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 400x240 screenshot with target-2 at (140, 10, 100, 36) where explicit placement="top" cannot fit under Strict mode
+    /// - Screenshot with an explicit Avoid target and rect that leaves space on the bottom
+    ///
+    /// Steps:
+    /// - Call WriteAsync under default Strict mode expecting GraftException(action.failed) with inner AnnotationLayoutException
+    /// - Call WriteAsync with invalid layoutMode expecting GraftException(action.failed)
+    /// - Call WriteAsync with explicit avoid selector/rect and placement="auto" under Strict mode
+    ///
+    /// Expected:
+    /// - Strict failure throws GraftException(action.failed) wrapping AnnotationLayoutException and writes neither SVG nor sidecar
+    /// - Invalid layoutMode throws GraftException(action.failed)
+    /// - Explicit avoid selector and rect keep the placed callout disjoint from both avoided regions
+    /// </remarks>
+    [Fact]
+    public async Task WriteAsync_StrictCollisionMapsToActionFailed_AndRespectsAvoidObstacles()
+    {
+        var shot = CreateBoundsScreenshot(("target-1", "Banner", 140, 56, 120, 60), ("target-2", "SaveButton", 140, 10, 100, 36));
+        var failSvg = Path.Combine(_root, "strict-fail.svg");
+        var failSidecar = Path.Combine(_root, "strict-fail.graft.json");
+        var writer = new DocsScenarioAnnotationWriter();
+
+        var crampedOp = new ScreenshotOperation(
+            failSvg,
+            Format: ScreenshotOutputFormat.Svg,
+            SidecarPath: failSidecar,
+            Annotations:
+            [
+                new ScreenshotAnnotationSpec("callout", Target: Selector.ByAutomationId("SaveButton"), Label: "Save changes", Placement: "top"),
+            ]
+        );
+        var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)> { [0] = ("target-2", null, null) };
+
+        var ex = await Assert.ThrowsAsync<GraftException>(() =>
+            writer.WriteAsync(shot, crampedOp, failSvg, failSidecar, map, CancellationToken.None)
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.IsType<AnnotationLayoutException>(ex.InnerException);
+        Assert.False(File.Exists(failSvg));
+        Assert.False(File.Exists(failSidecar));
+
+        var badModeOp = crampedOp with { LayoutMode = "loose" };
+        var badModeEx = await Assert.ThrowsAsync<GraftException>(() =>
+            writer.WriteAsync(shot, badModeOp, failSvg, null, map, CancellationToken.None)
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, badModeEx.Code);
+
+        var okSvg = Path.Combine(_root, "avoid-ok.svg");
+        var avoidOp = new ScreenshotOperation(
+            okSvg,
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("callout", Target: Selector.ByAutomationId("SaveButton"), Label: "Save", Placement: "auto")]
+        )
+        {
+            Avoid =
+            [
+                ScreenshotAvoidSpec.FromTarget(Selector.ByAutomationId("Banner")),
+                ScreenshotAvoidSpec.FromRect(new ScreenshotRect(245, 0, 155, 100)),
+            ],
+        };
+        await writer.WriteAsync(shot, avoidOp, okSvg, sidecarPath: null, map, CancellationToken.None);
+        var doc = XDocument.Parse(await File.ReadAllTextAsync(okSvg));
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var calloutEl = doc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "callout");
+        var placed = new PixelRect(
+            double.Parse(calloutEl.Attribute("x")!.Value, System.Globalization.CultureInfo.InvariantCulture),
+            double.Parse(calloutEl.Attribute("y")!.Value, System.Globalization.CultureInfo.InvariantCulture),
+            double.Parse(calloutEl.Attribute("width")!.Value, System.Globalization.CultureInfo.InvariantCulture),
+            double.Parse(calloutEl.Attribute("height")!.Value, System.Globalization.CultureInfo.InvariantCulture)
+        );
+        Assert.Equal(0, placed.OverlapArea(new PixelRect(140, 56, 120, 60)));
+        Assert.Equal(0, placed.OverlapArea(new PixelRect(245, 0, 155, 100)));
     }
 
     private static Screenshot CreateBoundsScreenshot(params (string Id, string? AutomationId, int X, int Y, int Width, int Height)[] bounds) =>

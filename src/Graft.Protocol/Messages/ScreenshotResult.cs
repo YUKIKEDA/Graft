@@ -65,4 +65,11 @@ public sealed class ScreenshotResult
     [JsonPropertyName("bounds")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ScreenshotElementBounds>? Bounds { get; init; }
+
+    /// <summary>
+    /// Gets visible leaf UI element bounds collected in the same UI dispatcher frame as the screenshot render when requested.
+    /// </summary>
+    [JsonPropertyName("obstacles")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ScreenshotElementBounds>? Obstacles { get; init; }
 }

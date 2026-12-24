@@ -34,4 +34,11 @@ public sealed class ScreenshotParams : ElementTargetParams
     [JsonPropertyName("dpi")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? Dpi { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether to collect visible leaf UI element bounds in the same UI dispatcher frame as the screenshot render.
+    /// </summary>
+    [JsonPropertyName("includeObstacles")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncludeObstacles { get; set; }
 }

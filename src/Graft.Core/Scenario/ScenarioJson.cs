@@ -227,7 +227,9 @@ public static class ScenarioJson
         [ScenarioActions.Screenshot] = Props(
             "action",
             "annotations",
+            "autoObstacles",
             "automationId",
+            "avoid",
             "background",
             "canvasBackground",
             "canvasPadding",
@@ -235,6 +237,7 @@ public static class ScenarioJson
             "description",
             "dpi",
             "format",
+            "layoutMode",
             "paddingPx",
             "path",
             "sidecarPath",
@@ -1488,6 +1491,51 @@ public static class ScenarioJson
         var theme = TryCompileScreenshotTheme(step, $"steps[{index}].theme");
         var dpi = TryReadOptionalDpi(step, "screenshot", index);
 
+        string? layoutMode = null;
+        if (step.TryGetProperty("layoutMode", out var layoutModeElement))
+        {
+            if (
+                layoutModeElement.ValueKind != JsonValueKind.String
+                || !ScreenshotLayoutModes.TryNormalize(layoutModeElement.GetString(), out layoutMode)
+                || layoutMode is null
+            )
+            {
+                throw Invalid(
+                    $"steps[{index}] screenshot.layoutMode must be '{ScreenshotLayoutModes.Strict}' or '{ScreenshotLayoutModes.BestEffort}'."
+                );
+            }
+        }
+
+        bool? autoObstacles = null;
+        if (step.TryGetProperty("autoObstacles", out var autoObstaclesElement))
+        {
+            if (autoObstaclesElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw Invalid($"steps[{index}] screenshot.autoObstacles must be a boolean.");
+            }
+
+            autoObstacles = autoObstaclesElement.GetBoolean();
+        }
+
+        IReadOnlyList<ScreenshotAvoidSpec>? avoid = null;
+        if (step.TryGetProperty("avoid", out var avoidElement))
+        {
+            if (avoidElement.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}] screenshot.avoid must be an array.");
+            }
+
+            var avoidList = new List<ScreenshotAvoidSpec>(avoidElement.GetArrayLength());
+            var entryIndex = 0;
+            foreach (var entry in avoidElement.EnumerateArray())
+            {
+                avoidList.Add(CompileScreenshotAvoid(entry, index, entryIndex));
+                entryIndex++;
+            }
+
+            avoid = avoidList;
+        }
+
         ScreenshotCropSpec? crop = null;
         if (step.TryGetProperty("crop", out var cropElement))
         {
@@ -1523,11 +1571,64 @@ public static class ScenarioJson
 
         return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi)
         {
+            LayoutMode = layoutMode,
+            AutoObstacles = autoObstacles,
+            Avoid = avoid,
             Theme = theme,
             Crop = crop,
             CanvasPadding = canvasPadding,
             CanvasBackground = canvasBackground,
         };
+    }
+
+    private static ScreenshotAvoidSpec CompileScreenshotAvoid(JsonElement entry, int stepIndex, int entryIndex)
+    {
+        var context = $"steps[{stepIndex}].avoid[{entryIndex}]";
+        if (entry.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        var hasRectProp = false;
+        var hasSelectorProp = false;
+        foreach (var property in entry.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "x" or "y" or "width" or "height":
+                    hasRectProp = true;
+                    break;
+                case "automationId" or "name" or "controlType" or "nearAutomationId" or "nth":
+                    hasSelectorProp = true;
+                    break;
+                default:
+                    throw Invalid($"{context} has unknown property '{property.Name}'.");
+            }
+        }
+
+        if (hasRectProp && hasSelectorProp)
+        {
+            throw Invalid($"{context} must be either a selector object or a pixel rectangle, not both.");
+        }
+
+        if (!hasRectProp && !hasSelectorProp)
+        {
+            throw Invalid(
+                $"{context} must specify either a selector (automationId, name, controlType, or nearAutomationId) or a pixel rectangle (x, y, width, height)."
+            );
+        }
+
+        if (hasRectProp)
+        {
+            var x = RequireMaskRegionInt(entry, "x", context, minimum: 0);
+            var y = RequireMaskRegionInt(entry, "y", context, minimum: 0);
+            var width = RequireMaskRegionInt(entry, "width", context, minimum: 1);
+            var height = RequireMaskRegionInt(entry, "height", context, minimum: 1);
+            return ScreenshotAvoidSpec.FromRect(new ScreenshotRect(x, y, width, height));
+        }
+
+        var selector = ParseTargetObject(entry, context, allowFilters: false, depth: 0);
+        return ScreenshotAvoidSpec.FromTarget(selector);
     }
 
     private static int RequireIntWithMinimum(JsonElement entry, string propertyName, string context, int minimum)

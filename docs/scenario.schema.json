@@ -1713,6 +1713,22 @@
           "type": "string",
           "minLength": 1
         },
+        "layoutMode": {
+          "type": "string",
+          "enum": [
+            "strict",
+            "bestEffort"
+          ]
+        },
+        "autoObstacles": {
+          "type": "boolean"
+        },
+        "avoid": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/screenshotAvoid"
+          }
+        },
         "theme": {
           "$ref": "#/$defs/screenshotTheme"
         },
@@ -5128,6 +5144,16 @@
           "minimum": 1
         }
       }
+    },
+    "screenshotAvoid": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/wireTarget"
+        },
+        {
+          "$ref": "#/$defs/pixelRect"
+        }
+      ]
     },
     "screenshotCrop": {
       "oneOf": [

@@ -802,6 +802,7 @@ public sealed class GraftDocsSkiaTests
             CornerRadius = 0,
         };
         var annotated = shot.Annotate(theme)
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
             .Redact(AnnotationTarget.FromRect(new ScreenshotRect(10, 10, 20, 20)), RedactionMode.Solid)
             .Redact(AnnotationTarget.Union("secret", "save"), RedactionMode.Solid)
             .Highlight(
@@ -825,6 +826,102 @@ public sealed class GraftDocsSkiaTests
         // Outside highlight on (10, 100, 40, 30) with sw=4, d=0 draws left border on [6..10) and leaves interior (20, 115) untouched.
         Assert.Equal(new SKColor(255, 0, 0, 255), decoded.GetPixel(8, 115));
         Assert.Equal(new SKColor(241, 245, 249, 255), decoded.GetPixel(20, 115));
+    }
+
+    /// <summary>
+    /// SkiaAnnotationRenderer enforces strict auto-layout, throws AnnotationLayoutException on collision, maps to GraftException via DocsScenarioAnnotationWriter, and succeeds with BestEffort.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 160x100 PNG screenshot with a leaf obstacle covering the entire canvas
+    /// - SkiaAnnotationRenderer and DocsScenarioAnnotationWriter(SkiaAnnotationRenderer)
+    ///
+    /// Steps:
+    /// - Call RenderPng under default Strict mode expecting AnnotationLayoutException
+    /// - Call DocsScenarioAnnotationWriter.WriteAsync for bakedPng under Strict mode expecting GraftException(action.failed) with no file created
+    /// - Call RenderPng under BestEffort mode
+    ///
+    /// Expected:
+    /// - Strict RenderPng throws AnnotationLayoutException with target and blocking obstacle diagnostics
+    /// - DocsScenarioAnnotationWriter maps it to GraftException(action.failed) wrapping AnnotationLayoutException and creates no file
+    /// - BestEffort RenderPng succeeds and returns a valid 160x100 PNG
+    /// </remarks>
+    [Fact]
+    public async Task RenderPng_StrictCollisionThrowsAndMapsToActionFailed_BestEffortSucceeds()
+    {
+        var pngBytes = CreateSolidRectPng(160, 100, new SKRectI(0, 0, 160, 100), SKColors.White);
+        var shot = new Screenshot(
+            "png",
+            160,
+            100,
+            pngBytes,
+            pixelWidth: 160,
+            pixelHeight: 100,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "btn",
+                    AutomationId = "SaveBtn",
+                    X = 50,
+                    Y = 30,
+                    Width = 60,
+                    Height = 30,
+                },
+            ],
+            obstacles:
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "Blocker",
+                    X = 0,
+                    Y = 0,
+                    Width = 160,
+                    Height = 100,
+                },
+            ]
+        );
+
+        var renderer = new SkiaAnnotationRenderer();
+        var strictDoc = shot.Annotate().Callout("btn", "Save changes", CalloutPlacement.Auto).Build();
+        var layoutEx = Assert.Throws<AnnotationLayoutException>(() => renderer.RenderPng(strictDoc));
+        Assert.Equal("btn", layoutEx.TargetId);
+        Assert.NotEmpty(layoutEx.BlockingObstacles);
+
+        var dir = Path.Combine(Path.GetTempPath(), "graft-docs-skia-strict", Guid.NewGuid().ToString("N"));
+        var pngPath = Path.Combine(dir, "fail.png");
+        try
+        {
+            var writer = new DocsScenarioAnnotationWriter(renderer);
+            var op = new ScreenshotOperation(
+                pngPath,
+                Format: ScreenshotOutputFormat.BakedPng,
+                Annotations: [new ScreenshotAnnotationSpec("callout", Target: Selector.ByAutomationId("SaveBtn"), Label: "Save changes")]
+            );
+            var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)> { [0] = ("btn", null, null) };
+            var graftEx = await Assert.ThrowsAsync<GraftException>(() => writer.WriteAsync(shot, op, pngPath, null, map, CancellationToken.None));
+            Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, graftEx.Code);
+            Assert.IsType<AnnotationLayoutException>(graftEx.InnerException);
+            Assert.False(File.Exists(pngPath));
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        var bestEffortDoc = shot.Annotate()
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
+            .Callout("btn", "Save changes", CalloutPlacement.Auto)
+            .Build();
+        using var decoded = SKBitmap.Decode(renderer.RenderPng(bestEffortDoc));
+        Assert.NotNull(decoded);
+        Assert.Equal(160, decoded.Width);
+        Assert.Equal(100, decoded.Height);
     }
 
     private static byte[] CreateSolidRectPng(int width, int height, SKRectI rect, SKColor fill)

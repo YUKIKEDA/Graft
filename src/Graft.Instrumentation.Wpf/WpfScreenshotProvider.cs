@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
@@ -24,6 +26,8 @@ namespace Graft.Instrumentation.Wpf;
 /// </remarks>
 internal sealed class WpfScreenshotProvider : IScreenshotProvider
 {
+    internal const int MaxObstacles = 512;
+
     private const int MaxBitmapDimensionPx = 16_384;
     private const long MaxBitmapBufferBytes = 256L * 1024 * 1024;
     private const int BytesPerPixelPbgra32 = 4;
@@ -208,6 +212,55 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
     internal static bool IsPopupRoot(DependencyObject candidate) => string.Equals(candidate.GetType().Name, "PopupRoot", StringComparison.Ordinal);
 
+    internal static bool IsBackdropObstacle(ScreenshotElementBounds bounds, int outputWidth, int outputHeight)
+    {
+        if (outputWidth <= 0 || outputHeight <= 0)
+        {
+            return true;
+        }
+
+        var outputArea = (long)outputWidth * outputHeight;
+        var obstacleArea = (long)bounds.Width * bounds.Height;
+        return obstacleArea * 2 >= outputArea;
+    }
+
+    internal static bool IsAtomicInteractiveControl(DependencyObject element) =>
+        element
+            is ButtonBase
+                or TextBoxBase
+                or PasswordBox
+                or ComboBox
+                or DatePicker
+                or System.Windows.Controls.Calendar
+                or Slider
+                or ProgressBar
+                or MenuItem
+                or TabItem
+                or ListBoxItem
+                or ListViewItem
+                or TreeViewItem
+                or DataGridCell
+                or DataGridColumnHeader;
+
+    internal static bool IsNonDescendingAtomicControl(DependencyObject element) =>
+        element
+            is (ButtonBase and not DataGridColumnHeader)
+                or TextBoxBase
+                or PasswordBox
+                or ComboBox
+                or DatePicker
+                or Slider
+                or ProgressBar
+                or DataGridCell;
+
+    internal static bool IsVisibleDisplayLeaf(DependencyObject element) =>
+        element switch
+        {
+            TextBlock or AccessText or Label or Image => true,
+            Shape shape => HasVisibleFillOrStroke(shape),
+            _ => false,
+        };
+
     private static ScreenshotElementBounds? ClampPixelBounds(
         double rawLeft,
         double rawTop,
@@ -268,10 +321,11 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
 
         var backgroundBrush = ResolveBackgroundBrush(options.Background, window);
         var requestedTargets = ResolveTargets(window, options.Targets);
+        var includeObstacles = options.IncludeObstacles;
 
         if (!options.HasElementSelector)
         {
-            return CaptureWindowWithOverlays(window, requestedTargets, backgroundBrush, overrideDpi);
+            return CaptureWindowWithOverlays(window, requestedTargets, backgroundBrush, overrideDpi, includeObstacles);
         }
 
         var resolved = WpfVisualTreeWalker.ResolveForScreenshot(window, options.Selector!);
@@ -343,10 +397,21 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 bitmap.PixelWidth,
                 bitmap.PixelHeight
             );
-            return Encode(bitmap, dpi, bounds);
+            var obstacles = includeObstacles
+                ? CollectSingleLayerLeafObstacles(
+                    single.Element,
+                    single.CaptureRoot,
+                    dpi,
+                    single.CropRect.X,
+                    single.CropRect.Y,
+                    bitmap.PixelWidth,
+                    bitmap.PixelHeight
+                )
+                : null;
+            return Encode(bitmap, dpi, bounds, obstacles: obstacles);
         }
 
-        return Composite(layers, window, boundsTargets, backgroundBrush, overrideDpi);
+        return Composite(layers, window, boundsTargets, backgroundBrush, overrideDpi, includeObstacles);
     }
 
     private static List<(string? Id, string? AutomationId, FrameworkElement Element)> ResolveTargets(
@@ -381,7 +446,8 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         Window window,
         IReadOnlyList<(string? Id, string? AutomationId, FrameworkElement Element)> boundsTargets,
         Brush? backgroundBrush,
-        double? overrideDpi
+        double? overrideDpi,
+        bool includeObstacles
     )
     {
         var overlays = new List<FrameworkElement>();
@@ -400,7 +466,10 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 singleBitmap.PixelWidth,
                 singleBitmap.PixelHeight
             );
-            return Encode(singleBitmap, windowDpi, bounds);
+            var obstacles = includeObstacles
+                ? CollectSingleLayerLeafObstacles(window, window, windowDpi, cropX: 0, cropY: 0, singleBitmap.PixelWidth, singleBitmap.PixelHeight)
+                : null;
+            return Encode(singleBitmap, windowDpi, bounds, obstacles: obstacles);
         }
 
         var layers = new List<CapturedLayer>
@@ -427,10 +496,13 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 singleBitmap.PixelWidth,
                 singleBitmap.PixelHeight
             );
-            return Encode(singleBitmap, windowDpi, bounds);
+            var obstacles = includeObstacles
+                ? CollectSingleLayerLeafObstacles(window, window, windowDpi, cropX: 0, cropY: 0, singleBitmap.PixelWidth, singleBitmap.PixelHeight)
+                : null;
+            return Encode(singleBitmap, windowDpi, bounds, obstacles: obstacles);
         }
 
-        return Composite(layers, window, boundsTargets, backgroundBrush, overrideDpi);
+        return Composite(layers, window, boundsTargets, backgroundBrush, overrideDpi, includeObstacles);
     }
 
     private static bool TryCaptureVisual(Window window, FrameworkElement visual, string describe, double? overrideDpi, out CapturedLayer layer)
@@ -957,12 +1029,218 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         }
     }
 
+    private static bool HasVisibleFillOrStroke(Shape shape) =>
+        IsVisibleBrush(shape.Fill) || (double.IsFinite(shape.StrokeThickness) && shape.StrokeThickness > 0 && IsVisibleBrush(shape.Stroke));
+
+    private static bool IsVisibleBrush(Brush? brush)
+    {
+        if (brush is null || !double.IsFinite(brush.Opacity) || brush.Opacity <= 0)
+        {
+            return false;
+        }
+
+        if (brush is SolidColorBrush solid)
+        {
+            return solid.Color.A > 0;
+        }
+
+        return true;
+    }
+
+    private static List<ScreenshotElementBounds> CollectSingleLayerLeafObstacles(
+        DependencyObject root,
+        Visual captureRoot,
+        EffectiveDpi dpi,
+        int cropX,
+        int cropY,
+        int outputWidth,
+        int outputHeight
+    )
+    {
+        var results = new List<ScreenshotElementBounds>();
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        var dedup = new HashSet<(int X, int Y, int Width, int Height)>();
+
+        CollectLeafObstaclesFromRoot(
+            root,
+            visited,
+            dedup,
+            results,
+            outputWidth,
+            outputHeight,
+            insideAcceptedAtomic: false,
+            mapElement: element =>
+            {
+                Rect dipBounds;
+                try
+                {
+                    var transform = element.TransformToVisual(captureRoot);
+                    dipBounds = transform.TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+                }
+                catch (InvalidOperationException)
+                {
+                    return null;
+                }
+
+                var automationId = AutomationProperties.GetAutomationId(element);
+                return MapDipBoundsToOutput(dipBounds, dpi.ScaleX, dpi.ScaleY, cropX, cropY, outputWidth, outputHeight, id: null, automationId);
+            }
+        );
+
+        return results;
+    }
+
+    private static List<ScreenshotElementBounds> CollectCompositeLeafObstacles(
+        IReadOnlyList<(CapturedLayer Layer, Point Origin)> placements,
+        Window window,
+        EffectiveDpi dpi,
+        bool useOverrideDpi,
+        double unionX,
+        double unionY,
+        int outputWidth,
+        int outputHeight
+    )
+    {
+        var results = new List<ScreenshotElementBounds>();
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        var dedup = new HashSet<(int X, int Y, int Width, int Height)>();
+
+        foreach (var (layer, _) in placements)
+        {
+            if (results.Count >= MaxObstacles)
+            {
+                break;
+            }
+
+            CollectLeafObstaclesFromRoot(
+                layer.Element,
+                visited,
+                dedup,
+                results,
+                outputWidth,
+                outputHeight,
+                insideAcceptedAtomic: false,
+                mapElement: element =>
+                {
+                    if (!TryGetLayerPixelRect(element, window, dpi, useOverrideDpi, out var layerRect))
+                    {
+                        return null;
+                    }
+
+                    var automationId = AutomationProperties.GetAutomationId(element);
+                    return MapScreenRectToOutput(layerRect, unionX, unionY, outputWidth, outputHeight, id: null, automationId);
+                }
+            );
+        }
+
+        return results;
+    }
+
+    private static void CollectLeafObstaclesFromRoot(
+        DependencyObject current,
+        HashSet<DependencyObject> visited,
+        HashSet<(int X, int Y, int Width, int Height)> dedup,
+        List<ScreenshotElementBounds> results,
+        int outputWidth,
+        int outputHeight,
+        bool insideAcceptedAtomic,
+        Func<FrameworkElement, ScreenshotElementBounds?> mapElement
+    )
+    {
+        if (results.Count >= MaxObstacles || !visited.Add(current))
+        {
+            return;
+        }
+
+        if (
+            current is UIElement uiElement
+            && (uiElement.Visibility != Visibility.Visible || !double.IsFinite(uiElement.Opacity) || uiElement.Opacity <= 0)
+        )
+        {
+            return;
+        }
+
+        if (current is FrameworkElement fe && (fe.ActualWidth <= 0 || fe.ActualHeight <= 0))
+        {
+            return;
+        }
+
+        var childInsideAcceptedAtomic = insideAcceptedAtomic;
+        if (current is FrameworkElement candidate)
+        {
+            if (IsAtomicInteractiveControl(candidate))
+            {
+                var accepted = TryRecordObstacle(candidate, dedup, results, outputWidth, outputHeight, mapElement);
+                if (IsNonDescendingAtomicControl(candidate))
+                {
+                    return;
+                }
+
+                if (accepted)
+                {
+                    childInsideAcceptedAtomic = true;
+                }
+            }
+            else if (!insideAcceptedAtomic && IsVisibleDisplayLeaf(candidate))
+            {
+                if (TryRecordObstacle(candidate, dedup, results, outputWidth, outputHeight, mapElement))
+                {
+                    childInsideAcceptedAtomic = true;
+                }
+            }
+        }
+
+        if (results.Count >= MaxObstacles || current is not Visual)
+        {
+            return;
+        }
+
+        var childCount = VisualTreeHelper.GetChildrenCount(current);
+        for (var i = 0; i < childCount && results.Count < MaxObstacles; i++)
+        {
+            CollectLeafObstaclesFromRoot(
+                VisualTreeHelper.GetChild(current, i),
+                visited,
+                dedup,
+                results,
+                outputWidth,
+                outputHeight,
+                childInsideAcceptedAtomic,
+                mapElement
+            );
+        }
+    }
+
+    private static bool TryRecordObstacle(
+        FrameworkElement element,
+        HashSet<(int X, int Y, int Width, int Height)> dedup,
+        List<ScreenshotElementBounds> results,
+        int outputWidth,
+        int outputHeight,
+        Func<FrameworkElement, ScreenshotElementBounds?> mapElement
+    )
+    {
+        var mapped = mapElement(element);
+        if (mapped is null || IsBackdropObstacle(mapped, outputWidth, outputHeight))
+        {
+            return false;
+        }
+
+        if (dedup.Add((mapped.X, mapped.Y, mapped.Width, mapped.Height)))
+        {
+            results.Add(mapped);
+        }
+
+        return true;
+    }
+
     private static ScreenshotCapture Composite(
         IReadOnlyList<CapturedLayer> layers,
         Window window,
         IReadOnlyList<(string? Id, string? AutomationId, FrameworkElement Element)> boundsTargets,
         Brush? backgroundBrush,
-        double? overrideDpi
+        double? overrideDpi,
+        bool includeObstacles
     )
     {
         var dpi = EffectiveDpi.FromVisual(window, overrideDpi);
@@ -1001,7 +1279,18 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 bitmap.PixelWidth,
                 bitmap.PixelHeight
             );
-            return Encode(bitmap, singleDpi, bounds);
+            var singleObstacles = includeObstacles
+                ? CollectSingleLayerLeafObstacles(
+                    single.Element,
+                    single.CaptureRoot,
+                    singleDpi,
+                    single.CropRect.X,
+                    single.CropRect.Y,
+                    bitmap.PixelWidth,
+                    bitmap.PixelHeight
+                )
+                : null;
+            return Encode(bitmap, singleDpi, bounds, obstacles: singleObstacles);
         }
 
         var (destW, destH) = ValidateBitmapSize(union.Width, union.Height, "Composite screenshot");
@@ -1027,7 +1316,10 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         var dest = new RenderTargetBitmap(destW, destH, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         dest.Render(visual);
         var compositeBounds = MeasureCompositeBounds(boundsTargets, window, dpi, useOverrideDpi, union.X, union.Y, destW, destH);
-        return Encode(dest, dpi, compositeBounds, destW, destH);
+        var compositeObstacles = includeObstacles
+            ? CollectCompositeLeafObstacles(placements, window, dpi, useOverrideDpi, union.X, union.Y, destW, destH)
+            : null;
+        return Encode(dest, dpi, compositeBounds, destW, destH, compositeObstacles);
     }
 
     private static ScreenshotCapture Encode(
@@ -1035,7 +1327,8 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
         EffectiveDpi dpi,
         IReadOnlyList<ScreenshotElementBounds>? bounds,
         int? width = null,
-        int? height = null
+        int? height = null,
+        IReadOnlyList<ScreenshotElementBounds>? obstacles = null
     )
     {
         var encoder = new PngBitmapEncoder();
@@ -1059,6 +1352,7 @@ internal sealed class WpfScreenshotProvider : IScreenshotProvider
                 DpiX = dpi.PixelsPerInchX,
                 DpiY = dpi.PixelsPerInchY,
                 Bounds = bounds is { Count: > 0 } ? bounds : null,
+                Obstacles = obstacles is { Count: > 0 } ? obstacles : null,
                 ByteLength = pngBytes.Length,
             },
             PngBytes = pngBytes,

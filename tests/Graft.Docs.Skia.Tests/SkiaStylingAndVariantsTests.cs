@@ -126,10 +126,12 @@ public sealed class SkiaStylingAndVariantsTests
             TextColor = "#FFFFFF",
         };
 
-        using (var circleBmp = SKBitmap.Decode(renderer.RenderPng(shot.Annotate().NumberedStep("target", 1, badgeStyle).Build())))
+        var circleDoc = shot.Annotate().NumberedStep("target", 1, badgeStyle).Build();
+        var circleBadge = CalloutLayoutEngine.ComputeLayout(circleDoc).Badges[0];
+        using (var circleBmp = SKBitmap.Decode(renderer.RenderPng(circleDoc)))
         {
             Assert.NotNull(circleBmp);
-            var outsideCircle = circleBmp.GetPixel(120 + 20, 80);
+            var outsideCircle = circleBmp.GetPixel((int)Math.Round(circleBadge.CenterX) + 20, (int)Math.Round(circleBadge.CenterY));
             Assert.True(
                 outsideCircle.Red > 240 && outsideCircle.Green > 240 && outsideCircle.Blue > 240,
                 $"Expected white outside circle, got {outsideCircle}."
@@ -139,12 +141,14 @@ public sealed class SkiaStylingAndVariantsTests
         // Deliberate non-ASCII Japanese badge ("完了") to verify wide CJK pill rendering in SkiaSharp.
         foreach (var pillLabel in new[] { "7-1", "完了" })
         {
-            using var pillBmp = SKBitmap.Decode(renderer.RenderPng(shot.Annotate().Badge("target", pillLabel, badgeStyle).Build()));
+            var pillDoc = shot.Annotate().Badge("target", pillLabel, badgeStyle).Build();
+            var pillBadge = CalloutLayoutEngine.ComputeLayout(pillDoc).Badges[0];
+            using var pillBmp = SKBitmap.Decode(renderer.RenderPng(pillDoc));
             Assert.NotNull(pillBmp);
-            var insidePillWing = pillBmp.GetPixel(120 + 18, 80);
+            var insidePillWing = pillBmp.GetPixel((int)Math.Round(pillBadge.CenterX) + 18, (int)Math.Round(pillBadge.CenterY));
             Assert.True(
                 insidePillWing.Blue > 180 && insidePillWing.Red < 80,
-                $"Expected blue pill fill at wing (138, 80) for '{pillLabel}', got {insidePillWing}."
+                $"Expected blue pill fill at wing for '{pillLabel}', got {insidePillWing}."
             );
         }
     }
