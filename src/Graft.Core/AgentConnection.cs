@@ -109,12 +109,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <summary>
     /// Default maximum depth requested by <see cref="GetTreeAsync(CancellationToken)"/>.
     /// </summary>
-    public const int DefaultTreeDepth = 25;
+    public const int DefaultTreeDepth = 50;
 
     /// <summary>
     /// Default maximum node count requested by <see cref="GetTreeAsync(CancellationToken)"/>.
     /// </summary>
-    public const int DefaultTreeMaxNodes = 2000;
+    public const int DefaultTreeMaxNodes = 4000;
 
     /// <summary>
     /// Calls <c>getTree</c> with default depth / maxNodes limits.
