@@ -377,11 +377,14 @@ public sealed partial class GraftAtomicTools
     /// <param name="annotations">Optional declarative annotations to render.</param>
     /// <param name="dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
     /// <param name="theme">Optional visual theme overrides for SVG, baked PNG, and sidecar outputs.</param>
+    /// <param name="crop">Optional post-capture crop specification (pixel rectangle, element union, or annotation auto-crop).</param>
+    /// <param name="canvasPadding">Optional outer canvas padding (non-negative integer or <c>{ top?, right?, bottom?, left? }</c>).</param>
+    /// <param name="canvasBackground">Optional CSS background color for outer canvas padding (defaults to <c>"transparent"</c>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>JSON tool result with pixel dimensions, DPI, bounds, and written paths.</returns>
+    /// <returns>JSON tool result with post-crop, post-padding pixel dimensions, DPI, bounds, and written paths.</returns>
     [McpServerTool(Name = "graft_screenshot")]
     [Description(
-        "Capture the current target window, or an element when automationId or target is set, as PNG, SVG overlay, or baked PNG with optional sidecar JSON. "
+        "Capture the current target window, or an element when automationId or target is set, as PNG, SVG overlay, or baked PNG with optional crop, outer canvas padding, and sidecar JSON. "
             + "All output paths must be inside the allowed roots."
     )]
     public partial Task<CallToolResult> Screenshot(
@@ -395,6 +398,9 @@ public sealed partial class GraftAtomicTools
         [Description("Optional array of annotation specs (highlight, callout, badge, arrow, redact).")] McpScreenshotAnnotation[]? annotations = null,
         [Description("Optional fixed capture DPI override (24.0-960.0), applied to both axes.")] double? dpi = null,
         [Description("Optional visual theme overrides for SVG, baked PNG, and sidecar outputs.")] ScreenshotThemeSpec? theme = null,
+        [Description("Optional crop: {x, y, width, height}, {targets, paddingPx?}, or {mode: 'annotations', paddingPx?}.")] JsonElement? crop = null,
+        [Description("Optional outer canvas padding: non-negative int or {top?, right?, bottom?, left?}.")] JsonElement? canvasPadding = null,
+        [Description("Optional CSS color for outer canvas padding (default 'transparent').")] string? canvasBackground = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -416,7 +422,7 @@ public sealed partial class GraftAtomicTools
                     : McpPathPolicy.EnsureAllowed(path, "path");
                 var resolvedSidecar = string.IsNullOrWhiteSpace(sidecarPath) ? null : McpPathPolicy.EnsureAllowed(sidecarPath, "sidecarPath");
 
-                var (captureOptions, operation, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+                var (captureOptions, operation, targetMap) = McpScreenshotAnnotationHelper.PreparePlan(
                     annotations,
                     paddingPx,
                     background,
@@ -424,7 +430,10 @@ public sealed partial class GraftAtomicTools
                     dest,
                     resolvedSidecar,
                     dpi,
-                    theme
+                    theme,
+                    crop,
+                    canvasPadding,
+                    canvasBackground
                 );
                 var hasOptions =
                     captureOptions.PaddingPx is not null
@@ -445,31 +454,33 @@ public sealed partial class GraftAtomicTools
                             : await session.GetBy(clip).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
                     );
 
-                await _annotationWriter.WriteAsync(shot, operation, dest, resolvedSidecar, targetIds, cancellationToken).ConfigureAwait(false);
+                var finalShot = await _annotationWriter
+                    .WriteAndTransformAsync(shot, operation, dest, resolvedSidecar, targetMap, cancellationToken)
+                    .ConfigureAwait(false);
 
                 var payload = new JsonObject
                 {
                     ["format"] = resolvedFormat,
-                    ["width"] = shot.Width,
-                    ["height"] = shot.Height,
-                    ["pixelWidth"] = shot.PixelWidth,
-                    ["pixelHeight"] = shot.PixelHeight,
-                    ["byteLength"] = shot.PngBytes.Length,
+                    ["width"] = finalShot.Width,
+                    ["height"] = finalShot.Height,
+                    ["pixelWidth"] = finalShot.PixelWidth,
+                    ["pixelHeight"] = finalShot.PixelHeight,
+                    ["byteLength"] = finalShot.PngBytes.Length,
                     ["path"] = Path.GetFullPath(dest),
                 };
-                if (shot.DpiX is double dpiX)
+                if (finalShot.DpiX is double dpiX)
                 {
                     payload["dpiX"] = dpiX;
                 }
 
-                if (shot.DpiY is double dpiY)
+                if (finalShot.DpiY is double dpiY)
                 {
                     payload["dpiY"] = dpiY;
                 }
 
-                if (shot.Bounds.Count > 0)
+                if (finalShot.Bounds.Count > 0)
                 {
-                    payload["bounds"] = JsonSerializer.SerializeToNode(shot.Bounds, JsonMessageCodec.Options);
+                    payload["bounds"] = JsonSerializer.SerializeToNode(finalShot.Bounds, JsonMessageCodec.Options);
                 }
 
                 if (resolvedSidecar is not null)

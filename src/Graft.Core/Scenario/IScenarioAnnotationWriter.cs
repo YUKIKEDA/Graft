@@ -24,4 +24,27 @@ public interface IScenarioAnnotationWriter
         IReadOnlyDictionary<int, (string? TargetId, string? FromId, string? ToId)> targetIds,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Writes the requested annotated or transformed output and optional sidecar JSON file using structured target mappings.
+    /// </summary>
+    /// <param name="screenshot">Captured screenshot containing atomic pixel-space bounds.</param>
+    /// <param name="operation">Scenario screenshot operation metadata.</param>
+    /// <param name="outputPath">Resolved destination image/SVG path.</param>
+    /// <param name="sidecarPath">Optional resolved sidecar JSON path.</param>
+    /// <param name="targetMap">Structured mapping of annotation targets and element-union crop targets.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when all outputs are written.</returns>
+    Task WriteAsync(
+        Screenshot screenshot,
+        ScreenshotOperation operation,
+        string outputPath,
+        string? sidecarPath,
+        ScenarioScreenshotTargetMap targetMap,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(targetMap);
+        return WriteAsync(screenshot, operation, outputPath, sidecarPath, targetMap.ToLegacyDictionary(), cancellationToken);
+    }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Graft.Core;
 using Graft.Core.Scenario;
 using Graft.Docs;
@@ -8,7 +9,7 @@ using Graft.Protocol.Messages;
 namespace Graft.McpServer.Tools;
 
 /// <summary>
-/// Translates MCP <c>graft_screenshot</c> annotation inputs into <see cref="ScreenshotOperation"/>
+/// Translates MCP <c>graft_screenshot</c> annotation, crop, and canvas padding inputs into <see cref="ScreenshotOperation"/>
 /// and delegates target deduplication and validation to <c>Graft.Core</c> and <c>Graft.Docs</c>.
 /// </summary>
 internal static class McpScreenshotAnnotationHelper
@@ -26,6 +27,24 @@ internal static class McpScreenshotAnnotationHelper
         string? sidecarPath,
         double? dpi = null,
         ScreenshotThemeSpec? theme = null
+    )
+    {
+        var (options, operation, targetMap) = PreparePlan(annotations, paddingPx, background, format, outputPath, sidecarPath, dpi, theme);
+        return (options, operation, targetMap.ToLegacyDictionary());
+    }
+
+    public static (ScreenshotCaptureOptions Options, ScreenshotOperation Operation, ScenarioScreenshotTargetMap TargetMap) PreparePlan(
+        IReadOnlyList<McpScreenshotAnnotation>? annotations,
+        int? paddingPx,
+        string? background,
+        string format,
+        string outputPath,
+        string? sidecarPath,
+        double? dpi = null,
+        ScreenshotThemeSpec? theme = null,
+        JsonElement? crop = null,
+        JsonElement? canvasPadding = null,
+        string? canvasBackground = null
     )
     {
         if (paddingPx is < 0)
@@ -47,6 +66,24 @@ internal static class McpScreenshotAnnotationHelper
         }
 
         _ = DocsScenarioAnnotationWriter.ValidateAndConvertTheme(theme);
+
+        ScreenshotCropSpec? parsedCrop = null;
+        if (crop is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } cropElement)
+        {
+            parsedCrop = ScenarioJson.ParseCropElement(cropElement, "crop");
+        }
+
+        CanvasPadding? parsedCanvasPadding = null;
+        if (canvasPadding is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } paddingElement)
+        {
+            parsedCanvasPadding = ScenarioJson.ParseCanvasPaddingElement(paddingElement, "canvasPadding");
+        }
+
+        string? normalizedCanvasBackground = null;
+        if (canvasBackground is not null)
+        {
+            normalizedCanvasBackground = ScenarioJson.ParseCanvasBackgroundString(canvasBackground, "canvasBackground");
+        }
 
         List<ScreenshotAnnotationSpec>? specs = null;
         if (annotations is { Count: > 0 })
@@ -90,6 +127,11 @@ internal static class McpScreenshotAnnotationHelper
             }
         }
 
+        if (parsedCrop?.Kind == ScreenshotCropKind.Annotations && specs is not { Count: > 0 })
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "crop mode 'annotations' requires at least one entry in 'annotations'.");
+        }
+
         var operation = new ScreenshotOperation(
             outputPath,
             PaddingPx: paddingPx,
@@ -101,9 +143,12 @@ internal static class McpScreenshotAnnotationHelper
         )
         {
             Theme = theme,
+            Crop = parsedCrop,
+            CanvasPadding = parsedCanvasPadding,
+            CanvasBackground = normalizedCanvasBackground,
         };
-        var (captureOptions, targetIds) = ScenarioRunner.BuildScreenshotCaptureOptions(operation);
-        _ = DocsScenarioAnnotationWriter.CompileAnnotations(operation.Annotations, targetIds);
-        return (captureOptions, operation, targetIds);
+        var (captureOptions, targetMap) = ScenarioRunner.BuildScreenshotCapturePlan(operation);
+        _ = DocsScenarioAnnotationWriter.CompileAnnotations(operation.Annotations, targetMap);
+        return (captureOptions, operation, targetMap);
     }
 }
