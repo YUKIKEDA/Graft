@@ -540,6 +540,35 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// McpScreenshotAnnotationHelper.Prepare forwards valid dpi and rejects invalid dpi with GraftException action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid dpi=144.0 and invalid dpi values (23.9, 960.1, 0, -96, NaN, infinities)
+    ///
+    /// Steps:
+    /// - Call McpScreenshotAnnotationHelper.Prepare with valid and invalid dpi values
+    ///
+    /// Expected:
+    /// - Valid dpi populates ScreenshotCaptureOptions.Dpi
+    /// - Invalid dpi throws GraftException with code GraftErrorCodes.ActionFailed
+    /// </remarks>
+    [Fact]
+    public void Prepare_ValidatesAndForwardsDpi()
+    {
+        var (valid, _) = McpScreenshotAnnotationHelper.Prepare(annotations: null, paddingPx: null, background: null, dpi: 144.0);
+        Assert.Equal(144.0, valid.Dpi);
+
+        foreach (var badDpi in new[] { 23.9, 960.1, 0.0, -96.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            var ex = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare(annotations: null, paddingPx: null, background: null, dpi: badDpi)
+            );
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
     private static Screenshot CreateBoundsScreenshot(params (string Id, string? AutomationId, int X, int Y, int Width, int Height)[] bounds) =>
         new(
             "png",

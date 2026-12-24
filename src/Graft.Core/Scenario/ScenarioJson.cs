@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Graft.Core.Selectors;
 using Graft.Protocol;
+using Graft.Protocol.Messages;
 
 namespace Graft.Core.Scenario;
 
@@ -108,6 +110,7 @@ public static class ScenarioJson
             "annotations",
             "automationId",
             "background",
+            "dpi",
             "format",
             "paddingPx",
             "path",
@@ -121,6 +124,7 @@ public static class ScenarioJson
             "baselinePath",
             "channelTolerance",
             "diffOutputDir",
+            "dpi",
             "maskRegions",
             "maxDiffPixelRatio",
             "maxDiffPixels",
@@ -981,12 +985,13 @@ public static class ScenarioJson
             annotations = list;
         }
 
+        var dpi = TryReadOptionalDpi(step, "screenshot", index);
         if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
         {
             throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
         }
 
-        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations);
+        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi);
     }
 
     private static ExpectScreenshotOperation CompileExpectScreenshot(JsonElement step, int index)
@@ -1063,6 +1068,7 @@ public static class ScenarioJson
             }
         }
 
+        var dpi = TryReadOptionalDpi(step, "expectScreenshot", index);
         return new ExpectScreenshotOperation(
             baselinePath,
             target,
@@ -1073,8 +1079,25 @@ public static class ScenarioJson
             updateBaseline,
             diffOutputDir,
             paddingPx,
-            background
+            background,
+            dpi
         );
+    }
+
+    private static double? TryReadOptionalDpi(JsonElement step, string actionName, int index)
+    {
+        var dpi = TryReadFiniteDouble(step, "dpi", index);
+        if (!ScreenshotDpi.IsValid(dpi))
+        {
+            throw Invalid(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"steps[{index}] {actionName}.dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}."
+                )
+            );
+        }
+
+        return dpi;
     }
 
     private static ScreenshotMaskRegion CompileScreenshotMaskRegion(JsonElement entry, int stepIndex, int entryIndex)

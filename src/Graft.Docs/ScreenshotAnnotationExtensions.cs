@@ -43,7 +43,12 @@ public static class ScreenshotAnnotationExtensions
         var annotator = new SessionScreenshotAnnotator();
         configure(annotator);
 
-        var options = new ScreenshotCaptureOptions { Background = annotator.Background, Targets = annotator.Targets };
+        var options = new ScreenshotCaptureOptions
+        {
+            Background = annotator.Background,
+            Dpi = annotator.Dpi,
+            Targets = annotator.Targets,
+        };
 
         var screenshot = await session.ScreenshotAsync(options, cancellationToken).ConfigureAwait(false);
         var builder = new AnnotatedScreenshotBuilder(screenshot, annotator.Theme, annotator.ImagePath, annotator.Background);

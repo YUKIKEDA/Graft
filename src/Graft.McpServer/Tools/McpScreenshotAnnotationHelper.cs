@@ -1,8 +1,10 @@
+using System.Globalization;
 using Graft.Core;
 using Graft.Core.Scenario;
 using Graft.Core.Selectors;
 using Graft.Docs;
 using Graft.Protocol;
+using Graft.Protocol.Messages;
 
 namespace Graft.McpServer.Tools;
 
@@ -14,7 +16,8 @@ internal static class McpScreenshotAnnotationHelper
     public static (ScreenshotCaptureOptions Options, IReadOnlyList<CompiledAnnotation> Compiled) Prepare(
         IReadOnlyList<McpScreenshotAnnotation>? annotations,
         int? paddingPx,
-        string? background
+        string? background,
+        double? dpi = null
     )
     {
         if (paddingPx is < 0)
@@ -22,9 +25,17 @@ internal static class McpScreenshotAnnotationHelper
             throw new GraftException(GraftErrorCodes.ActionFailed, "paddingPx must be a non-negative integer.");
         }
 
-        if (!Graft.Protocol.Messages.ScreenshotBackground.TryNormalize(background, out var normalizedBackground))
+        if (!ScreenshotBackground.TryNormalize(background, out var normalizedBackground))
         {
             throw new GraftException(GraftErrorCodes.ActionFailed, "background must be 'transparent', 'theme', or 'white'.");
+        }
+
+        if (!ScreenshotDpi.IsValid(dpi))
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                string.Create(CultureInfo.InvariantCulture, $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
+            );
         }
 
         var targets = new List<ScreenshotTarget>();
@@ -166,6 +177,7 @@ internal static class McpScreenshotAnnotationHelper
             {
                 PaddingPx = paddingPx,
                 Background = normalizedBackground,
+                Dpi = dpi,
                 Targets = targets.Count > 0 ? targets : null,
             },
             compiled

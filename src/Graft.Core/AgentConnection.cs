@@ -2200,6 +2200,15 @@ public sealed partial class AgentConnection : IAsyncDisposable
             );
         }
 
+        if (!ScreenshotDpi.IsValid(options.Dpi))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                options.Dpi,
+                string.Create(CultureInfo.InvariantCulture, $"Dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
+            );
+        }
+
         if (options.Targets is { Count: > 0 } targets)
         {
             for (var i = 0; i < targets.Count; i++)
@@ -2242,7 +2251,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
 
         var hasOptions =
             options is not null
-            && (options.Targets is { Count: > 0 } || options.PaddingPx is not null || !string.IsNullOrWhiteSpace(options.Background));
+            && (
+                options.Targets is { Count: > 0 }
+                || options.PaddingPx is not null
+                || !string.IsNullOrWhiteSpace(options.Background)
+                || options.Dpi is not null
+            );
 
         JsonElement? paramsElement = null;
         if (target?.HasCriterion == true || runtimeId is not null || hasOptions)
@@ -2262,6 +2276,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
             {
                 holder.PaddingPx = options.PaddingPx;
                 holder.Background = background;
+                holder.Dpi = options.Dpi;
                 if (options.Targets is { Count: > 0 } targets)
                 {
                     holder.Targets = targets

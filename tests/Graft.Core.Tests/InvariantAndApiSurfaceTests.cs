@@ -292,6 +292,14 @@ public sealed class InvariantAndApiSurfaceTests
                 await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => query.ScreenshotAsync(options));
             }
 
+            foreach (var badDpi in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, 23.9, 960.1, 0.0, -96.0 })
+            {
+                var badDpiOptions = new ScreenshotCaptureOptions { Dpi = badDpi };
+                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => conn.ScreenshotAsync(null, badDpiOptions));
+                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => session.ScreenshotAsync(badDpiOptions));
+                await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => query.ScreenshotAsync(badDpiOptions));
+            }
+
             foreach (var options in new[] { badBackground, nullTarget, nullSelector, emptySelector })
             {
                 await Assert.ThrowsAsync<ArgumentException>(() => conn.ScreenshotAsync(null, options));

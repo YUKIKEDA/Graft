@@ -245,6 +245,13 @@ public sealed class ScreenshotDispatchTests : IDisposable
     [InlineData("""{"nth":0}""")]
     [InlineData("""{"targets":[{"id":"empty"}]}""")]
     [InlineData("""{"targets":[{"id":"bad","automationId":"Ok","nth":-1}]}""")]
+    [InlineData("""{"dpi":23.9}""")]
+    [InlineData("""{"dpi":960.1}""")]
+    [InlineData("""{"dpi":0}""")]
+    [InlineData("""{"dpi":-96}""")]
+    [InlineData("""{"dpi":"144"}""")]
+    [InlineData("""{"dpi":"NaN"}""")]
+    [InlineData("""{"dpi":1e309}""")]
     public async Task Screenshot_InvalidAtomicOptions_ReturnsSelectorInvalid(string paramsJson)
     {
         var png = BuildMinimalPngBytes();
@@ -315,6 +322,51 @@ public sealed class ScreenshotDispatchTests : IDisposable
         var target = Assert.Single(provider.LastOptions.Targets);
         Assert.Equal("ok", target.Id);
         Assert.Equal("OkButton", target.Selector.AutomationId);
+    }
+
+    /// <summary>
+    /// screenshot forwards valid dpi overrides (including range boundaries) and keeps Dpi null when omitted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Capturing IScreenshotProvider registered
+    /// - Valid JSON params payloads covering dpi=24, dpi=144.5, dpi=960, dpi=null, and omitted dpi
+    ///
+    /// Steps:
+    /// - Handshake then send screenshot with each payload
+    ///
+    /// Expected:
+    /// - ok=true and provider receives the exact Dpi value (or null when omitted/null)
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"dpi":24}""", 24.0)]
+    [InlineData("""{"dpi":144.5}""", 144.5)]
+    [InlineData("""{"dpi":960}""", 960.0)]
+    [InlineData("""{"dpi":null}""", null)]
+    [InlineData("""{}""", null)]
+    public async Task Screenshot_Dpi_IsForwardedToProvider(string paramsJson, double? expectedDpi)
+    {
+        var png = BuildMinimalPngBytes();
+        var provider = new CapturingScreenshotProvider(png);
+        Agent.Use(new AgentBackend { ScreenshotProvider = provider });
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(paramsJson);
+        var request = new RequestMessage
+        {
+            V = ProtocolVersion.Current,
+            Id = "2",
+            Method = ProtocolMethods.Screenshot,
+            Params = doc.RootElement.Clone(),
+        };
+        var (response, _) = await PipeTestClient.ExchangeAsync(client, request);
+
+        Assert.True(response.Ok, response.Error?.Message);
+        Assert.NotNull(provider.LastOptions);
+        Assert.Equal(expectedDpi, provider.LastOptions.Dpi);
     }
 
     private sealed class CapturingScreenshotProvider : IScreenshotProvider

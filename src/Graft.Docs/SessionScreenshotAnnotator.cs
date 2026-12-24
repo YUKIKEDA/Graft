@@ -1,5 +1,7 @@
+using System.Globalization;
 using Graft.Core;
 using Graft.Protocol;
+using Graft.Protocol.Messages;
 
 namespace Graft.Docs;
 
@@ -21,6 +23,8 @@ public sealed class SessionScreenshotAnnotator
     internal string? ImagePath { get; private set; }
 
     internal string? Background { get; private set; } = "transparent";
+
+    internal double? Dpi { get; private set; }
 
     /// <summary>
     /// Sets the visual theme tokens.
@@ -54,6 +58,27 @@ public sealed class SessionScreenshotAnnotator
     public SessionScreenshotAnnotator WithBackground(string? background)
     {
         Background = background;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), or <see langword="null"/> to preserve monitor DPI.
+    /// </summary>
+    /// <param name="dpi">Fixed capture DPI override, or <see langword="null"/> to use the monitor DPI.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="dpi"/> is non-finite or outside [<see cref="ScreenshotDpi.MinDpi"/>, <see cref="ScreenshotDpi.MaxDpi"/>].</exception>
+    public SessionScreenshotAnnotator WithDpi(double? dpi)
+    {
+        if (!ScreenshotDpi.IsValid(dpi))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(dpi),
+                dpi,
+                string.Create(CultureInfo.InvariantCulture, $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
+            );
+        }
+
+        Dpi = dpi;
         return this;
     }
 

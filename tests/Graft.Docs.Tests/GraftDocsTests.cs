@@ -1,7 +1,13 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.IO.Pipes;
+using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using Graft.Core;
+using Graft.Protocol;
+using Graft.Protocol.Framing;
 using Graft.Protocol.Messages;
 
 namespace Graft.Docs.Tests;
@@ -726,6 +732,139 @@ public sealed class GraftDocsTests
     {
         var refs = typeof(AnnotatedScreenshot).Assembly.GetReferencedAssemblies();
         Assert.DoesNotContain(refs, r => r.Name is not null && r.Name.Contains("SkiaSharp", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// SessionScreenshotAnnotator.WithDpi accepts null and values in [24.0, 960.0] and rejects invalid values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh SessionScreenshotAnnotator instance
+    /// - Valid values (null, 24.0, 144.0, 960.0) and invalid values (23.9, 960.1, 0.0, -96.0, NaN, infinities)
+    ///
+    /// Steps:
+    /// - Call WithDpi with each valid and invalid value
+    ///
+    /// Expected:
+    /// - Valid calls return the configurator instance
+    /// - Invalid calls throw ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public void SessionScreenshotAnnotator_WithDpi_ValidatesValues()
+    {
+        var annotator = new SessionScreenshotAnnotator();
+
+        foreach (var valid in new double?[] { 24.0, 144.0, 960.0, null })
+        {
+            Assert.Same(annotator, annotator.WithDpi(valid));
+        }
+
+        annotator.WithDpi(144.0);
+        foreach (var invalid in new[] { 23.9, 960.1, 0.0, -96.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => annotator.WithDpi(invalid));
+        }
+    }
+
+    /// <summary>
+    /// CaptureAnnotatedScreenshotAsync forwards SessionScreenshotAnnotator.WithDpi to the agent screenshot RPC and ignores rejected updates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Mock named-pipe agent recording incoming screenshot request params
+    /// - Connected GraftSession
+    ///
+    /// Steps:
+    /// - Call session.CaptureAnnotatedScreenshotAsync with WithDpi(144.0), then attempt WithDpi(10.0) expecting ArgumentOutOfRangeException
+    ///
+    /// Expected:
+    /// - Agent receives params.dpi equal to 144.0 and returned AnnotatedScreenshot preserves DpiX/DpiY=144.0
+    /// - Invalid WithDpi leaves the previously set 144.0 intact
+    /// </remarks>
+    [Fact]
+    public async Task CaptureAnnotatedScreenshotAsync_ForwardsWithDpiToAgent()
+    {
+        var pipeName = "graft-docs-dpi-" + Guid.NewGuid().ToString("N");
+        JsonElement? capturedParams = null;
+        var serverTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            try
+            {
+                var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = handshake.Id,
+                        Ok = true,
+                    }
+                );
+                var req = await JsonMessageCodec.ReadRequestAsync(server);
+                capturedParams = req.Params?.Clone();
+                var meta = new ScreenshotResult
+                {
+                    Format = "png",
+                    Width = 300,
+                    Height = 200,
+                    PixelWidth = 300,
+                    PixelHeight = 200,
+                    DpiX = 144.0,
+                    DpiY = 144.0,
+                    ByteLength = MinimalPng.Length,
+                };
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = req.Id,
+                        Ok = true,
+                        Result = JsonSerializer.SerializeToElement(meta, JsonMessageCodec.Options),
+                    }
+                );
+                await FrameIO.WriteAsync(server, MinimalPng);
+            }
+            catch (Exception ex) when (ex is IOException or EndOfStreamException or ObjectDisposedException)
+            {
+                // Client disconnected.
+            }
+        });
+
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var sessionCtor = typeof(GraftSession).GetConstructor(
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            [typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)],
+            modifiers: null
+        )!;
+        await using var session = (GraftSession)sessionCtor.Invoke([new Process(), connection, null]);
+        try
+        {
+            var annotated = await session.CaptureAnnotatedScreenshotAsync(a =>
+            {
+                a.WithDpi(144.0);
+                Assert.Throws<ArgumentOutOfRangeException>(() => a.WithDpi(10.0));
+            });
+            Assert.Equal(144.0, annotated.Screenshot.DpiX);
+            Assert.Equal(144.0, annotated.Screenshot.DpiY);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        Assert.NotNull(capturedParams);
+        Assert.Equal(144.0, capturedParams.Value.GetProperty("dpi").GetDouble());
     }
 
     private static Screenshot CreateSampleScreenshot() =>

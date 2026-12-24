@@ -124,6 +124,7 @@ public static class ScenarioRunner
         {
             PaddingPx = screenshot.PaddingPx,
             Background = screenshot.Background,
+            Dpi = screenshot.Dpi,
             Targets = targets.Count > 0 ? targets : null,
         };
         return (options, map);
@@ -348,7 +349,10 @@ public static class ScenarioRunner
 
                     var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
                     var hasCaptureOptions =
-                        captureOptions.PaddingPx is not null || captureOptions.Background is not null || captureOptions.Targets is { Count: > 0 };
+                        captureOptions.PaddingPx is not null
+                        || captureOptions.Background is not null
+                        || captureOptions.Dpi is not null
+                        || captureOptions.Targets is { Count: > 0 };
 
                     var shot = screenshot.Target is { } shotTarget
                         ? (
@@ -386,8 +390,13 @@ public static class ScenarioRunner
                         ? null
                         : ResolveScreenshotPath(expectScreenshot.DiffOutputDir, options);
                     var expectCaptureOptions =
-                        expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null
-                            ? new ScreenshotCaptureOptions { PaddingPx = expectScreenshot.PaddingPx, Background = expectScreenshot.Background }
+                        expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null || expectScreenshot.Dpi is not null
+                            ? new ScreenshotCaptureOptions
+                            {
+                                PaddingPx = expectScreenshot.PaddingPx,
+                                Background = expectScreenshot.Background,
+                                Dpi = expectScreenshot.Dpi,
+                            }
                             : null;
                     var expectOptions = expectScreenshot.MaxDiffPixelRatio is { } maxRatio
                         ? new ScreenshotExpectOptions

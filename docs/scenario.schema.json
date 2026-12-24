@@ -1415,6 +1415,11 @@
             "white"
           ]
         },
+        "dpi": {
+          "type": "number",
+          "minimum": 24,
+          "maximum": 960
+        },
         "format": {
           "type": "string",
           "enum": [
@@ -1526,6 +1531,11 @@
             "theme",
             "white"
           ]
+        },
+        "dpi": {
+          "type": "number",
+          "minimum": 24,
+          "maximum": 960
         }
       },
       "not": {
