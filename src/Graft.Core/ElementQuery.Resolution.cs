@@ -447,6 +447,9 @@ public sealed partial class ElementQuery
                 case ChildStep child:
                     TreeSelector.ValidateRelativeSelector(child.Selector);
                     break;
+                case DescendantStep descendant:
+                    TreeSelector.ValidateSelector(descendant.Selector);
+                    break;
                 case SiblingStep sibling:
                     TreeSelector.ValidateRelativeSelector(sibling.Selector);
                     break;
@@ -463,7 +466,36 @@ public sealed partial class ElementQuery
                 case ChildStep child:
                     foreach (var current in nodes)
                     {
-                        next.AddRange(TreeSelector.ResolveChildren(root, current, child.Selector));
+                        foreach (var match in TreeSelector.ResolveChildren(root, current, child.Selector))
+                        {
+                            if (!next.Any(existing => TreeSelector.SameNode(existing, match)))
+                            {
+                                next.Add(match);
+                            }
+                        }
+                    }
+
+                    if (next.Count > 1)
+                    {
+                        next = TreeSelector.OrderByTreeOrder(root, next);
+                    }
+
+                    break;
+                case DescendantStep descendant:
+                    foreach (var current in nodes)
+                    {
+                        foreach (var match in TreeSelector.ResolveDescendants(root, current, descendant.Selector))
+                        {
+                            if (!next.Any(existing => TreeSelector.SameNode(existing, match)))
+                            {
+                                next.Add(match);
+                            }
+                        }
+                    }
+
+                    if (next.Count > 1)
+                    {
+                        next = TreeSelector.OrderByTreeOrder(root, next);
                     }
 
                     break;
@@ -481,7 +513,7 @@ public sealed partial class ElementQuery
 
                     if (next.Count > 1)
                     {
-                        next = OrderByTreeOrder(root, next);
+                        next = TreeSelector.OrderByTreeOrder(root, next);
                     }
 
                     break;
@@ -514,30 +546,5 @@ public sealed partial class ElementQuery
         }
 
         return nodes;
-    }
-
-    private static List<TreeNode> OrderByTreeOrder(TreeNode root, List<TreeNode> matches)
-    {
-        var ordered = new List<TreeNode>(matches.Count);
-        Walk(root);
-        return ordered;
-
-        void Walk(TreeNode node)
-        {
-            if (ordered.Count == matches.Count)
-            {
-                return;
-            }
-
-            if (matches.Any(match => TreeSelector.SameNode(match, node)))
-            {
-                ordered.Add(node);
-            }
-
-            foreach (var child in node.Children)
-            {
-                Walk(child);
-            }
-        }
     }
 }

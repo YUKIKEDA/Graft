@@ -4,6 +4,7 @@ using Graft.Core;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using Graft.Protocol;
+using Graft.Protocol.Messages;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -15,97 +16,109 @@ namespace Graft.McpServer.Tools;
 public sealed partial class GraftAtomicTools
 {
     /// <summary>
-    /// Reads DataGrid cell display text by row and column index or Header key.
+    /// Reads DataGrid cell display text by row (or <paramref name="rowWhere"/>) and column index or Header key.
     /// </summary>
-    /// <param name="row">Zero-based row index.</param>
+    /// <param name="row">Zero-based row index (xor <paramref name="rowWhere"/>).</param>
     /// <param name="automationId">DataGrid automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
-    /// <param name="column">Zero-based column index (xor columnKey).</param>
-    /// <param name="columnKey">Column Header string (xor column).</param>
+    /// <param name="column">Zero-based column index (xor <paramref name="columnKey"/>).</param>
+    /// <param name="columnKey">Column Header string (xor <paramref name="column"/>).</param>
+    /// <param name="rowWhere">Optional text-condition row matcher (xor <paramref name="row"/>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result with text.</returns>
     [McpServerTool(Name = "graft_get_cell_text")]
-    [Description("Get DataGrid cell text by row and column index or columnKey (Header) in the open session.")]
+    [Description("Get DataGrid cell text by row or rowWhere and column index or columnKey (Header) in the open session.")]
     public partial Task<CallToolResult> GetCellText(
-        [Description("Zero-based row index.")] int row,
+        [Description("Zero-based row index (xor rowWhere).")] int? row = null,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
         [Description("Column index (xor columnKey).")] int? column = null,
         [Description("Column Header (xor column).")] string? columnKey = null,
+        [Description("Text-condition row matcher (xor row).")] DataGridRowWhereParams? rowWhere = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
+                var (resolvedRow, resolvedRowWhere) = EnsureRowXor(row, rowWhere);
                 var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                var text = normalizedKey is null
-                    ? await session.GetBy(selector).GetCellTextAsync(row, column!.Value, cancellationToken).ConfigureAwait(false)
-                    : await session.GetBy(selector).GetCellTextAsync(row, normalizedKey, cancellationToken).ConfigureAwait(false);
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["text"] = text }, selector);
-                if (normalizedKey is null)
-                {
-                    payload["column"] = column;
-                }
-                else
-                {
-                    payload["columnKey"] = normalizedKey;
-                }
+                var query = session.GetBy(selector);
+                var text = resolvedRowWhere is not null
+                    ? (
+                        normalizedKey is null
+                            ? await query.GetCellTextAsync(resolvedRowWhere, column!.Value, cancellationToken).ConfigureAwait(false)
+                            : await query.GetCellTextAsync(resolvedRowWhere, normalizedKey, cancellationToken).ConfigureAwait(false)
+                    )
+                    : (
+                        normalizedKey is null
+                            ? await query.GetCellTextAsync(resolvedRow!.Value, column!.Value, cancellationToken).ConfigureAwait(false)
+                            : await query.GetCellTextAsync(resolvedRow!.Value, normalizedKey, cancellationToken).ConfigureAwait(false)
+                    );
 
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["text"] = text }, selector);
+                ApplyRowAndColumn(payload, resolvedRow, resolvedRowWhere, column, normalizedKey);
                 return ToolResults.Ok(payload);
             },
             cancellationToken
         );
 
     /// <summary>
-    /// Sets a DataGrid cell value by row and column index or Header key.
+    /// Sets a DataGrid cell value by row (or <paramref name="rowWhere"/>) and column index or Header key.
     /// </summary>
-    /// <param name="row">Zero-based row index.</param>
     /// <param name="value">Replacement text (CheckBox: True/False).</param>
+    /// <param name="row">Zero-based row index (xor <paramref name="rowWhere"/>).</param>
     /// <param name="automationId">DataGrid automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
-    /// <param name="column">Zero-based column index (xor columnKey).</param>
-    /// <param name="columnKey">Column Header string (xor column).</param>
+    /// <param name="column">Zero-based column index (xor <paramref name="columnKey"/>).</param>
+    /// <param name="columnKey">Column Header string (xor <paramref name="column"/>).</param>
     /// <param name="redact">When true, mask the value in logs, timelines, failure reports, and tool output.</param>
+    /// <param name="rowWhere">Optional text-condition row matcher (xor <paramref name="row"/>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_set_cell_value")]
-    [Description("Set DataGrid cell value by row and column index or columnKey (Header) in the open session.")]
+    [Description("Set DataGrid cell value by row or rowWhere and column index or columnKey (Header) in the open session.")]
     public partial Task<CallToolResult> SetCellValue(
-        [Description("Zero-based row index.")] int row,
         [Description("Replacement text (CheckBox: True/False).")] string value,
+        [Description("Zero-based row index (xor rowWhere).")] int? row = null,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
         [Description("Column index (xor columnKey).")] int? column = null,
         [Description("Column Header (xor column).")] string? columnKey = null,
         [Description("When true, mask the value in logs, timelines, failure reports, and tool output.")] bool redact = false,
+        [Description("Text-condition row matcher (xor row).")] DataGridRowWhereParams? rowWhere = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
+                var (resolvedRow, resolvedRowWhere) = EnsureRowXor(row, rowWhere);
                 var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                if (normalizedKey is null)
+                var query = session.GetBy(selector);
+                if (resolvedRowWhere is not null)
                 {
-                    await session.GetBy(selector).SetCellValueAsync(row, column!.Value, value, redact, cancellationToken).ConfigureAwait(false);
+                    if (normalizedKey is null)
+                    {
+                        await query.SetCellValueAsync(resolvedRowWhere, column!.Value, value, redact, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await query.SetCellValueAsync(resolvedRowWhere, normalizedKey, value, redact, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                else if (normalizedKey is null)
+                {
+                    await query.SetCellValueAsync(resolvedRow!.Value, column!.Value, value, redact, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).SetCellValueAsync(row, normalizedKey, value, redact, cancellationToken).ConfigureAwait(false);
+                    await query.SetCellValueAsync(resolvedRow!.Value, normalizedKey, value, redact, cancellationToken).ConfigureAwait(false);
                 }
 
                 var displayed = redact ? OperationLog.RedactedValue : value;
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["value"] = displayed }, selector);
-                if (normalizedKey is null)
-                {
-                    payload["column"] = column;
-                }
-                else
-                {
-                    payload["columnKey"] = normalizedKey;
-                }
-
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["value"] = displayed }, selector);
+                ApplyRowAndColumn(payload, resolvedRow, resolvedRowWhere, column, normalizedKey);
                 return ToolResults.Ok(payload);
             },
             cancellationToken,
@@ -113,78 +126,98 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
-    /// Selects a DataGrid cell by row and column index or Header key.
+    /// Selects a DataGrid cell by row (or <paramref name="rowWhere"/>) and column index or Header key.
     /// </summary>
-    /// <param name="row">Zero-based row index.</param>
+    /// <param name="row">Zero-based row index (xor <paramref name="rowWhere"/>).</param>
     /// <param name="automationId">DataGrid automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
-    /// <param name="column">Zero-based column index (xor columnKey).</param>
-    /// <param name="columnKey">Column Header string (xor column).</param>
+    /// <param name="column">Zero-based column index (xor <paramref name="columnKey"/>).</param>
+    /// <param name="columnKey">Column Header string (xor <paramref name="column"/>).</param>
+    /// <param name="rowWhere">Optional text-condition row matcher (xor <paramref name="row"/>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_select_cell")]
-    [Description("selectCell on a DataGrid by row and column/columnKey in the open session.")]
+    [Description("selectCell on a DataGrid by row or rowWhere and column/columnKey in the open session.")]
     public partial Task<CallToolResult> SelectCell(
-        [Description("Zero-based row index.")] int row,
+        [Description("Zero-based row index (xor rowWhere).")] int? row = null,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
         [Description("Column index (xor columnKey).")] int? column = null,
         [Description("Column Header (xor column).")] string? columnKey = null,
+        [Description("Text-condition row matcher (xor row).")] DataGridRowWhereParams? rowWhere = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
+                var (resolvedRow, resolvedRowWhere) = EnsureRowXor(row, rowWhere);
                 var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                if (normalizedKey is null)
+                var query = session.GetBy(selector);
+                if (resolvedRowWhere is not null)
                 {
-                    await session.GetBy(selector).SelectCellAsync(row, column!.Value, cancellationToken).ConfigureAwait(false);
+                    if (normalizedKey is null)
+                    {
+                        await query.SelectCellAsync(resolvedRowWhere, column!.Value, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await query.SelectCellAsync(resolvedRowWhere, normalizedKey, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                else if (normalizedKey is null)
+                {
+                    await query.SelectCellAsync(resolvedRow!.Value, column!.Value, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).SelectCellAsync(row, normalizedKey, cancellationToken).ConfigureAwait(false);
+                    await query.SelectCellAsync(resolvedRow!.Value, normalizedKey, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row }, selector);
-                if (normalizedKey is null)
-                {
-                    payload["column"] = column;
-                }
-                else
-                {
-                    payload["columnKey"] = normalizedKey;
-                }
-
+                var payload = McpSelectors.ApplyTarget(new JsonObject(), selector);
+                ApplyRowAndColumn(payload, resolvedRow, resolvedRowWhere, column, normalizedKey);
                 return ToolResults.Ok(payload);
             },
             cancellationToken
         );
 
     /// <summary>
-    /// Selects a DataGrid row by column Header key and cell value.
+    /// Selects a DataGrid row by column Header key, cell value, and optional ordinal match mode.
     /// </summary>
     /// <param name="columnKey">Column Header string.</param>
-    /// <param name="value">Exact cell display text.</param>
+    /// <param name="value">Cell display text to match.</param>
     /// <param name="automationId">DataGrid automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="match">Optional match mode (<see cref="DataGridRowMatchModes.Exact"/> default, or <see cref="DataGridRowMatchModes.Contains"/>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_select_row")]
-    [Description("selectRow on a DataGrid by columnKey + value in the open session.")]
+    [Description("selectRow on a DataGrid by columnKey + value (exact or contains) in the open session.")]
     public partial Task<CallToolResult> SelectRow(
         [Description("Column Header.")] string columnKey,
-        [Description("Exact cell display text.")] string value,
+        [Description("Cell display text to match.")] string value,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("Match mode: 'exact' (default) or 'contains'.")] string match = "exact",
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
+                EnsureValidMatchMode(match, value, "match", "value");
                 var selector = McpSelectors.Require(automationId, target);
-                await session.GetBy(selector).SelectRowAsync(columnKey, value, cancellationToken).ConfigureAwait(false);
-                return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["columnKey"] = columnKey, ["value"] = value }, selector));
+                await session.GetBy(selector).SelectRowAsync(columnKey, value, match, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(
+                    McpSelectors.ApplyTarget(
+                        new JsonObject
+                        {
+                            ["columnKey"] = columnKey,
+                            ["value"] = value,
+                            ["match"] = match,
+                        },
+                        selector
+                    )
+                );
             },
             cancellationToken
         );
@@ -264,55 +297,142 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
-    /// Expects DataGrid cell display text by row and column index or Header key.
+    /// Expects DataGrid cell display text by row (or <paramref name="rowWhere"/>) and column index or Header key.
     /// </summary>
-    /// <param name="row">Zero-based row index.</param>
     /// <param name="text">Expected cell text.</param>
+    /// <param name="row">Zero-based row index (xor <paramref name="rowWhere"/>).</param>
     /// <param name="automationId">DataGrid automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
-    /// <param name="column">Zero-based column index (xor columnKey).</param>
-    /// <param name="columnKey">Column Header string (xor column).</param>
+    /// <param name="column">Zero-based column index (xor <paramref name="columnKey"/>).</param>
+    /// <param name="columnKey">Column Header string (xor <paramref name="column"/>).</param>
+    /// <param name="rowWhere">Optional text-condition row matcher (xor <paramref name="row"/>).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_expect_cell_text")]
-    [Description("Expect DataGrid cell text by row and column index or columnKey (Header) in the open session.")]
+    [Description("Expect DataGrid cell text by row or rowWhere and column index or columnKey (Header) in the open session.")]
     public partial Task<CallToolResult> ExpectCellText(
-        [Description("Zero-based row index.")] int row,
         [Description("Expected cell text.")] string text,
+        [Description("Zero-based row index (xor rowWhere).")] int? row = null,
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
         [Description("Column index (xor columnKey).")] int? column = null,
         [Description("Column Header (xor column).")] string? columnKey = null,
+        [Description("Text-condition row matcher (xor row).")] DataGridRowWhereParams? rowWhere = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
+                var (resolvedRow, resolvedRowWhere) = EnsureRowXor(row, rowWhere);
                 var normalizedKey = EnsureColumnXor(column, columnKey);
                 var selector = McpSelectors.Require(automationId, target);
-                if (normalizedKey is null)
+                var query = session.GetBy(selector);
+                if (resolvedRowWhere is not null)
                 {
-                    await session.GetBy(selector).ExpectCellTextAsync(row, column!.Value, text, cancellationToken).ConfigureAwait(false);
+                    if (normalizedKey is null)
+                    {
+                        await query.ExpectCellTextAsync(resolvedRowWhere, column!.Value, text, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await query.ExpectCellTextAsync(resolvedRowWhere, normalizedKey, text, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                else if (normalizedKey is null)
+                {
+                    await query.ExpectCellTextAsync(resolvedRow!.Value, column!.Value, text, cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    await session.GetBy(selector).ExpectCellTextAsync(row, normalizedKey, text, cancellationToken).ConfigureAwait(false);
+                    await query.ExpectCellTextAsync(resolvedRow!.Value, normalizedKey, text, cancellationToken).ConfigureAwait(false);
                 }
 
-                var payload = McpSelectors.ApplyTarget(new JsonObject { ["row"] = row, ["text"] = text }, selector);
-                if (normalizedKey is null)
-                {
-                    payload["column"] = column;
-                }
-                else
-                {
-                    payload["columnKey"] = normalizedKey;
-                }
-
+                var payload = McpSelectors.ApplyTarget(new JsonObject { ["text"] = text }, selector);
+                ApplyRowAndColumn(payload, resolvedRow, resolvedRowWhere, column, normalizedKey);
                 return ToolResults.Ok(payload);
             },
             cancellationToken
         );
+
+    private static (int? Row, DataGridRowCondition? RowWhere) EnsureRowXor(int? row, DataGridRowWhereParams? rowWhere)
+    {
+        var hasRow = row is not null;
+        var hasRowWhere = rowWhere is not null;
+        if (hasRow == hasRowWhere)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Exactly one of row or rowWhere is required.");
+        }
+
+        if (hasRow)
+        {
+            if (row < 0)
+            {
+                throw new GraftException(GraftErrorCodes.SelectorInvalid, "row must be a non-negative integer.");
+            }
+
+            return (row, null);
+        }
+
+        var raw = rowWhere!;
+        if (string.IsNullOrWhiteSpace(raw.ColumnKey))
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "rowWhere.columnKey must be a non-empty string.");
+        }
+
+        if (raw.Value is null)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "rowWhere.value is required.");
+        }
+
+        var match = raw.Match ?? DataGridRowMatchModes.Exact;
+        EnsureValidMatchMode(match, raw.Value, "rowWhere.match", "rowWhere.value");
+        return (null, new DataGridRowCondition(raw.ColumnKey, raw.Value, match));
+    }
+
+    private static void EnsureValidMatchMode(string? match, string? value, string matchField, string valueField)
+    {
+        if (!DataGridRowMatchModes.IsValid(match))
+        {
+            throw new GraftException(
+                GraftErrorCodes.SelectorInvalid,
+                $"{matchField} must be '{DataGridRowMatchModes.Exact}' or '{DataGridRowMatchModes.Contains}'."
+            );
+        }
+
+        if (string.Equals(match, DataGridRowMatchModes.Contains, StringComparison.Ordinal) && string.IsNullOrEmpty(value))
+        {
+            throw new GraftException(
+                GraftErrorCodes.SelectorInvalid,
+                $"{valueField} must be non-empty when {matchField} is '{DataGridRowMatchModes.Contains}'."
+            );
+        }
+    }
+
+    private static void ApplyRowAndColumn(JsonObject payload, int? row, DataGridRowCondition? rowWhere, int? column, string? normalizedKey)
+    {
+        if (rowWhere is not null)
+        {
+            payload["rowWhere"] = new JsonObject
+            {
+                ["columnKey"] = rowWhere.ColumnKey,
+                ["value"] = rowWhere.Value,
+                ["match"] = rowWhere.Match,
+            };
+        }
+        else
+        {
+            payload["row"] = row!.Value;
+        }
+
+        if (normalizedKey is null)
+        {
+            payload["column"] = column;
+        }
+        else
+        {
+            payload["columnKey"] = normalizedKey;
+        }
+    }
 
     private static string? EnsureColumnXor(int? column, string? columnKey)
     {

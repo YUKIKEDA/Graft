@@ -8,10 +8,16 @@ namespace Graft.Protocol.Messages;
 public sealed class CellParams : ElementTargetParams
 {
     /// <summary>
-    /// Gets the zero-based row index.
+    /// Gets the zero-based row index. Mutually exclusive with <see cref="RowWhere"/>.
     /// </summary>
     [JsonPropertyName("row")]
     public int? Row { get; init; }
+
+    /// <summary>
+    /// Gets the optional text-condition row matcher. Mutually exclusive with <see cref="Row"/>.
+    /// </summary>
+    [JsonPropertyName("rowWhere")]
+    public DataGridRowWhereParams? RowWhere { get; init; }
 
     /// <summary>
     /// Gets the zero-based column index. Mutually exclusive with <see cref="ColumnKey"/>.

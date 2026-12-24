@@ -423,6 +423,217 @@ public sealed class SelectorTests
         Assert.False(SelectorHealer.TryGetAutoHeal(root, failed, out _));
     }
 
+    /// <summary>
+    /// Selector.Child narrows to direct children only, while Selector.Descendant searches strict descendants through intermediate template wrappers.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tree containing two ListBoxItems with Border -> ContentPresenter -> Grid -> Button ("Delete") templates and distinct TextBlocks ("Milk", "Eggs")
+    ///
+    /// Steps:
+    /// - Resolve with Descendant targeting Button named "Delete" under ListBoxItem with HasText "Eggs"
+    /// - ResolveAll with Child targeting Button named "Delete" directly under ListBoxItem (where Border sits in between)
+    /// - ResolveAll with Child targeting Border then Descendant targeting Button named "Delete"
+    /// - Verify strict descendant excludes self (Border with Descendant Border returns only nested Border)
+    ///
+    /// Expected:
+    /// - Descendant finds the Delete button inside Row2's nested template
+    /// - Direct Child finds nothing because Border sits between ListBoxItem and Button
+    /// - Chained Child -> Descendant finds Row2's Delete button
+    /// - Border with Descendant Border returns only the inner Border, not the outer Border
+    /// </remarks>
+    [Fact]
+    public void Resolve_ChildAndDescendant_DistinguishDirectChildFromStrictDescendant()
+    {
+        var delete1 = Node("Button", "Delete", "Del1", []);
+        var delete2 = Node("Button", "Delete", "Del2", []);
+        var innerBorder = Node("Border", string.Empty, "InnerBorder", [delete2]);
+        var row1 = Node(
+            "ListBoxItem",
+            string.Empty,
+            "Row1",
+            [Node("Border", string.Empty, "Wrap1", [Node("TextBlock", "Milk", string.Empty, []), delete1])]
+        );
+        var row2 = Node(
+            "ListBoxItem",
+            string.Empty,
+            "Row2",
+            [Node("Border", string.Empty, "Wrap2", [Node("TextBlock", "Eggs", string.Empty, []), innerBorder])]
+        );
+        var root = Node("Window", "Main", "Main", [Node("ListBox", string.Empty, "List", [row1, row2])]);
+
+        var viaDescendant = TreeSelector.Resolve(
+            root,
+            new Selector
+            {
+                ControlType = "ListBoxItem",
+                HasText = "Eggs",
+                Descendant = new Selector { ControlType = "Button", Name = "Delete" },
+            }
+        );
+        Assert.Same(delete2, viaDescendant);
+
+        var directChildMiss = TreeSelector.ResolveAll(
+            root,
+            new Selector
+            {
+                ControlType = "ListBoxItem",
+                HasText = "Eggs",
+                Child = new Selector { ControlType = "Button", Name = "Delete" },
+            }
+        );
+        Assert.Empty(directChildMiss);
+
+        var chainedChildDescendant = TreeSelector.Resolve(
+            root,
+            new Selector
+            {
+                ControlType = "ListBoxItem",
+                HasText = "Eggs",
+                Child = new Selector
+                {
+                    ControlType = "Border",
+                    Descendant = new Selector { ControlType = "Button", Name = "Delete" },
+                },
+            }
+        );
+        Assert.Same(delete2, chainedChildDescendant);
+
+        var strictBorderDescendant = TreeSelector.ResolveAll(
+            root,
+            new Selector
+            {
+                ControlType = "Border",
+                Descendant = new Selector { ControlType = "Border" },
+            }
+        );
+        Assert.Same(innerBorder, Assert.Single(strictBorderDescendant));
+    }
+
+    /// <summary>
+    /// Descendant narrowing deduplicates matches in tree order when outer selectors match nested ancestors and supports Child/Descendant inside Has.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Outer Panel contains an inner Panel which contains a Button ("Save")
+    /// - Second sibling Panel contains a Border with a Badge ("Urgent")
+    ///
+    /// Steps:
+    /// - ResolveAll Panel with Descendant Button ("Save")
+    /// - Resolve Panel with Has = { ControlType = "Border", Child = { Name = "Urgent" } }
+    ///
+    /// Expected:
+    /// - Save button appears once in tree order (not duplicated across outer and inner Panel matches)
+    /// - Has with nested Child resolves the unique Panel containing Border -> Urgent
+    /// </remarks>
+    [Fact]
+    public void Resolve_NestedDescendantDeduplicationAndHasWithChild_WorkInTreeOrder()
+    {
+        var save = Node("Button", "Save", "SaveBtn", []);
+        var innerPanel = Node("Panel", string.Empty, "InnerPanel", [save]);
+        var outerPanel = Node("Panel", string.Empty, "OuterPanel", [innerPanel]);
+        var urgentPanel = Node(
+            "Panel",
+            string.Empty,
+            "UrgentPanel",
+            [Node("Border", string.Empty, "UrgentBorder", [Node("TextBlock", "Urgent", "UrgentBadge", [])])]
+        );
+        var root = Node("Window", "Main", "Main", [outerPanel, urgentPanel]);
+
+        var deduped = TreeSelector.ResolveAll(root, new Selector { ControlType = "Panel", Descendant = Selector.ByName("Save") });
+        Assert.Same(save, Assert.Single(deduped));
+
+        var viaHasChild = TreeSelector.Resolve(
+            root,
+            new Selector
+            {
+                ControlType = "Panel",
+                Has = new Selector { ControlType = "Border", Child = Selector.ByName("Urgent") },
+            }
+        );
+        Assert.Same(urgentPanel, viaHasChild);
+    }
+
+    /// <summary>
+    /// TreeSelector rejects setting both Child and Descendant on the same Selector and enforces Selector.MaxNestingDepth (8).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Selector with both Child and Descendant set
+    /// - Selector nested to depth 8 (allowed) and depth 9 (rejected) across Has, Child, and Descendant
+    /// - Selector with Child or Descendant passed to SelectorHealer.TryGetAutoHeal
+    ///
+    /// Steps:
+    /// - Call TreeSelector.ResolveAll for each case
+    /// - Call SelectorHealer.TryGetAutoHeal with Child and Descendant selectors
+    ///
+    /// Expected:
+    /// - Child + Descendant throws selector.invalid
+    /// - Depth 8 succeeds without throwing selector.invalid; depth 9 throws selector.invalid
+    /// - SelectorHealer.TryGetAutoHeal returns false for both Child and Descendant
+    /// </remarks>
+    [Fact]
+    public void Validate_ChildXorDescendantAndMaxNestingDepth_Enforced()
+    {
+        var both = new Selector
+        {
+            ControlType = "Panel",
+            Child = Selector.ByControlType("Border"),
+            Descendant = Selector.ByControlType("Button"),
+        };
+        var bothEx = Assert.Throws<GraftException>(() => TreeSelector.ResolveAll(SampleTree(), both));
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, bothEx.Code);
+
+        static Selector NestDepth(int depth)
+        {
+            var current = Selector.ByControlType("Button");
+            for (var i = depth - 1; i >= 0; i--)
+            {
+                current = (i % 3) switch
+                {
+                    0 => new Selector { ControlType = "Panel", Descendant = current },
+                    1 => new Selector { ControlType = "Panel", Child = current },
+                    _ => new Selector { ControlType = "Panel", Has = current },
+                };
+            }
+
+            return current;
+        }
+
+        Assert.Equal(8, Selector.MaxNestingDepth);
+        var depth8Matches = TreeSelector.ResolveAll(SampleTree(), NestDepth(Selector.MaxNestingDepth));
+        Assert.Empty(depth8Matches);
+
+        var depth9Ex = Assert.Throws<GraftException>(() => TreeSelector.ResolveAll(SampleTree(), NestDepth(Selector.MaxNestingDepth + 1)));
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, depth9Ex.Code);
+
+        var root = Node("Window", "Main", "Main", [Node("Button", "Save", "SaveBtn", [])]);
+        Assert.False(
+            SelectorHealer.TryGetAutoHeal(
+                root,
+                new Selector
+                {
+                    Name = "Save",
+                    ControlType = "TextBlock",
+                    Child = Selector.ByName("X"),
+                },
+                out _
+            )
+        );
+        Assert.False(
+            SelectorHealer.TryGetAutoHeal(
+                root,
+                new Selector
+                {
+                    Name = "Save",
+                    ControlType = "TextBlock",
+                    Descendant = Selector.ByName("X"),
+                },
+                out _
+            )
+        );
+    }
+
     private static TreeNode SampleTree() =>
         Node("Window", "Sample", "Main", [Node("Button", "Click Me", "SampleButton", []), Node("Text", "Idle", "StatusText", [])]);
 

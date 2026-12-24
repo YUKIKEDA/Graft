@@ -481,8 +481,10 @@ internal sealed partial class AgentPipeServer
                     cellMissing,
                     accessor =>
                     {
-                        var (selector, row, column, columnKey) = RequestParamsReader.ReadCell(request.Params);
-                        var text = accessor.GetCellText(selector, row, column, columnKey);
+                        var (selector, row, rowWhere, column, columnKey) = RequestParamsReader.ReadCell(request.Params);
+                        var text = rowWhere is not null
+                            ? accessor.GetCellText(selector, rowWhere, column, columnKey)
+                            : accessor.GetCellText(selector, row!.Value, column, columnKey);
                         return Ok(request.Id, JsonSerializer.SerializeToElement(new CellTextResult { Text = text }, JsonMessageCodec.Options));
                     }
                 ),
@@ -493,8 +495,15 @@ internal sealed partial class AgentPipeServer
                     cellMissing,
                     accessor =>
                     {
-                        var (selector, row, column, columnKey, value) = RequestParamsReader.ReadSetCellValue(request.Params);
-                        accessor.SetCellValue(selector, row, column, columnKey, value);
+                        var (selector, row, rowWhere, column, columnKey, value) = RequestParamsReader.ReadSetCellValue(request.Params);
+                        if (rowWhere is not null)
+                        {
+                            accessor.SetCellValue(selector, rowWhere, column, columnKey, value);
+                        }
+                        else
+                        {
+                            accessor.SetCellValue(selector, row!.Value, column, columnKey, value);
+                        }
                     }
                 ),
             [ProtocolMethods.SelectCell] = (server, request) =>
@@ -504,8 +513,15 @@ internal sealed partial class AgentPipeServer
                     gridMissing,
                     grid =>
                     {
-                        var (selector, row, column, columnKey) = RequestParamsReader.ReadCell(request.Params);
-                        grid.SelectCell(selector, row, column, columnKey);
+                        var (selector, row, rowWhere, column, columnKey) = RequestParamsReader.ReadCell(request.Params);
+                        if (rowWhere is not null)
+                        {
+                            grid.SelectCell(selector, rowWhere, column, columnKey);
+                        }
+                        else
+                        {
+                            grid.SelectCell(selector, row!.Value, column, columnKey);
+                        }
                     }
                 ),
             [ProtocolMethods.SelectRow] = (server, request) =>
@@ -515,8 +531,8 @@ internal sealed partial class AgentPipeServer
                     gridMissing,
                     grid =>
                     {
-                        var (selector, columnKey, value) = RequestParamsReader.ReadSelectRow(request.Params);
-                        grid.SelectRow(selector, columnKey, value);
+                        var (selector, columnKey, value, matchMode) = RequestParamsReader.ReadSelectRow(request.Params);
+                        grid.SelectRow(selector, columnKey, value, matchMode);
                     }
                 ),
             [ProtocolMethods.ClickColumnHeader] = (server, request) =>

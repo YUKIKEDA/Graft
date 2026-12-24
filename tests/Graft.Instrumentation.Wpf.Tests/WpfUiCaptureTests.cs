@@ -393,6 +393,7 @@ public sealed class WpfUiCaptureTests
             WpfButtonNameFallbackTests.Exercise(window);
             WpfDataGridListViewComboBoxTests.Exercise(window);
             WpfDataGridColumnsAndGuardsTests.Exercise(window);
+            WpfDataGridRowWhereTests.Exercise(window);
             WpfControlsHardeningTests.Exercise(window);
             WpfBeginInvokeGuardTests.Exercise(window);
             WpfInvokeToggleAndSetValueValidationTests.Exercise(window);

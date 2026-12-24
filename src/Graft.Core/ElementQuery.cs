@@ -9,7 +9,7 @@ namespace Graft.Core;
 /// Lazy element query: wait + resolve against getTree, then act or expect.
 /// </summary>
 /// <remarks>
-/// <see cref="Child"/>, <see cref="Sibling"/>, <see cref="Filter"/>, <see cref="Has"/>, <see cref="HasText"/>, <see cref="First"/>, <see cref="Last"/>, <see cref="Nth"/>, <see cref="WithWaitOptions"/>, and <see cref="WithTimeout"/> return a new query.
+/// <see cref="Child"/>, <see cref="Descendant"/>, <see cref="Sibling"/>, <see cref="Filter"/>, <see cref="Has"/>, <see cref="HasText"/>, <see cref="First"/>, <see cref="Last"/>, <see cref="Nth"/>, <see cref="WithWaitOptions"/>, and <see cref="WithTimeout"/> return a new query.
 /// A self-heal applies only for the rest of the call that found it. The next call on the same query starts from the original selector, so reusing a query matches a fresh one.
 /// </remarks>
 public sealed partial class ElementQuery
@@ -55,6 +55,17 @@ public sealed partial class ElementQuery
     /// <param name="name">Child name.</param>
     /// <returns>A new query scoped to the child.</returns>
     public ElementQuery ChildByName(string name) => Child(Selector.ByName(name));
+
+    /// <summary>
+    /// Narrows to a strict descendant matching <paramref name="selector"/>.
+    /// </summary>
+    /// <param name="selector">Descendant criteria.</param>
+    /// <returns>A new query scoped to the descendant.</returns>
+    public ElementQuery Descendant(Selector selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        return WithRelative(new DescendantStep(selector));
+    }
 
     /// <summary>
     /// Narrows to a sibling matching <paramref name="selector"/>.
@@ -224,6 +235,8 @@ public sealed partial class ElementQuery
     internal abstract record RelativeStep;
 
     internal sealed record ChildStep(Selector Selector) : RelativeStep;
+
+    internal sealed record DescendantStep(Selector Selector) : RelativeStep;
 
     internal sealed record SiblingStep(Selector Selector) : RelativeStep;
 

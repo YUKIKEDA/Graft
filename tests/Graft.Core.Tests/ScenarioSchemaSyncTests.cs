@@ -237,6 +237,52 @@ public sealed class ScenarioSchemaSyncTests
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(Order(selectorProps), Order(targetSchemaProps));
 
+        var wireTargetProps = defs.GetProperty("wireTarget")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var flatQueryProps = new HashSet<string>(StringComparer.Ordinal) { "automationId", "name", "controlType", "nearAutomationId", "nth" };
+        Assert.Equal(Order(flatQueryProps), Order(wireTargetProps));
+
+        foreach (var branch in defs.GetProperty("screenshotAnnotation").GetProperty("oneOf").EnumerateArray())
+        {
+            var props = branch.GetProperty("properties");
+            foreach (var selectorProp in new[] { "target", "from", "to" })
+            {
+                if (props.TryGetProperty(selectorProp, out var refObj))
+                {
+                    Assert.Equal("#/$defs/wireTarget", refObj.GetProperty("$ref").GetString());
+                }
+            }
+        }
+
+        var expectedMatchModes = Graft.Protocol.DataGridRowMatchModes.All.ToHashSet(StringComparer.Ordinal);
+        var selectRowMatchEnum = defs.GetProperty("selectRow")
+            .GetProperty("properties")
+            .GetProperty("match")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(expectedMatchModes), Order(selectRowMatchEnum));
+
+        var rowWhereProps = defs.GetProperty("rowWhere")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(["columnKey", "match", "value"]), Order(rowWhereProps));
+
+        var rowWhereMatchEnum = defs.GetProperty("rowWhere")
+            .GetProperty("properties")
+            .GetProperty("match")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(expectedMatchModes), Order(rowWhereMatchEnum));
+
         var themeSchemaProps = defs.GetProperty("screenshotTheme")
             .GetProperty("properties")
             .EnumerateObject()
@@ -429,6 +475,10 @@ public sealed class ScenarioSchemaSyncTests
 
         var cropOneOf = defs.GetProperty("screenshotCrop").GetProperty("oneOf");
         Assert.Equal(3, cropOneOf.GetArrayLength());
+        Assert.Equal(
+            "#/$defs/wireTarget",
+            cropOneOf[1].GetProperty("properties").GetProperty("targets").GetProperty("items").GetProperty("$ref").GetString()
+        );
 
         var paddingOneOf = defs.GetProperty("canvasPadding").GetProperty("oneOf");
         Assert.Equal(2, paddingOneOf.GetArrayLength());

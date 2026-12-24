@@ -23,14 +23,17 @@ internal sealed class ScreenshotTargetRegistry
     /// <param name="selector">Selector to validate.</param>
     /// <param name="paramName">Parameter name reported when validation throws.</param>
     /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="selector"/> uses <see cref="Selector.Has"/> / <see cref="Selector.HasText"/> or specifies no criteria.</exception>
+    /// <exception cref="ArgumentException"><paramref name="selector"/> uses <see cref="Selector.Has"/>, <see cref="Selector.HasText"/>, <see cref="Selector.Child"/>, or <see cref="Selector.Descendant"/>, or specifies no criteria.</exception>
     public static void Validate(Selector selector, string paramName = "selector")
     {
         ArgumentNullException.ThrowIfNull(selector, paramName);
 
         if (selector.HasFilter)
         {
-            throw new ArgumentException("Selectors with Has or HasText filters cannot be used as screenshot annotation targets.", paramName);
+            throw new ArgumentException(
+                "Selectors with Has, HasText, Child, or Descendant filters cannot be used as screenshot annotation targets.",
+                paramName
+            );
         }
 
         if (!selector.HasAnyCriterion())
@@ -46,7 +49,7 @@ internal sealed class ScreenshotTargetRegistry
     /// <param name="paramName">Parameter name reported when validation throws.</param>
     /// <returns>The unique or deduplicated target identifier.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="selector"/> uses <see cref="Selector.Has"/> / <see cref="Selector.HasText"/> or specifies no criteria.</exception>
+    /// <exception cref="ArgumentException"><paramref name="selector"/> uses <see cref="Selector.Has"/>, <see cref="Selector.HasText"/>, <see cref="Selector.Child"/>, or <see cref="Selector.Descendant"/>, or specifies no criteria.</exception>
     public string Register(Selector selector, string paramName = "selector")
     {
         Validate(selector, paramName);

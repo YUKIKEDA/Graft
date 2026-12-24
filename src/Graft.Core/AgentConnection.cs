@@ -1269,7 +1269,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <returns>Cell display text.</returns>
     /// <exception cref="GraftException">RPC failed.</exception>
     public Task<string> GetCellTextAsync(SelectorQuery target, int row, int column, CancellationToken cancellationToken = default) =>
-        GetCellTextCoreAsync(target, row, column, columnKey: null, cancellationToken);
+        GetCellTextCoreAsync(target, row, rowWhere: null, column, columnKey: null, cancellationToken);
 
     /// <summary>
     /// Calls <c>getCellText</c> for a DataGrid cell by column Header key.
@@ -1283,7 +1283,48 @@ public sealed partial class AgentConnection : IAsyncDisposable
     public Task<string> GetCellTextAsync(SelectorQuery target, int row, string columnKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
-        return GetCellTextCoreAsync(target, row, column: null, columnKey, cancellationToken);
+        return GetCellTextCoreAsync(target, row, rowWhere: null, column: null, columnKey, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>getCellText</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column index.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Cell display text.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task<string> GetCellTextAsync(
+        SelectorQuery target,
+        DataGridRowCondition rowWhere,
+        int column,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        return GetCellTextCoreAsync(target, row: null, rowWhere, column, columnKey: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>getCellText</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column Header key.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Cell display text.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task<string> GetCellTextAsync(
+        SelectorQuery target,
+        DataGridRowCondition rowWhere,
+        string columnKey,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
+        return GetCellTextCoreAsync(target, row: null, rowWhere, column: null, columnKey, cancellationToken);
     }
 
     /// <summary>
@@ -1297,7 +1338,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <returns>A task that completes when setCellValue succeeds.</returns>
     /// <exception cref="GraftException">RPC failed.</exception>
     public Task SetCellValueAsync(SelectorQuery target, int row, int column, string value, CancellationToken cancellationToken = default) =>
-        SetCellValueCoreAsync(target, row, column, columnKey: null, value, cancellationToken);
+        SetCellValueCoreAsync(target, row, rowWhere: null, column, columnKey: null, value, cancellationToken);
 
     /// <summary>
     /// Calls <c>setCellValue</c> for a DataGrid cell by column Header key.
@@ -1312,7 +1353,52 @@ public sealed partial class AgentConnection : IAsyncDisposable
     public Task SetCellValueAsync(SelectorQuery target, int row, string columnKey, string value, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
-        return SetCellValueCoreAsync(target, row, column: null, columnKey, value, cancellationToken);
+        return SetCellValueCoreAsync(target, row, rowWhere: null, column: null, columnKey, value, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>setCellValue</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column index.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="value">Replacement text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setCellValue succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task SetCellValueAsync(
+        SelectorQuery target,
+        DataGridRowCondition rowWhere,
+        int column,
+        string value,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        return SetCellValueCoreAsync(target, row: null, rowWhere, column, columnKey: null, value, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>setCellValue</c> for a DataGrid cell on the row matched by <paramref name="rowWhere"/> using a column Header key.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="value">Replacement text.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when setCellValue succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task SetCellValueAsync(
+        SelectorQuery target,
+        DataGridRowCondition rowWhere,
+        string columnKey,
+        string value,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
+        return SetCellValueCoreAsync(target, row: null, rowWhere, column: null, columnKey, value, cancellationToken);
     }
 
     /// <summary>
@@ -1324,7 +1410,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when selectCell succeeds.</returns>
     public Task SelectCellAsync(SelectorQuery target, int row, int column, CancellationToken cancellationToken = default) =>
-        SelectCellCoreAsync(target, row, column, columnKey: null, cancellationToken);
+        SelectCellCoreAsync(target, row, rowWhere: null, column, columnKey: null, cancellationToken);
 
     /// <summary>
     /// Calls <c>selectCell</c> by column Header key.
@@ -1337,7 +1423,36 @@ public sealed partial class AgentConnection : IAsyncDisposable
     public Task SelectCellAsync(SelectorQuery target, int row, string columnKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
-        return SelectCellCoreAsync(target, row, column: null, columnKey, cancellationToken);
+        return SelectCellCoreAsync(target, row, rowWhere: null, column: null, columnKey, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>selectCell</c> on the row matched by <paramref name="rowWhere"/> using a column index.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="column">Zero-based column index.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when selectCell succeeds.</returns>
+    public Task SelectCellAsync(SelectorQuery target, DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        return SelectCellCoreAsync(target, row: null, rowWhere, column, columnKey: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>selectCell</c> on the row matched by <paramref name="rowWhere"/> using a column Header key.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="rowWhere">Text-condition row matcher.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when selectCell succeeds.</returns>
+    public Task SelectCellAsync(SelectorQuery target, DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
+        return SelectCellCoreAsync(target, row: null, rowWhere, column: null, columnKey, cancellationToken);
     }
 
     /// <summary>
@@ -1348,11 +1463,30 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="value">Exact cell display text.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when selectRow succeeds.</returns>
-    public async Task SelectRowAsync(SelectorQuery target, string columnKey, string value, CancellationToken cancellationToken = default)
+    public Task SelectRowAsync(SelectorQuery target, string columnKey, string value, CancellationToken cancellationToken = default) =>
+        SelectRowAsync(target, columnKey, value, DataGridRowMatchModes.Exact, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>selectRow</c> by column Header key, cell value, and ordinal match mode.
+    /// </summary>
+    /// <param name="target">DataGrid selector.</param>
+    /// <param name="columnKey">Column Header string.</param>
+    /// <param name="value">Cell display text to match.</param>
+    /// <param name="match">Ordinal match mode (<see cref="DataGridRowMatchModes.Exact"/> or <see cref="DataGridRowMatchModes.Contains"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when selectRow succeeds.</returns>
+    public async Task SelectRowAsync(
+        SelectorQuery target,
+        string columnKey,
+        string value,
+        string match,
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
         ArgumentNullException.ThrowIfNull(value);
+        ValidateRowMatchMode(match, value);
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -1361,7 +1495,17 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     V = ProtocolVersion.Current,
                     Id = NextId(),
                     Method = ProtocolMethods.SelectRow,
-                    Params = JsonMessageCodec.SerializeParams(ApplyTarget(new SelectRowParams { ColumnKey = columnKey, Value = value }, target)),
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(
+                            new SelectRowParams
+                            {
+                                ColumnKey = columnKey,
+                                Value = value,
+                                Match = match,
+                            },
+                            target
+                        )
+                    ),
                 },
                 cancellationToken
             )
@@ -2375,6 +2519,23 @@ public sealed partial class AgentConnection : IAsyncDisposable
         return background;
     }
 
+    internal static void ValidateRowMatchMode(string match, string value)
+    {
+        if (!DataGridRowMatchModes.IsValid(match))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(match),
+                match,
+                $"Match mode must be '{DataGridRowMatchModes.Exact}' or '{DataGridRowMatchModes.Contains}'."
+            );
+        }
+
+        if (string.Equals(match, DataGridRowMatchModes.Contains, StringComparison.Ordinal) && value.Length == 0)
+        {
+            throw new ArgumentException($"Value must be non-empty when match mode is '{DataGridRowMatchModes.Contains}'.", nameof(value));
+        }
+    }
+
     private async Task<(ScreenshotResult Meta, byte[] PngBytes)> ScreenshotCoreAsync(
         SelectorQuery? target,
         int? runtimeId,
@@ -2469,14 +2630,20 @@ public sealed partial class AgentConnection : IAsyncDisposable
 
     private async Task<string> GetCellTextCoreAsync(
         SelectorQuery target,
-        int row,
+        int? row,
+        DataGridRowCondition? rowWhere,
         int? column,
         string? columnKey,
         CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        if (row is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row), row, "Row must be zero or positive.");
+        }
+
+        rowWhere?.Validate();
         if (column is < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(column), column, "Column must be zero or positive.");
@@ -2495,6 +2662,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                             new CellParams
                             {
                                 Row = row,
+                                RowWhere = rowWhere?.ToParams(),
                                 Column = column,
                                 ColumnKey = columnKey,
                             },
@@ -2520,7 +2688,8 @@ public sealed partial class AgentConnection : IAsyncDisposable
 
     private async Task SetCellValueCoreAsync(
         SelectorQuery target,
-        int row,
+        int? row,
+        DataGridRowCondition? rowWhere,
         int? column,
         string? columnKey,
         string value,
@@ -2528,7 +2697,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        if (row is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row), row, "Row must be zero or positive.");
+        }
+
+        rowWhere?.Validate();
         if (column is < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(column), column, "Column must be zero or positive.");
@@ -2548,6 +2722,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                             new CellParams
                             {
                                 Row = row,
+                                RowWhere = rowWhere?.ToParams(),
                                 Column = column,
                                 ColumnKey = columnKey,
                                 Value = value,
@@ -2563,10 +2738,22 @@ public sealed partial class AgentConnection : IAsyncDisposable
         EnsureOk(response, "setCellValue failed.");
     }
 
-    private async Task SelectCellCoreAsync(SelectorQuery target, int row, int? column, string? columnKey, CancellationToken cancellationToken)
+    private async Task SelectCellCoreAsync(
+        SelectorQuery target,
+        int? row,
+        DataGridRowCondition? rowWhere,
+        int? column,
+        string? columnKey,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        if (row is < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row), row, "Row must be zero or positive.");
+        }
+
+        rowWhere?.Validate();
         if (column is < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(column), column, "Column must be zero or positive.");
@@ -2585,6 +2772,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                             new CellParams
                             {
                                 Row = row,
+                                RowWhere = rowWhere?.ToParams(),
                                 Column = column,
                                 ColumnKey = columnKey,
                             },
