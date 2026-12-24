@@ -242,8 +242,8 @@ internal sealed partial class AgentPipeServer
                     invokerMissing,
                     invoker =>
                     {
-                        var (from, to) = RequestParamsReader.ReadDrag(request.Params);
-                        invoker.Drag(from, to);
+                        var (from, to, options) = RequestParamsReader.ReadDrag(request.Params);
+                        invoker.Drag(from, to, options);
                     }
                 ),
             [ProtocolMethods.ClickAt] = (server, request) =>
@@ -308,8 +308,8 @@ internal sealed partial class AgentPipeServer
                     invokerMissing,
                     invoker =>
                     {
-                        var (from, to, motion, moveDurationMs, holdMs) = RequestParamsReader.ReadDragHuman(request.Params);
-                        invoker.DragHuman(from, to, motion, moveDurationMs, holdMs);
+                        var (from, to, motion, moveDurationMs, holdMs, options) = RequestParamsReader.ReadDragHuman(request.Params);
+                        invoker.DragHuman(from, to, motion, moveDurationMs, holdMs, options);
                     }
                 ),
             [ProtocolMethods.WheelHuman] = (server, request) =>

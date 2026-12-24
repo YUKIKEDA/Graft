@@ -68,6 +68,7 @@ public sealed class ScenarioSelectorAndRowWhereTests
 
         var drag = Assert.IsType<DragOperation>(scenario.Operations[2]);
         Assert.Equal("SourceCard", drag.Target.Child?.Name);
+        Assert.NotNull(drag.To);
         Assert.Equal("TargetColumn", drag.To.HasText);
         Assert.Equal("DropSlot", drag.To.Descendant?.Name);
 

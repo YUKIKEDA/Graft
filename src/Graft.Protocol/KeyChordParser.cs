@@ -119,9 +119,56 @@ public static class KeyChordParser
         return new KeyChord(modifiers, key);
     }
 
-    private static bool TryCanonicalModifier(string token, out string canonical)
+    /// <summary>
+    /// Validates and normalizes an optional modifier key list to canonical token names (<c>Control</c>, <c>Shift</c>, <c>Alt</c>).
+    /// </summary>
+    /// <param name="modifiers">Optional modifier tokens (accepts <c>Control</c>, <c>Ctrl</c>, <c>Shift</c>, and <c>Alt</c> case-insensitively).</param>
+    /// <returns>An immutable list of canonical modifier tokens in press order, or an empty list when <paramref name="modifiers"/> is <see langword="null"/> or empty.</returns>
+    /// <exception cref="ArgumentException">Thrown when an entry is null or whitespace, an unknown modifier is specified, or canonical duplicates appear.</exception>
+    public static IReadOnlyList<string> NormalizeModifiers(IReadOnlyList<string>? modifiers)
     {
-        if (token.Equals("Control", StringComparison.OrdinalIgnoreCase))
+        if (modifiers is null || modifiers.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        var normalized = new List<string>(modifiers.Count);
+        for (var i = 0; i < modifiers.Count; i++)
+        {
+            var raw = modifiers[i];
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                throw new ArgumentException($"Modifier at index {i} must be a non-empty string.", nameof(modifiers));
+            }
+
+            var trimmed = raw.Trim();
+            if (!TryCanonicalModifier(trimmed, allowCtrlAlias: true, out var canonical))
+            {
+                throw new ArgumentException(
+                    $"Unsupported modifier '{trimmed}'. Expected 'Control' (or 'Ctrl'), 'Shift', or 'Alt'.",
+                    nameof(modifiers)
+                );
+            }
+
+            if (normalized.Contains(canonical, StringComparer.Ordinal))
+            {
+                throw new ArgumentException($"Duplicate modifier '{canonical}'.", nameof(modifiers));
+            }
+
+            normalized.Add(canonical);
+        }
+
+        return normalized.ToArray();
+    }
+
+    private static bool TryCanonicalModifier(string token, out string canonical) => TryCanonicalModifier(token, allowCtrlAlias: false, out canonical);
+
+    private static bool TryCanonicalModifier(string token, bool allowCtrlAlias, out string canonical)
+    {
+        if (
+            token.Equals("Control", StringComparison.OrdinalIgnoreCase)
+            || (allowCtrlAlias && token.Equals("Ctrl", StringComparison.OrdinalIgnoreCase))
+        )
         {
             canonical = "Control";
             return true;

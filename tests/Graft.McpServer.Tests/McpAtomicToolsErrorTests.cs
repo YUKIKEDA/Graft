@@ -362,6 +362,130 @@ public sealed class McpAtomicToolsErrorTests
     }
 
     /// <summary>
+    /// graft_drag, graft_drag_human, and graft_click_human support same-element ratio/topLeft drag, middle/right buttons, modifiers, and expected error codes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake named-pipe agent serving Canvas and Target elements and recording drag, dragHuman, and clickHuman wire requests
+    ///
+    /// Steps:
+    /// - Invoke Drag (same-element ratio + middle + Ctrl/Shift), DragHuman (same-element topLeft + right + Alt), and ClickHuman (middle button)
+    /// - Invoke Drag and DragHuman with invalid button, out-of-range ratio, invalid clickHuman button, and dual toAutomationId + to
+    ///
+    /// Expected:
+    /// - Valid calls succeed and transmit expected wire payloads without toAutomationId on same-element drags
+    /// - Invalid drag/clickHuman options return IsError=true with action.failed; dual destination returns selector.invalid
+    /// </remarks>
+    [Fact]
+    public async Task ExtendedDragAndMiddleClickHuman_ToolsValidateAndForwardWirePayloads()
+    {
+        var pipeName = "graft-mcp-extdrag-" + Guid.NewGuid().ToString("N");
+        var recorded = new List<(string Method, JsonElement? Params)>();
+        var server = RunExtendedDragFakeAgentAsync(pipeName, recorded);
+
+        await using var hub = new GraftSessionHub();
+        var session = await CreateFakeSessionAsync(pipeName);
+        hub.SetSession(session);
+        var tools = new GraftAtomicTools(hub);
+
+        try
+        {
+            var sameDrag = await tools.Drag(
+                automationId: "Canvas",
+                button: MouseButtons.Middle,
+                modifiers: ["Ctrl", "Shift"],
+                origin: DragPointOrigins.Ratio,
+                fromOffsetX: 0.1,
+                fromOffsetY: 0.2,
+                toOffsetX: 0.9,
+                toOffsetY: 0.8
+            );
+            Assert.False(sameDrag.IsError, GetText(sameDrag));
+            using (var doc = JsonDocument.Parse(GetText(sameDrag)))
+            {
+                Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+                Assert.Equal(MouseButtons.Middle, doc.RootElement.GetProperty("button").GetString());
+                Assert.Equal(DragPointOrigins.Ratio, doc.RootElement.GetProperty("origin").GetString());
+                Assert.False(doc.RootElement.TryGetProperty("toAutomationId", out _));
+            }
+
+            var sameHuman = await tools.DragHuman(
+                durationMs: 120,
+                automationId: "Canvas",
+                button: MouseButtons.Right,
+                modifiers: ["alt"],
+                origin: DragPointOrigins.TopLeft,
+                fromOffsetX: 10,
+                fromOffsetY: 20,
+                toOffsetX: 100,
+                toOffsetY: 80
+            );
+            Assert.False(sameHuman.IsError, GetText(sameHuman));
+
+            var middleClick = await tools.ClickHuman(durationMs: 40, automationId: "Canvas", button: MouseButtons.Middle);
+            Assert.False(middleClick.IsError, GetText(middleClick));
+
+            var badButton = await tools.Drag(automationId: "Canvas", button: "xbutton1");
+            Assert.True(badButton.IsError);
+            using (var doc = JsonDocument.Parse(GetText(badButton)))
+            {
+                Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+            }
+
+            var badRatio = await tools.DragHuman(
+                durationMs: 50,
+                automationId: "Canvas",
+                origin: DragPointOrigins.Ratio,
+                fromOffsetX: 1.2,
+                fromOffsetY: 0.5
+            );
+            Assert.True(badRatio.IsError);
+            using (var doc = JsonDocument.Parse(GetText(badRatio)))
+            {
+                Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+            }
+
+            var badClickButton = await tools.ClickHuman(durationMs: 40, automationId: "Canvas", button: "xbutton1");
+            Assert.True(badClickButton.IsError);
+            using (var doc = JsonDocument.Parse(GetText(badClickButton)))
+            {
+                Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+            }
+
+            var dualDest = await tools.Drag(
+                automationId: "Canvas",
+                toAutomationId: "Target",
+                to: Graft.Core.Selectors.Selector.ByAutomationId("Target")
+            );
+            Assert.True(dualDest.IsError);
+            using (var doc = JsonDocument.Parse(GetText(dualDest)))
+            {
+                Assert.Equal(GraftErrorCodes.SelectorInvalid, doc.RootElement.GetProperty("code").GetString());
+            }
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        var dragWire = Assert.Single(recorded, r => r.Method == ProtocolMethods.Drag);
+        Assert.False(dragWire.Params!.Value.TryGetProperty("toAutomationId", out _));
+        Assert.Equal(MouseButtons.Middle, dragWire.Params!.Value.GetProperty("button").GetString());
+        Assert.Equal(["Control", "Shift"], dragWire.Params!.Value.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(DragPointOrigins.Ratio, dragWire.Params!.Value.GetProperty("origin").GetString());
+
+        var dragHumanWire = Assert.Single(recorded, r => r.Method == ProtocolMethods.DragHuman);
+        Assert.False(dragHumanWire.Params!.Value.TryGetProperty("toAutomationId", out _));
+        Assert.Equal(MouseButtons.Right, dragHumanWire.Params!.Value.GetProperty("button").GetString());
+        Assert.Equal(["Alt"], dragHumanWire.Params!.Value.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(DragPointOrigins.TopLeft, dragHumanWire.Params!.Value.GetProperty("origin").GetString());
+
+        var clickWire = Assert.Single(recorded, r => r.Method == ProtocolMethods.ClickHuman);
+        Assert.Equal(MouseButtons.Middle, clickWire.Params!.Value.GetProperty("button").GetString());
+    }
+
+    /// <summary>
     /// GraftAtomicTools rejects a null GraftSessionHub in its constructor.
     /// </summary>
     /// <remarks>
@@ -713,6 +837,94 @@ public sealed class McpAtomicToolsErrorTests
                             Id = request.Id,
                             Ok = false,
                             Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = $"Unexpected method '{request.Method}'." },
+                        }
+                    );
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            return;
+        }
+    }
+
+    private static async Task RunExtendedDragFakeAgentAsync(string pipeName, List<(string Method, JsonElement? Params)> recorded)
+    {
+        await using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await server.WaitForConnectionAsync();
+
+        try
+        {
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            var tree = new GetTreeResult
+            {
+                Root = new TreeNode
+                {
+                    ControlType = "Window",
+                    Name = "Main",
+                    AutomationId = "Main",
+                    Enabled = true,
+                    Visible = true,
+                    Bounds = new ElementBounds(),
+                    Children =
+                    [
+                        new TreeNode
+                        {
+                            ControlType = "Border",
+                            Name = "Canvas",
+                            AutomationId = "Canvas",
+                            Enabled = true,
+                            Visible = true,
+                            Bounds = new ElementBounds(),
+                            Children = [],
+                        },
+                        new TreeNode
+                        {
+                            ControlType = "Border",
+                            Name = "Target",
+                            AutomationId = "Target",
+                            Enabled = true,
+                            Visible = true,
+                            Bounds = new ElementBounds(),
+                            Children = [],
+                        },
+                    ],
+                },
+            };
+
+            while (true)
+            {
+                var request = await JsonMessageCodec.ReadRequestAsync(server);
+                recorded.Add((request.Method, request.Params?.Clone()));
+                if (request.Method == ProtocolMethods.GetTree)
+                {
+                    await WriteOkAsync(server, request.Id, tree);
+                }
+                else
+                {
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = request.Id,
+                            Ok = true,
                         }
                     );
                 }

@@ -38,6 +38,12 @@ public sealed class WireParamsDispatchTests : IDisposable
           "moveDurationMs": "m",
           "easing": 1,
           "button": 1,
+          "origin": 1,
+          "modifiers": 1,
+          "fromOffsetX": "x",
+          "fromOffsetY": "y",
+          "toOffsetX": "x",
+          "toOffsetY": "y",
           "curvature": "c",
           "stableFrames": "f",
           "frameIntervalMs": "f",
@@ -89,7 +95,9 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.RightClick] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.DoubleClick] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Hover] = (null, GraftErrorCodes.SelectorInvalid),
-        [ProtocolMethods.Drag] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+
+        // Omitted params parses as a same-element drag, which the legacy FakeElementInvoker default interface method rejects with action.failed.
+        [ProtocolMethods.Drag] = (GraftErrorCodes.ActionFailed, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ClickAt] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.Wheel] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.MoveHuman] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
@@ -439,38 +447,77 @@ public sealed class WireParamsDispatchTests : IDisposable
     }
 
     /// <summary>
-    /// drag and dragHuman require a public destination selector and preserve toRuntimeId only as a hint alongside it.
+    /// drag and dragHuman reject orphan destination hints, allow omitted destination for same-element drag, and preserve toRuntimeId alongside a base destination criterion.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - JSON payloads setting toRuntimeId alone, and toAutomationId paired with toRuntimeId
+    /// - JSON payloads setting orphan toRuntimeId, orphan toNth, blank toAutomationId, omitted destination (same-element), and toAutomationId paired with toRuntimeId
     ///
     /// Steps:
-    /// - Call RequestParamsReader.ReadDrag and ReadDragHuman with both payloads
+    /// - Call RequestParamsReader.ReadDrag and ReadDragHuman with each payload
     ///
     /// Expected:
-    /// - Destination with toRuntimeId alone throws InvalidParamsException
+    /// - Orphan toRuntimeId, orphan toNth, and blank toAutomationId throw InvalidParamsException
+    /// - Omitted destination fields return null To selector for same-element drag
     /// - Destination with toAutomationId and toRuntimeId preserves both values
     /// </remarks>
     [Fact]
-    public void ReadDragAndReadDragHuman_RequireDestinationSelector_AndPreserveToRuntimeIdHint()
+    public void ReadDragAndReadDragHuman_ValidateDestinationSelector_AndAllowSameElementDrag()
     {
-        using var runtimeIdOnly = JsonDocument.Parse("""{"runtimeId":7,"toRuntimeId":42,"durationMs":100}""");
-        Assert.Throws<Graft.Instrumentation.Pipe.InvalidParamsException>(() =>
-            Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(runtimeIdOnly.RootElement)
+        foreach (
+            var orphanJson in new[]
+            {
+                """{"runtimeId":7,"toRuntimeId":42,"durationMs":100}""",
+                """{"automationId":"A","toNth":0,"durationMs":100}""",
+                """{"automationId":"A","toAutomationId":"   ","durationMs":100}""",
+            }
+        )
+        {
+            using var doc = JsonDocument.Parse(orphanJson);
+            Assert.Throws<Graft.Instrumentation.Pipe.InvalidParamsException>(() =>
+                Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(doc.RootElement)
+            );
+            Assert.Throws<Graft.Instrumentation.Pipe.InvalidParamsException>(() =>
+                Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(doc.RootElement)
+            );
+        }
+
+        using var sameElement = JsonDocument.Parse(
+            """{"automationId":"Canvas","button":"middle","modifiers":["Ctrl","Alt"],"origin":"ratio","fromOffsetX":0.1,"fromOffsetY":0.2,"toOffsetX":0.9,"toOffsetY":0.8,"durationMs":100}"""
         );
-        Assert.Throws<Graft.Instrumentation.Pipe.InvalidParamsException>(() =>
-            Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(runtimeIdOnly.RootElement)
+        var (sameDragFrom, sameDragTo, sameDragOpts) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(sameElement.RootElement);
+        Assert.Equal("Canvas", sameDragFrom.AutomationId);
+        Assert.Null(sameDragTo);
+        Assert.Equal(MouseButtons.Middle, sameDragOpts.Button);
+        Assert.Equal(["Control", "Alt"], sameDragOpts.Modifiers);
+        Assert.Equal(new Graft.Instrumentation.Actions.DragPointSpec(0.1, 0.2, DragPointOrigins.Ratio), sameDragOpts.FromPoint);
+        Assert.Equal(new Graft.Instrumentation.Actions.DragPointSpec(0.9, 0.8, DragPointOrigins.Ratio), sameDragOpts.ToPoint);
+
+        var (sameHumanFrom, sameHumanTo, _, _, _, sameHumanOpts) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(
+            sameElement.RootElement
         );
+        Assert.Equal("Canvas", sameHumanFrom.AutomationId);
+        Assert.Null(sameHumanTo);
+        Assert.Equal(sameDragOpts.Button, sameHumanOpts.Button);
+        Assert.Equal(sameDragOpts.Modifiers, sameHumanOpts.Modifiers);
+        Assert.Equal(sameDragOpts.FromPoint, sameHumanOpts.FromPoint);
+        Assert.Equal(sameDragOpts.ToPoint, sameHumanOpts.ToPoint);
 
         using var withSelector = JsonDocument.Parse("""{"automationId":"A","toAutomationId":"B","toRuntimeId":42,"durationMs":100}""");
-        var (_, dragTo) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(withSelector.RootElement);
+        var (_, dragTo, dragOpts) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDrag(withSelector.RootElement);
+        Assert.NotNull(dragTo);
         Assert.Equal("B", dragTo.AutomationId);
         Assert.Equal(42, dragTo.RuntimeId);
+        Assert.Equal(MouseButtons.Left, dragOpts.Button);
+        Assert.Null(dragOpts.Modifiers);
+        Assert.Null(dragOpts.FromPoint);
+        Assert.Null(dragOpts.ToPoint);
 
-        var (_, dragHumanTo, _, _, _) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(withSelector.RootElement);
+        var (_, dragHumanTo, _, _, _, dragHumanOpts) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadDragHuman(withSelector.RootElement);
+        Assert.NotNull(dragHumanTo);
         Assert.Equal("B", dragHumanTo.AutomationId);
         Assert.Equal(42, dragHumanTo.RuntimeId);
+        Assert.Equal(MouseButtons.Left, dragHumanOpts.Button);
     }
 
     /// <summary>
@@ -525,13 +572,27 @@ public sealed class WireParamsDispatchTests : IDisposable
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"steps":20000}""")]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"curvature":100}""")]
     [InlineData(ProtocolMethods.MoveHuman, """{"automationId":"Btn","durationMs":100,"easing":"bounce"}""")]
-    [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"button":"middle"}""")]
+    [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"button":"xbutton1"}""")]
     [InlineData(ProtocolMethods.ClickHuman, """{"automationId":"Btn","durationMs":100,"pressMs":100000}""")]
     [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":-5}""")]
     [InlineData(ProtocolMethods.DoubleClickHuman, """{"automationId":"Btn","durationMs":100,"intervalMs":100000}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toAutomationId":"B","button":"xbutton1"}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toAutomationId":"B","origin":"bottomRight"}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toAutomationId":"B","modifiers":["Win"]}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toAutomationId":"B","modifiers":["Ctrl","Control"]}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toAutomationId":"B","modifiers":["   "]}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","origin":"topLeft","fromOffsetX":10}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","origin":"topLeft","fromOffsetX":-1,"fromOffsetY":5}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","origin":"ratio","toOffsetX":0.5}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","origin":"ratio","fromOffsetX":1.1,"fromOffsetY":0.5}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","origin":"ratio","fromOffsetX":-0.1,"fromOffsetY":0.5}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","fromOffsetX":1e400}""")]
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":-10}""")]
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":100,"moveDurationMs":100000}""")]
     [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toAutomationId":"B","durationMs":100,"holdMs":100000}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","durationMs":100,"button":"xbutton1"}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","durationMs":100,"origin":"ratio","fromOffsetX":0.5,"fromOffsetY":1.5}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","durationMs":100,"modifiers":["Shift","shift"]}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":0,"intervalMs":10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":20000,"intervalMs":10}""")]
     [InlineData(ProtocolMethods.WheelHuman, """{"automationId":"List","delta":120,"steps":3,"intervalMs":-1}""")]
@@ -549,8 +610,60 @@ public sealed class WireParamsDispatchTests : IDisposable
     }
 
     /// <summary>
-    /// Invalid waitForStable semantic parameters return action.failed.
+    /// clickHuman accepts middle button on the wire protocol.
     /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe with recording fakes registered
+    ///
+    /// Steps:
+    /// - Send clickHuman with button="middle"
+    ///
+    /// Expected:
+    /// - Response has ok=true
+    /// </remarks>
+    [Fact]
+    public async Task ClickHuman_MiddleButton_Succeeds()
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse("""{"automationId":"Btn","durationMs":50,"button":"middle"}""");
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.ClickHuman, doc.RootElement.Clone(), "2"));
+
+        Assert.True(response.Ok, response.Error?.Message);
+    }
+
+    /// <summary>
+    /// drag and dragHuman reject orphan destination hints over the pipe with selector.invalid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent started and handshaken over named pipe
+    ///
+    /// Steps:
+    /// - Send drag and dragHuman with toRuntimeId or toNth without any base destination criterion
+    ///
+    /// Expected:
+    /// - Every response has ok=false and Error.Code equal to selector.invalid
+    /// </remarks>
+    [Theory]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toRuntimeId":42}""")]
+    [InlineData(ProtocolMethods.Drag, """{"automationId":"A","toNth":0}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toRuntimeId":42,"durationMs":50}""")]
+    [InlineData(ProtocolMethods.DragHuman, """{"automationId":"A","toNth":0,"durationMs":50}""")]
+    public async Task Drag_OrphanDestinationHint_ReturnsSelectorInvalid(string method, string json)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(method, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(GraftErrorCodes.SelectorInvalid, response.Error?.Code);
+    }
+
     /// <remarks>
     /// Preconditions:
     /// - Agent started and handshaken over named pipe

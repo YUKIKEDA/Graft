@@ -59,6 +59,30 @@ public sealed partial class AgentConnection
         DragAsync(ByAutomationId(automationId), ByAutomationId(toAutomationId), cancellationToken);
 
     /// <summary>
+    /// Calls <c>drag</c> within a single element identified by <paramref name="automationId"/> using <paramref name="options"/>.
+    /// </summary>
+    /// <param name="automationId">Source and destination automation id.</param>
+    /// <param name="options">Drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when drag succeeds.</returns>
+    public Task DragAsync(string automationId, DragOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return DragAsync(ByAutomationId(automationId), to: null, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>drag</c> from <paramref name="automationId"/> to optional <paramref name="toAutomationId"/> with <paramref name="options"/>.
+    /// </summary>
+    /// <param name="automationId">Source automation id.</param>
+    /// <param name="toAutomationId">Optional destination automation id, or <see langword="null"/> for a same-element drag.</param>
+    /// <param name="options">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when drag succeeds.</returns>
+    public Task DragAsync(string automationId, string? toAutomationId, DragOptions? options, CancellationToken cancellationToken = default) =>
+        DragAsync(ByAutomationId(automationId), toAutomationId is null ? null : ByAutomationId(toAutomationId), options, cancellationToken);
+
+    /// <summary>
     /// Calls <c>clickAt</c> for the element with the given automation id.
     /// </summary>
     /// <param name="automationId">Target automation id.</param>
@@ -101,7 +125,7 @@ public sealed partial class AgentConnection
     /// </summary>
     /// <param name="automationId">Target automation id.</param>
     /// <param name="durationMs">Total move duration in milliseconds.</param>
-    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/>, <see cref="MouseButtons.Right"/>, or <see cref="MouseButtons.Middle"/>).</param>
     /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
     /// <param name="options">Optional motion and offset settings.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -154,6 +178,60 @@ public sealed partial class AgentConnection
         HumanMouseOptions? options = null,
         CancellationToken cancellationToken = default
     ) => DragHumanAsync(ByAutomationId(automationId), ByAutomationId(toAutomationId), durationMs, moveDurationMs, holdMs, options, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>dragHuman</c> within a single element identified by <paramref name="automationId"/> along an eased trajectory.
+    /// </summary>
+    /// <param name="automationId">Source and destination automation id.</param>
+    /// <param name="durationMs">Drag move duration in milliseconds.</param>
+    /// <param name="dragOptions">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="moveDurationMs">Optional move-to-source duration in milliseconds.</param>
+    /// <param name="holdMs">Optional dwell duration in milliseconds.</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        string automationId,
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => DragHumanAsync(ByAutomationId(automationId), to: null, durationMs, dragOptions, moveDurationMs, holdMs, options, cancellationToken);
+
+    /// <summary>
+    /// Calls <c>dragHuman</c> from <paramref name="automationId"/> to optional <paramref name="toAutomationId"/> along an eased trajectory.
+    /// </summary>
+    /// <param name="automationId">Source automation id.</param>
+    /// <param name="toAutomationId">Optional destination automation id, or <see langword="null"/> for a same-element drag.</param>
+    /// <param name="durationMs">Drag move duration in milliseconds.</param>
+    /// <param name="dragOptions">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="moveDurationMs">Optional move-to-source duration in milliseconds.</param>
+    /// <param name="holdMs">Optional dwell duration in milliseconds.</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        string automationId,
+        string? toAutomationId,
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        DragHumanAsync(
+            ByAutomationId(automationId),
+            toAutomationId is null ? null : ByAutomationId(toAutomationId),
+            durationMs,
+            dragOptions,
+            moveDurationMs,
+            holdMs,
+            options,
+            cancellationToken
+        );
 
     /// <summary>
     /// Calls <c>wheelHuman</c> for the element with the given automation id.

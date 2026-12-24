@@ -389,6 +389,71 @@ public sealed class McpAtomicToolsTests
         }
     }
 
+    /// <summary>
+    /// Verifies that graft_drag and graft_drag_human expose optional button, modifiers, origin, and offset schema parameters.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport, call ListToolsAsync, and inspect graft_drag and graft_drag_human input schemas
+    ///
+    /// Expected:
+    /// - Both schemas expose button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, and toOffsetY as optional properties
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_DragToolsExposeExtendedParameters()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+
+        foreach (var toolName in new[] { "graft_drag", "graft_drag_human" })
+        {
+            var tool = Assert.Single(tools, t => t.Name == toolName);
+            var properties = tool.JsonSchema.GetProperty("properties");
+            var expectedOptional = new[]
+            {
+                "toAutomationId",
+                "to",
+                "button",
+                "modifiers",
+                "origin",
+                "fromOffsetX",
+                "fromOffsetY",
+                "toOffsetX",
+                "toOffsetY",
+            };
+            foreach (var name in expectedOptional)
+            {
+                Assert.True(properties.TryGetProperty(name, out _), $"{toolName} missing schema property '{name}'.");
+            }
+
+            if (tool.JsonSchema.TryGetProperty("required", out var required))
+            {
+                var requiredNames = required.EnumerateArray().Select(e => e.GetString()).ToArray();
+                foreach (var name in expectedOptional)
+                {
+                    Assert.DoesNotContain(name, requiredNames);
+                }
+            }
+        }
+    }
+
     private static async Task AssertOkAsync(McpClient client, string toolName, IReadOnlyDictionary<string, object?> args)
     {
         var result = await client.CallToolAsync(toolName, args, cancellationToken: CancellationToken.None);

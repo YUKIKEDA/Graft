@@ -76,7 +76,22 @@ public static class ScenarioJson
         [ScenarioActions.RightClick] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.DoubleClick] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.Hover] = Props("action", "automationId", "description", "target", "timeoutMs"),
-        [ScenarioActions.Drag] = Props("action", "automationId", "description", "target", "timeoutMs", "to", "toAutomationId"),
+        [ScenarioActions.Drag] = Props(
+            "action",
+            "automationId",
+            "button",
+            "description",
+            "fromOffsetX",
+            "fromOffsetY",
+            "modifiers",
+            "origin",
+            "target",
+            "timeoutMs",
+            "to",
+            "toAutomationId",
+            "toOffsetX",
+            "toOffsetY"
+        ),
         [ScenarioActions.ClickAt] = Props("action", "automationId", "description", "offsetX", "offsetY", "target", "timeoutMs"),
         [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "description", "target", "timeoutMs"),
         [ScenarioActions.MoveHuman] = Props(
@@ -125,17 +140,24 @@ public static class ScenarioJson
         [ScenarioActions.DragHuman] = Props(
             "action",
             "automationId",
+            "button",
             "curvature",
             "description",
             "durationMs",
             "easing",
+            "fromOffsetX",
+            "fromOffsetY",
             "holdMs",
+            "modifiers",
             "moveDurationMs",
+            "origin",
             "steps",
             "target",
             "timeoutMs",
             "to",
-            "toAutomationId"
+            "toAutomationId",
+            "toOffsetX",
+            "toOffsetY"
         ),
         [ScenarioActions.WheelHuman] = Props(
             "action",
@@ -818,8 +840,9 @@ public static class ScenarioJson
     private static DragOperation CompileDrag(JsonElement step, int index)
     {
         var from = RequireTarget(step, index);
-        var to = RequireSide(step, index, "toAutomationId", "to", required: true)!;
-        return new DragOperation(from, to);
+        var to = RequireSide(step, index, "toAutomationId", "to", required: false);
+        var (button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY) = ReadDragFields(step, index);
+        return new DragOperation(from, to, button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY);
     }
 
     private static ClickAtOperation CompileClickAt(JsonElement step, int index)
@@ -853,9 +876,9 @@ public static class ScenarioJson
         string? button = null;
         if (step.TryGetProperty("button", out var buttonEl))
         {
-            if (buttonEl.ValueKind != JsonValueKind.String || buttonEl.GetString() is not (MouseButtons.Left or MouseButtons.Right))
+            if (buttonEl.ValueKind != JsonValueKind.String || !MouseButtons.IsValid(buttonEl.GetString()))
             {
-                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'.");
             }
 
             button = buttonEl.GetString();
@@ -887,14 +910,123 @@ public static class ScenarioJson
     private static DragHumanOperation CompileDragHuman(JsonElement step, int index)
     {
         var from = RequireTarget(step, index);
-        var to = RequireSide(step, index, "toAutomationId", "to", required: true)!;
+        var to = RequireSide(step, index, "toAutomationId", "to", required: false);
         var durationMs = RequireNonNegativeInt(step, "durationMs", index);
         var moveDurationMs = TryReadNonNegativeOptionalInt(step, "moveDurationMs", index) ?? 0;
         var holdMs = TryReadNonNegativeOptionalInt(step, "holdMs", index);
         var steps = TryReadPositiveOptionalInt(step, "steps", index);
         var easing = TryReadEasing(step, index);
         var curvature = TryReadFiniteDouble(step, "curvature", index) ?? 0;
-        return new DragHumanOperation(from, to, durationMs, moveDurationMs, holdMs, steps, easing, curvature);
+        var (button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY) = ReadDragFields(step, index);
+        return new DragHumanOperation(
+            from,
+            to,
+            durationMs,
+            moveDurationMs,
+            holdMs,
+            steps,
+            easing,
+            curvature,
+            button,
+            modifiers,
+            origin,
+            fromOffsetX,
+            fromOffsetY,
+            toOffsetX,
+            toOffsetY
+        );
+    }
+
+    private static (
+        string? Button,
+        IReadOnlyList<string>? Modifiers,
+        string? Origin,
+        double? FromOffsetX,
+        double? FromOffsetY,
+        double? ToOffsetX,
+        double? ToOffsetY
+    ) ReadDragFields(JsonElement step, int index)
+    {
+        string? button = null;
+        if (step.TryGetProperty("button", out var buttonEl))
+        {
+            if (buttonEl.ValueKind != JsonValueKind.String || !MouseButtons.IsValid(buttonEl.GetString()))
+            {
+                throw Invalid($"steps[{index}].button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'.");
+            }
+
+            button = buttonEl.GetString();
+        }
+
+        IReadOnlyList<string>? modifiers = null;
+        if (step.TryGetProperty("modifiers", out var modifiersEl))
+        {
+            if (modifiersEl.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}].modifiers must be an array of strings.");
+            }
+
+            var rawList = new List<string>();
+            var itemIndex = 0;
+            foreach (var item in modifiersEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String)
+                {
+                    throw Invalid($"steps[{index}].modifiers[{itemIndex}] must be a string.");
+                }
+
+                rawList.Add(item.GetString() ?? string.Empty);
+                itemIndex++;
+            }
+
+            try
+            {
+                var normalized = KeyChordParser.NormalizeModifiers(rawList);
+                modifiers = normalized.Count == 0 ? null : normalized;
+            }
+            catch (ArgumentException ex)
+            {
+                throw Invalid($"steps[{index}].modifiers: {ex.Message}");
+            }
+        }
+
+        string? origin = null;
+        if (step.TryGetProperty("origin", out var originEl))
+        {
+            if (originEl.ValueKind != JsonValueKind.String || !DragPointOrigins.IsValid(originEl.GetString()))
+            {
+                throw Invalid(
+                    $"steps[{index}].origin must be '{DragPointOrigins.Center}', '{DragPointOrigins.TopLeft}', or '{DragPointOrigins.Ratio}'."
+                );
+            }
+
+            origin = originEl.GetString();
+        }
+
+        var fromOffsetX = TryReadFiniteDouble(step, "fromOffsetX", index);
+        var fromOffsetY = TryReadFiniteDouble(step, "fromOffsetY", index);
+        var toOffsetX = TryReadFiniteDouble(step, "toOffsetX", index);
+        var toOffsetY = TryReadFiniteDouble(step, "toOffsetY", index);
+
+        try
+        {
+            _ = new DragOptions
+            {
+                Button = button ?? MouseButtons.Left,
+                Modifiers = modifiers,
+                Origin = origin ?? DragPointOrigins.Center,
+                FromOffsetX = fromOffsetX,
+                FromOffsetY = fromOffsetY,
+                ToOffsetX = toOffsetX,
+                ToOffsetY = toOffsetY,
+            }.ValidateAndNormalize();
+        }
+        catch (ArgumentException ex)
+        {
+            throw Invalid($"steps[{index}]: {ex.Message}");
+        }
+
+        return (button, modifiers, origin, fromOffsetX, fromOffsetY, toOffsetX, toOffsetY);
     }
 
     private static WheelHumanOperation CompileWheelHuman(JsonElement step, int index)

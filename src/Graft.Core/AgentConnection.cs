@@ -284,10 +284,24 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="to">Destination selector.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when drag succeeds.</returns>
-    public async Task DragAsync(SelectorQuery target, SelectorQuery to, CancellationToken cancellationToken = default)
+    public Task DragAsync(SelectorQuery target, SelectorQuery to, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        return DragAsync(target, to, options: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>drag</c> from <paramref name="target"/> to optional <paramref name="to"/> (same element when <see langword="null"/>) with optional <paramref name="options"/>.
+    /// </summary>
+    /// <param name="target">Source selector.</param>
+    /// <param name="to">Optional destination selector, or <see langword="null"/> for a same-element drag.</param>
+    /// <param name="options">Optional drag button, modifiers, origin, and coordinates.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when drag succeeds.</returns>
+    public async Task DragAsync(SelectorQuery target, SelectorQuery? to, DragOptions? options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(to);
+        var opts = ValidateDragOptions(options);
         ThrowIfDisposed();
 
         var response = await SendAsync(
@@ -296,7 +310,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                     V = ProtocolVersion.Current,
                     Id = NextId(),
                     Method = ProtocolMethods.Drag,
-                    Params = JsonMessageCodec.SerializeParams(ApplyDrag(target, to)),
+                    Params = JsonMessageCodec.SerializeParams(ApplyDrag(target, to, opts)),
                 },
                 cancellationToken
             )
@@ -423,7 +437,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// </summary>
     /// <param name="target">Target selector.</param>
     /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
-    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/>, <see cref="MouseButtons.Right"/>, or <see cref="MouseButtons.Middle"/>).</param>
     /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
     /// <param name="options">Optional motion and offset settings.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -440,9 +454,13 @@ public sealed partial class AgentConnection : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
         ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
-        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        if (!MouseButtons.IsValid(button))
         {
-            throw new ArgumentOutOfRangeException(nameof(button), button, $"Button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+            throw new ArgumentOutOfRangeException(
+                nameof(button),
+                button,
+                $"Button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'."
+            );
         }
 
         var opts = ValidateHumanMouseOptions(options);
@@ -545,7 +563,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <param name="options">Optional trajectory settings (offsets are ignored for drag).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when dragHuman succeeds.</returns>
-    public async Task DragHumanAsync(
+    public Task DragHumanAsync(
         SelectorQuery target,
         SelectorQuery to,
         int durationMs,
@@ -555,28 +573,62 @@ public sealed partial class AgentConnection : IAsyncDisposable
         CancellationToken cancellationToken = default
     )
     {
-        ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(to);
+        return DragHumanAsync(target, to, durationMs, dragOptions: null, moveDurationMs, holdMs, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls <c>dragHuman</c> to drag from <paramref name="target"/> to optional <paramref name="to"/> (same element when <see langword="null"/>) along an eased trajectory.
+    /// </summary>
+    /// <param name="target">Source selector.</param>
+    /// <param name="to">Optional destination selector, or <see langword="null"/> for a same-element drag.</param>
+    /// <param name="durationMs">Drag move duration in milliseconds (must be non-negative).</param>
+    /// <param name="dragOptions">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="moveDurationMs">Optional move-to-source duration in milliseconds (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after press and before release in milliseconds (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings (offsets are ignored for drag).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public async Task DragHumanAsync(
+        SelectorQuery target,
+        SelectorQuery? to,
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
         ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
         ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
+        var resolvedDrag = ValidateDragOptions(dragOptions);
         var opts = ValidateHumanMouseOptions(options);
         ThrowIfDisposed();
 
         var drag = ApplyTarget(
             new DragHumanParams
             {
-                ToAutomationId = to.AutomationId,
-                ToName = to.Name,
-                ToControlType = to.ControlType,
-                ToNearAutomationId = to.NearAutomationId,
-                ToNth = to.Nth,
+                ToAutomationId = to?.AutomationId,
+                ToName = to?.Name,
+                ToControlType = to?.ControlType,
+                ToNearAutomationId = to?.NearAutomationId,
+                ToNth = to?.Nth,
                 DurationMs = durationMs,
                 MoveDurationMs = moveDurationMs,
                 HoldMs = holdMs,
                 Steps = opts.Steps,
                 Easing = opts.Easing,
                 Curvature = opts.Curvature == 0 ? null : opts.Curvature,
+                Button = string.Equals(resolvedDrag.Button, MouseButtons.Left, StringComparison.Ordinal) ? null : resolvedDrag.Button,
+                Modifiers = resolvedDrag.Modifiers,
+                Origin = string.Equals(resolvedDrag.Origin, DragPointOrigins.Center, StringComparison.Ordinal) ? null : resolvedDrag.Origin,
+                FromOffsetX = resolvedDrag.FromOffsetX,
+                FromOffsetY = resolvedDrag.FromOffsetY,
+                ToOffsetX = resolvedDrag.ToOffsetX,
+                ToOffsetY = resolvedDrag.ToOffsetY,
             },
             target
         );
@@ -2371,6 +2423,8 @@ public sealed partial class AgentConnection : IAsyncDisposable
         ReleaseIoLockRef();
     }
 
+    internal static DragOptions ValidateDragOptions(DragOptions? options) => (options ?? DragOptions.Default).ValidateAndNormalize();
+
     internal static HumanMouseOptions ValidateHumanMouseOptions(HumanMouseOptions? options)
     {
         var opts = options ?? HumanMouseOptions.Default;
@@ -3068,14 +3122,25 @@ public sealed partial class AgentConnection : IAsyncDisposable
         return holder;
     }
 
-    private static DragParams ApplyDrag(SelectorQuery from, SelectorQuery to)
+    private static DragParams ApplyDrag(SelectorQuery from, SelectorQuery? to, DragOptions options)
     {
         var drag = ApplyTarget(new DragParams(), from);
-        drag.ToAutomationId = to.AutomationId;
-        drag.ToName = to.Name;
-        drag.ToControlType = to.ControlType;
-        drag.ToNearAutomationId = to.NearAutomationId;
-        drag.ToNth = to.Nth;
+        if (to is not null)
+        {
+            drag.ToAutomationId = to.AutomationId;
+            drag.ToName = to.Name;
+            drag.ToControlType = to.ControlType;
+            drag.ToNearAutomationId = to.NearAutomationId;
+            drag.ToNth = to.Nth;
+        }
+
+        drag.Button = string.Equals(options.Button, MouseButtons.Left, StringComparison.Ordinal) ? null : options.Button;
+        drag.Modifiers = options.Modifiers;
+        drag.Origin = string.Equals(options.Origin, DragPointOrigins.Center, StringComparison.Ordinal) ? null : options.Origin;
+        drag.FromOffsetX = options.FromOffsetX;
+        drag.FromOffsetY = options.FromOffsetY;
+        drag.ToOffsetX = options.ToOffsetX;
+        drag.ToOffsetY = options.ToOffsetY;
         return drag;
     }
 }

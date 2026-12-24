@@ -668,6 +668,42 @@
         },
         "to": {
           "$ref": "#/$defs/target"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "center",
+            "topLeft",
+            "ratio"
+          ]
+        },
+        "fromOffsetX": {
+          "type": "number"
+        },
+        "fromOffsetY": {
+          "type": "number"
+        },
+        "toOffsetX": {
+          "type": "number"
+        },
+        "toOffsetY": {
+          "type": "number"
         }
       },
       "allOf": [
@@ -696,28 +732,12 @@
           ]
         },
         {
-          "oneOf": [
-            {
-              "required": [
-                "toAutomationId"
-              ],
-              "not": {
-                "required": [
-                  "to"
-                ]
-              }
-            },
-            {
-              "required": [
-                "to"
-              ],
-              "not": {
-                "required": [
-                  "toAutomationId"
-                ]
-              }
-            }
-          ]
+          "not": {
+            "required": [
+              "toAutomationId",
+              "to"
+            ]
+          }
         }
       ]
     },
@@ -967,7 +987,8 @@
           "type": "string",
           "enum": [
             "left",
-            "right"
+            "right",
+            "middle"
           ]
         },
         "pressMs": {
@@ -1142,6 +1163,42 @@
         },
         "curvature": {
           "type": "number"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "center",
+            "topLeft",
+            "ratio"
+          ]
+        },
+        "fromOffsetX": {
+          "type": "number"
+        },
+        "fromOffsetY": {
+          "type": "number"
+        },
+        "toOffsetX": {
+          "type": "number"
+        },
+        "toOffsetY": {
+          "type": "number"
         }
       },
       "allOf": [
@@ -1170,28 +1227,12 @@
           ]
         },
         {
-          "oneOf": [
-            {
-              "required": [
-                "toAutomationId"
-              ],
-              "not": {
-                "required": [
-                  "to"
-                ]
-              }
-            },
-            {
-              "required": [
-                "to"
-              ],
-              "not": {
-                "required": [
-                  "toAutomationId"
-                ]
-              }
-            }
-          ]
+          "not": {
+            "required": [
+              "toAutomationId",
+              "to"
+            ]
+          }
         }
       ]
     },

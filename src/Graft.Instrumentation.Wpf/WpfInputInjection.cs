@@ -111,12 +111,21 @@ internal static class WpfInputInjection
         CompleteDrag(to);
     }
 
-    public static (Point FromPoint, Point ToPoint) PrepareDrag(FrameworkElement from, FrameworkElement to)
+    public static (Point FromPoint, Point ToPoint) PrepareDrag(
+        FrameworkElement from,
+        FrameworkElement? to,
+        DragPointSpec? fromPoint = null,
+        DragPointSpec? toPoint = null
+    )
     {
         WpfElementResolve.RequireHitTestVisible(from);
-        WpfElementResolve.RequireHitTestVisible(to);
+        if (to is not null && !ReferenceEquals(from, to))
+        {
+            WpfElementResolve.RequireHitTestVisible(to);
+        }
+
         ActivateWindow(from);
-        return ResolveDragScreenPoints(from, to);
+        return ResolveDragScreenPointsWithOptions(from, to, fromPoint, toPoint);
     }
 
     public static void CompleteDrag(FrameworkElement to) => FlushIdle(to);
@@ -287,40 +296,53 @@ internal static class WpfInputInjection
 
     internal static void FlushIdle(FrameworkElement element) => WpfDispatch.Idle(element);
 
-    internal static (Point FromPoint, Point ToPoint) ResolveDragScreenPoints(FrameworkElement from, FrameworkElement to)
+    internal static (Point FromPoint, Point ToPoint) ResolveDragScreenPoints(FrameworkElement from, FrameworkElement to) =>
+        ResolveDragScreenPointsWithOptions(from, to, fromPoint: null, toPoint: null);
+
+    internal static (Point FromPoint, Point ToPoint) ResolveDragScreenPointsWithOptions(
+        FrameworkElement from,
+        FrameworkElement? to,
+        DragPointSpec? fromPoint,
+        DragPointSpec? toPoint
+    )
     {
-        _ = ResolveClickScreenPoint(from);
-        var toPoint = ResolveClickScreenPoint(to);
-        var fromPoint = ResolveClickScreenPoint(from, allowScroll: false);
-        return (fromPoint, toPoint);
+        InputInjector.ValidateDragPoint(fromPoint, "from");
+        InputInjector.ValidateDragPoint(toPoint, "to");
+
+        if (to is null || ReferenceEquals(from, to))
+        {
+            return ResolveSameElementDragScreenPoints(from, fromPoint, toPoint);
+        }
+
+        _ = ResolveDragPointScreenPoint(from, fromPoint, allowScroll: true);
+        var resolvedTo = ResolveDragPointScreenPoint(to, toPoint, allowScroll: true);
+        var resolvedFrom = ResolveDragPointScreenPoint(from, fromPoint, allowScroll: false);
+        return (resolvedFrom, resolvedTo);
+    }
+
+    internal static (Point FromPoint, Point ToPoint) ResolveSameElementDragScreenPoints(
+        FrameworkElement element,
+        DragPointSpec? fromPoint,
+        DragPointSpec? toPoint
+    )
+    {
+        InputInjector.ValidateDragPoint(fromPoint, "from");
+        InputInjector.ValidateDragPoint(toPoint, "to");
+        RequireBoundsIfLocalOrigin(element, fromPoint);
+        RequireBoundsIfLocalOrigin(element, toPoint);
+
+        var rootVisual = PresentationSource.FromVisual(element)?.RootVisual;
+        var visibleRect = rootVisual is null ? Rect.Empty : EnsureVisibleViewportRect(element, rootVisual, allowScroll: true);
+        var start = ResolveDragPointAgainstVisibleRect(element, fromPoint, rootVisual, visibleRect);
+        var end = ResolveDragPointAgainstVisibleRect(element, toPoint, rootVisual, visibleRect);
+        return (start, end);
     }
 
     internal static Point ResolveClickScreenPoint(FrameworkElement element, double offsetXDip = 0, double offsetYDip = 0, bool allowScroll = true)
     {
         var rootVisual = PresentationSource.FromVisual(element)?.RootVisual;
         var visibleRect = rootVisual is null ? Rect.Empty : EnsureVisibleViewportRect(element, rootVisual, allowScroll);
-        var basePoint = ResolveBaseClickScreenPoint(element, rootVisual, visibleRect);
-
-        Point targetPoint;
-        if (offsetXDip == 0 && offsetYDip == 0)
-        {
-            targetPoint = basePoint;
-        }
-        else
-        {
-            var dpi = VisualTreeHelper.GetDpi(element);
-            targetPoint = new Point(basePoint.X + (offsetXDip * dpi.DpiScaleX), basePoint.Y + (offsetYDip * dpi.DpiScaleY));
-        }
-
-        if (rootVisual is not null && !IsPointWithinVisibleRect(rootVisual, visibleRect, targetPoint))
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ElementNotActionable,
-                "Target input point is outside the element's visible clipped viewport."
-            );
-        }
-
-        return targetPoint;
+        return ResolveCenterScreenPointAgainstVisibleRect(element, offsetXDip, offsetYDip, rootVisual, visibleRect);
     }
 
     internal static Rect GetElementBoundsInRoot(FrameworkElement element, Visual rootVisual)
@@ -398,6 +420,107 @@ internal static class WpfInputInjection
         }
 
         return visible;
+    }
+
+    private static Point ResolveDragPointScreenPoint(FrameworkElement element, DragPointSpec? pointSpec, bool allowScroll)
+    {
+        RequireBoundsIfLocalOrigin(element, pointSpec);
+        var rootVisual = PresentationSource.FromVisual(element)?.RootVisual;
+        var visibleRect = rootVisual is null ? Rect.Empty : EnsureVisibleViewportRect(element, rootVisual, allowScroll);
+        return ResolveDragPointAgainstVisibleRect(element, pointSpec, rootVisual, visibleRect);
+    }
+
+    private static void RequireBoundsIfLocalOrigin(FrameworkElement element, DragPointSpec? pointSpec)
+    {
+        if (pointSpec is { Origin: DragPointOrigins.TopLeft or DragPointOrigins.Ratio } && (element.ActualWidth <= 0 || element.ActualHeight <= 0))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"Element has empty bounds; cannot compute '{pointSpec.Origin}' drag point."
+            );
+        }
+    }
+
+    private static Point ResolveDragPointAgainstVisibleRect(FrameworkElement element, DragPointSpec? pointSpec, Visual? rootVisual, Rect visibleRect)
+    {
+        if (pointSpec is null || string.Equals(pointSpec.Origin, DragPointOrigins.Center, StringComparison.Ordinal))
+        {
+            var offsetX = pointSpec?.X ?? 0.0;
+            var offsetY = pointSpec?.Y ?? 0.0;
+            return ResolveCenterScreenPointAgainstVisibleRect(element, offsetX, offsetY, rootVisual, visibleRect);
+        }
+
+        if (element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"Element has empty bounds; cannot compute '{pointSpec.Origin}' drag point."
+            );
+        }
+
+        Point targetPoint;
+        if (string.Equals(pointSpec.Origin, DragPointOrigins.TopLeft, StringComparison.Ordinal))
+        {
+            targetPoint = element.PointToScreen(new Point(pointSpec.X, pointSpec.Y));
+        }
+        else if (string.Equals(pointSpec.Origin, DragPointOrigins.Ratio, StringComparison.Ordinal))
+        {
+            var dpi = VisualTreeHelper.GetDpi(element);
+            var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+            var localX = Math.Min(pointSpec.X * element.ActualWidth, Math.Max(0.0, element.ActualWidth - (1.0 / scaleX)));
+            var localY = Math.Min(pointSpec.Y * element.ActualHeight, Math.Max(0.0, element.ActualHeight - (1.0 / scaleY)));
+            targetPoint = element.PointToScreen(new Point(localX, localY));
+        }
+        else
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"Unsupported drag origin '{pointSpec.Origin}'. Expected '{DragPointOrigins.Center}', '{DragPointOrigins.TopLeft}', or '{DragPointOrigins.Ratio}'."
+            );
+        }
+
+        if (rootVisual is not null && !IsPointWithinVisibleRect(rootVisual, visibleRect, targetPoint))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                "Target input point is outside the element's visible clipped viewport."
+            );
+        }
+
+        return targetPoint;
+    }
+
+    private static Point ResolveCenterScreenPointAgainstVisibleRect(
+        FrameworkElement element,
+        double offsetXDip,
+        double offsetYDip,
+        Visual? rootVisual,
+        Rect visibleRect
+    )
+    {
+        var basePoint = ResolveBaseClickScreenPoint(element, rootVisual, visibleRect);
+
+        Point targetPoint;
+        if (offsetXDip == 0 && offsetYDip == 0)
+        {
+            targetPoint = basePoint;
+        }
+        else
+        {
+            var dpi = VisualTreeHelper.GetDpi(element);
+            targetPoint = new Point(basePoint.X + (offsetXDip * dpi.DpiScaleX), basePoint.Y + (offsetYDip * dpi.DpiScaleY));
+        }
+
+        if (rootVisual is not null && !IsPointWithinVisibleRect(rootVisual, visibleRect, targetPoint))
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ElementNotActionable,
+                "Target input point is outside the element's visible clipped viewport."
+            );
+        }
+
+        return targetPoint;
     }
 
     private static Rect? TryGetRootViewportBounds(DependencyObject rootVisual)

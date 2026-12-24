@@ -144,7 +144,7 @@ public sealed class HumanMouseAndScreenshotOptionsTests
             var target = new SelectorQuery { AutomationId = "A" };
             var dest = new SelectorQuery { AutomationId = "B" };
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.MoveHumanAsync(target, -1));
-            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.ClickHumanAsync(target, 10, button: "middle"));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.ClickHumanAsync(target, 10, button: "xbutton1"));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.ClickHumanAsync(target, 10, pressMs: -1));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.DoubleClickHumanAsync(target, 10, intervalMs: -1));
             await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.DragHumanAsync(target, dest, 10, moveDurationMs: -1));
@@ -162,6 +162,108 @@ public sealed class HumanMouseAndScreenshotOptionsTests
         }
 
         Assert.Empty(received);
+    }
+
+    /// <summary>
+    /// DragOptions factories, ClickHumanAsync middle button, and AgentConnection extended DragAsync/DragHumanAsync overloads validate and send expected wire payloads.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Connected AgentConnection backed by an in-memory named-pipe agent recording every request
+    ///
+    /// Steps:
+    /// - Verify DragOptions.ByCenterOffset, ByTopLeft, and ByRatio produce expected options and reject invalid arguments
+    /// - Invoke ClickHumanAsync with MouseButtons.Middle and DragAsync/DragHumanAsync with same-element ratio, topLeft, and element-to-element right/middle + modifiers
+    /// - Verify invalid DragOptions throw before IPC
+    ///
+    /// Expected:
+    /// - Wire payloads match expected button, normalized modifiers, origin, coordinates, and omitted destination fields on same-element drags
+    /// - Default left/center values are omitted on plain drags
+    /// </remarks>
+    [Fact]
+    public async Task AgentConnection_ExtendedDragAndMiddleClickHuman_ValidateAndSendExpectedRpcs()
+    {
+        var center = DragOptions.ByCenterOffset(-10, 5, 20, -15, MouseButtons.Right, ["Ctrl"]);
+        Assert.Equal(DragPointOrigins.Center, center.Origin);
+        Assert.Equal(MouseButtons.Right, center.Button);
+        Assert.Equal(["Control"], center.Modifiers);
+
+        var topLeft = DragOptions.ByTopLeft(10, 20, 100, 80, MouseButtons.Middle, ["Shift", "Alt"]);
+        Assert.Equal(DragPointOrigins.TopLeft, topLeft.Origin);
+        Assert.Equal(["Shift", "Alt"], topLeft.Modifiers);
+
+        var ratio = DragOptions.ByRatio(0.1, 0.2, 0.9, 0.8);
+        Assert.Equal(DragPointOrigins.Ratio, ratio.Origin);
+        Assert.Null(ratio.Modifiers);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => DragOptions.ByRatio(-0.1, 0, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DragOptions.ByRatio(0, 0, 1.1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DragOptions.ByTopLeft(-1, 0, 10, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DragOptions.ByCenterOffset(double.NaN, 0, 10, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DragOptions.ByCenterOffset(0, 0, 10, 10, button: "xbutton1"));
+        Assert.Throws<ArgumentException>(() => DragOptions.ByCenterOffset(0, 0, 10, 10, modifiers: ["Win"]));
+        Assert.Throws<ArgumentException>(() => DragOptions.ByCenterOffset(0, 0, 10, 10, modifiers: ["Ctrl", "Control"]));
+        Assert.Throws<ArgumentException>(() =>
+            AgentConnection.ValidateDragOptions(new DragOptions { Origin = DragPointOrigins.TopLeft, FromOffsetX = 10 })
+        );
+        Assert.Throws<ArgumentException>(() =>
+            AgentConnection.ValidateDragOptions(new DragOptions { Origin = DragPointOrigins.Ratio, ToOffsetY = 0.5 })
+        );
+
+        var pipeName = "graft-ext-drag-" + Guid.NewGuid().ToString("N");
+        var received = new List<(string Method, JsonElement? Params)>();
+        var server = RunAgentAsync(pipeName, received, png: null);
+        await using var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        try
+        {
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => connection.DragAsync("Canvas", new DragOptions { Origin = "invalid" }));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                connection.DragHumanAsync("Canvas", 100, new DragOptions { Origin = DragPointOrigins.TopLeft, FromOffsetX = 10 })
+            );
+            Assert.Empty(received);
+
+            await connection.ClickHumanAsync("Btn", 50, MouseButtons.Middle);
+            await connection.DragAsync("Canvas", ratio);
+            await connection.DragAsync("Src", "Dst", topLeft);
+            await connection.DragHumanAsync("Canvas", 120, center, moveDurationMs: 25, holdMs: 15);
+            await connection.DragHumanAsync("Src", "Dst", 140, DragOptions.Default);
+        }
+        finally
+        {
+            await connection.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        Assert.Equal(5, received.Count);
+        Assert.Equal(MouseButtons.Middle, received[0].Params!.Value.GetProperty("button").GetString());
+
+        var sameDrag = received[1].Params!.Value;
+        Assert.Equal("Canvas", sameDrag.GetProperty("automationId").GetString());
+        Assert.False(sameDrag.TryGetProperty("toAutomationId", out _));
+        Assert.False(sameDrag.TryGetProperty("button", out _));
+        Assert.Equal(DragPointOrigins.Ratio, sameDrag.GetProperty("origin").GetString());
+        Assert.Equal(0.1, sameDrag.GetProperty("fromOffsetX").GetDouble());
+        Assert.Equal(0.8, sameDrag.GetProperty("toOffsetY").GetDouble());
+
+        var crossDrag = received[2].Params!.Value;
+        Assert.Equal("Dst", crossDrag.GetProperty("toAutomationId").GetString());
+        Assert.Equal(MouseButtons.Middle, crossDrag.GetProperty("button").GetString());
+        Assert.Equal(DragPointOrigins.TopLeft, crossDrag.GetProperty("origin").GetString());
+        Assert.Equal(["Shift", "Alt"], crossDrag.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+
+        var sameHuman = received[3].Params!.Value;
+        Assert.Equal("Canvas", sameHuman.GetProperty("automationId").GetString());
+        Assert.False(sameHuman.TryGetProperty("toAutomationId", out _));
+        Assert.Equal(MouseButtons.Right, sameHuman.GetProperty("button").GetString());
+        Assert.Equal(["Control"], sameHuman.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.False(sameHuman.TryGetProperty("origin", out _));
+        Assert.Equal(-10, sameHuman.GetProperty("fromOffsetX").GetDouble());
+
+        var plainHuman = received[4].Params!.Value;
+        Assert.Equal("Dst", plainHuman.GetProperty("toAutomationId").GetString());
+        Assert.False(plainHuman.TryGetProperty("button", out _));
+        Assert.False(plainHuman.TryGetProperty("origin", out _));
+        Assert.False(plainHuman.TryGetProperty("modifiers", out _));
     }
 
     /// <summary>
