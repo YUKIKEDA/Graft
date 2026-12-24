@@ -1260,16 +1260,55 @@ public static class ScenarioRunner
 
                     break;
 
-                case ScreenshotOperation screenshot
-                    when screenshot.Annotations is { Count: > 0 }
+                case ScreenshotOperation screenshot:
+                    if (
+                        screenshot.Annotations is { Count: > 0 }
                         && (
                             string.IsNullOrWhiteSpace(screenshot.Format)
                             || string.Equals(screenshot.Format, ScreenshotOutputFormat.Png, StringComparison.OrdinalIgnoreCase)
-                        ):
-                    throw new GraftException(
-                        GraftErrorCodes.ActionFailed,
-                        $"steps[{i}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'."
-                    );
+                        )
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'."
+                        );
+                    }
+
+                    ScreenshotStyleValidation.ValidateTheme(screenshot.Theme, $"steps[{i}] screenshot.theme");
+                    if (screenshot.Annotations is { Count: > 0 } screenshotAnnotations)
+                    {
+                        for (var entryIndex = 0; entryIndex < screenshotAnnotations.Count; entryIndex++)
+                        {
+                            var entry = screenshotAnnotations[entryIndex];
+                            if (entry is null)
+                            {
+                                continue;
+                            }
+
+                            var entryContext = $"steps[{i}].annotations[{entryIndex}]";
+                            if (string.Equals(entry.Type, "badge", StringComparison.Ordinal))
+                            {
+                                ScreenshotStyleValidation.ValidateBadgeStepOrLabel(entry.Step, entry.Label, entryContext);
+                            }
+
+                            if (string.Equals(entry.Type, "callout", StringComparison.Ordinal))
+                            {
+                                ScreenshotStyleValidation.ValidateOptionalCalloutStyle(entry.CalloutStyle, $"{entryContext}.calloutStyle");
+                            }
+                            else if (entry.CalloutStyle is not null)
+                            {
+                                throw new GraftException(
+                                    GraftErrorCodes.ActionFailed,
+                                    $"{entryContext}.calloutStyle is only supported for callout annotations."
+                                );
+                            }
+
+                            ScreenshotStyleValidation.ValidateStyle(entry.Style, $"{entryContext}.style");
+                        }
+                    }
+
+                    break;
 
                 case SelectOperation select when select.Key is null && select.Index is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");

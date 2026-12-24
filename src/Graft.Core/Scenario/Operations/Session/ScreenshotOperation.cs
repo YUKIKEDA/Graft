@@ -22,4 +22,10 @@ public sealed record ScreenshotOperation(
     string? SidecarPath = null,
     IReadOnlyList<ScreenshotAnnotationSpec>? Annotations = null,
     double? Dpi = null
-) : TimedScenarioOperation(ScenarioActions.Screenshot);
+) : TimedScenarioOperation(ScenarioActions.Screenshot)
+{
+    /// <summary>
+    /// Gets optional visual theme overrides for SVG, baked PNG, and sidecar outputs.
+    /// </summary>
+    public ScreenshotThemeSpec? Theme { get; init; }
+}
