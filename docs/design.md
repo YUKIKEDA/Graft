@@ -572,6 +572,12 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q156 | Transient notification wait (`#117` / W12) is a Core-side composite helper `ElementQuery.WaitForTransientAsync(TransientWaitOptions? options = null, CancellationToken cancellationToken = default)` built on existing `getTree` polling with no new wire method. It waits for appearance, captures the matched `TreeNode`, and waits for disappearance by default. Exposed via Scenario JSON (`waitForTransient`), MCP (`graft_wait_for_transient`), a recipe in `docs/graft-core.md`, and a sample test. See section 12. |
 | Q157 | Screenshot expect and pixel diff (`#119` / P03) keeps `Graft.Core` free of `SkiaSharp` by using a minimal pure-managed PNG codec over `System.IO.Compression.ZLibStream` with decompression-bomb and dimension caps. `ExpectScreenshotAsync` on `GraftSession` and `ElementQuery` uses strict defaults (`ChannelTolerance = 0`, `MaxDiffPixelRatio = 0.0`), supports optional tolerance, pixel cap, `MaskRegions` (`ScreenshotMaskRegion`), and baseline updates (`UpdateBaseline` / case-insensitive `GRAFT_UPDATE_SNAPSHOTS`), writes `<baselineFileNameWithoutExt>.actual.png` and `<baselineFileNameWithoutExt>.diff.png` on mismatch, and throws `GraftException` (`GraftErrorCodes.ExpectFailed`, `"expect.failed"`). Exposed via Scenario JSON (`expectScreenshot`, canonicalized by `McpPathPolicy.CanonicalizeScenario`) and MCP (`graft_expect_screenshot`, validated by `McpPathPolicy`). See section 12. |
 | Q158 | WebView2 CDP support (`#93`) detects `Microsoft.Web.WebView2.Wpf.WebView2` by reflection in `Graft.Instrumentation.Wpf` (zero new NuGet dependency, no TCP `--remote-debugging-port` listener) through an internal `IWebView2CdpBridge`, while general `HwndHost` controls stay outside the visual tree. `AgentPipeServer` (`AgentPipeDispatch.cs` / `HandleConnectionAsync`) awaits default-implemented async methods on `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` so CDP calls never block the UI dispatcher. Merged DOM `TreeNode`s use agent-local synthetic `int` `RuntimeId` mappings (keeping `TreeNode.RuntimeId` as `int`, Q144 selector-based wire targeting, and `ProtocolVersion.Current == 1`), omit `<input type="password">` values, translate CSS bounds to window-relative DIPs, execute `invoke` and `setValue` safely via `Runtime.callFunctionOn` JSON arguments, and degrade gracefully when `CoreWebView2` is null or CDP fails. See section 12. |
+| Q159 | Publish `DocsScenarioAnnotationWriter` in `Graft.Docs` (zero `SkiaSharp` dependency in `Graft.Docs` and `Graft.Core`) and share it from `Graft.McpServer` instead of duplicating annotation compilation in `McpScenarioAnnotationWriter` and `McpScreenshotAnnotationHelper`. Add `Selector`-based overloads (`Highlight`, `Callout`, `NumberedStep`, `Arrow`, `Redact`) and `WithPaddingPx(int? paddingPx)` on `SessionScreenshotAnnotator`, using the same selector-key deduplication as `ScenarioRunner.BuildScreenshotCaptureOptions`. Issue #378. See section 13. |
+| Q160 | Add optional `description` metadata on `ScenarioDocument`, `ScenarioOperation` (init-only property inherited by `GroupOperation` and all leaf operations), and `docs/scenario.schema.json` (`v` stays `1`). Add `GraftSession.BeginStep(string name, string? description)` and `GraftSession.StepAsync(string name, string? description, Func<Task> action)`, store `Description` in `StepTracker`, include `description` in `OperationTimeline` (`timeline.json` and safe `textContent` rendering in HTML), and add `FailureReport.StepDescription` (`stepDescription`, omitted when null). Keep `stepPath` entries as name-only strings. Issue #379. See section 13. |
+| Q161 | Add versioned (`v: 1`) structured scenario results: `ScenarioRunResult`, `ScenarioStepResult`, `ScenarioStepArtifacts`, `ScenarioRunError`, and `ScenarioRunResultJson`. `GroupOperation` emits its own `ScenarioStepResult` entry with nested `steps[]`, while `totalSteps`, `passedSteps`, and `failedSteps` count leaf operations. Keep `ScenarioRunner.RunAsync` returning `Task`, add `ScenarioRunner.RunWithResultAsync(...)` (capturing `GraftException` failures while preserving `OperationCanceledException` and `ArgumentNullException`), and add `ScenarioRunResult.ThrowIfFailed()`. `ScenarioRunOptions.ResultOutputPath` writes JSON in `finally` for both entry points (`RunAsync` does not mask a primary failure; `RunWithResultAsync` throws `GraftException(GraftErrorCodes.ActionFailed, ...)` on write failure). MCP `graft_run_scenario` adds optional `resultPath` (checked with `McpPathPolicy.EnsureAllowed`) and returns the structured payload while preserving `name` and `operations`. Never emit unredacted secrets or environment variable values. Issue #380. See section 13. |
+| Q162 | Add optional fixed capture `dpi` (`double?`, finite, bounded to `[24.0, 960.0]`) on `ScreenshotParams` (`ProtocolVersion.Current` stays `1`), `ScreenshotOptions` (`#if GRAFT_TEST`), `ScreenshotCaptureOptions`, `ScreenshotExpectOptions` (via `CaptureOptions`), `SessionScreenshotAnnotator.WithDpi`, `ScreenshotOperation`, `ExpectScreenshotOperation`, `docs/scenario.schema.json`, and MCP `graft_screenshot` / `graft_expect_screenshot`. Invalid `dpi` maps by layer: wire `GraftErrorCodes.SelectorInvalid` (`"selector.invalid"`), direct `WpfScreenshotProvider` `GraftErrorCodes.ActionFailed` (`"action.failed"`), Core/Docs `ArgumentOutOfRangeException`, and Scenario/MCP `action.failed`. `WpfScreenshotProvider` applies the effective DPI consistently across `RenderVisual`, element clip plus `paddingPx`, `Composite`, `ApplyBackground`, atomic `targets` to `bounds` mapping, and `ScreenshotResult.DpiX`/`DpiY` in one UI dispatcher frame, keeping `MaxBitmapDimensionPx = 16_384` and `MaxBitmapBufferBytes = 256 MiB`. Omitted `dpi` preserves `VisualTreeHelper.GetDpi`. Issue #381. See section 13. |
+| Q163 | Add zero-dependency reflection-based Harmony patches in `Graft.Instrumentation.Wpf` (no new NuGet dependencies, lazy `AppDomain.CurrentDomain.AssemblyLoad` subscription outside `WpfGraft`'s `Gate` lock, idempotent once-per-method patching, no double-consumption across overloads) hooking `Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialog` (`CommonOpenFileDialog` with `IsFolderPicker`/`Multiselect`, `CommonSaveFileDialog`) and `System.Windows.Forms.FolderBrowserDialog` / `OpenFileDialog` / `SaveFileDialog` via `CommonDialog.RunDialog` into `DialogArm`. Add public `DialogHookResult` and `WpfDialogHooks` (`GRAFT_TEST` builds only, all 7 public methods protected by `GRAFT001` like `WpfControlActions`, `Clear()` unpatches `Register*` patches and clears the handler table, called from `WpfGraft.ResetForTests()`) for custom pickers. `ProtocolVersion.Current` stays `1`. Issue #382. See section 13. |
+| Q164 | Add optional `environment` (`IReadOnlyDictionary<string, string>?`) on `LaunchOperation`, `ScenarioRunOptions`, `docs/scenario.schema.json` (`launch.environment`, `v` stays `1`), `ScenarioJson`, `ScenarioRunner` (merging `LaunchOperation.Environment` with `ScenarioRunOptions.Environment` taking precedence case-insensitively on Windows), and MCP `graft_launch` / `graft_run_scenario`. Reject empty or whitespace-only keys, non-string values, case-insensitive duplicate keys within a single map, and reserved `GRAFT_ENABLE` / `GRAFT_PIPE_NAME` / `GRAFT_CONNECT_TOKEN` keys. Never emit environment variable values in `OperationLog`, `FailureReport`, `ScenarioRunResult`, or MCP responses. Issue #383. See section 13. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -874,3 +880,205 @@ This section specifies the public APIs, wire and schema contracts, dependency bo
 2. [#117](https://github.com/YUKIKEDA/Graft/issues/117): implement transient notification wait (`WaitForTransientAsync`, Scenario `waitForTransient`, MCP `graft_wait_for_transient`, docs recipe, and sample test).
 3. [#119](https://github.com/YUKIKEDA/Graft/issues/119): implement pure-managed PNG codec and screenshot pixel diff (`ExpectScreenshotAsync`, Scenario `expectScreenshot`, MCP `graft_expect_screenshot`).
 4. [#93](https://github.com/YUKIKEDA/Graft/issues/93): implement reflection-based WebView2 CDP subtree merging and basic actions (`invoke` / `setValue`) with mock-CDP unit tests.
+
+## 13. Ergonomics, determinism, and extensibility contracts (docs writer, step descriptions, scenario results, fixed DPI, dialog hooks, and environment variables)
+
+This section specifies the public APIs, JSON schemas, wire contracts, security rules, and failure behavior for six follow-up capabilities: the shared docs annotation writer and selector overloads (#378), optional description metadata (#379), structured scenario execution results (#380), fixed capture DPI (#381), third-party dialog interception (#382), and launch environment variables (#383).
+
+### Public scenario annotation writer and annotator selectors (#378)
+
+**Shared writer in `Graft.Docs`**
+
+- Add public `DocsScenarioAnnotationWriter` in `Graft.Docs` implementing `IScenarioAnnotationWriter`.
+- `Graft.Docs` and `Graft.Core` keep zero dependency on `SkiaSharp`. Expose constructor `public DocsScenarioAnnotationWriter(IAnnotationRenderer? annotationRenderer = null)` so callers can supply an optional renderer for `format: "bakedPng"`.
+- `Graft.McpServer` (`GraftRunScenarioTool` and `GraftAtomicTools.Screenshot`) delegates annotation compilation, target ID resolution, and SVG/sidecar/baked PNG output writing to `Graft.Docs` so `McpScenarioAnnotationWriter` and `McpScreenshotAnnotationHelper` do not duplicate logic already needed by non-MCP callers.
+
+**Target resolution and validation**
+
+- Resolve target IDs with the same selector-key deduplication rules as `ScenarioRunner.BuildScreenshotCaptureOptions` (`$"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}"`), assigning the selector's `AutomationId` when unique or a collision-free fallback (`target-<index>`) when omitted or duplicated.
+- Throw `GraftException` with `GraftErrorCodes.ActionFailed` when:
+  - `annotations` is non-empty and `format` is `"png"`.
+  - `format` is `"bakedPng"` and no `IAnnotationRenderer` is registered.
+  - An annotation entry omits a required field (`type`, `label` for `callout`, positive `step` for `badge`, or source/destination selectors for `arrow`), or passes an unsupported `type`, `placement`, or `mode`.
+- Existing `McpPathPolicy.EnsureAllowed` checks on `path` and `sidecarPath` stay in `Graft.McpServer`.
+
+**`SessionScreenshotAnnotator` additions**
+
+- Add `Selector` overloads alongside existing `string automationId` overloads for `Highlight`, `Callout`, `NumberedStep`, `Arrow`, and `Redact`. Keep existing `string` overloads unchanged.
+- Reject `selector.HasFilter` (`Selector.Has`/`HasText`, marked `[JsonIgnore]` and unable to cross the wire) and empty selectors with `ArgumentException`. For valid wire selectors, reuse the same selector-key deduplication helper used by `ScenarioRunner.BuildScreenshotCaptureOptions` so duplicate selectors share one target ID and distinct selectors without `AutomationId` never collide.
+- Add `WithPaddingPx(int? paddingPx)` forwarding `PaddingPx` into `ScreenshotCaptureOptions`. Throw `ArgumentOutOfRangeException` when `paddingPx` is negative.
+
+### Optional description metadata on scenarios, groups, and steps (#379)
+
+**Scenario model and schema**
+
+- Keep `ScenarioDocument.CurrentVersion` at `1`.
+- Add optional `string? Description { get; init; }` to `ScenarioDocument` and as an init-only property on `ScenarioOperation` so `GroupOperation` and every leaf operation inherit it without breaking positional record constructors.
+- Preserve `Description` when `McpPathPolicy.CanonicalizeScenario` copies `ScenarioDocument` and when `CanonicalizeOperations` clones operations with `with`.
+- Update `docs/scenario.schema.json` to accept optional `description` on the root document and on every step object, including `group`.
+- Validation rule in `ScenarioJson`: if a JSON object contains the `description` property, its value must be a non-empty, non-whitespace string. Reject `null`, non-strings, `""`, and whitespace-only values.
+
+**Core step tracking and diagnostics**
+
+- Keep existing `GraftSession.BeginStep(string name)` and `GraftSession.StepAsync(string name, Func<Task> action)` overloads unchanged.
+- Add `GraftSession.BeginStep(string name, string? description)` and `GraftSession.StepAsync(string name, string? description, Func<Task> action)`. When `description` is non-null, reject empty or whitespace-only values.
+- `ScenarioRunner` passes `group.Description` into `session.StepAsync` when executing a `GroupOperation`.
+- Store `Description` on `StepTracker.StepRecord` and `StepTracker.TimelineStepSnapshot`. Add `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` on `StepTracker.TimelineStepSnapshot.Description` because `OperationTimeline.CreateJsonOptions()` does not set `DefaultIgnoreCondition = WhenWritingNull`.
+- `OperationTimeline`:
+  - Emit `description` on each `timeline.json` `steps[]` object when non-null.
+  - Render `description` in the self-contained HTML viewer using `textContent` (never `innerHTML`) so arbitrary text cannot inject HTML or script.
+- `FailureReport`:
+  - Add `StepDescription` (`[JsonPropertyName("stepDescription")]`, `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`).
+  - Keep `stepPath` entries as name-only strings ordered from outermost to innermost active step.
+  - Populate `stepDescription` from the innermost active step's description only (leave null when the innermost active step has no description, even if an outer step has one).
+  - Preserve both `StepPath` and `StepDescription` when `GraftAtomicTools.ScrubReport` (`src/Graft.McpServer/Tools/GraftAtomicTools.cs`) rebuilds `FailureReport`.
+
+### Structured scenario execution result and JSON export (#380)
+
+**Result schema (`v: 1`)**
+
+Add immutable result types in `Graft.Core.Scenario`:
+
+- `ScenarioRunResult`: `v` (`1`), `name` (`string?`), `description` (`string?`), `status` (`"passed"` or `"failed"`), `startedAt` (`DateTimeOffset`), `finishedAt` (`DateTimeOffset`), `durationMs` (`double`), `totalSteps` (`int`), `passedSteps` (`int`), `failedSteps` (`int`), `steps` (`IReadOnlyList<ScenarioStepResult>`), and `error` (`ScenarioRunError?`). `totalSteps`, `passedSteps`, and `failedSteps` count leaf (non-`group`) operations.
+- `ScenarioStepResult`: `action` (`string`), `name` (`string?`), `description` (`string?`), `groupPath` (`IReadOnlyList<string>?`, outermost to innermost enclosing group names), `status` (`"passed"` or `"failed"`), `durationMs` (`double`), `steps` (`IReadOnlyList<ScenarioStepResult>?`, omitted when null), `artifacts` (`ScenarioStepArtifacts?`), and `error` (`ScenarioRunError?`). `GroupOperation` emits its own `ScenarioStepResult` entry (`action: "group"`, `name`, optional `description`, `status`, `durationMs`, and nested `steps[]`).
+- `ScenarioStepArtifacts`: optional output paths (`screenshotPath`, `sidecarPath`, `baselinePath`, `actualPath`, `diffPath`), omitted when null.
+- `ScenarioRunError`: `code` (`string`), `message` (`string`), and optional `report` (`FailureReport?`).
+- `ScenarioRunResultJson`: deterministic `System.Text.Json` serialization helper (camelCase property names, null omission, `v: 1`).
+- Add `ScenarioRunResult.ThrowIfFailed()`, which throws `GraftException` carrying the recorded `code`, `message`, and `report` when `status` is `"failed"`.
+
+**Runner entry points and output file**
+
+- Keep `ScenarioRunner.RunAsync(ScenarioDocument, ScenarioRunOptions?, CancellationToken)` returning `Task` and throwing `GraftException` on failure.
+- Add `ScenarioRunner.RunWithResultAsync(ScenarioDocument, ScenarioRunOptions?, CancellationToken)` returning `Task<ScenarioRunResult>`.
+  - Captures `GraftException` failures (validation, launch, and step execution) into `ScenarioRunResult` with `status: "failed"` and `error` populated.
+  - Does not swallow `OperationCanceledException` or argument validation exceptions such as `ArgumentNullException`.
+- Add `string? ResultOutputPath { get; init; }` to `ScenarioRunOptions`.
+  - Write the serialized `v: 1` `ScenarioRunResult` JSON inside a `finally` block for both `RunAsync` and `RunWithResultAsync`, creating missing parent directories.
+  - Write the file even when a step fails. In `RunAsync`, a write failure throws `GraftException(GraftErrorCodes.ActionFailed, ...)` if the scenario succeeded and is best-effort (never masks the primary exception) if the scenario failed. In `RunWithResultAsync`, a `ResultOutputPath` write failure throws `GraftException(GraftErrorCodes.ActionFailed, ...)` (with `InnerException`) so broken output paths are never silently ignored.
+
+**MCP `graft_run_scenario`**
+
+- Add optional `resultPath` parameter, validated with `McpPathPolicy.EnsureAllowed(resultPath, "resultPath")`.
+- Execute via `ScenarioRunner.RunWithResultAsync` (passing `ResultOutputPath` when `resultPath` is provided).
+- On success, return the structured `v: 1` result payload while preserving existing top-level `name` and `operations` (top-level operation count).
+- On failure, keep `IsError = true` and include `code`, `message`, optional `report`, and the structured result fields so callers can inspect completed steps and artifacts.
+
+**Secret safety**
+
+- Never emit unredacted secrets (`PasswordBox` text, `redact: true` paste values) or `launch.environment` values in `ScenarioRunResult`, exported JSON files, or MCP responses.
+
+### Fixed capture DPI override (#381)
+
+**Contract and validation**
+
+- Keep `ProtocolVersion.Current` at `1` and `ScenarioDocument.CurrentVersion` at `1`.
+- Add optional `dpi` (`double?`) on:
+  - Wire: `ScreenshotParams.Dpi` (`[JsonPropertyName("dpi")]`, omitted when null).
+  - Agent: `ScreenshotOptions.Dpi` (`#if GRAFT_TEST`).
+  - Core: `ScreenshotCaptureOptions.Dpi`. `ScreenshotExpectOptions` uses it through `CaptureOptions`.
+  - Docs: `SessionScreenshotAnnotator.WithDpi(double? dpi)`.
+  - Scenario: `ScreenshotOperation.Dpi`, `ExpectScreenshotOperation.Dpi`, and `docs/scenario.schema.json`.
+  - MCP: `graft_screenshot` and `graft_expect_screenshot`.
+- Validation: when `dpi` is provided, it must be finite (`double.IsFinite`) and within `[24.0, 960.0]` inclusive. Reject `NaN`, `Infinity`, values below `24.0`, and values above `960.0` at each layer:
+  - Wire (`RequestParamsReader.ReadScreenshotOptions` / `JsonMessageCodec` / `AgentPipeDispatch`): invalid `params.dpi` throws `InvalidParamsException`, mapped to `GraftErrorCodes.SelectorInvalid` (`"selector.invalid"`), matching existing `paddingPx` and `background` validation. Direct in-process calls to `WpfScreenshotProvider` with invalid `Dpi` throw `ElementActionException(GraftErrorCodes.ActionFailed, ...)`.
+  - Core (`AgentConnection.ValidateScreenshotCaptureOptions` and `ScreenshotExpectEvaluator`): invalid `Dpi` throws `ArgumentOutOfRangeException` (matching `PaddingPx`).
+  - Docs (`SessionScreenshotAnnotator.WithDpi(double? dpi)`): invalid non-null `dpi` throws `ArgumentOutOfRangeException` (matching `WithPaddingPx`).
+  - Scenario JSON (`ScenarioJson`) and MCP (`graft_screenshot` / `graft_expect_screenshot`): invalid `dpi` throws `GraftException(GraftErrorCodes.ActionFailed, ...)` or returns `ToolResults.Error(GraftErrorCodes.ActionFailed, ...)`.
+
+**Single-frame rendering semantics**
+
+- When `dpi` is omitted (`null`), preserve `VisualTreeHelper.GetDpi(visual)`.
+- When `dpi` is set, compute `scale = effectiveDpi / 96.0` (one WPF DIP is 1/96 inch) and apply `effectiveDpi` to both X and Y axes.
+- In `WpfScreenshotProvider`, use the resolved effective DPI consistently in one UI dispatcher frame across:
+  1. `RenderVisual`.
+  2. Element crop and `paddingPx` calculation.
+  3. `Composite` multi-layer composition (transform every layer into the shared effective DPI coordinate space before computing the union rectangle and allocating `RenderTargetBitmap`).
+  4. `ApplyBackground`.
+  5. Atomic `targets` to `bounds` mapping.
+  6. `ScreenshotResult.DpiX` and `ScreenshotResult.DpiY`.
+- Output `pixelWidth`, `pixelHeight`, `dpiX`, `dpiY`, and `bounds` match the encoded PNG pixels within `<= 1 px`.
+- `ExpectScreenshotAsync` compares against the effective-DPI capture when `CaptureOptions.Dpi` is set.
+- Existing safety limits remain enforced at the effective DPI: `MaxBitmapDimensionPx = 16_384` and `MaxBitmapBufferBytes = 256L * 1024 * 1024` (256 MiB).
+
+### Third-party folder and file dialog interception (#382)
+
+**Zero-dependency reflection patches**
+
+- Keep `ProtocolVersion.Current` at `1` and reuse existing `DialogArm.OpenFile`, `DialogArm.SaveFile`, and `DialogArm.OpenFolder` state (no new wire methods).
+- Add no new NuGet dependency to `Graft.Instrumentation.Wpf` (reuse the private `Lib.Harmony` dependency).
+- Resolve and patch optional dialog types by reflection only:
+  - `Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialog` (covering `CommonOpenFileDialog` with `IsFolderPicker` routing to `DialogArm.OpenFolder`, file mode including `Multiselect` routing to `DialogArm.OpenFile`, and `CommonSaveFileDialog` routing to `DialogArm.SaveFile`).
+  - `System.Windows.Forms.FolderBrowserDialog`, `System.Windows.Forms.OpenFileDialog`, and `System.Windows.Forms.SaveFileDialog` via `System.Windows.Forms.CommonDialog.RunDialog(IntPtr)` (and concrete overrides when defined), routing to `DialogArm.OpenFolder`, `DialogArm.OpenFile`, and `DialogArm.SaveFile`.
+- Verify target type and member signatures before patching. Never throw during `WpfGraft.Use()` when an optional assembly is absent or exposes an incompatible version.
+- Leave unarmed calls running the real dialog unchanged.
+
+**Lazy loading and idempotency**
+
+- Patch assemblies that are already loaded during `WpfGraft.Use()` and subscribe once to `AppDomain.CurrentDomain.AssemblyLoad` for assemblies loaded later.
+- Skip dynamic assemblies (`assembly.IsDynamic`).
+- Avoid re-entrant deadlocks: `WpfGraft.Use()` must invoke Harmony patching and `AppDomain.CurrentDomain.AssemblyLoad` subscription outside `lock (Gate)` (relying on each patcher's own idempotent lock) to avoid lock-order deadlock with CLR assembly load callbacks. Keep the `AssemblyLoad` handler free of nested assembly loads.
+- Patch each resolved `MethodBase` at most once (idempotent tracking via `HarmonyPatchOnce` or a per-`MethodBase` registry).
+- Prevent double-consumption across inheritance or overloads: use a per-thread re-entrancy guard when an overridden dialog method invokes its base `RunDialog`, so one armed result is consumed at most once.
+
+**Public `WpfDialogHooks` extensibility API**
+
+- Add `DialogHookResult` and `WpfDialogHooks` in `namespace Graft.Instrumentation.Wpf` for custom and third-party pickers not covered by built-in reflection patches (compiled only under `GRAFT_TEST`).
+- Match `WpfControlActions` packaging and safety: exclude both types from non-`GRAFT_TEST` builds (`Graft.Instrumentation.Wpf.csproj`), protect `WpfDialogHooks` under `GRAFT001`, and call `WpfDialogHooks.Clear()` automatically from `WpfGraft.ResetForTests()`.
+- Register `WpfDialogHooks` in `src/Graft.Instrumentation.Analyzer/AgentStartRequiresGraftTestAnalyzer.cs`: add `WpfDialogHooksType` (`Graft.Instrumentation.Wpf.WpfDialogHooks`) to `ProtectedApiContext` and guard all 7 public methods (`RegisterOpenFolder`, `RegisterOpenFile`, `RegisterSaveFile`, `TryConsumeOpenFolder`, `TryConsumeOpenFile`, `TryConsumeSaveFile`, `Clear`) alongside `WpfControlActions`.
+- Exact public signatures:
+
+```csharp
+public readonly record struct DialogHookResult(bool Canceled, IReadOnlyList<string> Paths)
+{
+    public string? Path => Paths.Count > 0 ? Paths[0] : null;
+}
+
+public static class WpfDialogHooks
+{
+    public static void RegisterOpenFolder(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult);
+    public static void RegisterOpenFile(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult);
+    public static void RegisterSaveFile(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult);
+    public static bool TryConsumeOpenFolder(out string[] paths, out bool canceled);
+    public static bool TryConsumeOpenFile(out string[] paths, out bool canceled);
+    public static bool TryConsumeSaveFile(out string? path, out bool canceled);
+    public static void Clear();
+}
+```
+
+- Behavior of `WpfDialogHooks`:
+  - `DialogHookResult` delivers empty `Paths` and `Path == null` when `Canceled == true`, and at least one non-empty path when `Canceled == false`.
+  - `targetMethod` must be non-null (throws `ArgumentNullException`). `applyResult` receives the nullable dialog instance (`null` for static factory methods) and `DialogHookResult`, populates instance properties as needed, and returns the stubbed return value (ignored for `void` methods, assigned to Harmony `ref object? __result` otherwise).
+  - `RegisterOpenFolder` and `RegisterOpenFile` consume `DialogArm.OpenFolder` and `DialogArm.OpenFile` via `TryConsumePaths`; `RegisterSaveFile` consumes `DialogArm.SaveFile` via `TryConsume` (wrapped as a single-element `Paths` list).
+  - When no arm is pending, the prefix returns `true` and executes the real dialog untouched. A re-entrancy guard prevents double-consumption across delegating overloads and base calls.
+  - `Clear()` unpatches patches registered via `WpfDialogHooks.Register*` and clears the handler table (built-in Harmony patches stay installed). `WpfGraft.ResetForTests()` calls `WpfDialogHooks.Clear()` automatically.
+
+### Environment variables in scenario launch, options, and MCP (#383)
+
+**API and schema additions**
+
+- Keep `ScenarioDocument.CurrentVersion` at `1` and `ProtocolVersion.Current` at `1`.
+- Add optional `IReadOnlyDictionary<string, string>? Environment { get; init; }` to `LaunchOperation` (JSON `launch.environment`, added to `docs/scenario.schema.json`) and to `ScenarioRunOptions`.
+- Add optional `environment` parameter (`Dictionary<string, string>?` / JSON object) to MCP `graft_launch` and `graft_run_scenario`.
+
+**Validation and merge precedence**
+
+- Reuse `AppProcessLauncher`'s reserved-key list: `GraftEnvironmentNames.Enable` (`GRAFT_ENABLE`), `GraftEnvironmentNames.PipeName` (`GRAFT_PIPE_NAME`), and `GraftEnvironmentNames.ConnectToken` (`GRAFT_CONNECT_TOKEN`), compared with `StringComparer.OrdinalIgnoreCase`.
+- Validate at `ScenarioJson`, `ScenarioRunner`, and MCP `graft_launch` / `graft_run_scenario`:
+  - Reject empty or whitespace-only keys with `GraftErrorCodes.ActionFailed`.
+  - Reject case-insensitive duplicate keys (`StringComparer.OrdinalIgnoreCase`) within a single `launch.environment` JSON object or a single `ScenarioRunOptions.Environment` / MCP `environment` map (`GraftException(GraftErrorCodes.ActionFailed, ...)` / `ArgumentException`).
+  - Reject non-string JSON values (including `null`, numbers, booleans, arrays, and objects) and `null` dictionary values with `GraftErrorCodes.ActionFailed`.
+  - Reject reserved `GRAFT_ENABLE`, `GRAFT_PIPE_NAME`, and `GRAFT_CONNECT_TOKEN` keys case-insensitively with `GraftErrorCodes.ActionFailed` instead of silently dropping them.
+- Merge order in `ScenarioRunner`: start from `LaunchOperation.Environment`, then overlay `ScenarioRunOptions.Environment` using `StringComparer.OrdinalIgnoreCase` (Windows environment semantics) so across layers runtime options win on case-insensitive key collisions. Pass the merged dictionary to `LaunchOptions.Environment`.
+
+**Secret safety**
+
+- Never emit environment variable values in `OperationLog`, `FailureReport`, `ScenarioRunResult`, exception messages, or MCP responses. Validation errors may name the offending key only.
+
+### Follow-up implementation issues
+
+1. [#378](https://github.com/YUKIKEDA/Graft/issues/378): publish `DocsScenarioAnnotationWriter` in `Graft.Docs`, share it from `Graft.McpServer`, and add `Selector` overloads plus `WithPaddingPx` on `SessionScreenshotAnnotator`.
+2. [#379](https://github.com/YUKIKEDA/Graft/issues/379): add optional `description` metadata to scenarios, groups, `GraftSession` steps, `StepTracker`, `OperationTimeline` (`textContent` HTML rendering), and `FailureReport.StepDescription`.
+3. [#380](https://github.com/YUKIKEDA/Graft/issues/380): add `v: 1` `ScenarioRunResult`, `ScenarioRunner.RunWithResultAsync`, `ScenarioRunOptions.ResultOutputPath`, and MCP `graft_run_scenario` `resultPath` and structured output.
+4. [#381](https://github.com/YUKIKEDA/Graft/issues/381): add optional bounded fixed capture `dpi` (`[24.0, 960.0]`) across protocol, agent, Core, Docs, Scenario, and MCP.
+5. [#382](https://github.com/YUKIKEDA/Graft/issues/382): add reflection-based WindowsAPICodePack and WinForms dialog patches plus `WpfDialogHooks` (`GRAFT_TEST` and `GRAFT001`).
+6. [#383](https://github.com/YUKIKEDA/Graft/issues/383): add validated, redacted `environment` support on `LaunchOperation`, `ScenarioRunOptions`, `ScenarioJson`, `ScenarioRunner`, and MCP `graft_launch` / `graft_run_scenario`.

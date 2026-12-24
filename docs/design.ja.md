@@ -584,6 +584,12 @@ GitHub Actions:
 | Q156 | 一時通知の待機（`#117` / W12）は既存の `getTree` ポーリング上に構築する Core 側の合成ヘルパー `ElementQuery.WaitForTransientAsync(TransientWaitOptions? options = null, CancellationToken cancellationToken = default)` とし、新しいワイヤメソッドは増やさない。出現を待って一致した `TreeNode` を捕捉し、既定で消失まで待つ。Scenario JSON（`waitForTransient`）、MCP（`graft_wait_for_transient`）、`docs/graft-core.md` のレシピ、サンプルテストを提供する。12節を参照。 |
 | Q157 | スクリーンショット検証とピクセル差分（`#119` / P03）は、`Graft.Core` に `SkiaSharp` を入れず、展開爆弾・寸法上限付きの `System.IO.Compression.ZLibStream` ベース最小限マネージド PNG コーデックで実装する。`GraftSession` と `ElementQuery` の `ExpectScreenshotAsync` は厳格な既定値（`ChannelTolerance = 0`、`MaxDiffPixelRatio = 0.0`）を取り、許容誤差・上限ピクセル数・`MaskRegions`（`ScreenshotMaskRegion`）・ベースライン更新（`UpdateBaseline` / 大文字小文字非区別の `GRAFT_UPDATE_SNAPSHOTS`）に対応する。不一致時は `<baselineFileNameWithoutExt>.actual.png` と `<baselineFileNameWithoutExt>.diff.png` を出力し、`GraftException`（`GraftErrorCodes.ExpectFailed`、`"expect.failed"`）を投げる。Scenario JSON（`expectScreenshot`、`McpPathPolicy.CanonicalizeScenario` で正規化）と MCP（`graft_expect_screenshot`、`McpPathPolicy` で検証）に公開する。12節を参照。 |
 | Q158 | WebView2 の CDP 対応（`#93`）は、`Graft.Instrumentation.Wpf` に新規 NuGet 依存を増やさず（TCP の `--remote-debugging-port` リスナーも開かず）リフレクションで `Microsoft.Web.WebView2.Wpf.WebView2` を検出し、内部の `IWebView2CdpBridge` 経由で呼び出す（一般的な `HwndHost` は引き続き対象外）。`AgentPipeServer`（`AgentPipeDispatch.cs` / `HandleConnectionAsync`）は `IUiTreeProvider`、`IElementInvoker`、`IElementValueSetter` の既定実装付き非同期メソッドを待機し、UI ディスパッチャを詰まらせない。合流した DOM の `TreeNode` はエージェント内ローカルな合成 `int` `RuntimeId` テーブルを用い（`TreeNode.RuntimeId` の `int` 型、Q144 の公開セレクタ送信、`ProtocolVersion.Current == 1` を維持）、`<input type="password">` の値を省略し、CSS 座標をウィンドウ相対 DIP へ変換し、`Runtime.callFunctionOn` の JSON 引数経由で安全に `invoke` / `setValue` を実行し、`CoreWebView2` が null や CDP エラーのときは安全に縮退する。12節を参照。 |
+| Q159 | `Graft.Docs` に公開の `DocsScenarioAnnotationWriter` を設け（`Graft.Docs` と `Graft.Core` の `SkiaSharp` 依存ゼロを維持）、`Graft.McpServer` 側（`McpScenarioAnnotationWriter`、`McpScreenshotAnnotationHelper`）の重複を排して共有する。`SessionScreenshotAnnotator` には `Selector` 版オーバーロード（`Highlight`、`Callout`、`NumberedStep`、`Arrow`、`Redact`）と `WithPaddingPx(int? paddingPx)` を追加し、`ScenarioRunner.BuildScreenshotCaptureOptions` と同じセレクタキー重複排除を使う。Issue #378。13節を参照。 |
+| Q160 | `ScenarioDocument`、`ScenarioOperation`（`GroupOperation` と全リーフ操作が継承する init 専用プロパティ）、`docs/scenario.schema.json`（`v` は `1` のまま）に任意の `description` メタデータを追加する。`GraftSession.BeginStep(string name, string? description)` / `StepAsync(string name, string? description, Func<Task> action)` を追加し、`StepTracker` に `Description` を保持し、`OperationTimeline`（`timeline.json` および `textContent` で安全に描画する HTML ビューア）と `FailureReport.StepDescription`（`stepDescription`、null 時は省略）へ反映する。`stepPath` は名前配列のまま変えない。Issue #379。13節を参照。 |
+| Q161 | バージョン付き（`v: 1`）の構造化シナリオ結果型（`ScenarioRunResult`、`ScenarioStepResult`、`ScenarioStepArtifacts`、`ScenarioRunError`、`ScenarioRunResultJson`）を追加する。`GroupOperation` は入れ子の `steps[]` を持つ自身の `ScenarioStepResult` を出力し、`totalSteps`・`passedSteps`・`failedSteps` はリーフ操作だけを数える。`ScenarioRunner.RunAsync` は引き続き `Task` を返し、新設の `ScenarioRunner.RunWithResultAsync(...)` は `GraftException` を結果へ捕捉する（`OperationCanceledException` と `ArgumentNullException` は再送出）。`ScenarioRunResult.ThrowIfFailed()` も提供する。`ScenarioRunOptions.ResultOutputPath` は両エントリポイントの `finally` で JSON を書き出す（`RunAsync` は元の失敗を覆い隠さず、`RunWithResultAsync` は書込失敗時に `GraftException(GraftErrorCodes.ActionFailed, ...)` を投げる）。MCP の `graft_run_scenario` は任意の `resultPath`（`McpPathPolicy.EnsureAllowed` で検証）を受け取り、`name` と `operations` を保ったまま構造化ペイロードを返す。未マスクの機密値や環境変数の値は一切出力しない。Issue #380。13節を参照。 |
+| Q162 | 任意の固定キャプチャ `dpi`（`double?`、有限値、`[24.0, 960.0]`）を `ScreenshotParams`（`ProtocolVersion.Current` は `1` のまま）、`ScreenshotOptions`（`#if GRAFT_TEST`）、`ScreenshotCaptureOptions`、`ScreenshotExpectOptions`（`CaptureOptions` 経由）、`SessionScreenshotAnnotator.WithDpi`、`ScreenshotOperation`、`ExpectScreenshotOperation`、`docs/scenario.schema.json`、MCP の `graft_screenshot` / `graft_expect_screenshot` に追加する。非有限値または範囲外の不正な値は層ごとに拒否する（ワイヤは `GraftErrorCodes.SelectorInvalid` / `"selector.invalid"`、`WpfScreenshotProvider` への直接呼び出しは `GraftErrorCodes.ActionFailed` / `"action.failed"`、Core / Docs は `ArgumentOutOfRangeException`、シナリオ / MCP は `action.failed`）。`WpfScreenshotProvider` は 1 回の UI ディスパッチャフレーム内で `RenderVisual`、要素クリップと `paddingPx`、`Composite`、`ApplyBackground`、原子的 `targets`→`bounds` 対応、`ScreenshotResult.DpiX`/`DpiY` のすべてに同じ実効 DPI を適用し、`MaxBitmapDimensionPx = 16_384` と `MaxBitmapBufferBytes = 256 MiB` を守る。`dpi` 省略時は `VisualTreeHelper.GetDpi` を維持する。Issue #381。13節を参照。 |
+| Q163 | `Graft.Instrumentation.Wpf` に依存追加なしのリフレクションベース Harmony パッチ（新規 NuGet 依存なし、`WpfGraft` の `Gate` ロック外での `AppDomain.CurrentDomain.AssemblyLoad` 遅延購読、メソッド単位のべき等パッチ、オーバーロード間の二重消費防止）を追加し、`Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialog`（`IsFolderPicker`/`Multiselect` を含む `CommonOpenFileDialog` と `CommonSaveFileDialog`）および `System.Windows.Forms.FolderBrowserDialog` / `OpenFileDialog` / `SaveFileDialog`（`CommonDialog.RunDialog` 経由）を既存 `DialogArm` へ接続する。カスタムピッカー向けに公開の `DialogHookResult` と `WpfDialogHooks`（`GRAFT_TEST` ビルド限定、`WpfControlActions` と同様に全 7 公開メソッドを `GRAFT001` で保護、`Clear()` は `Register*` で登録したパッチを外してハンドラ表を消去、`WpfGraft.ResetForTests()` から自動呼び出し）を追加する。`ProtocolVersion.Current` は `1` のまま。Issue #382。13節を参照。 |
+| Q164 | 任意の `environment`（`IReadOnlyDictionary<string, string>?`）を `LaunchOperation`、`ScenarioRunOptions`、`docs/scenario.schema.json`（`launch.environment`、`v` は `1` のまま）、`ScenarioJson`、`ScenarioRunner`（`LaunchOperation.Environment` を基準に、Windows 慣行の大文字小文字非区別で `ScenarioRunOptions.Environment` を上書きマージ）、MCP の `graft_launch` / `graft_run_scenario` に追加する。空または空白のみのキー、非文字列値、単一マップ内の大文字小文字非区別な重複キー、予約キー `GRAFT_ENABLE` / `GRAFT_PIPE_NAME` / `GRAFT_CONNECT_TOKEN` は拒否する。環境変数の値は `OperationLog`、`FailureReport`、`ScenarioRunResult`、MCP 応答へ一切出力しない。Issue #383。13節を参照。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 
@@ -886,3 +892,205 @@ JSON のツール結果には `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、`
 2. [#117](https://github.com/YUKIKEDA/Graft/issues/117): 一時通知待機（`WaitForTransientAsync`、Scenario `waitForTransient`、MCP `graft_wait_for_transient`、ドキュメントレシピ、サンプルテスト）の実装。
 3. [#119](https://github.com/YUKIKEDA/Graft/issues/119): マネージド PNG コーデックとスクリーンショットピクセル差分（`ExpectScreenshotAsync`、Scenario `expectScreenshot`、MCP `graft_expect_screenshot`）の実装。
 4. [#93](https://github.com/YUKIKEDA/Graft/issues/93): リフレクションベースの WebView2 CDP サブツリー合流と基本操作（`invoke` / `setValue`）、およびモック CDP 単体テストの実装。
+
+## 13. 使いやすさ・決定論・拡張性の契約（docs ライター、ステップ説明、シナリオ実行結果、固定 DPI、ダイアログフック、環境変数）
+
+本節では、後続の 6 つの機能について公開 API、JSON スキーマ、ワイヤ契約、セキュリティ要件、失敗時の挙動を定める。対象は共有 docs 注釈ライターとセレクタオーバーロード（#378）、任意の description メタデータ（#379）、構造化シナリオ実行結果（#380）、固定キャプチャ DPI（#381）、サードパーティ製ダイアログ差し替え（#382）、起動時環境変数（#383）である。
+
+### 公開シナリオ注釈ライターと annotator セレクタ（#378）
+
+**`Graft.Docs` の共有ライター**
+
+- `Graft.Docs` に `IScenarioAnnotationWriter` を実装する公開型 `DocsScenarioAnnotationWriter` を追加する。
+- `Graft.Docs` と `Graft.Core` の `SkiaSharp` 依存ゼロを維持する。`format: "bakedPng"` 向けに任意のレンダラーを受け取れるよう、コンストラクタ `public DocsScenarioAnnotationWriter(IAnnotationRenderer? annotationRenderer = null)` を公開する。
+- `Graft.McpServer`（`GraftRunScenarioTool` および `GraftAtomicTools.Screenshot`）は注釈のコンパイル、ターゲット ID 解決、SVG・サイドカー・baked PNG の書き出しを `Graft.Docs` へ委譲し、`McpScenarioAnnotationWriter` と `McpScreenshotAnnotationHelper` に重複実装を持たせない。
+
+**ターゲット解決と検証**
+
+- ターゲット ID の解決には `ScenarioRunner.BuildScreenshotCaptureOptions` と同じセレクタキー重複排除（`$"{query.AutomationId}\0{query.Name}\0{query.ControlType}\0{query.NearAutomationId}\0{query.Nth}"`）を使う。一意な `AutomationId` があればそれを用い、省略時や衝突時は `target-<index>` 形式の衝突しないフォールバック ID を割り当てる。
+- 次の場合は `GraftErrorCodes.ActionFailed` を持つ `GraftException` を投げる。
+  - `format` が `"png"` で `annotations` が空でない。
+  - `format` が `"bakedPng"` なのに `IAnnotationRenderer` が未登録である。
+  - 注釈エントリの必須フィールド（`type`、`callout` の `label`、`badge` の正整数 `step`、`arrow` の始点・終点セレクタ）が欠けている、または未対応の `type` / `placement` / `mode` が指定された。
+- `path` と `sidecarPath` に対する `McpPathPolicy.EnsureAllowed` 検証は引き続き `Graft.McpServer` 側で行う。
+
+**`SessionScreenshotAnnotator` の追加 API**
+
+- 既存の `string automationId` オーバーロードを残したまま、`Highlight`、`Callout`、`NumberedStep`、`Arrow`、`Redact` に `Selector` 版オーバーロードを追加する。
+- `selector.HasFilter`（`Selector.Has`/`HasText`、`[JsonIgnore]` のためワイヤ転送不可）および空セレクタは `ArgumentException` で拒否する。有効なワイヤセレクタは `ScenarioRunner.BuildScreenshotCaptureOptions` と同じセレクタキー重複排除ヘルパーを共有し、同一セレクタを単一のターゲット ID に統合し、`AutomationId` を持たない別セレクタ同士を衝突させない。
+- `PaddingPx` を `ScreenshotCaptureOptions` へ渡す `WithPaddingPx(int? paddingPx)` を追加する。負値では `ArgumentOutOfRangeException` を投げる。
+
+### シナリオ・グループ・ステップの任意 description メタデータ（#379）
+
+**シナリオモデルとスキーマ**
+
+- `ScenarioDocument.CurrentVersion` は `1` のままとする。
+- `ScenarioDocument` に任意の `string? Description { get; init; }` を追加し、`ScenarioOperation` にも init 専用プロパティとして追加する。これにより位置引数レコードのコンストラクタ互換を壊さず、`GroupOperation` と全リーフ操作へ継承させる。
+- `McpPathPolicy.CanonicalizeScenario` が `ScenarioDocument` を複製するとき、および `CanonicalizeOperations` が `with` で操作を複製するときも `Description` を保持する。
+- `docs/scenario.schema.json` を更新し、ルート文書と `group` を含む全ステップオブジェクトで任意の `description` を許可する。
+- `ScenarioJson` の検証ルール: JSON オブジェクトに `description` プロパティが含まれる場合、その値は空でも空白のみでもない文字列でなければならない。`null`、非文字列、`""`、空白のみは拒否する。
+
+**Core のステップ追跡と診断**
+
+- 既存の `GraftSession.BeginStep(string name)` と `GraftSession.StepAsync(string name, Func<Task> action)` は変更せず残す。
+- `GraftSession.BeginStep(string name, string? description)` と `GraftSession.StepAsync(string name, string? description, Func<Task> action)` を追加する。`description` が非 null の場合、空文字や空白のみは拒否する。
+- `ScenarioRunner` は `GroupOperation` の実行時に `group.Description` を `session.StepAsync` へ渡す。
+- `StepTracker.StepRecord` と `StepTracker.TimelineStepSnapshot` に `Description` を持たせる。`OperationTimeline.CreateJsonOptions()` は `DefaultIgnoreCondition = WhenWritingNull` を設定しないため、`StepTracker.TimelineStepSnapshot.Description` には `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` を付与する。
+- `OperationTimeline`:
+  - `timeline.json` の各 `steps[]` 要素へ、非 null の `description` を出力する。
+  - 単一ファイル HTML ビューアでは `description` を `textContent` で描画し（`innerHTML` は使わない）、任意の文字列による HTML・スクリプト注入を防ぐ。
+- `FailureReport`:
+  - `StepDescription`（`[JsonPropertyName("stepDescription")]`、`[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]`）を追加する。
+  - `stepPath` の各要素は従来どおり外側から内側へのステップ名のみの文字列配列とする。
+  - `stepDescription` には最内側のアクティブステップの `description` だけを入れる。外側ステップに説明があっても最内側ステップにない場合は null のままとする。
+  - `GraftAtomicTools.ScrubReport`（`src/Graft.McpServer/Tools/GraftAtomicTools.cs`）が `FailureReport` を再構築する際は、`StepPath` と `StepDescription` の双方を保持する。
+
+### 構造化シナリオ実行結果と JSON 出力（#380）
+
+**結果スキーマ（`v: 1`）**
+
+`Graft.Core.Scenario` に不変の結果型を追加する。
+
+- `ScenarioRunResult`: `v`（`1`）、`name`（`string?`）、`description`（`string?`）、`status`（`"passed"` または `"failed"`）、`startedAt`（`DateTimeOffset`）、`finishedAt`（`DateTimeOffset`）、`durationMs`（`double`）、`totalSteps`（`int`）、`passedSteps`（`int`）、`failedSteps`（`int`）、`steps`（`IReadOnlyList<ScenarioStepResult>`）、`error`（`ScenarioRunError?`）。`totalSteps`・`passedSteps`・`failedSteps` はリーフ（`group` 以外）操作だけを数える。
+- `ScenarioStepResult`: `action`（`string`）、`name`（`string?`）、`description`（`string?`）、`groupPath`（`IReadOnlyList<string>?`、外側から内側への所属グループ名）、`status`（`"passed"` または `"failed"`）、`durationMs`（`double`）、`steps`（`IReadOnlyList<ScenarioStepResult>?`、null 時は省略）、`artifacts`（`ScenarioStepArtifacts?`）、`error`（`ScenarioRunError?`）。`GroupOperation` は自身の `ScenarioStepResult` エントリ（`action: "group"`、`name`、任意の `description`、`status`、`durationMs`、入れ子の `steps[]`）を出力する。
+- `ScenarioStepArtifacts`: 任意の出力パス（`screenshotPath`、`sidecarPath`、`baselinePath`、`actualPath`、`diffPath`）。null の項目は省略する。
+- `ScenarioRunError`: `code`（`string`）、`message`（`string`）、任意の `report`（`FailureReport?`）。
+- `ScenarioRunResultJson`: `v: 1`・camelCase・null 省略で決定論的にシリアライズする `System.Text.Json` ヘルパー。
+- `ScenarioRunResult.ThrowIfFailed()`: `status` が `"failed"` のとき、記録された `code`・`message`・`report` を持つ `GraftException` を投げる。
+
+**ランナーのエントリポイントと出力ファイル**
+
+- `ScenarioRunner.RunAsync(ScenarioDocument, ScenarioRunOptions?, CancellationToken)` は引き続き `Task` を返し、失敗時に `GraftException` を投げる。
+- `ScenarioRunner.RunWithResultAsync(ScenarioDocument, ScenarioRunOptions?, CancellationToken)` を追加し、`Task<ScenarioRunResult>` を返す。
+  - 検証・起動・ステップ実行の `GraftException` を捕捉し、`status: "failed"` と `error` を備えた `ScenarioRunResult` として返す。
+  - `OperationCanceledException` および `ArgumentNullException` などの引数検証例外は握りつぶさない。
+- `ScenarioRunOptions` に `string? ResultOutputPath { get; init; }` を追加する。
+  - `RunAsync` と `RunWithResultAsync` のどちらでも `finally` ブロック内で `v: 1` JSON を書き出す。親ディレクトリがなければ作成する。
+  - ステップが失敗した場合でもファイルを書き出す。`RunAsync` では、シナリオが成功した後の書込失敗では `GraftException(GraftErrorCodes.ActionFailed, ...)` を投げ、シナリオが失敗していた場合はベストエフォート（元の例外を覆い隠さない）とする。`RunWithResultAsync` では、壊れた出力先を黙って見逃さないよう、`ResultOutputPath` の書込失敗で `InnerException` 付きの `GraftException(GraftErrorCodes.ActionFailed, ...)` を投げる。
+
+**MCP `graft_run_scenario`**
+
+- 任意の `resultPath` パラメータを追加し、`McpPathPolicy.EnsureAllowed(resultPath, "resultPath")` で検証する。
+- `ScenarioRunner.RunWithResultAsync` で実行し、`resultPath` 指定時は `ResultOutputPath` を渡す。
+- 成功時は既存のトップレベル `name` と `operations`（トップレベル操作数）を保ったまま、構造化 `v: 1` 結果ペイロードを返す。
+- 失敗時は `IsError = true` を維持し、`code`、`message`、任意の `report` に加えて構造化結果フィールドを含め、完了済みステップや成果物を参照できるようにする。
+
+**機密情報の保護**
+
+- 未マスクの機密値（`PasswordBox` 文字列、`redact: true` の貼り付け値）や `launch.environment` の値は、`ScenarioRunResult`、出力 JSON、MCP 応答のいずれにも一切含めない。
+
+### キャプチャ DPI の固定指定（#381）
+
+**契約と検証**
+
+- `ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` はどちらも `1` のままとする。
+- 次の各箇所へ任意の `dpi`（`double?`）を追加する。
+  - ワイヤ: `ScreenshotParams.Dpi`（`[JsonPropertyName("dpi")]`、null 時は省略）。
+  - エージェント: `ScreenshotOptions.Dpi`（`#if GRAFT_TEST`）。
+  - Core: `ScreenshotCaptureOptions.Dpi`。`ScreenshotExpectOptions` は `CaptureOptions` 経由で利用する。
+  - Docs: `SessionScreenshotAnnotator.WithDpi(double? dpi)`。
+  - シナリオ: `ScreenshotOperation.Dpi`、`ExpectScreenshotOperation.Dpi`、`docs/scenario.schema.json`。
+  - MCP: `graft_screenshot`、`graft_expect_screenshot`。
+- 検証: 指定時の `dpi` は有限値（`double.IsFinite`）かつ `[24.0, 960.0]` の範囲内でなければならない。`NaN`、`Infinity`、`24.0` 未満、`960.0` 超の不正な値は層ごとに次の例外・エラーコードで拒否する。
+  - ワイヤ（`RequestParamsReader.ReadScreenshotOptions` / `JsonMessageCodec` / `AgentPipeDispatch`）: 不正な `params.dpi` は既存の `paddingPx` や `background` 検証と同様に `InvalidParamsException` を投げ、`GraftErrorCodes.SelectorInvalid`（`"selector.invalid"`）へ写像する。`WpfScreenshotProvider` へ不正な `Dpi` を直接渡したときは `ElementActionException(GraftErrorCodes.ActionFailed, ...)` を投げる。
+  - Core（`AgentConnection.ValidateScreenshotCaptureOptions` および `ScreenshotExpectEvaluator`）: 不正な `Dpi` は `PaddingPx` と同様に `ArgumentOutOfRangeException` を投げる。
+  - Docs（`SessionScreenshotAnnotator.WithDpi(double? dpi)`）: 不正な非 null の `dpi` は `WithPaddingPx` と同様に `ArgumentOutOfRangeException` を投げる。
+  - シナリオ JSON（`ScenarioJson`）および MCP（`graft_screenshot` / `graft_expect_screenshot`）: 不正な `dpi` は `GraftException(GraftErrorCodes.ActionFailed, ...)` を投げるか、`ToolResults.Error(GraftErrorCodes.ActionFailed, ...)` を返す。
+
+**単一フレーム描画セマンティクス**
+
+- `dpi` 省略時（`null`）は `VisualTreeHelper.GetDpi(visual)` を維持する。
+- `dpi` 指定時は `scale = effectiveDpi / 96.0`（WPF の 1 DIP は 1/96 インチ）を用い、X 軸・Y 軸の双方へ `effectiveDpi` を適用する。
+- `WpfScreenshotProvider` は 1 回の UI ディスパッチャフレーム内で、次の処理すべてに同じ実効 DPI を使う。
+  1. `RenderVisual`
+  2. 要素クリップと `paddingPx` の計算
+  3. `Composite` の多層合成（全レイヤーを共通の実効 DPI 座標空間へ変換してから外接矩形と `RenderTargetBitmap` を求める）
+  4. `ApplyBackground`
+  5. 原子的 `targets` から `bounds` への写像
+  6. `ScreenshotResult.DpiX` と `ScreenshotResult.DpiY`
+- 出力の `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、`bounds` はエンコード済み PNG の実ピクセルと `<= 1 px` の誤差で一致させる。
+- `ExpectScreenshotAsync` は `CaptureOptions.Dpi` 指定時に、その実効 DPI のキャプチャ結果同士を比較する。
+- 既存の安全上限 `MaxBitmapDimensionPx = 16_384` と `MaxBitmapBufferBytes = 256L * 1024 * 1024`（256 MiB）は実効 DPI 後の寸法に対して適用する。
+
+### サードパーティ製フォルダ・ファイルダイアログの差し替え（#382）
+
+**依存追加なしのリフレクションパッチ**
+
+- `ProtocolVersion.Current` は `1` のままとし、既存の `DialogArm.OpenFile`、`DialogArm.SaveFile`、`DialogArm.OpenFolder` を再利用する（新規ワイヤメソッドは追加しない）。
+- `Graft.Instrumentation.Wpf` に新規 NuGet 依存を増やさない（既存のプライベート `Lib.Harmony` 依存を再利用する）。
+- 任意のダイアログ型はリフレクションのみで解決してパッチする。
+  - `Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialog`（`IsFolderPicker` 時は `DialogArm.OpenFolder`、`Multiselect` を含むファイルモード時は `DialogArm.OpenFile` へ接続する `CommonOpenFileDialog`、および `DialogArm.SaveFile` へ接続する `CommonSaveFileDialog`）。
+  - `System.Windows.Forms.CommonDialog.RunDialog(IntPtr)`（および具象オーバーライドがある場合）を経由した `System.Windows.Forms.FolderBrowserDialog`、`System.Windows.Forms.OpenFileDialog`、`System.Windows.Forms.SaveFileDialog` を、それぞれ `DialogArm.OpenFolder`、`DialogArm.OpenFile`、`DialogArm.SaveFile` へ接続する。
+- パッチ前に対象型とメンバーシグネチャを検証する。任意アセンブリが未ロードである場合や、互換性のないバージョンの場合でも `WpfGraft.Use()` を失敗させない。
+- アーム未設定の呼び出しは従来どおり実ダイアログへ素通りさせる。
+
+**遅延ロードとべき等性**
+
+- `WpfGraft.Use()` 時点で既にロード済みのアセンブリにパッチを当て、後からロードされるアセンブリ向けに `AppDomain.CurrentDomain.AssemblyLoad` を 1 回だけ購読する。
+- 動的アセンブリ（`assembly.IsDynamic`）は検査対象から除外する。
+- 再入デッドロックを避ける。CLR のアセンブリロードコールバックとのロック順序デッドロックを防ぐため、`WpfGraft.Use()` は Harmony パッチ適用と `AppDomain.CurrentDomain.AssemblyLoad` 購読を `lock (Gate)` の外で呼ぶ（べき等性は各パッチャ固有のロックに委ねる）。`AssemblyLoad` ハンドラ内では新規アセンブリロードを誘発しない。
+- 解決済みの各 `MethodBase` に対するパッチ適用は最大 1 回とする（`HarmonyPatchOnce` または `MethodBase` 単位の登録表でべき等性を保つ）。
+- 継承関係やオーバーロード間の二重消費を防ぐ。派生ダイアログが基底 `RunDialog` を呼ぶケースに備え、スレッド単位の再入ガードで 1 個のアーム結果が 2 回消費されないようにする。
+
+**公開 `WpfDialogHooks` 拡張 API**
+
+- 組み込みのリフレクションパッチ対象外のカスタム／サードパーティ製ピッカー向けに、`namespace Graft.Instrumentation.Wpf` へ `DialogHookResult` と `WpfDialogHooks` を追加する（`GRAFT_TEST` ビルド限定）。
+- パッケージングと保護方針を `WpfControlActions` と揃える。両型を非 `GRAFT_TEST` ビルドから除外し（`Graft.Instrumentation.Wpf.csproj`）、`WpfDialogHooks` を `GRAFT001` で保護し、`WpfGraft.ResetForTests()` から `WpfDialogHooks.Clear()` を自動で呼ぶ。
+- `src/Graft.Instrumentation.Analyzer/AgentStartRequiresGraftTestAnalyzer.cs` に `WpfDialogHooks` を登録する。`ProtectedApiContext` に `WpfDialogHooksType`（`Graft.Instrumentation.Wpf.WpfDialogHooks`）を追加し、`WpfControlActions` と並べて全 7 公開メソッド（`RegisterOpenFolder`、`RegisterOpenFile`、`RegisterSaveFile`、`TryConsumeOpenFolder`、`TryConsumeOpenFile`、`TryConsumeSaveFile`、`Clear`）を保護対象にする。
+- 公開シグネチャは次のとおり。
+
+```csharp
+public readonly record struct DialogHookResult(bool Canceled, IReadOnlyList<string> Paths)
+{
+    public string? Path => Paths.Count > 0 ? Paths[0] : null;
+}
+
+public static class WpfDialogHooks
+{
+    public static void RegisterOpenFolder(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult);
+    public static void RegisterOpenFile(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult);
+    public static void RegisterSaveFile(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult);
+    public static bool TryConsumeOpenFolder(out string[] paths, out bool canceled);
+    public static bool TryConsumeOpenFile(out string[] paths, out bool canceled);
+    public static bool TryConsumeSaveFile(out string? path, out bool canceled);
+    public static void Clear();
+}
+```
+
+- `WpfDialogHooks` の動作仕様:
+  - `DialogHookResult` は `Canceled == true` のとき空の `Paths` と `Path == null` を、`Canceled == false` のとき 1 件以上の非空パスを返す。
+  - `targetMethod` は非 null（null 時は `ArgumentNullException`）。`applyResult` は null 許容のダイアログインスタンス（静的ファクトリメソッドの場合は `null`）と `DialogHookResult` を受け取り、必要に応じてプロパティを設定し、差し替える戻り値を返す（`void` メソッドでは無視し、それ以外では Harmony の `ref object? __result` に代入する）。
+  - `RegisterOpenFolder` と `RegisterOpenFile` は `TryConsumePaths` で `DialogArm.OpenFolder` / `DialogArm.OpenFile` を消費し、`RegisterSaveFile` は `TryConsume` で `DialogArm.SaveFile` を消費して単一要素の `Paths` に包む。
+  - アーム未設定時のプレフィックスは `true` を返し、実ダイアログを変更せず実行する。委譲オーバーロードや基底呼び出しをまたぐ二重消費は再入ガードで防ぐ。
+  - `Clear()` は `WpfDialogHooks.Register*` で登録したパッチを外し、ハンドラ表を消去する（組み込みの Harmony パッチはそのまま残す）。`WpfGraft.ResetForTests()` から自動で呼ばれる。
+
+### シナリオ起動・実行オプション・MCP の環境変数（#383）
+
+**API とスキーマの追加**
+
+- `ScenarioDocument.CurrentVersion` と `ProtocolVersion.Current` はどちらも `1` のままとする。
+- `LaunchOperation`（JSON の `launch.environment`、`docs/scenario.schema.json` に追加）と `ScenarioRunOptions` に任意の `IReadOnlyDictionary<string, string>? Environment { get; init; }` を追加する。
+- MCP の `graft_launch` と `graft_run_scenario` に任意の `environment` パラメータ（`Dictionary<string, string>?` / JSON オブジェクト）を追加する。
+
+**検証とマージ優先順**
+
+- `AppProcessLauncher` の予約キー一覧を再利用する。対象は `GraftEnvironmentNames.Enable`（`GRAFT_ENABLE`）、`GraftEnvironmentNames.PipeName`（`GRAFT_PIPE_NAME`）、`GraftEnvironmentNames.ConnectToken`（`GRAFT_CONNECT_TOKEN`）で、`StringComparer.OrdinalIgnoreCase` で比較する。
+- `ScenarioJson`、`ScenarioRunner`、MCP の `graft_launch` / `graft_run_scenario` の各境界で次を検証する。
+  - 空文字または空白のみのキーは `GraftErrorCodes.ActionFailed` で拒否する。
+  - 単一の `launch.environment` JSON オブジェクト、または単一の `ScenarioRunOptions.Environment` / MCP `environment` マップ内で大文字小文字非区別（`StringComparer.OrdinalIgnoreCase`）の重複キーがある場合は拒否する（`GraftException(GraftErrorCodes.ActionFailed, ...)` または `ArgumentException`）。
+  - 非文字列の JSON 値（`null`、数値、真偽値、配列、オブジェクト）および辞書内の `null` 値は `GraftErrorCodes.ActionFailed` で拒否する。
+  - 予約キー `GRAFT_ENABLE`、`GRAFT_PIPE_NAME`、`GRAFT_CONNECT_TOKEN` は黙って無視せず、大文字小文字非区別で `GraftErrorCodes.ActionFailed` として拒否する。
+- `ScenarioRunner` のマージ順: `LaunchOperation.Environment` を基準に、`ScenarioRunOptions.Environment` を `StringComparer.OrdinalIgnoreCase`（Windows の環境変数仕様）で上書きマージし、層をまたぐ大文字小文字の違いでは実行時オプション側を優先する。結果を `LaunchOptions.Environment` へ渡す。
+
+**機密情報の保護**
+
+- 環境変数の値は `OperationLog`、`FailureReport`、`ScenarioRunResult`、例外メッセージ、MCP 応答のいずれにも一切出力しない。検証エラーメッセージには問題のあるキー名のみを含めてよい。
+
+### 後続の実装 Issue
+
+1. [#378](https://github.com/YUKIKEDA/Graft/issues/378): `Graft.Docs` への `DocsScenarioAnnotationWriter` 公開、`Graft.McpServer` からの共有、`SessionScreenshotAnnotator` への `Selector` オーバーロードと `WithPaddingPx` の追加。
+2. [#379](https://github.com/YUKIKEDA/Graft/issues/379): シナリオ・グループ・`GraftSession` ステップ・`StepTracker`・`OperationTimeline`（`textContent` HTML 描画）・`FailureReport.StepDescription` への任意 `description` 追加。
+3. [#380](https://github.com/YUKIKEDA/Graft/issues/380): `v: 1` `ScenarioRunResult`、`ScenarioRunner.RunWithResultAsync`、`ScenarioRunOptions.ResultOutputPath`、MCP `graft_run_scenario` の `resultPath` と構造化出力の追加。
+4. [#381](https://github.com/YUKIKEDA/Graft/issues/381): プロトコル・エージェント・Core・Docs・シナリオ・MCP 横断での範囲付き固定キャプチャ `dpi`（`[24.0, 960.0]`）の追加。
+5. [#382](https://github.com/YUKIKEDA/Graft/issues/382): リフレクションベースの WindowsAPICodePack / WinForms ダイアログパッチと `WpfDialogHooks`（`GRAFT_TEST`・`GRAFT001`）の追加。
+6. [#383](https://github.com/YUKIKEDA/Graft/issues/383): `LaunchOperation`・`ScenarioRunOptions`・`ScenarioJson`・`ScenarioRunner`・MCP `graft_launch` / `graft_run_scenario` への検証・マスク済み `environment` 対応の追加。
