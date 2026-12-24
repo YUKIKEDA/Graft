@@ -80,6 +80,9 @@ public static class FailureSteps
     /// <summary>screenshot action failed.</summary>
     public const string Screenshot = ProtocolMethods.Screenshot;
 
+    /// <summary>expectScreenshot comparison failed.</summary>
+    public const string ExpectScreenshot = "expectScreenshot";
+
     /// <summary>scrollIntoView action failed.</summary>
     public const string ScrollIntoView = ProtocolMethods.ScrollIntoView;
 

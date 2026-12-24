@@ -440,4 +440,119 @@ public sealed partial class GraftAtomicTools
             },
             cancellationToken
         );
+
+    /// <summary>
+    /// Captures a window or element screenshot and compares it against a baseline PNG inside the allowed roots.
+    /// </summary>
+    /// <param name="baselinePath">Path to the baseline PNG file inside the allowed roots.</param>
+    /// <param name="automationId">Optional element to clip; full target window when omitted.</param>
+    /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="channelTolerance">Maximum allowed per-channel absolute difference (<c>0</c>–<c>255</c>, default <c>0</c>).</param>
+    /// <param name="maxDiffPixelRatio">Optional maximum allowed ratio of mismatched pixels (<c>0.0</c>–<c>1.0</c>).</param>
+    /// <param name="maxDiffPixels">Optional maximum allowed mismatched pixel count (&gt;= 0).</param>
+    /// <param name="maskRegions">Optional pixel-space rectangles excluded from comparison.</param>
+    /// <param name="updateBaseline">When <see langword="true"/>, creates or overwrites <paramref name="baselinePath"/> inside the allowed roots.</param>
+    /// <param name="diffOutputDir">Optional directory inside the allowed roots for mismatch artifacts.</param>
+    /// <param name="paddingPx">Optional non-negative pixel padding around an element clip.</param>
+    /// <param name="background">Optional background mode (<c>transparent</c>, <c>theme</c>, or <c>white</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result with comparison metrics and paths.</returns>
+    [McpServerTool(Name = "graft_expect_screenshot")]
+    [Description(
+        "Capture the current target window (or an element when automationId or target is set) and compare it pixel-by-pixel against a baseline PNG. "
+            + "baselinePath and diffOutputDir must be inside the allowed roots."
+    )]
+    public partial Task<CallToolResult> ExpectScreenshot(
+        [Description("Path to the baseline PNG file inside the allowed roots.")] string baselinePath,
+        [Description("Target automation id. Omit when target is set.")] string? automationId = null,
+        [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("Maximum allowed per-channel absolute difference (0-255, default 0).")] int channelTolerance = 0,
+        [Description("Optional maximum allowed ratio of mismatched pixels (0.0-1.0).")] double? maxDiffPixelRatio = null,
+        [Description("Optional maximum allowed count of mismatched pixels (>= 0).")] int? maxDiffPixels = null,
+        [Description("Optional pixel-space rectangles excluded from comparison ({x, y, width, height}).")] ScreenshotMaskRegion[]? maskRegions = null,
+        [Description("When true, creates or overwrites baselinePath inside the allowed roots.")] bool updateBaseline = false,
+        [Description("Optional directory inside the allowed roots for .actual.png and .diff.png mismatch artifacts.")] string? diffOutputDir = null,
+        [Description("Optional non-negative padding in pixels around an element clip.")] int? paddingPx = null,
+        [Description("Optional background mode: transparent, theme, or white.")] string? background = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var resolvedBaseline = McpPathPolicy.EnsureAllowed(baselinePath, "baselinePath");
+                var resolvedDiffDir = string.IsNullOrWhiteSpace(diffOutputDir) ? null : McpPathPolicy.EnsureAllowed(diffOutputDir, "diffOutputDir");
+
+                string? normalizedBackground = null;
+                if (background is not null)
+                {
+                    if (
+                        !Graft.Protocol.Messages.ScreenshotBackground.TryNormalize(background, out normalizedBackground)
+                        || normalizedBackground is null
+                    )
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, "background must be 'transparent', 'theme', or 'white'.");
+                    }
+                }
+
+                var captureOptions =
+                    paddingPx is not null || normalizedBackground is not null
+                        ? new ScreenshotCaptureOptions { PaddingPx = paddingPx, Background = normalizedBackground }
+                        : null;
+
+                var expectOptions = maxDiffPixelRatio is { } ratio
+                    ? new ScreenshotExpectOptions
+                    {
+                        ChannelTolerance = channelTolerance,
+                        MaxDiffPixelRatio = ratio,
+                        MaxDiffPixels = maxDiffPixels,
+                        MaskRegions = maskRegions,
+                        UpdateBaseline = updateBaseline,
+                        DiffOutputDirectory = resolvedDiffDir,
+                        CaptureOptions = captureOptions,
+                    }
+                    : new ScreenshotExpectOptions
+                    {
+                        ChannelTolerance = channelTolerance,
+                        MaxDiffPixels = maxDiffPixels,
+                        MaskRegions = maskRegions,
+                        UpdateBaseline = updateBaseline,
+                        DiffOutputDirectory = resolvedDiffDir,
+                        CaptureOptions = captureOptions,
+                    };
+
+                var clip = McpSelectors.Optional(automationId, target);
+                var result = clip is null
+                    ? await session.ExpectScreenshotAsync(resolvedBaseline, expectOptions, cancellationToken).ConfigureAwait(false)
+                    : await session.GetBy(clip).ExpectScreenshotAsync(resolvedBaseline, expectOptions, cancellationToken).ConfigureAwait(false);
+
+                var payload = new JsonObject
+                {
+                    ["matched"] = result.Matched,
+                    ["width"] = result.Width,
+                    ["height"] = result.Height,
+                    ["diffPixelCount"] = result.DiffPixelCount,
+                    ["totalPixelCount"] = result.TotalPixelCount,
+                    ["diffPixelRatio"] = result.DiffPixelRatio,
+                    ["baselinePath"] = result.BaselinePath,
+                    ["baselineUpdated"] = result.BaselineUpdated,
+                };
+                if (result.ActualPath is not null)
+                {
+                    payload["actualPath"] = result.ActualPath;
+                }
+
+                if (result.DiffPath is not null)
+                {
+                    payload["diffPath"] = result.DiffPath;
+                }
+
+                if (clip is not null)
+                {
+                    McpSelectors.ApplyTarget(payload, clip);
+                }
+
+                return ToolResults.Ok(payload);
+            },
+            cancellationToken
+        );
 }

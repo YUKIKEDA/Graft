@@ -229,6 +229,7 @@ await app.GetByControlType("ListBoxItem").ExpectCountAsync(3);
 await app.GetByAutomationId("Row").WaitForAsync();
 var toast = await app.GetByAutomationId("ToastBanner").WaitForTransientAsync();
 await app.WaitForWindowAsync(automationId: "Main");
+await app.ExpectScreenshotAsync(@"baselines\main.png");
 ```
 
 既定タイムアウトはアクション前待ち 5 秒 / Expect 10 秒 / 起動+Handshake 30 秒（`LaunchOptions` / `WaitOptions` で上書き可）。
@@ -327,7 +328,7 @@ Fluent API と同じ内部操作モデルに、次も載ります。
 | Scenario JSON | `ScenarioJson.ParseFile` → `ScenarioRunner.RunAsync`                       | 宣言的シナリオ（`group` ステップ対応）。契約は [`docs/scenario.schema.json`](docs/scenario.schema.json) |
 | MCP           | `Graft.McpServer`（`graft-mcp` .NET ツール、`src/Graft.McpServer`、stdio） | LLM / エージェント向け。`graft_launch`、`graft_get_diagnostics`、`graft_advance_time` など原子ツール |
 
-MCP サーバーは呼び出し元（LLM）を半信頼として扱い、受け取ったファイルパス（起動する `appPath` と `workingDirectory`、Scenario の `launch.workingDirectory`、読み込む Scenario、スクリーンショットの保存先、ダイアログ Arm のパス）を**許可ルート配下**に制限します。既定の許可ルートはサーバーの作業ディレクトリです。追加する場合は `GRAFT_MCP_ALLOWED_ROOTS`（`Path.PathSeparator` 区切り）、制限を外す場合は `GRAFT_MCP_ALLOW_ANY_PATH=1` をサーバーの環境変数に設定してください。
+MCP サーバーは呼び出し元（LLM）を半信頼として扱い、受け取ったファイルパス（起動する `appPath` と `workingDirectory`、Scenario の `launch.workingDirectory`、読み込む Scenario、スクリーンショットの保存先、`expectScreenshot` のベースラインと差分出力先、ダイアログ Arm のパス）を**許可ルート配下**に制限します。既定の許可ルートはサーバーの作業ディレクトリです。追加する場合は `GRAFT_MCP_ALLOWED_ROOTS`（`Path.PathSeparator` 区切り）、制限を外す場合は `GRAFT_MCP_ALLOW_ANY_PATH=1` をサーバーの環境変数に設定してください。
 
 ## リポジトリ構成
 

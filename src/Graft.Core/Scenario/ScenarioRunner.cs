@@ -367,6 +367,50 @@ public static class ScenarioRunner
 
                     break;
 
+                case ExpectScreenshotOperation expectScreenshot:
+                    EnsureSession(session);
+                    var baselinePath = ResolveScreenshotPath(expectScreenshot.BaselinePath, options);
+                    var diffOutputDir = string.IsNullOrWhiteSpace(expectScreenshot.DiffOutputDir)
+                        ? null
+                        : ResolveScreenshotPath(expectScreenshot.DiffOutputDir, options);
+                    var expectCaptureOptions =
+                        expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null
+                            ? new ScreenshotCaptureOptions { PaddingPx = expectScreenshot.PaddingPx, Background = expectScreenshot.Background }
+                            : null;
+                    var expectOptions = expectScreenshot.MaxDiffPixelRatio is { } maxRatio
+                        ? new ScreenshotExpectOptions
+                        {
+                            ChannelTolerance = expectScreenshot.ChannelTolerance,
+                            MaxDiffPixelRatio = maxRatio,
+                            MaxDiffPixels = expectScreenshot.MaxDiffPixels,
+                            MaskRegions = expectScreenshot.MaskRegions,
+                            UpdateBaseline = expectScreenshot.UpdateBaseline,
+                            DiffOutputDirectory = diffOutputDir,
+                            CaptureOptions = expectCaptureOptions,
+                        }
+                        : new ScreenshotExpectOptions
+                        {
+                            ChannelTolerance = expectScreenshot.ChannelTolerance,
+                            MaxDiffPixels = expectScreenshot.MaxDiffPixels,
+                            MaskRegions = expectScreenshot.MaskRegions,
+                            UpdateBaseline = expectScreenshot.UpdateBaseline,
+                            DiffOutputDirectory = diffOutputDir,
+                            CaptureOptions = expectCaptureOptions,
+                        };
+                    if (expectScreenshot.Target is { } expectShotTarget)
+                    {
+                        _ = await session!
+                            .GetBy(expectShotTarget)
+                            .ExpectScreenshotAsync(baselinePath, expectOptions, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        _ = await session!.ExpectScreenshotAsync(baselinePath, expectOptions, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    break;
+
                 case ScrollIntoViewOperation scroll:
                     EnsureSession(session);
                     if (scroll.Index is { } scrollIndex)
