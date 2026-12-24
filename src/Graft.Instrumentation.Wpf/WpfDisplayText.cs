@@ -290,8 +290,17 @@ internal static class WpfDisplayText
     internal static bool HasOverriddenToString(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        var declaringType = type.GetMethod(nameof(object.ToString), Type.EmptyTypes)?.DeclaringType;
-        return declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType);
+        var method = type.GetMethod(
+            nameof(object.ToString),
+            BindingFlags.Public | BindingFlags.Instance,
+            binder: null,
+            types: Type.EmptyTypes,
+            modifiers: null
+        );
+        return method is not null
+            && method.DeclaringType != typeof(object)
+            && method.DeclaringType != typeof(ValueType)
+            && method.GetBaseDefinition().DeclaringType == typeof(object);
     }
 
     /// <summary>

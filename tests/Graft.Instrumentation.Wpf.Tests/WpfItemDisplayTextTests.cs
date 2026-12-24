@@ -54,6 +54,30 @@ public sealed class WpfItemDisplayTextTests
     }
 
     /// <summary>
+    /// HasOverriddenToString rejects static and non-override instance hiding ToString declarations while keeping inherited overrides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Class declaring public static new string ToString() without overriding object.ToString
+    /// - Class declaring non-override instance public new string ToString() without overriding object.ToString
+    /// - Derived class inheriting an overridden ToString() while also declaring public static new string ToString()
+    ///
+    /// Steps:
+    /// - Call WpfDisplayText.HasOverriddenToString for each type
+    ///
+    /// Expected:
+    /// - Static and instance hiding declarations without an override return false
+    /// - Derived class with an inherited override and a static ToString() returns true
+    /// </remarks>
+    [Fact]
+    public void HasOverriddenToString_StaticAndInstanceHidingDeclarations_RejectsNonOverrides()
+    {
+        Assert.False(WpfDisplayText.HasOverriddenToString(typeof(StaticHiddenToStringPoco)));
+        Assert.False(WpfDisplayText.HasOverriddenToString(typeof(InstanceHiddenToStringPoco)));
+        Assert.True(WpfDisplayText.HasOverriddenToString(typeof(DerivedOverriddenWithStaticToStringPoco)));
+    }
+
+    /// <summary>
     /// TryResolveDisplayMemberPath resolves dotted properties safely while rejecting missing segments, nulls, indexers, throwing getters, and sentinels.
     /// </summary>
     /// <remarks>
@@ -161,6 +185,48 @@ public sealed class WpfItemDisplayTextTests
         Assert.Equal("LeafBlock", WpfDisplayText.ResolveItemDisplayText(null, leafTextBlock, leafTextBlock));
         var leafAccessText = new AccessText { Text = "_LeafAccess" };
         Assert.Equal("LeafAccess", WpfDisplayText.ResolveItemDisplayText(null, leafAccessText, leafAccessText));
+    }
+
+    /// <summary>
+    /// ResolveItemDisplayText and ResolveContainerDisplayText return empty text for types that hide ToString with static or new instance methods instead of overriding object.ToString.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Instances of classes declaring public static new string ToString() and public new string ToString()
+    /// - Instance of a derived class inheriting an overridden ToString() alongside a static ToString()
+    /// - Unrealized ListBox with DisplayMemberPath pointing to a property returning each hiding type
+    ///
+    /// Steps:
+    /// - Call WpfDisplayText.TryFormatOverriddenValue, ResolveItemDisplayText (direct item and DisplayMemberPath), and ResolveContainerDisplayText
+    ///
+    /// Expected:
+    /// - Static and instance hiding types return null from TryFormatOverriddenValue and empty string from ResolveItemDisplayText and ResolveContainerDisplayText without leaking CLR type names
+    /// - Inherited override with a static ToString() resolves to its overridden text
+    /// </remarks>
+    [StaFact]
+    public void ResolveItemDisplayText_StaticAndInstanceHidingToString_DoesNotLeakClrTypeName()
+    {
+        var staticHidden = new StaticHiddenToStringPoco();
+        var instanceHidden = new InstanceHiddenToStringPoco();
+        var inheritedWithStatic = new DerivedOverriddenWithStaticToStringPoco("InheritedOverride");
+
+        Assert.Null(WpfDisplayText.TryFormatOverriddenValue(staticHidden));
+        Assert.Null(WpfDisplayText.TryFormatOverriddenValue(instanceHidden));
+        Assert.Equal("InheritedOverride", WpfDisplayText.TryFormatOverriddenValue(inheritedWithStatic));
+
+        Assert.Equal(string.Empty, WpfDisplayText.ResolveItemDisplayText(null, null, staticHidden));
+        Assert.Equal(string.Empty, WpfDisplayText.ResolveItemDisplayText(null, null, instanceHidden));
+        Assert.Equal("InheritedOverride", WpfDisplayText.ResolveItemDisplayText(null, null, inheritedWithStatic));
+
+        Assert.Equal(string.Empty, WpfDisplayText.ResolveContainerDisplayText(new ListBoxItem { Content = staticHidden }));
+        Assert.Equal(string.Empty, WpfDisplayText.ResolveContainerDisplayText(new ListBoxItem { Content = instanceHidden }));
+        Assert.Equal("InheritedOverride", WpfDisplayText.ResolveContainerDisplayText(new ListBoxItem { Content = inheritedWithStatic }));
+
+        var ownerStaticPath = new ListBox { DisplayMemberPath = nameof(HiddenToStringHolderVm.StaticHidden) };
+        var ownerInstancePath = new ListBox { DisplayMemberPath = nameof(HiddenToStringHolderVm.InstanceHidden) };
+        var holder = new HiddenToStringHolderVm(staticHidden, instanceHidden);
+        Assert.Equal(string.Empty, WpfDisplayText.ResolveItemDisplayText(ownerStaticPath, null, holder));
+        Assert.Equal(string.Empty, WpfDisplayText.ResolveItemDisplayText(ownerInstancePath, null, holder));
     }
 
     /// <summary>
@@ -447,6 +513,8 @@ public sealed class WpfItemDisplayTextTests
                         new PlainPoco("NoOverride"),
                         new PlainStruct(10),
                         new PlainDependencyVm(),
+                        new StaticHiddenToStringPoco(),
+                        new InstanceHiddenToStringPoco(),
                         new OverriddenPoco("ClassOverride"),
                         new OverriddenStruct("StructOverride"),
                     },
@@ -566,10 +634,18 @@ public sealed class WpfItemDisplayTextTests
                     GraftErrorCodes.ElementNotFound,
                     Assert.Throws<ElementResolveException>(() => chooser.Select(plainListSelector, typeof(PlainDependencyVm).FullName!)).Code
                 );
+                Assert.Equal(
+                    GraftErrorCodes.ElementNotFound,
+                    Assert.Throws<ElementResolveException>(() => chooser.Select(plainListSelector, typeof(StaticHiddenToStringPoco).FullName!)).Code
+                );
+                Assert.Equal(
+                    GraftErrorCodes.ElementNotFound,
+                    Assert.Throws<ElementResolveException>(() => chooser.Select(plainListSelector, typeof(InstanceHiddenToStringPoco).FullName!)).Code
+                );
                 chooser.Select(plainListSelector, "ClassOverride");
-                Assert.Equal(3, plainList.SelectedIndex);
+                Assert.Equal(5, plainList.SelectedIndex);
                 chooser.Select(plainListSelector, "StructOverride");
-                Assert.Equal(4, plainList.SelectedIndex);
+                Assert.Equal(6, plainList.SelectedIndex);
 
                 chooser.Select(new ElementSelector { AutomationId = "ImplicitTemplateListBox" }, "Implicit Label");
                 Assert.Equal(0, implicitList.SelectedIndex);
@@ -607,6 +683,8 @@ public sealed class WpfItemDisplayTextTests
                 Assert.DoesNotContain(plainItems, n => n.Name.Contains(nameof(PlainPoco), StringComparison.Ordinal));
                 Assert.DoesNotContain(plainItems, n => n.Name.Contains(nameof(PlainStruct), StringComparison.Ordinal));
                 Assert.DoesNotContain(plainItems, n => n.Name.Contains(nameof(PlainDependencyVm), StringComparison.Ordinal));
+                Assert.DoesNotContain(plainItems, n => n.Name.Contains(nameof(StaticHiddenToStringPoco), StringComparison.Ordinal));
+                Assert.DoesNotContain(plainItems, n => n.Name.Contains(nameof(InstanceHiddenToStringPoco), StringComparison.Ordinal));
                 Assert.Contains(plainItems, n => n.Name == "ClassOverride");
                 Assert.Contains(plainItems, n => n.Name == "StructOverride");
 
@@ -1106,6 +1184,28 @@ public sealed class WpfItemDisplayTextTests
     }
 
     private sealed class DerivedOverriddenPoco(string text) : OverriddenPoco(text);
+
+    private sealed class StaticHiddenToStringPoco
+    {
+        public static new string ToString() => "StaticHidden";
+    }
+
+    private sealed class InstanceHiddenToStringPoco
+    {
+        public new string ToString() => "InstanceHidden";
+    }
+
+    private sealed class DerivedOverriddenWithStaticToStringPoco(string text) : OverriddenPoco(text)
+    {
+        public static new string ToString() => "DerivedStaticHidden";
+    }
+
+    private sealed class HiddenToStringHolderVm(StaticHiddenToStringPoco staticHidden, InstanceHiddenToStringPoco instanceHidden)
+    {
+        public StaticHiddenToStringPoco StaticHidden { get; } = staticHidden;
+
+        public InstanceHiddenToStringPoco InstanceHidden { get; } = instanceHidden;
+    }
 
     private readonly struct OverriddenStruct(string text)
     {
