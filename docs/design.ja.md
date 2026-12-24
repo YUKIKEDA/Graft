@@ -598,6 +598,10 @@ GitHub Actions:
 | Q170 | Scenario JSON のルートに任意の `waitOptions`（`{ actionTimeoutMs?, expectTimeoutMs?, pollIntervalMs? }`、正の 32 ビット整数。`ScenarioDocument.WaitOptions` は `ScenarioWaitOptions?`、`McpPathPolicy.CanonicalizeScenario` で保持）を追加し、`ScenarioRunOptions.WaitOptions` と `TimedScenarioOperation` によるステップ単位の `timeoutMs` を待機・検証・要素操作ステップへ導入する（`WaitForStableOperation.TimeoutMs`、`LaunchOperation.Timeout`、`WaitForTransientOperation.{AppearTimeoutMs, DisappearTimeoutMs}` は維持し、`launch`、`waitForTransient`、`group`、待機のない即時セッション操作には付けない）。優先順位はステップ `timeoutMs` > `ScenarioRunOptions.WaitOptions` > Scenario JSON ルート `waitOptions` > `WaitOptions` 既定値とする。Core に `ElementQuery.WithWaitOptions(WaitOptions)`、`ElementQuery.WithTimeout(TimeSpan)`、既存互換の `GraftSession.WaitForWindowAsync(TimeSpan timeout, ...)` / `WaitForWindowClosedAsync(TimeSpan timeout, ...)` を追加する。固定時間の `sleep` / `delay` ステップは追加しない。`ScenarioDocument.CurrentVersion` と `ProtocolVersion.Current` は `1` のまま。Issue #399。15節を参照。 |
 | Q171 | Q145 を拡張し、`Selector` の `has`、`hasText`、`child`、`descendant`（`Has`/`HasText` から `[JsonIgnore]` を外し、`Selector.Child`、`Selector.Descendant`、`Selector.MaxNestingDepth = 8`、`ElementQuery.Descendant` を追加。同一オブジェクト上の `child` と `descendant` は排他）を Scenario JSON の `$defs.target` と MCP の `target`（およびドラッグ先 `to`）で受け付ける。ワイヤの `SelectorQuery` は平坦なまま維持し（Q144）、スクリーンショット注釈対象はワイヤ専用とする（`$defs.wireTarget` / `ScreenshotTargetRegistry.Validate`）。併せて仮想化 `DataGrid` のテキスト条件行指定として、`selectRow` に `DataGridRowMatchModes`（`"exact"` 既定、`"contains"`、序数一致）を、`getCellText`・`setCellValue`・`selectCell`・`expectCellText` に `row` と排他の `rowWhere`（`DataGridRowWhereParams`: `columnKey`、`value`、`match?`）を Protocol、`IDataGridOperator` / `IElementCellAccessor` の既定実装付きメソッド、共通の `WpfDataGridCells.ResolveRowByCondition`、`Graft.Core`（`DataGridRowCondition`）、Scenario JSON、MCP へ追加する（`ListView` の `rowWhere` は `action.failed`）。`ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` は `1` のまま。Issue #400。15節を参照。 |
 | Q172 | `drag` と `dragHuman` を後方互換で拡張する（`ProtocolVersion.Current == 1`、`ScenarioDocument.CurrentVersion == 1`）。`MouseButtons.Middle = "middle"`（`clickHuman` にも揃える）、`DragPointOrigins`（`"center"` 既定、`"topLeft"`、`"ratio"`）、宛先省略による同一要素内ドラッグ（`to` / `toAutomationId` 省略）、`fromOffsetX`/`fromOffsetY`/`toOffsetX`/`toOffsetY`（`"ratio"` は `[0.0, 1.0]` で `1.0` を最後の内側ピクセルへクランプし、可視ビューポートを検査）、任意の修飾キー `modifiers`（`"Control"`/`"Ctrl"` を `"Control"` へ正規化、`"Shift"`、`"Alt"`、`KeyChordParser.NormalizeModifiers`）を追加する。`InputInjector.DragCore` と `DragHumanCore` は `finally` でマウスボタン解放と修飾キー逆順解放をベストエフォートで保証する。`IElementInvoker` の既定実装付きメソッド、`DragOptions` と曖昧さのない `ElementQuery` / `AgentConnection` オーバーロード、Scenario JSON、MCP（`graft_drag`、`graft_drag_human`、`graft_click_human`）へ公開する。Issue #401。15節を参照。 |
+| Q173 | ドキュメント注釈を後方互換で拡張する（`ProtocolVersion.Current`、`ScenarioDocument.CurrentVersion`、`SidecarDocument.CurrentVersion` はすべて `1` のまま）。`AnnotationTheme` と `AnnotationSpec` に `HighlightBorderPlacement`（`Center` 既定、`Inside`、`Outside`）と有限非負の `BorderOffsetPx`（既定 `0.0`）を追加し、共通の `HighlightGeometry` で `SvgRenderer` と `SkiaAnnotationRenderer` の描画を一致させる。全注釈種別で統一ターゲット指定（`automationId`、`target`、複数要素の結合矩形 `targets`、`ScreenshotRect` による明示ピクセル矩形 `rect` の排他、および `arrow` の独立した `from*` / `to*`）を `Graft.Core`、`Graft.Docs`、`Graft.Docs.Skia`、Scenario JSON（`targets` 配列は `$defs.wireTarget` を参照）、サイドカー `.graft.json`、MCP `graft_screenshot` へ追加する。`ScenarioScreenshotTargetMap` と `IScenarioAnnotationWriter` の既定実装付きメソッドを追加し、既存ライターとの互換を保つ。Issue #406。16節を参照。 |
+| Q174 | `Graft.Core.Imaging.PngCodec`（`MaxDimension = 16_384`、`MaxTotalPixels = 67_108_864` / 256 MiB RGBA バッファ）を再利用し、決定的な 4 段階（`キャプチャ -> 切り抜き -> 外側キャンバス余白 -> 配置と描画`）の純粋マネージド実装による切り抜きと外側余白を追加する。`Graft.Core` と `Graft.Docs` に `SkiaSharp` 依存を一切入れない。`CanvasPadding`（均等または四辺の非負整数）、`canvasBackground`（CSS 色、既定 `"transparent"`、Porter-Duff `source-over` 合成、未指定時の無変換高速経路）、`ScreenshotCropSpec`（明示ピクセル矩形 `{ x, y, width, height }`、要素結合 `{ targets, paddingPx? }`、注釈自動切り抜き `{ mode: "annotations", paddingPx? }`）を追加する。`Bounds`・明示注釈 `Rect`・障害物矩形を `(-cropX + padLeft, -cropY + padTop)` だけ平行移動し、`png`、`svg`、`bakedPng`、サイドカー `.graft.json`（`v: 1` 追加の `image.crop` / `image.canvasPadding` / `image.canvasBackground`）、MCP `graft_screenshot` 応答の座標空間を統一する。Issue #407。16節を参照。 |
+| Q175 | 枝番などの文字列バッジラベル（`step` と `label` の排他。収まる 1〜2 文字は円形、3 文字以上または幅広 CJK 文字列は丸角ピルへ自動拡張）、4 種の `CalloutStyle`（`Leader` 既定、本体と尻尾を連続 1 パスで描く `Speech`、短い三角ポインタ付き小型ボックスの `Tag`、引き出し線も尻尾もない `Plain`）、およびテーマ・注釈個別の `AnnotationStyle` 上書き（`BorderColor`、`StrokeWidth`、`FillColor`、`TextColor`、`FontSize`、`FontWeight`、`Padding`、`CornerRadius`）を追加する。CSS 色解析とフォントウェイト処理（Skia の CJK フォールバックウェイトを含む）を `SvgRenderer` と `SkiaAnnotationRenderer` で統一し、`Graft.Docs`、Scenario JSON（`v: 1`）、サイドカー `.graft.json`（`v: 1`）、MCP `graft_screenshot` に公開する。Issue #408。16節を参照。 |
+| Q176 | 自動リーフ UI 障害物取得を伴う厳格な非重畳自動配置を吹き出しとバッジに追加する。`ScreenshotParams` / `ScreenshotOptions` に任意の `includeObstacles`（`bool?`、既定 `false`）、`ScreenshotResult` に任意の `obstacles`（`IReadOnlyList<ScreenshotElementBounds>?`）を追加し（`ProtocolVersion.Current` は `1` のまま）、`WpfScreenshotProvider` で描画と同一フレーム内に可視リーフ UI 要素を収集する（レイアウトコンテナと面積 50% 以上の背景図形を除外、重複排除、上限 `512`、`dpi` 上書きおよび `Composite` と整合）。`AnnotationLayoutMode`（`Strict` 既定、`BestEffort`）、`AnnotationLayoutException`（`DocsScenarioAnnotationWriter` で `GraftErrorCodes.ActionFailed` へ変換）、明示 `Avoid` 障害物、およびリーフ障害物・ターゲット・ハイライト外枠・墨消し・矢印軸の線分帯・配置済みバッジと吹き出しを回避する共通 `CalloutLayoutEngine.ComputeLayout(AnnotatedScreenshot)` を追加し、既存の 7 引数 `PlaceCallout` オーバーロードを維持する。Issue #409。16節を参照。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 
@@ -1522,3 +1526,229 @@ public sealed record DragOptions
 1. [#399](https://github.com/YUKIKEDA/Graft/issues/399): Scenario JSON ルート `waitOptions`（`ScenarioWaitOptions`）、`ScenarioRunOptions.WaitOptions`、ステップ単位の `timeoutMs`（`TimedScenarioOperation`）、`ElementQuery.WithWaitOptions` / `WithTimeout`、`GraftSession.WaitForWindowAsync` / `WaitForWindowClosedAsync` タイムアウトオーバーロードの追加。
 2. [#400](https://github.com/YUKIKEDA/Graft/issues/400): Scenario JSON・MCP の `target` への `has`・`hasText`・`child`・`descendant` 公開（ワイヤ `SelectorQuery` は平坦維持、スクリーンショット注釈はワイヤ専用）、および Protocol・WPF・Core・Scenario JSON・MCP への仮想化 `DataGrid` `selectRow.match` / `rowWhere` の追加。
 3. [#401](https://github.com/YUKIKEDA/Graft/issues/401): `MouseButtons.Middle`（`clickHuman` と統一）、`DragPointOrigins`（`"center"`・`"topLeft"`・`"ratio"`）、同一要素内ドラッグ、`KeyChordParser.NormalizeModifiers`、`InputInjector` の `finally` 解放保証、`IElementInvoker` 既定実装付きメソッド、`DragOptions`、Scenario JSON・MCP ドラッグ拡張の追加。
+
+## 16. 注釈の枠線配置、ターゲット指定、切り抜き、外側余白、スタイル、厳格自動配置の契約
+
+本節では、ドキュメント注釈機能の 4 件の拡張に関する公開 API、幾何計算規則、純粋マネージド画像処理パイプライン、JSON スキーマ、追加ワイヤフィールド、非重畳自動配置契約を定める。対象はハイライト枠線配置とターゲット指定の統一（#406）、純粋マネージド実装による切り抜きと外側キャンバス余白（#407）、文字列バッジラベル・吹き出しバリアント・詳細スタイル設定（#408）、自動リーフ UI 障害物取得を伴う厳格な非重畳自動配置（#409）である。いずれの追加でも `ProtocolVersion.Current`、`ScenarioDocument.CurrentVersion`、`SidecarDocument.CurrentVersion` はすべて `1` のままとし、固定キャプチャ `dpi`（#381）、ステップ単位の `timeoutMs`（#399）、注釈のワイヤ専用セレクタ制約（`$defs.wireTarget`、#400）との整合を保つ。
+
+### ハイライト枠線配置と複数要素・ピクセル矩形ターゲットの統一（#406）
+
+**ハイライト枠線配置とオフセット**
+
+- `Graft.Docs` に `public enum HighlightBorderPlacement` を追加し、`Center`（`"center"`、既定）、`Inside`（`"inside"`）、`Outside`（`"outside"`）を定義する。
+- `AnnotationTheme`（`src/Graft.Docs/AnnotationTheme.cs`）に任意の既定値プロパティを追加する（小文字 JSON 文字列として `JsonIgnoreCondition.WhenWritingNull` で出力し、未知文字列は `SidecarJson.Deserialize` で拒否する）。
+  - `HighlightBorderPlacement? HighlightBorderPlacement { get; init; }`（`null` は `HighlightBorderPlacement.Center`）。
+  - `double? HighlightBorderOffsetPx { get; init; }`（`null` は `0.0`）。
+- 注釈個別の任意上書きとして、`AnnotationSpec` に `BorderPlacement`・`BorderOffsetPx`、`SidecarAnnotation` に `borderPlacement`・`borderOffsetPx`（null 時省略）、`ScreenshotAnnotationSpec` に init 専用の `BorderPlacement`・`BorderOffsetPx`、`McpScreenshotAnnotation` にも対応フィールドを追加する。
+- 検証: `BorderOffsetPx` は有限かつ非負（`double.IsFinite(v) && v >= 0.0`）とする。不正な配置種別またはオフセットは、`Graft.Docs` では `ArgumentOutOfRangeException`、`ScenarioJson`・`DocsScenarioAnnotationWriter`・MCP `graft_screenshot` では `GraftException(GraftErrorCodes.ActionFailed, ...)` で拒否する。
+- `Graft.Docs` 内に内部ヘルパー `HighlightGeometry.Compute(PixelRect target, double strokeWidth, double cornerRadius, HighlightBorderPlacement placement, double offsetPx)` を設け（既存の `InternalsVisibleTo` 経由で `Graft.Docs.Skia` と共有）、`SvgRenderer` と `SkiaAnnotationRenderer` で同一の幾何計算を行う。SVG `<rect>` と Skia `DrawRoundRect` はどちらも矩形パスを中心として線を描画するため、ターゲット矩形 `(x, y, w, h)`、線幅 `sw > 0`、角丸半径 `r >= 0`、オフセット `d >= 0` に対する計算式は次のとおりとする。
+  - `Center`: 外側へ `delta = d` 広げる。パス矩形は `(x - d, y - d, w + 2d, h + 2d)`、角丸は `r > 0 ? r + d : 0`、外枠占有矩形は `(x - d - sw/2, y - d - sw/2, w + 2d + sw, h + 2d + sw)` とする。`d = 0` のときは従来描画と完全に一致する。
+  - `Outside`: 枠線の内縁をターゲットから距離 `d` だけ外側に置き、ターゲットのピクセルを 1 ピクセルも覆わない。パス中心線を `delta = d + sw/2` だけ広げ、パス矩形を `(x - delta, y - delta, w + 2*delta, h + 2*delta)`、角丸を `r > 0 ? r + delta : 0`、外枠占有矩形を `(x - d - sw, y - d - sw, w + 2*(d + sw), h + 2*(d + sw))` とする。
+  - `Inside`: 枠線の外縁をターゲットから距離 `d` だけ内側に置き、ターゲット外へはみ出させない。有効内部寸法を `availW = w - 2d`、`availH = h - 2d` とし、`availW <= 0 || availH <= 0` なら描画をスキップする。`availW <= sw || availH <= sw` なら角丸 `Math.Max(0, r - d)` で `(x + d, y + d, availW, availH)` を枠線色で塗りつぶす。それ以外は `(x + d + sw/2, y + d + sw/2, availW - sw, availH - sw)` に角丸 `Math.Max(0, r - d - sw/2)` で線を描画する。外枠占有矩形は `(x, y, w, h)` のままとなる。
+- `SkiaAnnotationRenderer.DrawHighlights` では、描画前にターゲット矩形をクランプする処理を改め、`HighlightGeometry.Compute` の計算後にキャンバスクリップへ委ねる。これにより `Outside` 枠線が SVG と `<= 1 px` の精度で一致する。
+- スポットライトくり抜き（`spotlight: true`）は従来どおりターゲット矩形 `(x, y, w, h)`（角丸 `cornerRadius`）を切り抜き、ハイライト枠線自体は暗転レイヤーの上から描いて鮮明さを保つ。
+
+**統一ターゲット指定: 単一要素、複数要素の結合矩形、明示ピクセル矩形**
+
+- `Graft.Core` に `public readonly record struct ScreenshotRect(int X, int Y, int Width, int Height)` を追加する（`X >= 0`、`Y >= 0`、`Width > 0`、`Height > 0`）。明示ピクセル矩形は `ScreenshotElementBounds`・`SidecarBounds`・`ScreenshotMaskRegion` と同じく、キャプチャ済み PNG 左上を原点 `(0, 0)` とするピクセル座標で表す。
+- すべての注釈ターゲット指定枠は次の 3 形式からちょうど 1 つを受け取る。
+  1. 単一要素: `automationId` または `target`（ワイヤ専用セレクタ、排他）。
+  2. 複数要素の結合矩形: `targets`（1 件以上のワイヤ専用セレクタ配列）。各要素を `ScreenshotTargetRegistry` で重複排除して登録し、同一 UI ディスパッチャフレームで原子的に計測する。注釈矩形は全構成要素のバウンディングボックスを包含する最小結合矩形（64 ビット演算による `minX`、`minY`、`maxRight - minX`、`maxBottom - minY`）とする。構成要素のいずれかが `Screenshot.Bounds` に欠落している場合は部分的な結合を行わず即座に失敗させる。
+  3. 明示ピクセル矩形: `rect: { x, y, width, height }`。キャプチャ座標空間での検証時に `X >= 0 && Y >= 0 && Width > 0 && Height > 0 && (long)X + Width <= capturedWidth && (long)Y + Height <= capturedHeight` を確認し、範囲外なら `Graft.Docs` で `ArgumentOutOfRangeException`、シナリオ・MCP で `GraftException(GraftErrorCodes.ActionFailed, ...)` を投げる。
+- 排他規則:
+  - 矢印以外の注釈（`highlight`、`callout`、`badge`、`redact`）: `automationId`、`target`、`targets`、`rect` のうちちょうど 1 つ。
+  - `arrow` 注釈: 始点側は `fromAutomationId`、`from`、`fromTargets`、`fromRect` のうちちょうど 1 つ、終点側は `toAutomationId`、`to`、`toTargets`、`toRect` のうちちょうど 1 つとし、始点と終点は独立に組み合わせられる。
+- ワイヤセレクタ境界（Q171 と整合）: `targets`、`fromTargets`、`toTargets` の各要素は `ScreenshotTargetRegistry.Validate` を通して検証し、Core 専用の `Has`・`HasText`・`Child`・`Descendant` フィルタを拒否する。`docs/scenario.schema.json` では `#/$defs/wireTarget`（#400 反映前は平坦なワイヤセレクタ定義）を参照する。
+
+**Core・Docs・サイドカー・シナリオ・MCP の契約**
+
+- `AnnotationSpec`（`src/Graft.Docs/AnnotationTypes.cs`）: 既存の `TargetId`、`FromTargetId`、`ToTargetId` を維持しつつ、任意の `IReadOnlyList<string>? TargetIds`、`ScreenshotRect? Rect`、`IReadOnlyList<string>? FromTargetIds`、`ScreenshotRect? FromRect`、`IReadOnlyList<string>? ToTargetIds`、`ScreenshotRect? ToRect`、`HighlightBorderPlacement? BorderPlacement`、`double? BorderOffsetPx` を追加する。
+- `AnnotatedScreenshot`: 単一ターゲット、`TargetIds` の結合矩形、明示 `Rect` を統一解決する `PixelRect ResolveBounds(AnnotationSpec)`（および `arrow` の始点・終点ヘルパー）を追加する。`Bounds` 配列には個別要素の計測結果だけを保持し、結合用の擬似エントリは混入させない。SVG の `data-graft-target` 属性には `TargetId`、カンマ連結の `TargetIds`、または `$"{r.X},{r.Y},{r.Width},{r.Height}"` を出力する。
+- `SidecarAnnotation`（`v: 1` 追加）: 既存の `targetId`、`fromTargetId`、`toTargetId` を維持し、任意の `targetIds`、`rect`、`fromTargetIds`、`fromRect`、`toTargetIds`、`toRect`、`borderPlacement`、`borderOffsetPx` を追加する（すべて null 時省略）。単一ターゲットのみの既存サイドカー JSON 出力は変わらない。
+- C# 流暢 API（`Graft.Docs`）:
+  - `AnnotatedScreenshotBuilder` と `SessionScreenshotAnnotator` の既存メソッドシグネチャはすべて変更せず残す。
+  - `HighlightOptions`（`bool Spotlight = false`、`HighlightBorderPlacement? BorderPlacement = null`、`double? BorderOffsetPx = null`。#408 で `AnnotationStyle? Style` を追加）を導入する。
+  - `Arrow` の 3x3 オーバーロード爆発を防ぐため、`AnnotatedScreenshotBuilder` 向けに `AnnotationTarget`（`FromId(string)`、`Union(IReadOnlyList<string>)`、`Union(params string[])`、`FromRect(ScreenshotRect)`）、`SessionScreenshotAnnotator` 向けに `CaptureTarget`（`FromAutomationId(string)`、`FromSelector(Selector)`、`Union(IReadOnlyList<Selector>)`、`Union(params string[])`、`FromRect(ScreenshotRect)`）を追加し、`Highlight`、`Callout`、`NumberedStep`、`Arrow`、`Redact` のすべてで単一・結合・ピクセル矩形指定を揃える。
+- `ScreenshotAnnotationSpec`（`src/Graft.Core/Scenario/ScreenshotAnnotationSpec.cs`）: 既存の 9 引数位置コンストラクタを保ったまま、init 専用の `Targets`、`Rect`、`FromTargets`、`FromRect`、`ToTargets`、`ToRect`、`BorderPlacement`、`BorderOffsetPx` を追加する。
+- `IScenarioAnnotationWriter`（`src/Graft.Core/Scenario/IScenarioAnnotationWriter.cs`）: `Graft.Core.Scenario` に `ScenarioAnnotationTargets` と `ScenarioScreenshotTargetMap` を追加し、既存辞書版へ委譲する既定実装付きメソッド `WriteAsync(Screenshot, ScreenshotOperation, string, string?, ScenarioScreenshotTargetMap, CancellationToken)` を追加する。`ScenarioRunner` は `ScenarioScreenshotTargetMap` 版を呼び出し、`DocsScenarioAnnotationWriter` は双方を実装するため、既存のカスタムライターは無修正でコンパイルできる。
+- Scenario JSON（`docs/scenario.schema.json`、`ScenarioJson`、`ScenarioSchemaSyncTests`）および MCP（`McpScreenshotAnnotation`、`McpScreenshotAnnotationHelper`、`GraftAtomicTools.Screenshot`）: `$defs.pixelRect` を追加し、`$defs.screenshotAnnotation` へ `targets`・`rect`・`fromTargets`・`fromRect`・`toTargets`・`toRect` および `highlight.{borderPlacement, borderOffsetPx}` を加え、JSON Schema の `oneOf` と C# 検証の両方で排他規則を強制する。
+
+### 純粋マネージド実装によるスクリーンショット切り抜きと外側キャンバス余白（#407）
+
+**`SkiaSharp` 非依存の不変条件と決定的な処理順序**
+
+- **`Graft.Core` と `Graft.Docs` は `SkiaSharp` やネイティブ画像パッケージを一切参照しない。**
+- すべての切り抜きと外側余白処理は、既存の純粋マネージド `Graft.Core.Imaging.PngCodec`（`src/Graft.Core/Imaging/PngCodec.cs`、`InternalsVisibleTo` により `Graft.Docs` から利用可能）で実装する。寸法上限 `PngCodec.MaxDimension`（1 辺 `16_384` px）と総ピクセル上限 `PngCodec.MaxTotalPixels`（`67_108_864L`、RGBA32 で `256 MiB`、`WpfScreenshotProvider` と同じ安全上限）をそのまま適用する。
+- 注釈または画像変換を行うスクリーンショットは次の 4 段階で必ず順番に実行する。
+  1. **キャプチャ**: エージェントが 1 回の UI ディスパッチャフレームで PNG バイト列と原子的ピクセル座標 `Bounds`（#409 の任意 `Obstacles` を含む）を取得する。既存の `Target` クリップ、`PaddingPx`、`Background`、`Dpi`（#381）をそのまま尊重する。
+  2. **切り抜き（`crop`）**: キャプチャ済み PNG ピクセル座標上で `(cropX, cropY, cropW, cropH)` を解決し、`PngCodec.Decode` でデコードした RGBA32 バッファから対象領域を切り出す。
+  3. **外側キャンバス余白（`canvasPadding` + `canvasBackground`）**: 出力寸法 `outW = cropW + padLeft + padRight`、`outH = cropH + padTop + padBottom` を算出し、寸法・総ピクセル上限を検証する。出力バッファを解析済みの `canvasBackground`（既定 `"transparent"` = RGBA `(0, 0, 0, 0)`）で塗りつぶし、切り抜き済み RGBA32 ピクセルを `(padLeft, padTop)` へ Porter-Duff `source-over` で合成して（`canvasBackground` のアルファが `0`、または元ピクセルのアルファが `255` の場合は無加工コピーの高速経路）、`PngCodec.EncodeRgba` で再エンコードする。
+  4. **座標平行移動・配置・描画**: `Bounds`、明示注釈 `ScreenshotRect`、障害物矩形をすべて `(-cropX + padLeft, -cropY + padTop)` だけ平行移動し、変換後の単一 `Screenshot` に対してレイアウト計算と全出力（`png`、リンクまたは埋め込み `svg`、`bakedPng`、サイドカー `.graft.json`）を行う。
+- **無変換高速経路**: `crop` が `null` かつ `canvasPadding` が `null` または全辺 `0`（`CanvasPadding.IsZero`）のときは、`PngCodec.Decode` と `PngCodec.EncodeRgba` を呼ばず元の `Screenshot.PngBytes` をそのまま保持する。再エンコード負荷を避けつつ、`Graft.Docs.Tests` の既存スタブ PNG テストもそのまま動作する。
+
+**切り抜き仕様（`ScreenshotCropSpec`）**
+
+`Graft.Core` に `public sealed record ScreenshotCropSpec` を追加し、次の排他な 3 モードを提供する。
+
+1. **明示ピクセル矩形**（`{ "x": int, "y": int, "width": int, "height": int }`）: `x >= 0`、`y >= 0`、`width >= 1`、`height >= 1`。`[0, capturedWidth] x [0, capturedHeight]` の範囲内に収まることを必須とし、範囲外なら即座に失敗させる（`Graft.Docs` は `ArgumentOutOfRangeException`、シナリオ・MCP は `GraftException(GraftErrorCodes.ActionFailed, ...)`）。
+2. **要素結合切り抜き**（`{ "targets": [...], "paddingPx"?: int }`）: `targets` は 1 件以上のワイヤ専用 `Selector` 配列（`ScreenshotTargetRegistry.Validate` で検証し、スキーマでは `$defs.wireTarget` を参照）、`paddingPx` は任意の非負整数（既定 `0`）。全ターゲットの結合矩形を 64 ビット演算で四辺へ `paddingPx` 広げ、`[0, capturedWidth] x [0, capturedHeight]` へクランプする。いずれかのターゲットが `Bounds` に欠落している場合やクランプ結果が空になる場合は即座に失敗させる。
+3. **注釈自動切り抜き**（`{ "mode": "annotations", "paddingPx"?: int }`）: `paddingPx` は任意の非負整数（既定 `0`）。1 件以上の注釈を必須とし、注釈が空または省略されている場合は拒否する。全注釈の解決済みターゲット矩形（単一ターゲット、複数結合、明示矩形、`arrow` の始点・終点、および `Outside` またはオフセット付き `Center` ハイライトの外枠占有矩形を含む）を包含する最小矩形を算出し、`paddingPx` を加えてキャプチャ画像範囲へクランプする。
+
+- 切り抜き後の座標変換エラー規則:
+  - いずれかの注釈が参照するターゲットまたは明示 `Rect` が切り抜き矩形と一切交差しない場合は、即座に失敗させる（`Graft.Docs` は `ArgumentOutOfRangeException`、シナリオ・MCP は `GraftException(GraftErrorCodes.ActionFailed, ...)`）。部分的に交差する場合は切り抜き矩形へクランプしてから `(padLeft, padTop)` を加算する。
+  - 注釈から参照されていない `Bounds` や自動取得された UI 障害物（#409）は、切り抜き範囲外なら除外し、部分交差なら `[padLeft, padLeft + cropW] x [padTop, padTop + cropH]` へクランプする。
+
+**外側キャンバス余白（`CanvasPadding` と `canvasBackground`）**
+
+- `Graft.Core` に `public readonly record struct CanvasPadding(int Top, int Right, int Bottom, int Left)` を追加し、`Zero`、`Uniform(int all)`、`IsZero` を設ける。四辺はいずれも `>= 0` とする。
+- Scenario JSON と MCP の `canvasPadding` は、非負整数（四辺均等）または `{ "top"?: int, "right"?: int, "bottom"?: int, "left"?: int }` オブジェクト（`additionalProperties: false`、省略辺は `0`）を受け付ける。
+- `canvasBackground` は任意の CSS 色文字列（既定 `"transparent"`）とする。共通 CSS 色パーサ（`"transparent"`、`#RGB`、`#RGBA`、`#RRGGBB`、`#RRGGBBAA`、`rgb(...)`、`rgba(...)`）で検証し、不正文字列は拒否する（Core / Docs は `ArgumentException`、シナリオ・MCP は `GraftException(GraftErrorCodes.ActionFailed, ...)`）。
+
+**Core・Docs・サイドカー・シナリオ・MCP の統合**
+
+- `AnnotatedScreenshotBuilder`: `WithCrop(ScreenshotRect)`、`WithCropTargets(IReadOnlyList<string>, int paddingPx = 0)`、`WithCropToAnnotations(int paddingPx = 0)`、`WithCanvasPadding(CanvasPadding, string? canvasBackground = null)`（および均等 `int padding` オーバーロード）を追加する。切り抜きと余白変換は `Build()` 内で実行し、`AnnotatedScreenshot.Screenshot`、`Bounds`、`ToSvg`、`ToSidecar`、`RenderBakedPng` がすべて変換後の画像と座標を参照するようにする。
+- `SessionScreenshotAnnotator`: `WithCrop(ScreenshotCropSpec)`（および `ScreenshotRect`・`IReadOnlyList<Selector>`・`WithCropToAnnotations` ヘルパー）と `WithCanvasPadding(CanvasPadding, string? canvasBackground = null)` を追加する。`crop.targets` のセレクタも同じ `ScreenshotTargetRegistry` に登録し、同一フレームで計測する。
+- `ScreenshotOperation`: init 専用の `ScreenshotCropSpec? Crop`、`CanvasPadding? CanvasPadding`、`string? CanvasBackground` を追加する。`McpPathPolicy.CanonicalizeScenario` は `with` 複製によってこれらを自動で保持する。
+- `ScenarioRunner` と `DocsScenarioAnnotationWriter`:
+  - 注釈なしの通常 `format: "png"` ステップでも、`crop`（矩形または要素）や非ゼロ `canvasPadding` を Skia なしで実行できる。`annotations` が空の `crop.mode == "annotations"` は `GraftErrorCodes.ActionFailed` で拒否する。
+  - `ScenarioScreenshotTargetMap.CropTargetIds` を追加し、`ScenarioRunner.BuildScreenshotCaptureOptions` で `crop.targets` を原子的に登録する。
+- サイドカー JSON（`v: 1` 追加）: `SidecarImage` の `pixelWidth` と `pixelHeight` は変換後の最終サイズを記録し、任意フィールドとして `Crop`（`ScreenshotRect?`）、`CanvasPadding`（`CanvasPadding?`）、`CanvasBackground`（`string?`、非ゼロ `CanvasPadding` 時のみ出力）を追加する（いずれも null 時省略）。
+- MCP `graft_screenshot`: 任意の `crop`、`canvasPadding`、`canvasBackground` パラメータを追加し、JSON ツール応答の `width`、`height`、`pixelWidth`、`pixelHeight`、`byteLength`、`bounds` には**切り抜き・余白適用後の最終値**を返す（`DocsScenarioAnnotationWriter` から変換後の `Screenshot` を取得できるようにし、`GraftAtomicTools.Screenshot` が変換前の寸法や座標を返さないようにする）。
+
+### 文字列バッジラベル、吹き出しバリアント、詳細スタイル設定（#408）
+
+**枝番および文字列バッジラベル**
+
+- `AnnotationSpec`、`SidecarAnnotation`、`ScreenshotAnnotationSpec`、`McpScreenshotAnnotation`、`AnnotatedScreenshotBuilder.NumberedStep`、`SessionScreenshotAnnotator.NumberedStep` の既存整数 `Step`（`>= 1`）互換を維持する。
+- `badge` でも既存の `Label`（`string?`）を再利用し、`"7-1"`、`"1-a"`、`"A-2"` のような非空白文字列を受け付ける。
+- 排他規則: すべての `badge` は **`step` と `label` のどちらか一方のみ** を必須とする。両方指定、両方省略、空文字・空白のみ・XML 制御文字を含む `label` は拒否する（`Graft.Docs` は `ArgumentException`、シナリオ・MCP は `GraftException(GraftErrorCodes.ActionFailed, ...)`）。
+- `AnnotatedScreenshotBuilder` と `SessionScreenshotAnnotator` に、単一・結合・ピクセル矩形ターゲットおよび任意の `AnnotationStyle? style = null` を受け取る `Badge(..., string label, ...)` オーバーロードを追加する。
+- `SvgRenderer` と `SkiaAnnotationRenderer` で共有する円形／ピル描画規則:
+  - 文字数は `StringInfo.LengthInTextElements` で数え、テキスト幅は共通推定器（幅広 CJK 文字係数 `1.05 * fontSize`、太字係数 `1.06` を考慮）で算出する。
+  - 直径 `diameter = 2 * badgeRadius`、左右パディング `hPad = Math.Max(8.0, badgeRadius * 0.65)`（`style.Padding` 指定時はその水平余白）とする。
+  - `textElementCount <= 2` かつ `estimatedTextWidth + (2 * 4.0) <= diameter` のときは半径 `badgeRadius` の**円形**で描画し、`"1"`〜`"99"` の既存表現を維持する。
+  - `textElementCount >= 3` または `estimatedTextWidth + (2 * 4.0) > diameter` のときは高さ `diameter`、角丸半径 `badgeRadius`、幅 `Math.Max(diameter + hPad, estimatedTextWidth + (2 * hPad))` の**横長ピル（角丸矩形）**として描画し、`"7-1"` や `"100"`、全角ラベルのはみ出しを防ぐ。
+
+**吹き出しスタイルバリアント（`CalloutStyle`）**
+
+- `Graft.Docs` に `public enum CalloutStyle` を追加する。
+  - `Leader`（`"leader"`、既定）: ターゲット上のアンカー `(AnchorX, AnchorY)` から角丸矩形へ直線の引き出し線を結ぶ既存スタイル。
+  - `Speech`（`"speech"`）: 角丸矩形本体と `(AnchorX, AnchorY)` へ向かう三角の尻尾を 1 本の閉じた連続パス（SVG `<path>` / Skia `SKPath`）として結合し、本体と尻尾の境界に継ぎ目の線を出さず塗りつぶしと外枠線を描く。尻尾の底辺幅は `Math.Min(16.0, sideLength * 0.35)` とし、角丸を避けた `[cornerRadius + 2.0, sideLength - cornerRadius - 2.0]` の範囲内に収める。
+  - `Tag`（`"tag"`）: 既定パディングを詰めた小型ラベルボックス（`(4, 8, 4, 8)`）のターゲット側辺に短い三角ポインタ（高さ `6 px`、底辺 `10 px`）を 1 本の閉パスで一体描画し、長い引き出し線を持たないスタイル。
+  - `Plain`（`"plain"`）: 引き出し線もポインタも描かない角丸ボックスのみのスタイル。
+- `AnnotationTheme.CalloutStyle`（`CalloutStyle?`、既定 `Leader`）と注釈個別の `AnnotationSpec.CalloutStyle`（`CalloutStyle?`）の双方で設定でき、Scenario JSON・サイドカー `.graft.json`・MCP `graft_screenshot` では小文字プロパティ `"calloutStyle"`（`"leader"`、`"speech"`、`"tag"`、`"plain"`）として扱う。
+
+**テーマおよび注釈個別のスタイル設定（`AnnotationStyle`、`AnnotationPadding`、`AnnotationTheme`）**
+
+- `Graft.Docs` に `public readonly record struct AnnotationPadding(double Top, double Right, double Bottom, double Left)` を追加する（有限非負の四辺と `Uniform(double all)`）。Scenario JSON と MCP では非負数値または `{ "top"?: number, "right"?: number, "bottom"?: number, "left"?: number }`（`additionalProperties: false`、省略辺は `0`）を受け付ける。
+- `Graft.Docs` に全項目 null 許容の `public sealed record AnnotationStyle` を追加する（null / 省略項目は `AnnotationTheme` を継承）。
+  - `BorderColor`（`string?`、CSS 色）: ハイライト枠線、吹き出し枠線と引き出し線、矢印の線と矢頭、バッジ外周リングに適用。
+  - `StrokeWidth`（`double?`、有限 `> 0`）: 枠線、引き出し線、矢印、バッジリングの線幅に適用。
+  - `FillColor`（`string?`、`"transparent"`・`"none"`・`rgba(...)`・`#RRGGBBAA` を含む CSS 色）: ハイライトの任意半透明塗り（既定 `"none"`）、吹き出し背景、バッジ背景、および Solid 墨消し色（Skia の破壊的 Solid 墨消しでは不透明化）に適用。
+  - `TextColor`（`string?`、CSS 色）: 吹き出し文字、バッジ文字、矢印ラベル文字に適用。
+  - `FontSize`（`double?`、有限 `> 0`）: 吹き出し（既定 `14.0`）、バッジ（既定 `Math.Max(11.0, badgeRadius * 1.05)`）、矢印ラベル（既定 `13.0`）に適用。
+  - `FontWeight`（`string?`）: `"normal"`、`"bold"`、または `100`〜`900` の整数（JSON では文字列 `"normal"` / `"bold"` / `"100"`〜`"900"` または整数 `100`〜`900` を受け付け、正規化文字列へ統一）。範囲外・不正値は拒否する。
+  - `Padding`（`AnnotationPadding?`）: 吹き出しボックスおよびバッジピルの内側余白に適用。
+  - `CornerRadius`（`double?`、有限 `>= 0`）: ハイライトおよび吹き出しの角丸半径に適用。
+- `AnnotationTheme`（`src/Graft.Docs/AnnotationTheme.cs`）へ任意プロパティを追加する（すべて `WhenWritingNull` とし、`AnnotationTheme.Default` の既存 JSON 出力を変えない）。
+  - `HighlightFillColor`（`string?`、既定 `null` / 塗りなし）、`CalloutStyle`（`CalloutStyle?`、既定 `Leader`）、`CalloutBorderColor`（`string?`、省略時は `AccentColor`）、`CalloutFontSize`（`double?`、既定 `14.0`）、`CalloutFontWeight`（`string?`、既定 `"normal"`）、`CalloutPadding`（`AnnotationPadding?`、既定は `(8, 10, 8, 10)`、`Tag` は `(4, 8, 4, 8)`）、`BadgeFillColor`（`string?`、省略時は `AccentColor`）、`BadgeBorderColor`（`string?`、省略時は `BadgeTextColor`）、`BadgeFontSize`（`double?`）、`BadgeFontWeight`（`string?`、既定 `"bold"`）、`ArrowFontSize`（`double?`、既定 `13.0`）、`ArrowFontWeight`（`string?`、既定 `"normal"`）。
+- トークン解決の優先順位: 注釈個別の `AnnotationStyle.*` > 種別別の `AnnotationTheme.*` > 共通の `AnnotationTheme.*`（`AccentColor`、`StrokeWidth`、`CornerRadius`）> 組み込み既定値。
+- **SVG と Skia の描画一致**:
+  - `Graft.Docs` に共通の CSS 色パーサ `AnnotationColorParser` を置き（`Graft.Docs.Skia` と共有）、`"transparent"`、`"none"`、`#RGB`、`#RGBA`、`#RRGGBB`、`#RRGGBBAA`、`rgb(...)`、`rgba(...)` を統一解析し、不正色文字列を双方のレンダラで同じ規則により拒否する。
+  - `FontWeight` は SVG の `font-weight` へそのまま出力し、Skia では `new SKFontStyle(numericWeight, (int)SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)`（`"normal"` = `400`、`"bold"` = `700`）へ写像する。`SKTypeface.FromFamilyName(fontFamily, fontStyle)` と CJK / Unicode フォールバック用の `SKFontManager.Default.MatchCharacter(fontFamily, fontStyle, null, rune.Value)` の双方に同じ `SKFontStyle` を渡し、日本語ラベルの太字指定も忠実に描画する。
+  - `Speech`・`Tag` のパス生成およびバッジピル寸法計算を `Graft.Docs` の共通ロジックに集約し、`SvgRenderer` と `SkiaAnnotationRenderer` の幾何座標を一致させる。
+- **Core・サイドカー・シナリオ・MCP への公開**:
+  - `Graft.Core` が `Graft.Docs` に依存しないよう、`Graft.Core.Scenario` にシナリオ用 DTO（`ScreenshotPaddingSpec`、`ScreenshotAnnotationStyleSpec`、`ScreenshotThemeSpec`）を置く。
+  - `ScreenshotOperation` に init 専用の `Theme`（`ScreenshotThemeSpec?`）、`ScreenshotAnnotationSpec` に init 専用の `CalloutStyle`（`string?`）と `Style`（`ScreenshotAnnotationStyleSpec?`）を追加する。
+  - `SidecarAnnotation` に任意の `calloutStyle` と `style` を追加する（`v: 1` 追加）。
+  - `docs/scenario.schema.json`、`ScenarioJson`、`DocsScenarioAnnotationWriter`、`McpScreenshotAnnotation`、`McpScreenshotAnnotationHelper`、MCP `graft_screenshot` に `theme`、`calloutStyle`、バッジの `label`、注釈個別の `style` を公開する。
+
+### 自動リーフ UI 障害物取得を伴う厳格な非重畳自動配置（#409）
+
+**同一フレームでの自動リーフ UI 障害物取得（Protocol `v: 1` 追加）**
+
+- ワイヤ DTO（`src/Graft.Protocol/Messages/`、`ProtocolVersion.Current` は `1` のまま）:
+  - `ScreenshotParams`: 任意の `[JsonPropertyName("includeObstacles")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? IncludeObstacles { get; set; }`（省略時は `false`）を追加する。
+  - `ScreenshotResult`: 任意の `[JsonPropertyName("obstacles")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<ScreenshotElementBounds>? Obstacles { get; init; }`（null または空時は省略）を追加する。
+- エージェント（`src/Graft.Instrumentation/`）:
+  - `ScreenshotOptions`（`#if GRAFT_TEST`）に `public bool IncludeObstacles { get; init; }` を追加する。
+  - `RequestParamsReader.ReadScreenshotOptions` で `parsed.IncludeObstacles == true` を伝播し、`ScreenshotOptions.Default` への短絡判定にも組み込む。
+- WPF（`src/Graft.Instrumentation.Wpf/WpfScreenshotProvider.cs`）:
+  - `options.IncludeObstacles` が `true` のとき、`RenderTargetBitmap.Render` および `bounds` と**完全に同一の UI ディスパッチャフレーム**内でリーフ UI 障害物を収集し、`EffectiveDpi`（#381 の固定 `Dpi` 上書きを含む）、要素クリップ、`Composite` 合成と同一の座標変換（`MapDipBoundsToOutput` / `MapScreenRectToOutput`）を通す。
+  - 決定的な `CollectLeafObstacles` フィルタ規則:
+    1. キャプチャ対象のルートビジュアルツリー（ウィンドウおよび `Composite` 対象の開いたオーバーレイ、またはクリップ対象要素配下）を `ReferenceEqualityComparer` の循環ガード付きで走査する。
+    2. `Visibility != Visibility.Visible`、`Opacity <= 0`、`ActualWidth <= 0`、`ActualHeight <= 0` のサブツリーはスキップする。`PasswordBox.Password` は一切読まない（入力欄が吹き出しで隠れないよう外接矩形だけを障害物として記録する）。
+    3. 対話コントロール（`ButtonBase`、`TextBoxBase`、`PasswordBox`、`ComboBox`、`DatePicker`、`Calendar`、`Slider`、`ProgressBar`、`MenuItem`、`TabItem`、`ListBoxItem`、`ListViewItem`、`TreeViewItem`、`DataGridCell`、`DataGridColumnHeader`）を障害物として採用し、原子的なリーフコントロール（`ButtonBase`、`TextBoxBase`、`PasswordBox`、`ComboBox`、`DatePicker`、`Slider`、`ProgressBar`、`DataGridCell`）の内部テンプレート部品へは降りない。
+    4. 採用済みの原子的祖先コントロールに含まれない可視表示リーフ要素として、`TextBlock`、`AccessText`、`Label`、`Image`、および塗りまたは線を持つ `System.Windows.Shapes.Shape` を採用する。
+    5. レイアウト・装飾・コンテナ系要素（`Window`、`Page`、`UserControl`、`Panel` 派生クラス（`Grid`、`StackPanel`、`DockPanel`、`WrapPanel`、`Canvas`、`VirtualizingPanel`）、`Border`、`Decorator`、`Viewbox`、`AdornerDecorator`、`ContentPresenter`、`ItemsPresenter`、`ScrollViewer`、`ScrollContentPresenter`、`GridSplitter`、`GroupBox`、`Expander`、`ItemsControl` コンテナ（`ListBox`、`ListView`、`TreeView`、`TabControl`、`Menu`、`ToolBar`、`StatusBar`、`DataGrid`）、汎用 `ContentControl`）は障害物として出力せず、子要素の走査だけを継続する。
+    6. 写像後の面積が出力キャンバス全体の `50%` 以上を占める背景要素（背景画像や全面矩形など）は除外し、余白全体が障害物で埋まる事態を防ぐ。
+    7. 出力ビューポート外または `1x1` px 未満の要素を除外し、同一の `(X, Y, Width, Height)` 矩形を重複排除したうえで、ビジュアルツリーの前順走査で上限 `MaxObstacles = 512` 件までに決定的に制限する。
+- Core（`src/Graft.Core/`）:
+  - `ScreenshotCaptureOptions` に `public bool IncludeObstacles { get; init; }` を追加し、`AgentConnection.ScreenshotCoreAsync` でワイヤ送信する（`hasOptions` 判定にも含める）。
+  - `Screenshot` に `public IReadOnlyList<ScreenshotElementBounds> Obstacles { get; }` と後方互換のコンストラクタオーバーロード（既存の 4 引数・9 引数コンストラクタを維持）を追加する。`GraftSession.ScreenshotAsync` と `ElementQuery.ScreenshotAsync` で `meta.Obstacles` を渡す。
+  - 注釈なしの通常 `GraftSession.ScreenshotAsync()` では `IncludeObstacles = false` のままとし、既存キャプチャへ追加負荷やペイロード増を与えない。
+
+**障害物集合と明示 `Avoid` API**
+
+- 自動取得されたリーフ UI 障害物に加えて、呼び出し側が保護したい領域・要素を指定できる `Avoid` API を設ける。
+  - `AnnotatedScreenshotBuilder`: `Avoid(string targetOrAutomationId)`、`Avoid(ScreenshotRect rect)`。
+  - `SessionScreenshotAnnotator`: `Avoid(string automationId)`、`Avoid(Selector selector)`、`Avoid(ScreenshotRect rect)`、および `WithAutoObstacles(bool enabled = true)`。
+  - `ScreenshotOperation`、Scenario JSON（`screenshot.avoid`、`screenshot.autoObstacles`）、MCP `graft_screenshot`（`avoid`、`autoObstacles`）: `avoid` は `$defs.wireTarget` または `$defs.pixelRect` の配列を受け付け、`autoObstacles` は `annotations` に `callout` または `badge` が 1 件以上含まれるとき既定 `true`、それ以外は `false` とする。
+- `SessionScreenshotAnnotator` と `ScenarioRunner.BuildScreenshotCaptureOptions` は、`autoObstacles` が `true` に解決されたとき自動で `ScreenshotCaptureOptions.IncludeObstacles = true` を設定する。
+- 自動取得および明示 `Avoid` 障害物は、すべて #407 の `crop`・`canvasPadding` 座標変換（`(-cropX + padLeft, -cropY + padTop)`）を通して変換する。
+- 吹き出しとバッジの配置時に参照する障害物集合は次の 7 種である。
+  1. 座標変換済みの自動取得リーフ UI 障害物。
+  2. 座標変換済みの明示 `Avoid` 障害物。
+  3. すべての注釈ターゲット矩形（単一・結合・明示 `Rect`。自身のターゲットも含め、吹き出しやバッジが自身のターゲットを覆わないようにする）。
+  4. #406 の全ハイライト外枠占有矩形（`Outside` 枠線、`BorderOffsetPx`、`StrokeWidth` を含む）。
+  5. すべての `redact` 矩形。
+  6. すべての `arrow` 軸の通過帯。巨大な斜め外接矩形ではなく、太らせた線分 `(x1, y1, x2, y2, halfWidth = (strokeWidth / 2.0) + 2.0)` と矩形の厳密交差判定で扱い、矢印に任意のラベルがある場合はそのラベル矩形も加える。
+  7. 配置済みのすべての `badge` 外接矩形（外周リング線幅を含む）および配置済みのすべての `callout` ボックス矩形（枠線幅とポインタ余白を含む）。
+
+**統一された決定的な複数候補配置（`CalloutLayoutEngine.ComputeLayout`）**
+
+- `CalloutLayoutEngine.ComputeLayout(AnnotatedScreenshot document)` を追加し、すべての `badge` と `callout` の配置結果を保持する不変の `AnnotationLayoutPlan` を返す。`SvgRenderer` と `SkiaAnnotationRenderer` の双方が `ComputeLayout` を共有し、SVG と焼き込み PNG の配置を完全に一致させる。
+- 配置順序: ターゲット近傍に収まりやすい `badge` を先に宣言順で配置し、続いて `callout` を宣言順で配置する。配置が完了したバッジと吹き出しは即座に障害物集合へ加え、後続注釈との重なりを防ぐ。
+- アンカー基準矩形: バッジや吹き出しのターゲットに `Outside` またはオフセット付き `Center` ハイライトが設定されている場合、アンカー点と候補の離隔距離はそのハイライト外枠占有矩形から起算し、枠線と重ならない位置から始める。
+- 有効候補の判定基準:
+  1. キャンバス内側 `[edgeMargin, canvasWidth - edgeMargin] x [edgeMargin, canvasHeight - edgeMargin]`（`edgeMargin = Math.Min(4.0, Math.Max(0.0, (dim - size) / 2.0))`）に完全に収まり、クリッピングがゼロである。
+  2. 上記 1〜5 および 7 の全矩形障害物に対して `OverlapArea(candidate, obstacle) == 0` である。
+  3. 上記 6 の全矢印通過帯線分と交差しない。
+- **バッジ**の決定的な候補探索順:
+  1. アンカー基準矩形の外側四隅（離隔 `gap = 2 px`: 左上・右上・左下・右下の水平揃え・垂直揃え）。
+  2. 外側四辺の中央（上中央・左中央・右中央・下中央）。
+  3. 四辺に沿った対称スライド（`+-12, +-24, +-36 px`）および段階的な離隔リング（`gap = 2, 8, 16, 28, 44 px`、外側 `canvasPadding` 余白帯を含む）。
+- **吹き出し**の決定的な候補探索順:
+  1. 優先辺順: 明示的な辺（`Top`、`Bottom`、`Left`、`Right`）が指定された場合はその辺のみを探索して明示指定を黙って反転させず、`Auto` 指定時は `[Top, Bottom, Right, Left]` を順に探索する。
+  2. 許可された各辺について段階的な離隔リング（`Leader`/`Speech`/`Plain` は `[12, 24, 40, 64, 96, 140]` px、`Tag` は `[6, 12]` px）ごとに、中央（`offset = 0`）、キャンバス端までの対称スライド（`+-16, +-32, ...` px）、外側 `canvasPadding` 余白内の端揃えスロットを試す。
+  3. `Auto`（`Leader`・`Speech`・`Plain`）では同じ離隔リングで四隅の対角スロット（右上・左上・右下・左下）を探索する。
+  4. `Auto`（`Leader`・`Plain`）ではキャンバスの四辺外周および `canvasPadding` 余白帯を `16 px` 刻みで走査し、ターゲットアンカーから近い順に候補を試す。
+  5. 最初に有効候補が見つかった階層内で、引き出し線が他の吹き出し・バッジと交差しない候補を優先し、同点時はターゲットアンカーからの最短距離で決定的に選ぶ。
+
+**`AnnotationLayoutMode`（`Strict` 既定、`BestEffort` オプトアウト）とエラー処理**
+
+- `Graft.Docs` に `public enum AnnotationLayoutMode` を追加する。
+  - `Strict`（`"strict"`、**既定**）: いずれかの吹き出しまたはバッジで有効な非重畳候補が 1 つも見つからない場合、`AnnotationLayoutException` を投げる。
+  - `BestEffort`（`"bestEffort"`）: 明示的なオプトアウト時のフォールバックとして、クリッピング面積・障害物重なり・ハイライト重なり・他注釈重なり・矢印交差の重み付きペナルティが最小の候補を採用し、例外を投げない。
+- `Graft.Docs` に `public sealed class AnnotationLayoutException : InvalidOperationException` を追加し、次の診断プロパティを持たせる。
+  - `int AnnotationIndex`
+  - `string AnnotationType`（`"callout"` または `"badge"`）
+  - `string? TargetId`
+  - `string? Label`
+  - `PixelRect CanvasBounds`
+  - `IReadOnlyList<PixelRect> BlockingObstacles`（候補位置と衝突した障害物の一覧。診断向けに件数上限を設ける）
+  - 例外メッセージには失敗した注釈のインデックス・種別・ターゲット・ラベル・キャンバス寸法・衝突障害物件数に加え、`canvasPadding` の追加、`placement: "auto"` への変更、`BestEffort` の指定といった具体的な対処案を含める。
+- 層ごとのエラー写像:
+  - `Graft.Docs`（`AnnotatedScreenshot.ToSvg`、`CalloutLayoutEngine.ComputeLayout`）および `Graft.Docs.Skia`（`SkiaAnnotationRenderer.RenderPng`）: `AnnotationLayoutException` を投げる。
+  - `DocsScenarioAnnotationWriter`（シナリオ実行および MCP `graft_screenshot`）: `AnnotationLayoutException` を捕捉し、`new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex)` へ変換して、シナリオや MCP 呼び出しを明確な `action.failed` 診断メッセージ付きで停止させる。
+- `AnnotatedScreenshotBuilder` と `SessionScreenshotAnnotator` に `WithLayoutMode(AnnotationLayoutMode)`、`ScreenshotOperation`・Scenario JSON（`docs/scenario.schema.json`）・サイドカー JSON（非既定時の任意 `layoutMode`）・MCP `graft_screenshot` に `layoutMode`（`"strict"` | `"bestEffort"`）を公開する。
+- 既存の低水準呼び出しとテストとの後方互換:
+  - 既存の 7 引数 `CalloutLayoutEngine.PlaceCallout(...)` シグネチャは、8x8 キャンバスやオーバーフロー境界を直接検証する既存単体テストとの互換を保つため `BestEffort` クランプ動作のまま維持し、`AnnotationLayoutMode` を受け取るオーバーロードを追加する（`ComputeLayout` の既定は `Strict`）。
+  - 狭いキャンバス上で意図的に重なりを発生させている既存の `Graft.Docs.Tests` / `Graft.Docs.Skia.Tests` ケースは、#409 の実装時に明示的に `AnnotationLayoutMode.BestEffort` を指定するよう更新する。
+
+### 後続の実装 Issue
+
+1. [#406](https://github.com/YUKIKEDA/Graft/issues/406): `HighlightBorderPlacement`（`Center`・`Inside`・`Outside`）と `BorderOffsetPx`、共通 `HighlightGeometry`、`ScreenshotRect`、全注釈種別での単一・複数要素結合・ピクセル矩形ターゲットの統一、`ScenarioScreenshotTargetMap` と `IScenarioAnnotationWriter` 既定実装付きメソッド、Scenario JSON・サイドカー JSON・MCP 対応の追加。
+2. [#407](https://github.com/YUKIKEDA/Graft/issues/407): `Graft.Core.Imaging.PngCodec` を基盤とする純粋マネージド実装のスクリーンショット切り抜き（`ScreenshotCropSpec`: ピクセル矩形・要素結合・注釈自動切り抜き）と外側キャンバス余白（`CanvasPadding` + `canvasBackground`、`Graft.Core`・`Graft.Docs` は `SkiaSharp` 非依存）、座標平行移動、サイドカーメタデータ、Scenario JSON、変換後寸法・座標を返す MCP `graft_screenshot` の追加。
+3. [#408](https://github.com/YUKIKEDA/Graft/issues/408): 枝番などの文字列バッジラベル（`step` と `label` の排他、円形・自動ピル幾何）、`CalloutStyle` バリアント（`Leader`・`Speech`・`Tag`・`Plain`）、`AnnotationPadding`・`AnnotationStyle`・`AnnotationTheme` 拡張、統一 CSS 色解析とフォントウェイト処理（Skia の CJK フォールバックウェイト含む）、Scenario JSON・サイドカー JSON・MCP 公開の追加。
+4. [#409](https://github.com/YUKIKEDA/Graft/issues/409): 追加ワイヤ `includeObstacles` / `obstacles` と `WpfScreenshotProvider` での同一フレーム自動リーフ UI 障害物収集、明示 `Avoid` 障害物、バッジと吹き出し共通の `CalloutLayoutEngine.ComputeLayout`、`AnnotationLayoutMode.Strict` 既定と `AnnotationLayoutException`（シナリオ・MCP では `GraftErrorCodes.ActionFailed`）、`BestEffort` オプトアウトの追加。

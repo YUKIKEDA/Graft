@@ -586,6 +586,10 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q170 | Add optional root-level `waitOptions` (`{ actionTimeoutMs?, expectTimeoutMs?, pollIntervalMs? }`, positive 32-bit integers) on Scenario JSON (`ScenarioDocument.WaitOptions` as `ScenarioWaitOptions?`, preserved by `McpPathPolicy.CanonicalizeScenario`), `ScenarioRunOptions.WaitOptions`, and per-step `timeoutMs` on wait, expect, and element-action operations via `TimedScenarioOperation` (keeping `WaitForStableOperation.TimeoutMs`, `LaunchOperation.Timeout`, and `WaitForTransientOperation.{AppearTimeoutMs, DisappearTimeoutMs}` unchanged and excluding `launch`, `waitForTransient`, `group`, and non-waiting immediate session actions). Precedence: per-step `timeoutMs` > `ScenarioRunOptions.WaitOptions` > Scenario JSON root `waitOptions` > `WaitOptions` defaults. Add `ElementQuery.WithWaitOptions(WaitOptions)`, `ElementQuery.WithTimeout(TimeSpan)`, and source/binary-compatible `GraftSession.WaitForWindowAsync(TimeSpan timeout, ...)` / `WaitForWindowClosedAsync(TimeSpan timeout, ...)`. Add no fixed `sleep` or `delay` step. `ScenarioDocument.CurrentVersion` and `ProtocolVersion.Current` stay `1`. Issue #399. See section 15. |
 | Q171 | Extends Q145 by exposing `has`, `hasText`, `child`, and `descendant` on `Selector` (removing `[JsonIgnore]` from `Has`/`HasText`, adding `Selector.Child`, `Selector.Descendant`, `Selector.MaxNestingDepth = 8`, and `ElementQuery.Descendant`, with `child` XOR `descendant` mutual exclusion) in Scenario JSON `$defs.target` and MCP `target` (and drag `to`), while keeping wire `SelectorQuery` flat (Q144) and `screenshot.annotations[]` wire-only (`$defs.wireTarget` / `ScreenshotTargetRegistry.Validate`). Add virtualized `DataGrid` row matching: `DataGridRowMatchModes` (`"exact"` default, `"contains"`, ordinal) on `selectRow`, and `row` XOR `rowWhere` (`DataGridRowWhereParams`: `columnKey`, `value`, `match?`) on `getCellText`, `setCellValue`, `selectCell`, and `expectCellText` across Protocol, default interface methods on `IDataGridOperator` / `IElementCellAccessor`, shared `WpfDataGridCells.ResolveRowByCondition`, `Graft.Core` (`DataGridRowCondition`), Scenario JSON, and MCP (`rowWhere` on `ListView` returns `action.failed`). `ProtocolVersion.Current` and `ScenarioDocument.CurrentVersion` stay `1`. Issue #400. See section 15. |
 | Q172 | Extend `drag` and `dragHuman` backward-compatibly (`ProtocolVersion.Current == 1`, `ScenarioDocument.CurrentVersion == 1`): add `MouseButtons.Middle = "middle"` (also aligned on `clickHuman`), `DragPointOrigins` (`"center"` default, `"topLeft"`, `"ratio"`), optional destination (`to` / `toAutomationId` omitted = same-element drag), `fromOffsetX`/`fromOffsetY`/`toOffsetX`/`toOffsetY` (`"ratio"` in `[0.0, 1.0]` clamping `1.0` to the last interior pixel, viewport-checked), and optional `modifiers` (`"Control"`/`"Ctrl"` normalized to `"Control"`, `"Shift"`, `"Alt"` via `KeyChordParser.NormalizeModifiers`). Guarantee best-effort mouse button up and reverse-order modifier key up in `finally` in `InputInjector.DragCore` and `DragHumanCore`. Expose via default interface methods on `IElementInvoker`, `DragOptions` and unambiguous `ElementQuery`/`AgentConnection` overloads, Scenario JSON, and MCP (`graft_drag`, `graft_drag_human`, `graft_click_human`). Issue #401. See section 15. |
+| Q173 | Extend documentation annotations backward-compatibly (`ProtocolVersion.Current`, `ScenarioDocument.CurrentVersion`, and `SidecarDocument.CurrentVersion` stay `1`): add `HighlightBorderPlacement` (`Center` default, `Inside`, `Outside`) and finite non-negative `BorderOffsetPx` (`0.0` default) on `AnnotationTheme` and `AnnotationSpec` with shared `HighlightGeometry` parity across `SvgRenderer` and `SkiaAnnotationRenderer`. Add unified targeting (`automationId` XOR `target` XOR `targets` multi-element union XOR explicit `rect` via `ScreenshotRect`; and independent `from*`/`to*` sides on `arrow`) across `Graft.Core`, `Graft.Docs`, `Graft.Docs.Skia`, Scenario JSON (referencing `$defs.wireTarget` for selector arrays), sidecar `.graft.json`, and MCP `graft_screenshot`. Add `ScenarioScreenshotTargetMap` and a default interface method on `IScenarioAnnotationWriter` so existing writers compile unchanged. Issue #406. See section 16. |
+| Q174 | Add pure-managed screenshot cropping and outer canvas padding in deterministic order (`Capture -> Crop -> Outer canvas padding -> Layout and render`) reusing `Graft.Core.Imaging.PngCodec` (`MaxDimension = 16_384`, `MaxTotalPixels = 67_108_864` / 256 MiB RGBA buffer) so `Graft.Core` and `Graft.Docs` stay strictly free of `SkiaSharp`. Add `CanvasPadding` (uniform or four-side non-negative integers), `canvasBackground` (CSS color, default `"transparent"`, Porter-Duff `source-over` compositing with no-op fast path when uncropped and unpadded), and `ScreenshotCropSpec` (explicit pixel rect `{ x, y, width, height }`, element union `{ targets, paddingPx? }`, or `{ mode: "annotations", paddingPx? }`). Shift `Bounds`, explicit annotation `Rect`s, and obstacles by `(-cropX + padLeft, -cropY + padTop)` so `png`, `svg`, `bakedPng`, sidecar `.graft.json` (`v: 1` additive `image.crop` / `image.canvasPadding` / `image.canvasBackground`), and MCP `graft_screenshot` results share one coordinate space. Issue #407. See section 16. |
+| Q175 | Add sub-numbered string badge labels (`step` XOR `label`, rendering 1-2 character glyphs as circles when they fit and 3+ character or wide CJK strings as rounded horizontal pills), four `CalloutStyle` variants (`Leader` default, `Speech` single continuous bubble-plus-tail path, `Tag` compact box with short directional pointer, `Plain` border box with no leader or tail), and theme plus per-annotation `AnnotationStyle` overrides (`BorderColor`, `StrokeWidth`, `FillColor`, `TextColor`, `FontSize`, `FontWeight`, `Padding`, `CornerRadius`) with unified CSS color and font-weight handling (including CJK fallback weight) across `SvgRenderer` and `SkiaAnnotationRenderer`. Expose `theme`, `calloutStyle`, badge `label`, and per-annotation `style` in `Graft.Docs`, Scenario JSON (`v: 1`), sidecar `.graft.json` (`v: 1`), and MCP `graft_screenshot`. Issue #408. See section 16. |
+| Q176 | Add strict collision-free auto-layout for callouts and badges backed by automatic same-frame leaf UI obstacle capture: add optional `includeObstacles` (`bool?`, default `false`) on `ScreenshotParams` / `ScreenshotOptions` and optional `obstacles` (`IReadOnlyList<ScreenshotElementBounds>?`) on `ScreenshotResult` (`ProtocolVersion.Current` stays `1`), collecting visible leaf interactive and display WPF elements in `WpfScreenshotProvider` (excluding layout containers and `>= 50%` backdrop shapes, deduplicated, capped at `512`, aligned with `dpi` and `Composite`). Add `AnnotationLayoutMode` (`Strict` default, `BestEffort`), `AnnotationLayoutException` (mapped to `GraftErrorCodes.ActionFailed` in `DocsScenarioAnnotationWriter`), explicit `Avoid` obstacles, and shared `CalloutLayoutEngine.ComputeLayout(AnnotatedScreenshot)` avoiding leaf obstacles, targets, highlight outer footprints, redacts, arrow shaft corridors (inflated segment-vs-rect intersection), and placed badges and callouts while preserving the 7-argument `PlaceCallout` overload. Issue #409. See section 16. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -1510,3 +1514,229 @@ public sealed record DragOptions
 1. [#399](https://github.com/YUKIKEDA/Graft/issues/399): add Scenario JSON root `waitOptions` (`ScenarioWaitOptions`), `ScenarioRunOptions.WaitOptions`, per-step `timeoutMs` (`TimedScenarioOperation`), `ElementQuery.WithWaitOptions` / `WithTimeout`, and `GraftSession.WaitForWindowAsync` / `WaitForWindowClosedAsync` timeout overloads.
 2. [#400](https://github.com/YUKIKEDA/Graft/issues/400): expose `has`, `hasText`, `child`, and `descendant` on Scenario JSON and MCP `target` (keeping wire `SelectorQuery` flat and screenshot annotations wire-only), plus virtualized `DataGrid` `selectRow.match` and `rowWhere` across Protocol, WPF, Core, Scenario JSON, and MCP.
 3. [#401](https://github.com/YUKIKEDA/Graft/issues/401): add `MouseButtons.Middle` (aligned with `clickHuman`), `DragPointOrigins` (`"center"`, `"topLeft"`, `"ratio"`), same-element drag, `KeyChordParser.NormalizeModifiers`, guaranteed `finally` release in `InputInjector`, `IElementInvoker` default interface methods, `DragOptions`, Scenario JSON, and MCP drag extensions.
+
+## 16. Annotation border placement, targeting, crop, canvas padding, styling, and strict auto-layout contracts
+
+This section specifies the public APIs, geometry rules, pure-managed image processing pipeline, JSON schemas, additive wire fields, and collision-free layout contracts for four documentation annotation additions: highlight border placement and unified targeting (#406), pure-managed screenshot crop and outer canvas padding (#407), string badge labels, callout variants, and rich styling (#408), and strict collision-free auto-layout with automatic leaf UI obstacle capture (#409). All additions keep `ProtocolVersion.Current` at `1`, `ScenarioDocument.CurrentVersion` at `1`, and `SidecarDocument.CurrentVersion` at `1`. They remain compatible with fixed capture `dpi` (#381), per-step `timeoutMs` (#399), and wire-only annotation selectors (`$defs.wireTarget`, #400).
+
+### Highlight border placement and unified multi-target or pixel-rect targeting (#406)
+
+**Highlight border placement and offset**
+
+- Add `public enum HighlightBorderPlacement` in `Graft.Docs` with values `Center` (`"center"`, default), `Inside` (`"inside"`), and `Outside` (`"outside"`).
+- Add optional defaults on `AnnotationTheme` (`src/Graft.Docs/AnnotationTheme.cs`, serialized as lowercase JSON strings with `JsonIgnoreCondition.WhenWritingNull` and rejected on unknown values in `SidecarJson.Deserialize`):
+  - `HighlightBorderPlacement? HighlightBorderPlacement { get; init; }` (`null` resolves to `HighlightBorderPlacement.Center`).
+  - `double? HighlightBorderOffsetPx { get; init; }` (`null` resolves to `0.0`).
+- Add optional per-annotation overrides on `AnnotationSpec` (`BorderPlacement`, `BorderOffsetPx`), `SidecarAnnotation` (`borderPlacement`, `borderOffsetPx`, omitted when null), `ScreenshotAnnotationSpec` (init-only `BorderPlacement`, `BorderOffsetPx`), and `McpScreenshotAnnotation`.
+- Validation: `BorderOffsetPx` must be finite and non-negative (`double.IsFinite(v) && v >= 0.0`). Invalid placement or offset throws `ArgumentOutOfRangeException` in `Graft.Docs`, and `GraftException(GraftErrorCodes.ActionFailed, ...)` in `ScenarioJson`, `DocsScenarioAnnotationWriter`, and MCP `graft_screenshot`.
+- Exact geometry shared across `SvgRenderer` and `SkiaAnnotationRenderer` via an internal `HighlightGeometry.Compute(PixelRect target, double strokeWidth, double cornerRadius, HighlightBorderPlacement placement, double offsetPx)` helper in `Graft.Docs` (visible to `Graft.Docs.Skia` via existing `InternalsVisibleTo`). Both SVG `<rect>` and Skia `DrawRoundRect` center strokes on the rectangle path, so for target `(x, y, w, h)`, stroke width `sw > 0`, corner radius `r >= 0`, and offset `d >= 0`:
+  - `Center`: expand outward by `delta = d`. Path rect is `(x - d, y - d, w + 2d, h + 2d)`. Path corner radius is `r > 0 ? r + d : 0`. Outer visual footprint is `(x - d - sw/2, y - d - sw/2, w + 2d + sw, h + 2d + sw)`. At `d = 0`, this matches existing rendering byte-for-byte.
+  - `Outside`: place the stroke's inner edge at distance `d` outside the target so zero target pixels are covered. Path centerline expands by `delta = d + sw/2`, giving path rect `(x - delta, y - delta, w + 2*delta, h + 2*delta)` and path corner radius `r > 0 ? r + delta : 0`. Outer visual footprint is `(x - d - sw, y - d - sw, w + 2*(d + sw), h + 2*(d + sw))`.
+  - `Inside`: place the stroke's outer edge at distance `d` inside the target so zero pixels spill outside. Let available interior be `availW = w - 2d`, `availH = h - 2d`. If `availW <= 0 || availH <= 0`, skip drawing. If `availW <= sw || availH <= sw`, fill `(x + d, y + d, availW, availH)` with the border color using corner radius `Math.Max(0, r - d)`. Otherwise draw the stroke on `(x + d + sw/2, y + d + sw/2, availW - sw, availH - sw)` with corner radius `Math.Max(0, r - d - sw/2)`. Outer visual footprint stays `(x, y, w, h)`.
+- In `SkiaAnnotationRenderer.DrawHighlights`, compute `HighlightGeometry.Compute` before drawing and let the canvas clip edges instead of clamping the target rectangle first, so `Outside` strokes align with SVG within `<= 1 px`.
+- Spotlight cutouts (`spotlight: true`) continue cutting out the target rectangle `(x, y, w, h)` with `cornerRadius`, while the highlight border draws on top of the dim overlay so the frame stays bright.
+
+**Unified targeting: single element, multi-element union, and explicit pixel rect**
+
+- Add `public readonly record struct ScreenshotRect(int X, int Y, int Width, int Height)` in `Graft.Core` (`X >= 0`, `Y >= 0`, `Width > 0`, `Height > 0`). Explicit pixel rectangles are expressed in captured PNG pixel coordinates with origin `(0, 0)` at top-left, matching `ScreenshotElementBounds`, `SidecarBounds`, and `ScreenshotMaskRegion`.
+- Every annotation target slot supports exactly one of three forms:
+  1. Single element: `automationId` XOR `target` (wire-only selector).
+  2. Multi-element union: `targets` (non-empty array of `>= 1` wire-only selectors). All selectors register through `ScreenshotTargetRegistry` (deduplicated) and resolve atomically in the same UI dispatcher frame. The resolved annotation rectangle is the minimal bounding box enclosing every member's bounds (`minX`, `minY`, `maxRight - minX`, `maxBottom - minY`, using 64-bit arithmetic). If any constituent target is absent from captured `Screenshot.Bounds`, fail fast instead of rendering a partial union.
+  3. Explicit pixel rectangle: `rect: { x, y, width, height }`. At capture-space validation time, verify `X >= 0 && Y >= 0 && Width > 0 && Height > 0 && (long)X + Width <= capturedWidth && (long)Y + Height <= capturedHeight`, throwing `ArgumentOutOfRangeException` in `Graft.Docs` or `GraftException(GraftErrorCodes.ActionFailed, ...)` in Scenario and MCP when out of range.
+- Mutual exclusion rules:
+  - Non-arrow annotations (`highlight`, `callout`, `badge`, `redact`): exactly one of `automationId`, `target`, `targets`, or `rect`.
+  - `arrow` annotations: source side accepts exactly one of `fromAutomationId`, `from`, `fromTargets`, or `fromRect`; destination side accepts exactly one of `toAutomationId`, `to`, `toTargets`, or `toRect`. Source and destination sides are independent.
+- Wire-selector boundary (aligned with Q171): every element in `targets`, `fromTargets`, and `toTargets` must pass `ScreenshotTargetRegistry.Validate` (rejecting Core-only `Has`, `HasText`, `Child`, and `Descendant` filters). In `docs/scenario.schema.json`, `targets`, `fromTargets`, and `toTargets` reference `#/$defs/wireTarget` (or flat wire selector properties before #400 lands).
+
+**Core, Docs, Sidecar, Scenario, and MCP contracts**
+
+- `AnnotationSpec` (`src/Graft.Docs/AnnotationTypes.cs`): keep `TargetId`, `FromTargetId`, and `ToTargetId` unchanged and add optional `IReadOnlyList<string>? TargetIds`, `ScreenshotRect? Rect`, `IReadOnlyList<string>? FromTargetIds`, `ScreenshotRect? FromRect`, `IReadOnlyList<string>? ToTargetIds`, `ScreenshotRect? ToRect`, `HighlightBorderPlacement? BorderPlacement`, and `double? BorderOffsetPx`.
+- `AnnotatedScreenshot`: add `PixelRect ResolveBounds(AnnotationSpec)` (and source/destination helpers for `arrow`) returning the single bound, the union of `TargetIds`, or the explicit `Rect`. Keep individual element bounds in `Bounds` unchanged (no synthetic union rows). For SVG `data-graft-target`, emit `TargetId`, comma-joined `TargetIds`, or `$"{r.X},{r.Y},{r.Width},{r.Height}"`.
+- `SidecarAnnotation` (`v: 1` additive): keep `targetId`, `fromTargetId`, and `toTargetId` and add optional `targetIds`, `rect`, `fromTargetIds`, `fromRect`, `toTargetIds`, `toRect`, `borderPlacement`, and `borderOffsetPx` (all omitted when null). Existing single-target sidecar JSON stays identical.
+- C# fluent API (`Graft.Docs`):
+  - Keep every existing method signature on `AnnotatedScreenshotBuilder` and `SessionScreenshotAnnotator` unchanged.
+  - Add `HighlightOptions` (`bool Spotlight = false`, `HighlightBorderPlacement? BorderPlacement = null`, `double? BorderOffsetPx = null`; extended with `AnnotationStyle? Style` in #408).
+  - Add discriminated target structs `AnnotationTarget` (for `AnnotatedScreenshotBuilder`: `FromId(string)`, `Union(IReadOnlyList<string>)`, `Union(params string[])`, `FromRect(ScreenshotRect)`) and `CaptureTarget` (for `SessionScreenshotAnnotator`: `FromAutomationId(string)`, `FromSelector(Selector)`, `Union(IReadOnlyList<Selector>)`, `Union(params string[])`, `FromRect(ScreenshotRect)`), preventing a 3x3 overload explosion on `Arrow` while exposing single, union, and pixel-rect overloads cleanly across `Highlight`, `Callout`, `NumberedStep`, `Arrow`, and `Redact`.
+- `ScreenshotAnnotationSpec` (`src/Graft.Core/Scenario/ScreenshotAnnotationSpec.cs`): keep the existing 9-parameter positional constructor unchanged and add init-only properties `Targets`, `Rect`, `FromTargets`, `FromRect`, `ToTargets`, `ToRect`, `BorderPlacement`, and `BorderOffsetPx`.
+- `IScenarioAnnotationWriter` (`src/Graft.Core/Scenario/IScenarioAnnotationWriter.cs`): add `ScenarioAnnotationTargets` and `ScenarioScreenshotTargetMap` in `Graft.Core.Scenario`, and add a backward-compatible default interface method `WriteAsync(Screenshot, ScreenshotOperation, string, string?, ScenarioScreenshotTargetMap, CancellationToken)` delegating to the existing dictionary overload. `ScenarioRunner` calls the `ScenarioScreenshotTargetMap` overload and `DocsScenarioAnnotationWriter` implements both, so existing custom writers keep compiling unchanged.
+- Scenario JSON (`docs/scenario.schema.json`, `ScenarioJson`, `ScenarioSchemaSyncTests`) and MCP (`McpScreenshotAnnotation`, `McpScreenshotAnnotationHelper`, `GraftAtomicTools.Screenshot`): add `$defs.pixelRect`, update `$defs.screenshotAnnotation` with `targets`/`rect`/`fromTargets`/`fromRect`/`toTargets`/`toRect` and `highlight.{borderPlacement, borderOffsetPx}`, and enforce mutual exclusion in both JSON Schema `oneOf` and C# validation.
+
+### Pure-managed screenshot crop and outer canvas padding (#407)
+
+**Zero-`SkiaSharp` invariant and deterministic pipeline**
+
+- **`Graft.Core` and `Graft.Docs` must never reference `SkiaSharp` or any native imaging package.**
+- Reuse the pure-managed `Graft.Core.Imaging.PngCodec` (`src/Graft.Core/Imaging/PngCodec.cs`, already visible to `Graft.Docs` via `InternalsVisibleTo`) for all pixel cropping and canvas padding. Enforce the existing safety bounds `PngCodec.MaxDimension` (`16_384` px per axis) and `PngCodec.MaxTotalPixels` (`67_108_864L`, equivalent to `256 MiB` of RGBA32 pixels, matching `WpfScreenshotProvider`).
+- Execute every annotated or transformed screenshot in four deterministic stages:
+  1. **Capture**: agent captures PNG bytes and atomic pixel-space `Bounds` (plus optional `Obstacles` from #409) in one UI dispatcher frame, honoring existing `Target` clip, `PaddingPx`, `Background`, and `Dpi` (#381).
+  2. **Crop (`crop`)**: resolve `(cropX, cropY, cropW, cropH)` in captured PNG pixel space, decode PNG via `PngCodec.Decode`, and extract the cropped RGBA32 sub-image.
+  3. **Outer canvas padding (`canvasPadding` + `canvasBackground`)**: compute `outW = cropW + padLeft + padRight` and `outH = cropH + padTop + padBottom`, check dimension and pixel-count caps, fill the output buffer with parsed `canvasBackground` (default `"transparent"` = RGBA `(0, 0, 0, 0)`), composite the cropped RGBA32 pixels at `(padLeft, padTop)` using Porter-Duff `source-over` blending (verbatim byte copy fast path when `canvasBackground` alpha is `0` or source pixel alpha is `255`), and encode via `PngCodec.EncodeRgba`.
+  4. **Coordinate shift, layout, and rendering**: shift `Bounds`, explicit annotation `ScreenshotRect`s, and obstacles by `(-cropX + padLeft, -cropY + padTop)`, then run annotation layout and rendering (`png`, linked or embedded `svg`, `bakedPng`, and sidecar `.graft.json`) on that single transformed `Screenshot`.
+- **No-op fast path**: when `crop` is `null` and `canvasPadding` is `null` or all zero (`CanvasPadding.IsZero`), skip `PngCodec.Decode` and `PngCodec.EncodeRgba` completely and preserve original `Screenshot.PngBytes` untouched. This avoids re-encoding overhead and keeps existing stub-PNG unit tests in `Graft.Docs.Tests` working unchanged.
+
+**Crop specification (`ScreenshotCropSpec`)**
+
+Add `public sealed record ScreenshotCropSpec` in `Graft.Core` supporting three mutually exclusive modes:
+
+1. **Explicit pixel rectangle** (`{ "x": int, "y": int, "width": int, "height": int }`): `x >= 0`, `y >= 0`, `width >= 1`, `height >= 1`. Must lie within `[0, capturedWidth] x [0, capturedHeight]`; out-of-bounds rectangles fail fast (`ArgumentOutOfRangeException` in `Graft.Docs` / `GraftException(GraftErrorCodes.ActionFailed, ...)` in Scenario and MCP).
+2. **Element union crop** (`{ "targets": [...], "paddingPx"?: int }`): `targets` is a non-empty list of wire-only `Selector` values (validated with `ScreenshotTargetRegistry.Validate`, referencing `$defs.wireTarget` in schema); `paddingPx` is an optional non-negative integer (default `0`). Computes the union bounding box of all resolved targets, expands all four sides by `paddingPx` using 64-bit arithmetic, and clamps to `[0, capturedWidth] x [0, capturedHeight]`. Fails fast if any target is missing from `Bounds` or the clamped rectangle is empty.
+3. **Annotation auto-crop** (`{ "mode": "annotations", "paddingPx"?: int }`): `paddingPx` is an optional non-negative integer (default `0`). Requires at least one annotation (rejects empty or missing `annotations`). Computes the minimal bounding box enclosing every annotation's resolved target rectangle (including single targets, multi-target unions, explicit rects, arrow `from` and `to` boxes, and the outer highlight stroke footprint for `Outside` or offset `Center` highlights), expands by `paddingPx`, and clamps to `[0, capturedWidth] x [0, capturedHeight]`.
+
+- Coordinate-shift failure rules after crop:
+  - If any target or explicit `Rect` referenced by an annotation has zero intersection with the resolved crop rectangle, fail fast (`ArgumentOutOfRangeException` in `Graft.Docs` / `GraftException(GraftErrorCodes.ActionFailed, ...)` in Scenario and MCP). Partially intersecting targets clamp to the cropped region before adding `(padLeft, padTop)`.
+  - Unreferenced bounds and auto-captured UI obstacles (#409) outside the crop rectangle are dropped; partially overlapping obstacles clamp to `[padLeft, padLeft + cropW] x [padTop, padTop + cropH]`.
+
+**Outer canvas padding (`CanvasPadding` and `canvasBackground`)**
+
+- Add `public readonly record struct CanvasPadding(int Top, int Right, int Bottom, int Left)` in `Graft.Core` with `Zero`, `Uniform(int all)`, and `IsZero`. Every side must be `>= 0`.
+- Scenario JSON and MCP accept `canvasPadding` as either a non-negative integer (uniform all four sides) or an object `{ "top"?: int, "right"?: int, "bottom"?: int, "left"?: int }` (`additionalProperties: false`, omitted sides default to `0`).
+- `canvasBackground` is an optional CSS color string defaulting to `"transparent"`. Parse with the shared CSS color parser (`"transparent"`, `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb(...)`, `rgba(...)`); reject malformed strings (`ArgumentException` in Core/Docs, `GraftException(GraftErrorCodes.ActionFailed, ...)` in Scenario and MCP).
+
+**Core, Docs, Sidecar, Scenario, and MCP integration**
+
+- `AnnotatedScreenshotBuilder`: add `WithCrop(ScreenshotRect)`, `WithCropTargets(IReadOnlyList<string>, int paddingPx = 0)`, `WithCropToAnnotations(int paddingPx = 0)`, and `WithCanvasPadding(CanvasPadding, string? canvasBackground = null)` (plus uniform `int padding` overload). Execute the crop and padding transform inside `Build()` so `AnnotatedScreenshot.Screenshot`, `AnnotatedScreenshot.Bounds`, `ToSvg`, `ToSidecar`, and `RenderBakedPng` all observe the transformed image and coordinates.
+- `SessionScreenshotAnnotator`: add `WithCrop(ScreenshotCropSpec)` (plus `ScreenshotRect`, `IReadOnlyList<Selector>`, and `WithCropToAnnotations` helpers) and `WithCanvasPadding(CanvasPadding, string? canvasBackground = null)`. Register `crop.targets` selectors in the same `ScreenshotTargetRegistry` so they resolve in the same UI dispatcher frame.
+- `ScreenshotOperation`: add init-only `ScreenshotCropSpec? Crop`, `CanvasPadding? CanvasPadding`, and `string? CanvasBackground`. `McpPathPolicy.CanonicalizeScenario` preserves all three automatically via `with` cloning.
+- `ScenarioRunner` and `DocsScenarioAnnotationWriter`:
+  - Plain `format: "png"` steps with `crop` (rect or targets) or non-zero `canvasPadding` and no annotations succeed cleanly (even without a Skia renderer). `crop.mode == "annotations"` without annotations fails with `GraftErrorCodes.ActionFailed`.
+  - Add `ScenarioScreenshotTargetMap.CropTargetIds` so `ScenarioRunner.BuildScreenshotCaptureOptions` registers `crop.targets` selectors atomically.
+- Sidecar JSON (`v: 1` additive): `SidecarImage` reports final post-crop, post-padding `pixelWidth` and `pixelHeight`, and adds optional `Crop` (`ScreenshotRect?`), `CanvasPadding` (`CanvasPadding?`), and `CanvasBackground` (`string?`, emitted only when `CanvasPadding` is non-zero), all omitted when null.
+- MCP `graft_screenshot`: add optional `crop`, `canvasPadding`, and `canvasBackground` parameters. Return the **post-crop, post-padding** `width`, `height`, `pixelWidth`, `pixelHeight`, `byteLength`, and shifted `bounds` in the JSON tool result (expose the transformed `Screenshot` from `DocsScenarioAnnotationWriter` so `GraftAtomicTools.Screenshot` never reports stale pre-crop dimensions or bounds).
+
+### String badge labels, callout variants, and rich annotation styling (#408)
+
+**Sub-numbered and string badge labels**
+
+- Keep integer `Step` (`>= 1`) backward-compatible on `AnnotationSpec`, `SidecarAnnotation`, `ScreenshotAnnotationSpec`, `McpScreenshotAnnotation`, `AnnotatedScreenshotBuilder.NumberedStep`, and `SessionScreenshotAnnotator.NumberedStep`.
+- Reuse `Label` (`string?`) on `badge` entries for arbitrary non-whitespace step identifiers such as `"7-1"`, `"1-a"`, and `"A-2"`.
+- Mutual exclusion: every `badge` must specify **`step` XOR `label`** (never both, never neither). Reject empty, whitespace-only, or XML-control-character labels (`ArgumentException` in `Graft.Docs`; `GraftException(GraftErrorCodes.ActionFailed, ...)` in Scenario and MCP).
+- Add `Badge` overloads on `AnnotatedScreenshotBuilder` and `SessionScreenshotAnnotator` accepting `string label` (for single, union, and pixel-rect targets, plus optional `AnnotationStyle? style = null`).
+- Circle versus pill rendering rule shared by `SvgRenderer` and `SkiaAnnotationRenderer`:
+  - Measure text element count with `StringInfo.LengthInTextElements` and estimated advance width with the shared text-width estimator (accounting for wide CJK glyphs `1.05 * fontSize` and bold weight factor `1.06`).
+  - Let `diameter = 2 * badgeRadius` and horizontal padding `hPad = Math.Max(8.0, badgeRadius * 0.65)` (or overridden `style.Padding` horizontal padding).
+  - If `textElementCount <= 2` and `estimatedTextWidth + (2 * 4.0) <= diameter`: render as a **circle** of radius `badgeRadius` (width = height = `diameter`), preserving existing rendering for `"1"` through `"99"`.
+  - If `textElementCount >= 3` or `estimatedTextWidth + (2 * 4.0) > diameter`: render as a **horizontal pill** (rounded rectangle with height `diameter`, corner radius `badgeRadius`, and width `Math.Max(diameter + hPad, estimatedTextWidth + (2 * hPad))`) so `"7-1"`, `"100"`, and wide CJK badges never clip.
+
+**Callout style variants (`CalloutStyle`)**
+
+- Add `public enum CalloutStyle` in `Graft.Docs`:
+  - `Leader` (`"leader"`, default): existing straight leader line from anchor `(AnchorX, AnchorY)` to the rounded rectangle bubble.
+  - `Speech` (`"speech"`): single continuous SVG `<path>` / Skia `SKPath` combining the rounded rectangle body and a triangular tail pointing to `(AnchorX, AnchorY)` on the target, stroked and filled as one closed contour with no interior seam between tail and bubble. Tail base width is `Math.Min(16.0, sideLength * 0.35)`, clamped away from corner radii `[cornerRadius + 2.0, sideLength - cornerRadius - 2.0]`.
+  - `Tag` (`"tag"`): compact label box (default padding `(4, 8, 4, 8)`) with a short directional pointer triangle (`6 px` height, `10 px` base) attached directly to the target-facing edge as one closed path and no long leader line.
+  - `Plain` (`"plain"`): styled rounded rectangle box with no leader line and no pointer tail.
+- Configurable on both `AnnotationTheme.CalloutStyle` (`CalloutStyle?`, defaults to `Leader`) and per-annotation `AnnotationSpec.CalloutStyle` (`CalloutStyle?`), serialized as lowercase `"calloutStyle"` (`"leader"`, `"speech"`, `"tag"`, `"plain"`) in Scenario JSON, sidecar `.graft.json`, and MCP `graft_screenshot`.
+
+**Theme and per-annotation styling (`AnnotationStyle`, `AnnotationPadding`, `AnnotationTheme`)**
+
+- Add `public readonly record struct AnnotationPadding(double Top, double Right, double Bottom, double Left)` in `Graft.Docs` (finite non-negative sides, `Uniform(double all)`). Scenario JSON and MCP accept either a non-negative number or `{ "top"?: number, "right"?: number, "bottom"?: number, "left"?: number }` (`additionalProperties: false`, omitted sides default to `0`).
+- Add `public sealed record AnnotationStyle` in `Graft.Docs` with all-nullable per-annotation overrides (omitted/null inherits from `AnnotationTheme`):
+  - `BorderColor` (`string?`, CSS color): highlight stroke, callout border and leader, arrow stroke and head, badge ring stroke.
+  - `StrokeWidth` (`double?`, finite `> 0`): border, leader, arrow, and badge ring stroke width.
+  - `FillColor` (`string?`, CSS color including `rgba(...)`, `#RRGGBBAA`, `"transparent"`, `"none"`): optional highlight interior tint (default `"none"`), callout background, badge background, and solid redaction fill (opaque in Skia destructive solid redaction).
+  - `TextColor` (`string?`, CSS color): callout text, badge text, and arrow label text.
+  - `FontSize` (`double?`, finite `> 0`): callout text (default `14.0`), badge text (default `Math.Max(11.0, badgeRadius * 1.05)`), arrow label (default `13.0`).
+  - `FontWeight` (`string?`): `"normal"`, `"bold"`, or integer `100` to `900` inclusive (JSON accepts string `"normal"`/`"bold"`/`"100"`-`"900"` or integer `100`-`900`, normalized to canonical string). Reject values outside this set.
+  - `Padding` (`AnnotationPadding?`): internal padding for callout boxes and badge pills.
+  - `CornerRadius` (`double?`, finite `>= 0`): corner radius for highlights and callouts.
+- Extend `AnnotationTheme` (`src/Graft.Docs/AnnotationTheme.cs`, all additive nullable properties with `WhenWritingNull` so `AnnotationTheme.Default` JSON stays unchanged):
+  - `HighlightFillColor` (`string?`, default `null` / none), `CalloutStyle` (`CalloutStyle?`, default `Leader`), `CalloutBorderColor` (`string?`, falls back to `AccentColor`), `CalloutFontSize` (`double?`, default `14.0`), `CalloutFontWeight` (`string?`, default `"normal"`), `CalloutPadding` (`AnnotationPadding?`, default `(8, 10, 8, 10)` or `(4, 8, 4, 8)` for `Tag`), `BadgeFillColor` (`string?`, falls back to `AccentColor`), `BadgeBorderColor` (`string?`, falls back to `BadgeTextColor`), `BadgeFontSize` (`double?`), `BadgeFontWeight` (`string?`, default `"bold"`), `ArrowFontSize` (`double?`, default `13.0`), `ArrowFontWeight` (`string?`, default `"normal"`).
+- Token resolution precedence: per-annotation `AnnotationStyle.*` > annotation-specific `AnnotationTheme.*` > generic `AnnotationTheme.*` (`AccentColor`, `StrokeWidth`, `CornerRadius`) > built-in defaults.
+- **SVG and Skia rendering parity**:
+  - Share one CSS color parser (`AnnotationColorParser` in `Graft.Docs`, visible to `Graft.Docs.Skia`) supporting `"transparent"`, `"none"`, `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, `rgb(...)`, and `rgba(...)`, rejecting invalid colors consistently in both renderers.
+  - Map `FontWeight` to SVG `font-weight` and in Skia to `new SKFontStyle(numericWeight, (int)SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)` (`"normal"` = `400`, `"bold"` = `700`), passing that `SKFontStyle` to both `SKTypeface.FromFamilyName(fontFamily, fontStyle)` and `SKFontManager.Default.MatchCharacter(fontFamily, fontStyle, null, rune.Value)` so CJK and Unicode fallback glyphs honor bold and numeric weights.
+  - Share path-generation math for `Speech` and `Tag` callouts and pill sizing for badges in `Graft.Docs` so `SvgRenderer` and `SkiaAnnotationRenderer` produce matching coordinates and geometry.
+- **Core, Sidecar, Scenario, and MCP exposure**:
+  - Add Core scenario DTOs `ScreenshotPaddingSpec`, `ScreenshotAnnotationStyleSpec`, and `ScreenshotThemeSpec` in `Graft.Core.Scenario` (keeping `Graft.Core` free of any reference to `Graft.Docs`).
+  - Add init-only `Theme` (`ScreenshotThemeSpec?`) on `ScreenshotOperation` and init-only `CalloutStyle` (`string?`) and `Style` (`ScreenshotAnnotationStyleSpec?`) on `ScreenshotAnnotationSpec`.
+  - Add optional `calloutStyle` and `style` on `SidecarAnnotation` (`v: 1` additive).
+  - Expose `theme`, `calloutStyle`, badge `label`, and per-annotation `style` in `docs/scenario.schema.json`, `ScenarioJson`, `DocsScenarioAnnotationWriter`, `McpScreenshotAnnotation`, `McpScreenshotAnnotationHelper`, and MCP `graft_screenshot`.
+
+### Strict collision-free auto-layout and automatic leaf UI obstacle capture (#409)
+
+**Automatic same-frame leaf UI obstacle capture (Protocol `v: 1` additive)**
+
+- Wire DTOs (`src/Graft.Protocol/Messages/`, `ProtocolVersion.Current` stays `1`):
+  - `ScreenshotParams`: add optional `[JsonPropertyName("includeObstacles")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? IncludeObstacles { get; set; }` (defaults to `false` when omitted).
+  - `ScreenshotResult`: add optional `[JsonPropertyName("obstacles")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<ScreenshotElementBounds>? Obstacles { get; init; }` (omitted when null or empty).
+- Agent (`src/Graft.Instrumentation/`):
+  - Add `public bool IncludeObstacles { get; init; }` to `ScreenshotOptions` (`#if GRAFT_TEST`).
+  - Update `RequestParamsReader.ReadScreenshotOptions` to propagate `parsed.IncludeObstacles == true` and guard the `ScreenshotOptions.Default` shortcut accordingly.
+- WPF (`src/Graft.Instrumentation.Wpf/WpfScreenshotProvider.cs`):
+  - When `options.IncludeObstacles` is `true`, collect leaf UI obstacles synchronously in the **exact same UI dispatcher frame** as `RenderTargetBitmap.Render` and `bounds`, mapping every obstacle through the exact same `EffectiveDpi` (supporting `#381` fixed `Dpi`), element crop, or `Composite` layer union coordinate transform (`MapDipBoundsToOutput` / `MapScreenRectToOutput`).
+  - Deterministic `CollectLeafObstacles` filter:
+    1. Walk the captured root visual tree (window plus open overlays captured in `Composite`, or the clipped element subtree) with a `ReferenceEqualityComparer` cycle guard.
+    2. Skip any subtree where `Visibility != Visibility.Visible`, `Opacity <= 0`, `ActualWidth <= 0`, or `ActualHeight <= 0`. Never read `PasswordBox.Password` (only record its visible bounding box so callouts do not cover the input).
+    3. Accept atomic interactive controls (`ButtonBase`, `TextBoxBase`, `PasswordBox`, `ComboBox`, `DatePicker`, `Calendar`, `Slider`, `ProgressBar`, `MenuItem`, `TabItem`, `ListBoxItem`, `ListViewItem`, `TreeViewItem`, `DataGridCell`, `DataGridColumnHeader`) and do not descend into internal template parts of atomic leaf controls (`ButtonBase`, `TextBoxBase`, `PasswordBox`, `ComboBox`, `DatePicker`, `Slider`, `ProgressBar`, `DataGridCell`).
+    4. Accept visible display leaf visuals not already covered by an accepted atomic ancestor: `TextBlock`, `AccessText`, `Label`, `Image`, and filled or stroked `System.Windows.Shapes.Shape` instances.
+    5. Explicitly exclude layout, decorator, and container controls (never emit the container itself; descend into its children): `Window`, `Page`, `UserControl`, `Panel` subclasses (`Grid`, `StackPanel`, `DockPanel`, `WrapPanel`, `Canvas`, `VirtualizingPanel`), `Border`, `Decorator`, `Viewbox`, `AdornerDecorator`, `ContentPresenter`, `ItemsPresenter`, `ScrollViewer`, `ScrollContentPresenter`, `GridSplitter`, `GroupBox`, `Expander`, `ItemsControl` containers (`ListBox`, `ListView`, `TreeView`, `TabControl`, `Menu`, `ToolBar`, `StatusBar`, `DataGrid`), and generic `ContentControl`.
+    6. Exclude backdrop elements whose mapped pixel area covers `>= 50%` of the captured output area so wallpaper images or background panels never block the entire canvas.
+    7. Drop elements outside the output viewport or smaller than `1x1` px, deduplicate identical `(X, Y, Width, Height)` rectangles, and cap deterministically at `MaxObstacles = 512` in visual-tree preorder traversal.
+- Core (`src/Graft.Core/`):
+  - Add `public bool IncludeObstacles { get; init; }` on `ScreenshotCaptureOptions` and forward it in `AgentConnection.ScreenshotCoreAsync` (including it in `hasOptions`).
+  - Add `public IReadOnlyList<ScreenshotElementBounds> Obstacles { get; }` on `Screenshot` with a new backward-compatible constructor overload (preserving existing 4-argument and 9-argument constructors). Forward `meta.Obstacles` in `GraftSession.ScreenshotAsync` and `ElementQuery.ScreenshotAsync`.
+  - Plain `GraftSession.ScreenshotAsync()` without annotations keeps `IncludeObstacles = false` so existing captures incur zero extra work or payload size.
+
+**Obstacle set and explicit `Avoid` API**
+
+- Add `Avoid` methods so callers can protect additional regions or elements beyond auto-captured leaf UI obstacles:
+  - `AnnotatedScreenshotBuilder`: `Avoid(string targetOrAutomationId)`, `Avoid(ScreenshotRect rect)`.
+  - `SessionScreenshotAnnotator`: `Avoid(string automationId)`, `Avoid(Selector selector)`, `Avoid(ScreenshotRect rect)`, plus `WithAutoObstacles(bool enabled = true)`.
+  - `ScreenshotOperation`, Scenario JSON (`screenshot.avoid`, `screenshot.autoObstacles`), and MCP `graft_screenshot` (`avoid`, `autoObstacles`): `avoid` accepts an array of `$defs.wireTarget` or `$defs.pixelRect` items; `autoObstacles` defaults to `true` whenever `annotations` contains at least one `callout` or `badge`, and `false` otherwise.
+- `SessionScreenshotAnnotator` and `ScenarioRunner.BuildScreenshotCaptureOptions` set `ScreenshotCaptureOptions.IncludeObstacles = true` automatically when `autoObstacles` resolves to `true`.
+- All auto-captured and explicit `Avoid` obstacles undergo the exact same `crop` and `canvasPadding` coordinate shift (`(-cropX + padLeft, -cropY + padTop)`) from #407.
+- Complete obstacle set consulted during placement of every callout and badge:
+  1. Shifted auto-captured leaf UI obstacles.
+  2. Shifted explicit `Avoid` obstacles.
+  3. All annotation target rectangles (single, union, and explicit `Rect`, including the annotation's own target so a callout or badge never covers its target).
+  4. All highlight frame outer visual footprints from #406 (including `Outside` strokes, `BorderOffsetPx`, and `StrokeWidth`).
+  5. All `redact` rectangles.
+  6. All `arrow` shaft corridors, modeled as inflated line segments `(x1, y1, x2, y2, halfWidth = (strokeWidth / 2.0) + 2.0)` checked via exact segment-vs-AABB intersection rather than a coarse diagonal bounding box, plus each arrow's optional label rectangle.
+  7. Every already-placed `badge` bounding box (including ring stroke width) and every already-placed `callout` bubble rectangle (including border stroke width and pointer clearance).
+
+**Unified deterministic multi-candidate layout (`CalloutLayoutEngine.ComputeLayout`)**
+
+- Add `CalloutLayoutEngine.ComputeLayout(AnnotatedScreenshot document)` returning an immutable `AnnotationLayoutPlan` containing resolved placements for every `badge` and every `callout`. Both `SvgRenderer` and `SkiaAnnotationRenderer` consume `ComputeLayout` so SVG and baked PNG layouts are identical.
+- Placement order: place all `badge` annotations first (compact elements that anchor closely to their targets), then place all `callout` annotations in declaration order. Each placed badge or callout immediately enters the obstacle set for all subsequent annotations.
+- Anchor base rectangle: if a badge or callout targets an element or rect that also has an `Outside` or offset `Center` highlight, measure anchor points and candidate gaps from that highlight's outer visual footprint so badges, callouts, and leaders clear the border cleanly.
+- Valid candidate criterion:
+  1. Completely inside `[edgeMargin, canvasWidth - edgeMargin] x [edgeMargin, canvasHeight - edgeMargin]` (`edgeMargin = Math.Min(4.0, Math.Max(0.0, (dim - size) / 2.0))`, zero clipping).
+  2. `OverlapArea(candidate, obstacle) == 0` for every rectangle obstacle (items 1-5 and 7 above).
+  3. Zero intersection with every arrow shaft corridor segment (item 6 above).
+- Deterministic candidate search priority for **badges**:
+  1. Outside corners around the anchor base rect with `gap = 2 px` clearance (top-left, top-right, bottom-left, bottom-right, aligned horizontally and vertically).
+  2. Outside edge midpoints (top-center, left-center, right-center, bottom-center).
+  3. Symmetric edge slide offsets (`+-12, +-24, +-36 px`) and expanding distance rings (`gap = 2, 8, 16, 28, 44 px`), including outer `canvasPadding` margins.
+- Deterministic candidate search priority for **callouts**:
+  1. Preferred side order: when an explicit side (`Top`, `Bottom`, `Left`, `Right`) is requested, search that side strictly so explicit placement requests are never silently flipped; when `Auto` is requested, search `[Top, Bottom, Right, Left]` first.
+  2. Along each allowed side across expanding gap rings (`[12, 24, 40, 64, 96, 140]` px for `Leader`/`Speech`/`Plain`; `[6, 12]` px for `Tag`): try centered (`offset = 0`), symmetric slide offsets (`+-16, +-32, ...` px) to canvas edges, and canvas-aligned slots inside outer `canvasPadding` margins.
+  3. For `Auto` (on `Leader`, `Speech`, and `Plain`), search diagonal corner slots (top-right, top-left, bottom-right, bottom-left) across the same gap rings.
+  4. For `Auto` (on `Leader` and `Plain`), scan the four outer canvas-perimeter and `canvasPadding` margin bands at `16 px` stride ordered by shortest distance to the target anchor.
+  5. Within the first tier that yields valid candidates, break ties by preferring zero leader-vs-callout/badge crossings, then shortest distance from the target anchor.
+
+**`AnnotationLayoutMode` (`Strict` default, `BestEffort` opt-out) and error handling**
+
+- Add `public enum AnnotationLayoutMode` in `Graft.Docs`:
+  - `Strict` (`"strict"`, **default**): if any callout or badge has zero valid collision-free candidates, throw `AnnotationLayoutException`.
+  - `BestEffort` (`"bestEffort"`): opt-out fallback choosing the minimum-penalty candidate (weighted clip area, obstacle overlap, highlight overlap, callout/badge overlap, and arrow corridor intersection) without throwing.
+- Add `public sealed class AnnotationLayoutException : InvalidOperationException` in `Graft.Docs` with diagnostic properties:
+  - `int AnnotationIndex`
+  - `string AnnotationType` (`"callout"` or `"badge"`)
+  - `string? TargetId`
+  - `string? Label`
+  - `PixelRect CanvasBounds`
+  - `IReadOnlyList<PixelRect> BlockingObstacles` (intersecting obstacles, capped to a concise diagnostic list)
+  - Actionable message identifying the failed annotation, canvas size, blocking obstacle count, and concrete remediations (such as adding `canvasPadding`, switching `placement` to `"auto"`, or opting into `BestEffort`).
+- Layer error mapping:
+  - `Graft.Docs` (`AnnotatedScreenshot.ToSvg`, `CalloutLayoutEngine.ComputeLayout`) and `Graft.Docs.Skia` (`SkiaAnnotationRenderer.RenderPng`): throw `AnnotationLayoutException`.
+  - `DocsScenarioAnnotationWriter` (Scenario runner and MCP `graft_screenshot`): catch `AnnotationLayoutException` and throw `new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex)` so Scenario runs and MCP calls stop with `action.failed` and the full diagnostic message.
+- Expose `WithLayoutMode(AnnotationLayoutMode)` on `AnnotatedScreenshotBuilder` and `SessionScreenshotAnnotator`, `LayoutMode` (`"strict"` | `"bestEffort"`) on `ScreenshotOperation`, Scenario JSON (`docs/scenario.schema.json`), sidecar JSON (optional `layoutMode` when non-default), and MCP `graft_screenshot`.
+- Backward compatibility for existing low-level callers and tests:
+  - Preserve the existing 7-argument `CalloutLayoutEngine.PlaceCallout(...)` signature with `BestEffort` clamping semantics for existing direct unit-test callers (such as 8x8 canvas and overflow tests), and add an overload accepting `AnnotationLayoutMode` (defaulting to `Strict` in `ComputeLayout`).
+  - Existing high-level `Graft.Docs.Tests` and `Graft.Docs.Skia.Tests` cases that intentionally force overlap on cramped canvases explicitly opt into `AnnotationLayoutMode.BestEffort` during #409 implementation.
+
+### Follow-up implementation issues
+
+1. [#406](https://github.com/YUKIKEDA/Graft/issues/406): add `HighlightBorderPlacement` (`Center`, `Inside`, `Outside`) with `BorderOffsetPx`, shared `HighlightGeometry`, `ScreenshotRect`, unified single/multi-target union/pixel-rect targeting across all annotation types, `ScenarioScreenshotTargetMap` with a default interface method on `IScenarioAnnotationWriter`, Scenario JSON, sidecar JSON, and MCP support.
+2. [#407](https://github.com/YUKIKEDA/Graft/issues/407): add pure-managed screenshot cropping (`ScreenshotCropSpec`: pixel rect, target union, annotation auto-crop) and outer canvas padding (`CanvasPadding` + `canvasBackground`) on top of `Graft.Core.Imaging.PngCodec` (zero `SkiaSharp` in `Graft.Core` and `Graft.Docs`), coordinate shifting, sidecar metadata, Scenario JSON, and post-transform MCP `graft_screenshot` results.
+3. [#408](https://github.com/YUKIKEDA/Graft/issues/408): add sub-numbered string badge labels (`step` XOR `label`, circle and auto-pill geometry), `CalloutStyle` variants (`Leader`, `Speech`, `Tag`, `Plain`), `AnnotationPadding`, `AnnotationStyle`, `AnnotationTheme` extensions, unified CSS color and font-weight handling (with Skia CJK fallback weight), Scenario JSON, sidecar JSON, and MCP exposure.
+4. [#409](https://github.com/YUKIKEDA/Graft/issues/409): add additive wire `includeObstacles`/`obstacles` with same-frame WPF leaf UI obstacle collection in `WpfScreenshotProvider`, explicit `Avoid` obstacles, unified `CalloutLayoutEngine.ComputeLayout` for badges and callouts, `AnnotationLayoutMode.Strict` default with `AnnotationLayoutException` (`GraftErrorCodes.ActionFailed` in Scenario/MCP), and `BestEffort` opt-out.
