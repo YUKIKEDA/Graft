@@ -33,6 +33,7 @@ public static class ScenarioRunner
         ArgumentNullException.ThrowIfNull(scenario);
         ArgumentNullException.ThrowIfNull(launcher);
         ValidateOperations(scenario.Operations);
+        _ = LaunchEnvironment.ValidateAndCopy(options?.Environment, "ScenarioRunOptions.Environment");
 
         var holder = new SessionHolder();
         var failed = false;
@@ -866,6 +867,7 @@ public static class ScenarioRunner
                         );
                     }
 
+                    _ = LaunchEnvironment.ValidateAndCopy(launch.Environment, $"steps[{i}].environment");
                     break;
 
                 case ScreenshotOperation screenshot
@@ -998,6 +1000,7 @@ public static class ScenarioRunner
             InitialWindowHeight = launch.InitialWindowHeight,
             InitialWindowX = launch.InitialWindowX,
             InitialWindowY = launch.InitialWindowY,
+            Environment = LaunchEnvironment.Merge(launch.Environment, options?.Environment, "steps[0].environment", "ScenarioRunOptions.Environment"),
         };
     }
 

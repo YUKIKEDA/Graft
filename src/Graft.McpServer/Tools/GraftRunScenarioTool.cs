@@ -38,6 +38,7 @@ public sealed class GraftRunScenarioTool
     /// <param name="scenarioJson">Scenario JSON text (exclusive with <paramref name="scenarioPath"/>).</param>
     /// <param name="scenarioPath">Path to a Scenario JSON file (exclusive with <paramref name="scenarioJson"/>).</param>
     /// <param name="appPath">Optional absolute app/csproj path overriding <c>launch.appPath</c>.</param>
+    /// <param name="environment">Optional extra environment variables overriding <c>launch.environment</c> case-insensitively. Values are never emitted in logs, failure reports, or tool output.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>
     /// <see cref="CallToolResult"/> with JSON text. Failures set <see cref="CallToolResult.IsError"/>
@@ -53,6 +54,7 @@ public sealed class GraftRunScenarioTool
         [Description("Scenario JSON document text.")] string? scenarioJson = null,
         [Description("Path to a Scenario .json file.")] string? scenarioPath = null,
         [Description("Absolute app/csproj path overriding launch.appPath.")] string? appPath = null,
+        [Description("Overrides launch.environment (no GRAFT_*, blank, or duplicate keys).")] Dictionary<string, string>? environment = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -77,10 +79,12 @@ public sealed class GraftRunScenarioTool
                         ? ScenarioJson.ParseFile(McpPathPolicy.EnsureAllowed(scenarioPath, "scenarioPath"))
                         : ScenarioJson.Parse(scenarioJson!);
 
+                    var validatedEnvironment = LaunchEnvironment.ValidateAndCopy(environment, "environment");
                     var options = new ScenarioRunOptions
                     {
                         AppPath = string.IsNullOrWhiteSpace(appPath) ? null : McpPathPolicy.EnsureAllowed(appPath, "appPath"),
                         AnnotationWriter = _annotationWriter,
+                        Environment = validatedEnvironment,
                     };
                     document = McpPathPolicy.CanonicalizeScenario(document, options.AppPath);
 

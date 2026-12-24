@@ -348,6 +348,16 @@
             "type": "string"
           }
         },
+        "environment": {
+          "type": "object",
+          "propertyNames": {
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "noBuild": {
           "type": "boolean"
         },
