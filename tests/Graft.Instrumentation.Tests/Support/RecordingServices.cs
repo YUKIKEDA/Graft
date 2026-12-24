@@ -160,6 +160,8 @@ internal static class RecordingServices
         public void MoveWindow(int? windowId, double left, double top) { }
 
         public void SetWindowState(int? windowId, string state) { }
+
+        public void RequestShutdown() { }
     }
 
     private sealed class AppDiagnosticsFake : IAppDiagnostics

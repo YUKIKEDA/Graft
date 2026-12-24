@@ -344,6 +344,51 @@ public sealed class McpAtomicToolsTests
         Assert.Contains(tools, t => t.Name == "graft_drop_files");
     }
 
+    /// <summary>
+    /// Verifies that graft_launch exposes optional gracefulShutdown and shutdownTimeoutSeconds schema parameters.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Graft.McpServer.dll is built next to the test output
+    ///
+    /// Steps:
+    /// - Connect over stdio transport, call ListToolsAsync, and inspect the graft_launch input schema
+    ///
+    /// Expected:
+    /// - graft_launch schema includes gracefulShutdown and shutdownTimeoutSeconds properties and does not list them as required
+    /// </remarks>
+    [Fact]
+    public async Task ListTools_LaunchExposesGracefulShutdownParameters()
+    {
+        var serverDll = Path.Combine(AppContext.BaseDirectory, "Graft.McpServer.dll");
+        var transport = new StdioClientTransport(
+            new StdioClientTransportOptions
+            {
+                Name = "Graft.McpServer",
+                Command = "dotnet",
+                Arguments = ["exec", serverDll],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    [McpPathPolicy.AllowedRootsEnvironmentVariable] = SampleWpfAppLocator.ResolveRepoRoot(),
+                },
+            }
+        );
+
+        await using var client = await McpClient.CreateAsync(transport);
+        var tools = await client.ListToolsAsync();
+        var launch = Assert.Single(tools, t => t.Name == "graft_launch");
+        var properties = launch.JsonSchema.GetProperty("properties");
+
+        Assert.True(properties.TryGetProperty("gracefulShutdown", out _));
+        Assert.True(properties.TryGetProperty("shutdownTimeoutSeconds", out _));
+        if (launch.JsonSchema.TryGetProperty("required", out var required))
+        {
+            var requiredNames = required.EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.DoesNotContain("gracefulShutdown", requiredNames);
+            Assert.DoesNotContain("shutdownTimeoutSeconds", requiredNames);
+        }
+    }
+
     private static async Task AssertOkAsync(McpClient client, string toolName, IReadOnlyDictionary<string, object?> args)
     {
         var result = await client.CallToolAsync(toolName, args, cancellationToken: CancellationToken.None);

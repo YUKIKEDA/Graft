@@ -251,6 +251,9 @@ public static class FailureSteps
     /// <summary>Wire method for reading the visual tree. Not a Scenario action.</summary>
     public const string GetTree = ProtocolMethods.GetTree;
 
+    /// <summary>Wire method for graceful shutdown. Not a Scenario action.</summary>
+    public const string Shutdown = ProtocolMethods.Shutdown;
+
     /// <summary>Soft-assert scope disposed with one or more collected failures.</summary>
     public const string SoftAssert = "softAssert";
 }
