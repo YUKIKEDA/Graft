@@ -7,7 +7,7 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target selector.</param>
 /// <param name="DurationMs">Move duration in milliseconds.</param>
-/// <param name="Button">Optional mouse button (<c>left</c> or <c>right</c>).</param>
+/// <param name="Button">Optional mouse button (<c>left</c>, <c>right</c>, or <c>middle</c>).</param>
 /// <param name="PressMs">Optional press dwell duration in milliseconds.</param>
 /// <param name="OffsetX">Optional horizontal DIP offset.</param>
 /// <param name="OffsetY">Optional vertical DIP offset.</param>

@@ -1,7 +1,12 @@
+using System.Diagnostics;
+using System.IO.Pipes;
 using System.Reflection;
+using System.Text.Json;
 using Graft.Core.Scenario;
 using Graft.Core.Selectors;
 using Graft.Protocol;
+using Graft.Protocol.Framing;
+using Graft.Protocol.Messages;
 
 namespace Graft.Core.Tests;
 
@@ -178,5 +183,252 @@ public sealed class ScenarioRunnerTests
         Assert.Equal(Path.GetFullPath(Path.Combine(workDir, "shots/out.png")), withWorkDir);
         Assert.Equal(Path.GetFullPath("shots/out.png"), withoutWorkDir);
         Assert.Equal(rooted, rootedResult);
+    }
+
+    /// <summary>
+    /// Runner pre-validates programmatic DragOperation, DragHumanOperation, and ClickHumanOperation invalid options before launching the app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Programmatic ScenarioDocument instances with invalid drag button, modifiers, origin, ratio bounds, and clickHuman button
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.RunAsync for each invalid document
+    ///
+    /// Expected:
+    /// - Throws GraftException with code action.failed before launching the app
+    /// </remarks>
+    [Theory]
+    [InlineData("drag-button")]
+    [InlineData("drag-modifier")]
+    [InlineData("drag-ratio")]
+    [InlineData("dragHuman-partial-topLeft")]
+    [InlineData("clickHuman-button")]
+    public async Task RunAsync_ProgrammaticInvalidDragOrClickHumanOptions_ThrowsBeforeLaunch(string kind)
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"graft-missing-{Guid.NewGuid():N}.exe");
+        var target = Selector.ByAutomationId("Canvas");
+        ScenarioOperation invalid = kind switch
+        {
+            "drag-button" => new DragOperation(target, Button: "xbutton1"),
+            "drag-modifier" => new DragOperation(target, Modifiers: ["Ctrl", "Control"]),
+            "drag-ratio" => new DragOperation(target, Origin: DragPointOrigins.Ratio, FromOffsetX: 1.5, FromOffsetY: 0.5),
+            "dragHuman-partial-topLeft" => new DragHumanOperation(
+                target,
+                To: null,
+                DurationMs: 50,
+                Origin: DragPointOrigins.TopLeft,
+                FromOffsetX: 10
+            ),
+            "clickHuman-button" => new ClickHumanOperation(target, DurationMs: 50, Button: "xbutton1"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+        var scenario = new ScenarioDocument
+        {
+            Version = ScenarioDocument.CurrentVersion,
+            Operations = [new LaunchOperation(missing, null, null), invalid],
+        };
+
+        var ex = await Assert.ThrowsAsync<GraftException>(() => ScenarioRunner.RunAsync(scenario));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// ScenarioRunner executes parsed same-element drag, extended dragHuman, and middle-button clickHuman steps and forwards exact wire fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Parsed Scenario JSON containing launch, same-element ratio middle drag with modifiers, element-to-element topLeft right dragHuman with modifiers, and middle clickHuman
+    /// - Fake named-pipe agent serving Canvas and Target elements and recording wire requests
+    ///
+    /// Steps:
+    /// - Run ScenarioRunner.RunWithResultAsync with a fake launcher connected to the fake agent
+    ///
+    /// Expected:
+    /// - Result passes with all 4 leaf steps passed
+    /// - Agent receives expected drag, dragHuman, and clickHuman wire payloads including omitted toAutomationId for same-element drag
+    /// </remarks>
+    [Fact]
+    public async Task RunWithResultAsync_ExtendedDragAndMiddleClickHuman_ForwardsWirePayloads()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "name": "extended-drag-scenario",
+              "steps": [
+                { "action": "launch", "appPath": "Fake.exe" },
+                {
+                  "action": "drag",
+                  "automationId": "Canvas",
+                  "button": "middle",
+                  "modifiers": ["Ctrl", "Shift"],
+                  "origin": "ratio",
+                  "fromOffsetX": 0.1,
+                  "fromOffsetY": 0.5,
+                  "toOffsetX": 0.9,
+                  "toOffsetY": 0.5
+                },
+                {
+                  "action": "dragHuman",
+                  "automationId": "Canvas",
+                  "toAutomationId": "Target",
+                  "durationMs": 80,
+                  "button": "right",
+                  "modifiers": ["Alt"],
+                  "origin": "topLeft",
+                  "fromOffsetX": 12,
+                  "fromOffsetY": 16,
+                  "toOffsetX": 40,
+                  "toOffsetY": 24
+                },
+                {
+                  "action": "clickHuman",
+                  "automationId": "Canvas",
+                  "durationMs": 30,
+                  "button": "middle"
+                }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var pipeName = "graft-runner-extdrag-" + Guid.NewGuid().ToString("N");
+        var recorded = new List<(string Method, JsonElement? Params)>();
+        var server = RunExtendedDragFakeAgentAsync(pipeName, recorded);
+
+        var result = await ScenarioRunner.RunWithResultAsync(scenario, options: null, (_, ct) => CreateFakeSessionAsync(pipeName, ct));
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+
+        result.ThrowIfFailed();
+        Assert.Equal(4, result.PassedSteps);
+
+        var dragWire = Assert.Single(recorded, r => r.Method == ProtocolMethods.Drag).Params!.Value;
+        Assert.Equal("Canvas", dragWire.GetProperty("automationId").GetString());
+        Assert.False(dragWire.TryGetProperty("toAutomationId", out _));
+        Assert.Equal(MouseButtons.Middle, dragWire.GetProperty("button").GetString());
+        Assert.Equal(["Control", "Shift"], dragWire.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(DragPointOrigins.Ratio, dragWire.GetProperty("origin").GetString());
+
+        var dragHumanWire = Assert.Single(recorded, r => r.Method == ProtocolMethods.DragHuman).Params!.Value;
+        Assert.Equal("Target", dragHumanWire.GetProperty("toAutomationId").GetString());
+        Assert.Equal(MouseButtons.Right, dragHumanWire.GetProperty("button").GetString());
+        Assert.Equal(["Alt"], dragHumanWire.GetProperty("modifiers").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(DragPointOrigins.TopLeft, dragHumanWire.GetProperty("origin").GetString());
+
+        var clickWire = Assert.Single(recorded, r => r.Method == ProtocolMethods.ClickHuman).Params!.Value;
+        Assert.Equal(MouseButtons.Middle, clickWire.GetProperty("button").GetString());
+    }
+
+    private static async Task<GraftSession> CreateFakeSessionAsync(string pipeName, CancellationToken cancellationToken)
+    {
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5), cancellationToken);
+        var process =
+            Process.Start(
+                new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c ping -n 60 127.0.0.1 >NUL",
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                }
+            ) ?? throw new InvalidOperationException("Failed to start placeholder process.");
+        return new GraftSession(process, connection, timeline: null, gracefulShutdown: false, shutdownTimeout: TimeSpan.Zero);
+    }
+
+    private static async Task RunExtendedDragFakeAgentAsync(string pipeName, List<(string Method, JsonElement? Params)> recorded)
+    {
+        await using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await server.WaitForConnectionAsync();
+        try
+        {
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            var tree = new GetTreeResult
+            {
+                Root = new TreeNode
+                {
+                    ControlType = "Window",
+                    Name = "Main",
+                    AutomationId = "Main",
+                    Enabled = true,
+                    Visible = true,
+                    Bounds = new ElementBounds(),
+                    Children =
+                    [
+                        new TreeNode
+                        {
+                            ControlType = "Border",
+                            Name = "Canvas",
+                            AutomationId = "Canvas",
+                            Enabled = true,
+                            Visible = true,
+                            Bounds = new ElementBounds(),
+                            Children = [],
+                        },
+                        new TreeNode
+                        {
+                            ControlType = "Border",
+                            Name = "Target",
+                            AutomationId = "Target",
+                            Enabled = true,
+                            Visible = true,
+                            Bounds = new ElementBounds(),
+                            Children = [],
+                        },
+                    ],
+                },
+            };
+
+            while (true)
+            {
+                var request = await JsonMessageCodec.ReadRequestAsync(server);
+                recorded.Add((request.Method, request.Params?.Clone()));
+                if (request.Method == ProtocolMethods.GetTree)
+                {
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = request.Id,
+                            Ok = true,
+                            Result = JsonSerializer.SerializeToElement(tree, JsonMessageCodec.Options),
+                        }
+                    );
+                }
+                else
+                {
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = request.Id,
+                            Ok = true,
+                        }
+                    );
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // Client disconnected.
+        }
     }
 }

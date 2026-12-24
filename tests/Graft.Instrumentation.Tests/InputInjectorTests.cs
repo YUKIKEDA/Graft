@@ -1328,6 +1328,379 @@ public sealed class InputInjectorTests
         Assert.NotEqual(sentinel, error);
     }
 
+    /// <summary>
+    /// KeyChordVirtualKeys.ResolveModifiers maps canonical modifiers to expected Win32 virtual keys (including Alt to VkMenu) and rejects invalid tokens.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Canonical modifier lists and invalid tokens (Win, Ctrl)
+    ///
+    /// Steps:
+    /// - Call KeyChordVirtualKeys.ResolveModifiers with empty, [Control, Shift, Alt], null, and unknown inputs
+    ///
+    /// Expected:
+    /// - Maps Control->0x11, Shift->0x10, Alt->0x12 (VkMenu) in press order
+    /// - Null throws ArgumentNullException and unknown tokens throw ArgumentException
+    /// </remarks>
+    [Fact]
+    public void KeyChordVirtualKeys_ResolveModifiers_MapsCanonicalTokensAndRejectsUnknown()
+    {
+        Assert.Empty(KeyChordVirtualKeys.ResolveModifiers(Array.Empty<string>()));
+        Assert.Equal(
+            [NativeMethods.VkControl, NativeMethods.VkShift, NativeMethods.VkMenu],
+            KeyChordVirtualKeys.ResolveModifiers(["Control", "Shift", "Alt"])
+        );
+        Assert.Equal((byte)0x12, NativeMethods.VkMenu);
+        Assert.Throws<ArgumentNullException>(() => KeyChordVirtualKeys.ResolveModifiers(null!));
+        Assert.Throws<ArgumentException>(() => KeyChordVirtualKeys.ResolveModifiers(["Win"]));
+        Assert.Throws<ArgumentException>(() => KeyChordVirtualKeys.ResolveModifiers(["Ctrl"]));
+    }
+
+    /// <summary>
+    /// ClickHumanCore supports MouseButtons.Middle using MouseEventFMiddleDown and MouseEventFMiddleUp.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Recording sender and no-op sleep delegate
+    ///
+    /// Steps:
+    /// - Call InputInjector.ClickHumanCore with button="middle"
+    ///
+    /// Expected:
+    /// - Emits move, MiddleDown, and MiddleUp events
+    /// - Unsupported button throws ElementActionException with ActionFailed
+    /// </remarks>
+    [Fact]
+    public void ClickHumanCore_MiddleButton_EmitsMiddleDownAndUp()
+    {
+        var sent = new List<NativeMethods.INPUT>();
+
+        InputInjector.ClickHumanCore(
+            0,
+            0,
+            100,
+            200,
+            new HumanMouseMotion(DurationMs: 0),
+            MouseButtons.Middle,
+            pressMs: 10,
+            static (x, y) => (x, y),
+            inputs => sent.AddRange(inputs),
+            _ => { }
+        );
+
+        Assert.Equal(3, sent.Count);
+        AssertMouseEvent(sent[0], 100, 200, expectedButtonFlag: 0u);
+        AssertMouseEvent(sent[1], 100, 200, NativeMethods.MouseEventFMiddleDown);
+        AssertMouseEvent(sent[2], 100, 200, NativeMethods.MouseEventFMiddleUp);
+
+        var ex = Assert.Throws<ElementActionException>(() =>
+            InputInjector.ClickHumanCore(
+                0,
+                0,
+                100,
+                200,
+                new HumanMouseMotion(DurationMs: 0),
+                "xbutton1",
+                pressMs: 10,
+                static (x, y) => (x, y),
+                _ => { },
+                _ => { }
+            )
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// DragCore emits right or middle button flags and wraps the drag with forward-order modifier downs and reverse-order modifier ups.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Buttons right and middle paired with modifiers ["Ctrl", "Shift", "Alt"]
+    ///
+    /// Steps:
+    /// - Call InputInjector.DragCore with a recording sender and deterministic scan-code mapper
+    ///
+    /// Expected:
+    /// - Emits Control down, Shift down, Alt down, button down, move, button up, Alt up, Shift up, Control up
+    /// </remarks>
+    [Theory]
+    [InlineData(MouseButtons.Right, NativeMethods.MouseEventFRightDown, NativeMethods.MouseEventFRightUp)]
+    [InlineData(MouseButtons.Middle, NativeMethods.MouseEventFMiddleDown, NativeMethods.MouseEventFMiddleUp)]
+    public void DragCore_RightAndMiddleWithModifiers_SendsLifoSequence(string button, uint downFlag, uint upFlag)
+    {
+        var sent = new List<NativeMethods.INPUT>();
+
+        InputInjector.DragCore(100, 200, 300, 400, inputs => sent.AddRange(inputs), _ => { }, button, ["Ctrl", "Shift", "Alt"], static vk => vk);
+
+        Assert.Equal(9, sent.Count);
+        AssertVkKey(sent[0], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: false, extended: false);
+        AssertVkKey(sent[1], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: false, extended: false);
+        AssertVkKey(sent[2], NativeMethods.VkMenu, NativeMethods.VkMenu, keyUp: false, extended: false);
+        AssertMouseEvent(sent[3], 100, 200, downFlag);
+        AssertMouseEvent(sent[4], 300, 400, expectedButtonFlag: 0u);
+        AssertMouseEvent(sent[5], 300, 400, upFlag);
+        AssertVkKey(sent[6], NativeMethods.VkMenu, NativeMethods.VkMenu, keyUp: true, extended: false);
+        AssertVkKey(sent[7], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: true, extended: false);
+        AssertVkKey(sent[8], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+    }
+
+    /// <summary>
+    /// DragCore releases the mouse button and only still-pressed modifiers in reverse order regardless of which SendInput step fails.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two modifiers ["Control", "Alt"] and middle button (7 sends on happy path: CtrlDown, AltDown, MidDown, Move, MidUp, AltUp, CtrlUp)
+    /// - Failure injected on each send index 1 through 7
+    ///
+    /// Steps:
+    /// - Call InputInjector.DragCore throwing InvalidOperationException on failOnCall
+    ///
+    /// Expected:
+    /// - Original InvalidOperationException propagates
+    /// - Cleanup sends exact reverse-order releases for only the still-held button and modifiers
+    /// </remarks>
+    [Theory]
+    [InlineData(1, false, new byte[0])]
+    [InlineData(2, false, new byte[] { NativeMethods.VkControl })]
+    [InlineData(3, false, new byte[] { NativeMethods.VkMenu, NativeMethods.VkControl })]
+    [InlineData(4, true, new byte[] { NativeMethods.VkMenu, NativeMethods.VkControl })]
+    [InlineData(5, true, new byte[] { NativeMethods.VkMenu, NativeMethods.VkControl })]
+    [InlineData(6, false, new byte[] { NativeMethods.VkMenu, NativeMethods.VkControl })]
+    [InlineData(7, false, new byte[] { NativeMethods.VkControl })]
+    public void DragCore_FailureAtAnyStep_ReleasesOnlyRemainingButtonAndModifiersInReverseOrder(
+        int failOnCall,
+        bool expectCleanupButtonUp,
+        byte[] expectedCleanupModifierVks
+    )
+    {
+        var cleanup = new List<NativeMethods.INPUT>();
+        var call = 0;
+        var failed = false;
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            InputInjector.DragCore(
+                100,
+                200,
+                300,
+                400,
+                inputs =>
+                {
+                    call++;
+                    if (call == failOnCall)
+                    {
+                        failed = true;
+                        throw new InvalidOperationException($"fail-{failOnCall}");
+                    }
+
+                    if (failed)
+                    {
+                        cleanup.AddRange(inputs);
+                    }
+                },
+                _ => { },
+                MouseButtons.Middle,
+                ["Control", "Alt"],
+                static vk => vk
+            )
+        );
+
+        Assert.Equal($"fail-{failOnCall}", ex.Message);
+        var idx = 0;
+        if (expectCleanupButtonUp)
+        {
+            Assert.True(cleanup.Count > 0, "Expected button-up cleanup event.");
+            var expectedX = failOnCall >= 5 ? 300 : 100;
+            var expectedY = failOnCall >= 5 ? 400 : 200;
+            AssertMouseEvent(cleanup[idx++], expectedX, expectedY, NativeMethods.MouseEventFMiddleUp);
+        }
+
+        Assert.Equal(expectedCleanupModifierVks.Length, cleanup.Count - idx);
+        for (var i = 0; i < expectedCleanupModifierVks.Length; i++)
+        {
+            AssertVkKey(cleanup[idx + i], expectedCleanupModifierVks[i], expectedCleanupModifierVks[i], keyUp: true, extended: false);
+        }
+    }
+
+    /// <summary>
+    /// DragCore still attempts every remaining modifier release in finally even if best-effort button-up and an earlier modifier-up throw, without masking the primary exception.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - DragCore with ["Control", "Shift"] and Right button where move throws primary InvalidOperationException, and cleanup button-up and Shift-up also throw IOException
+    ///
+    /// Steps:
+    /// - Call InputInjector.DragCore
+    ///
+    /// Expected:
+    /// - Primary InvalidOperationException propagates unmasked
+    /// - Cleanup attempts RightUp, Shift key-up, and Control key-up in order
+    /// </remarks>
+    [Fact]
+    public void DragCore_CleanupThrowsPerSend_StillReleasesRemainingModifiersWithoutMaskingPrimary()
+    {
+        var cleanupAttempts = new List<NativeMethods.INPUT>();
+        var call = 0;
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            InputInjector.DragCore(
+                10,
+                20,
+                30,
+                40,
+                inputs =>
+                {
+                    call++;
+                    if (call == 4)
+                    {
+                        throw new InvalidOperationException("primary move failure");
+                    }
+
+                    if (call > 4)
+                    {
+                        cleanupAttempts.AddRange(inputs);
+                        if (call is 5 or 6)
+                        {
+                            throw new IOException($"cleanup failure {call}");
+                        }
+                    }
+                },
+                _ => { },
+                MouseButtons.Right,
+                ["Control", "Shift"],
+                static vk => vk
+            )
+        );
+
+        Assert.Equal("primary move failure", ex.Message);
+        Assert.Equal(3, cleanupAttempts.Count);
+        AssertMouseEvent(cleanupAttempts[0], 10, 20, NativeMethods.MouseEventFRightUp);
+        AssertVkKey(cleanupAttempts[1], NativeMethods.VkShift, NativeMethods.VkShift, keyUp: true, extended: false);
+        AssertVkKey(cleanupAttempts[2], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+    }
+
+    /// <summary>
+    /// DragHumanCore supports right/middle buttons and modifiers, and releases button and pressed modifiers in reverse order on mid-flight failure or shutdown cancellation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - DragHumanCore with middle button and ["Ctrl", "Alt"]
+    /// - Case 1: full success; Case 2: cancellation during holdMs sleep after button-down; Case 3: failure on 2nd modifier key-down
+    ///
+    /// Steps:
+    /// - Invoke DragHumanCore for each case and capture emitted INPUT sequence
+    ///
+    /// Expected:
+    /// - Success sends start move, Control down, Alt down, MiddleDown, trajectory moves, MiddleUp, Alt up, Control up
+    /// - Cancellation releases MiddleUp, Alt up, Control up in reverse order and throws ActionFailed
+    /// - Failure on 2nd modifier key-down releases only Control up without MiddleUp
+    /// </remarks>
+    [Fact]
+    public void DragHumanCore_ButtonsModifiersAndFailureCleanup_BehaveAsSpecified()
+    {
+        var happy = new List<NativeMethods.INPUT>();
+        InputInjector.DragHumanCore(
+            0,
+            0,
+            10,
+            10,
+            50,
+            50,
+            new HumanMouseMotion(DurationMs: 0, Steps: 2),
+            moveDurationMs: 0,
+            holdMs: 0,
+            static (x, y) => (x, y),
+            inputs => happy.AddRange(inputs),
+            _ => { },
+            MouseButtons.Middle,
+            ["Ctrl", "Alt"],
+            static vk => vk
+        );
+
+        Assert.Equal(9, happy.Count);
+        AssertMouseEvent(happy[0], 10, 10, expectedButtonFlag: 0u);
+        AssertVkKey(happy[1], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: false, extended: false);
+        AssertVkKey(happy[2], NativeMethods.VkMenu, NativeMethods.VkMenu, keyUp: false, extended: false);
+        AssertMouseEvent(happy[3], 10, 10, NativeMethods.MouseEventFMiddleDown);
+        AssertMouseEvent(happy[4], 10, 10, expectedButtonFlag: 0u);
+        AssertMouseEvent(happy[5], 50, 50, expectedButtonFlag: 0u);
+        AssertMouseEvent(happy[6], 50, 50, NativeMethods.MouseEventFMiddleUp);
+        AssertVkKey(happy[7], NativeMethods.VkMenu, NativeMethods.VkMenu, keyUp: true, extended: false);
+        AssertVkKey(happy[8], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+
+        using var cts = new CancellationTokenSource();
+        var canceledEvents = new List<NativeMethods.INPUT>();
+        var cancelEx = Assert.Throws<ElementActionException>(() =>
+            InputInjector.DragHumanCore(
+                0,
+                0,
+                10,
+                10,
+                50,
+                50,
+                new HumanMouseMotion(DurationMs: 100, Steps: 3),
+                moveDurationMs: 0,
+                holdMs: 5000,
+                static (x, y) => (x, y),
+                inputs =>
+                {
+                    canceledEvents.AddRange(inputs);
+                    if (inputs[0].Type == NativeMethods.InputMouse && (inputs[0].Data.Mouse.DwFlags & NativeMethods.MouseEventFMiddleDown) != 0)
+                    {
+                        cts.Cancel();
+                    }
+                },
+                ms => InputInjector.SleepWithCancellation(ms, cts.Token),
+                MouseButtons.Middle,
+                ["Ctrl", "Alt"],
+                static vk => vk
+            )
+        );
+        Assert.Equal(GraftErrorCodes.ActionFailed, cancelEx.Code);
+        Assert.Equal(7, canceledEvents.Count);
+        AssertMouseEvent(canceledEvents[4], 10, 10, NativeMethods.MouseEventFMiddleUp);
+        AssertVkKey(canceledEvents[5], NativeMethods.VkMenu, NativeMethods.VkMenu, keyUp: true, extended: false);
+        AssertVkKey(canceledEvents[6], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+
+        var modFailCleanup = new List<NativeMethods.INPUT>();
+        var modCall = 0;
+        var modFailed = false;
+        var modEx = Assert.Throws<InvalidOperationException>(() =>
+            InputInjector.DragHumanCore(
+                0,
+                0,
+                10,
+                10,
+                50,
+                50,
+                new HumanMouseMotion(DurationMs: 0, Steps: 2),
+                moveDurationMs: 0,
+                holdMs: 0,
+                static (x, y) => (x, y),
+                inputs =>
+                {
+                    modCall++;
+                    if (modCall == 3)
+                    {
+                        modFailed = true;
+                        throw new InvalidOperationException("second mod down failed");
+                    }
+
+                    if (modFailed)
+                    {
+                        modFailCleanup.AddRange(inputs);
+                    }
+                },
+                _ => { },
+                MouseButtons.Right,
+                ["Control", "Shift"],
+                static vk => vk
+            )
+        );
+        Assert.Equal("second mod down failed", modEx.Message);
+        Assert.Single(modFailCleanup);
+        AssertVkKey(modFailCleanup[0], NativeMethods.VkControl, NativeMethods.VkControl, keyUp: true, extended: false);
+    }
+
     private static NativeMethods.INPUT[] CreateCtrlShiftAChord() =>
         [
             CreateTestVk(NativeMethods.VkControl, keyUp: false, extended: false),

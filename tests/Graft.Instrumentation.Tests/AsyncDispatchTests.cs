@@ -142,6 +142,55 @@ public sealed class AsyncDispatchTests : IDisposable
         Assert.Equal(("sync-input", "abc"), syncSetter.LastCall);
     }
 
+    /// <summary>
+    /// Default extended Drag and DragHuman interface methods delegate plain left element-to-element drags and reject extended options on legacy doubles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Legacy IElementInvoker implementation (FakeElementInvoker) that does not override extended Drag or DragHuman
+    ///
+    /// Steps:
+    /// - Call IElementInvoker.Drag and DragHuman with plain left element-to-element DragActionOptions.Default
+    /// - Call IElementInvoker.Drag and DragHuman with same-element (to=null), right button, modifiers, and explicit FromPoint
+    ///
+    /// Expected:
+    /// - Plain left element-to-element calls delegate to the legacy 2-arg Drag and 5-arg DragHuman methods
+    /// - Extended calls throw ElementActionException with GraftErrorCodes.ActionFailed
+    /// </remarks>
+    [Fact]
+    public void DefaultDragInterfaceMethods_DelegatePlainLeftAndRejectExtendedOptions()
+    {
+        var legacy = new FakeElementInvoker();
+        IElementInvoker iface = legacy;
+        var from = new ElementSelector { AutomationId = "Src" };
+        var to = new ElementSelector { AutomationId = "Dst" };
+        var motion = new HumanMouseMotion(DurationMs: 50);
+
+        iface.Drag(from, to, DragActionOptions.Default);
+        Assert.Equal("Src", legacy.LastAutomationId);
+
+        iface.DragHuman(from, to, motion, moveDurationMs: 0, holdMs: 30, DragActionOptions.Default);
+        Assert.Equal("Src", legacy.LastAutomationId);
+
+        var extendedCases = new (ElementSelector? To, DragActionOptions Options)[]
+        {
+            (null, DragActionOptions.Default),
+            (to, new DragActionOptions(Button: MouseButtons.Right)),
+            (to, new DragActionOptions(Modifiers: ["Control"])),
+            (to, new DragActionOptions(FromPoint: new DragPointSpec(5, 5, DragPointOrigins.Center))),
+            (to, new DragActionOptions(ToPoint: new DragPointSpec(0.5, 0.5, DragPointOrigins.Ratio))),
+        };
+
+        foreach (var (dest, opts) in extendedCases)
+        {
+            var dragEx = Assert.Throws<ElementActionException>(() => iface.Drag(from, dest, opts));
+            Assert.Equal(GraftErrorCodes.ActionFailed, dragEx.Code);
+
+            var dragHumanEx = Assert.Throws<ElementActionException>(() => iface.DragHuman(from, dest, motion, 0, 30, opts));
+            Assert.Equal(GraftErrorCodes.ActionFailed, dragHumanEx.Code);
+        }
+    }
+
     private sealed class AsyncOnlyTreeProvider : IUiTreeProvider
     {
         public bool AsyncCalled { get; private set; }

@@ -18,20 +18,39 @@ internal static class KeyChordVirtualKeys
     {
         ArgumentNullException.ThrowIfNull(chord);
 
-        var mods = new byte[chord.Modifiers.Count];
-        for (var i = 0; i < chord.Modifiers.Count; i++)
+        var mods = ResolveModifiers(chord.Modifiers);
+        var (key, extended) = ResolveKey(chord.Key);
+        return (mods, key, extended);
+    }
+
+    /// <summary>
+    /// Resolves canonical modifier names (<c>Control</c>, <c>Shift</c>, <c>Alt</c>) to Win32 virtual-key codes.
+    /// </summary>
+    /// <param name="modifiers">Canonical modifier names in press order.</param>
+    /// <returns>Modifier virtual-key codes in press order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="modifiers"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when an entry is not a supported canonical modifier.</exception>
+    public static byte[] ResolveModifiers(IReadOnlyList<string> modifiers)
+    {
+        ArgumentNullException.ThrowIfNull(modifiers);
+        if (modifiers.Count == 0)
         {
-            mods[i] = chord.Modifiers[i] switch
+            return Array.Empty<byte>();
+        }
+
+        var mods = new byte[modifiers.Count];
+        for (var i = 0; i < modifiers.Count; i++)
+        {
+            mods[i] = modifiers[i] switch
             {
                 "Control" => NativeMethods.VkControl,
                 "Alt" => NativeMethods.VkMenu,
                 "Shift" => NativeMethods.VkShift,
-                _ => throw new ArgumentException($"Unsupported modifier '{chord.Modifiers[i]}'.", nameof(chord)),
+                _ => throw new ArgumentException($"Unsupported modifier '{modifiers[i]}'.", nameof(modifiers)),
             };
         }
 
-        var (key, extended) = ResolveKey(chord.Key);
-        return (mods, key, extended);
+        return mods;
     }
 
     private static (byte Vk, bool Extended) ResolveKey(string key) =>

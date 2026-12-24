@@ -66,14 +66,45 @@ public sealed partial class ElementQuery
     public Task DragAsync(Selector to, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(to);
-        TreeSelector.ValidateSelector(to);
-        var label = !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId : to.Name ?? to.ControlType ?? "(selector)";
-        return RunActionAsync(
-            FailureSteps.Drag,
-            target => _session.Connection.DragAsync(target, ResolveDragDestination(to), cancellationToken),
-            cancellationToken,
-            detail: id => $"{id}->{label}"
-        );
+        return DragCoreAsync(to, options: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags within this element using <paramref name="options"/> (SendInput).
+    /// </summary>
+    /// <param name="options">Drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when drag succeeds.</returns>
+    public Task DragAsync(DragOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return DragCoreAsync(to: null, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags to <paramref name="toAutomationId"/> using <paramref name="options"/> (SendInput).
+    /// </summary>
+    /// <param name="toAutomationId">Drop target automation id.</param>
+    /// <param name="options">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when drag succeeds.</returns>
+    public Task DragAsync(string toAutomationId, DragOptions? options, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(toAutomationId);
+        return DragCoreAsync(Selector.ByAutomationId(toAutomationId), options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags to <paramref name="to"/> using <paramref name="options"/> (SendInput).
+    /// </summary>
+    /// <param name="to">Drop target selector.</param>
+    /// <param name="options">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when drag succeeds.</returns>
+    public Task DragAsync(Selector to, DragOptions? options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        return DragCoreAsync(to, options, cancellationToken);
     }
 
     /// <summary>
@@ -140,7 +171,7 @@ public sealed partial class ElementQuery
     /// Waits until the element is actionable, then moves the cursor along an eased trajectory and clicks (SendInput).
     /// </summary>
     /// <param name="durationMs">Total move duration in milliseconds (must be non-negative).</param>
-    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> default, or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> default, <see cref="MouseButtons.Right"/>, or <see cref="MouseButtons.Middle"/>).</param>
     /// <param name="pressMs">Button press dwell duration in milliseconds (must be non-negative).</param>
     /// <param name="options">Optional motion and DIP offset settings.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -155,9 +186,13 @@ public sealed partial class ElementQuery
     {
         ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
         ArgumentOutOfRangeException.ThrowIfNegative(pressMs);
-        if (button is not (MouseButtons.Left or MouseButtons.Right))
+        if (!MouseButtons.IsValid(button))
         {
-            throw new ArgumentOutOfRangeException(nameof(button), button, $"Button must be '{MouseButtons.Left}' or '{MouseButtons.Right}'.");
+            throw new ArgumentOutOfRangeException(
+                nameof(button),
+                button,
+                $"Button must be '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'."
+            );
         }
 
         var opts = AgentConnection.ValidateHumanMouseOptions(options);
@@ -241,19 +276,84 @@ public sealed partial class ElementQuery
     )
     {
         ArgumentNullException.ThrowIfNull(to);
-        TreeSelector.ValidateSelector(to);
-        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
-        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
-        ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
-        var opts = AgentConnection.ValidateHumanMouseOptions(options);
-        var label = !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId : to.Name ?? to.ControlType ?? "(selector)";
-        return RunActionAsync(
-            FailureSteps.DragHuman,
-            target =>
-                _session.Connection.DragHumanAsync(target, ResolveDragDestination(to), durationMs, moveDurationMs, holdMs, opts, cancellationToken),
-            cancellationToken,
-            detail: id => $"{id}->{label};durationMs={durationMs}"
+        return DragHumanCoreAsync(to, durationMs, dragOptions: null, moveDurationMs, holdMs, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags within this element along an eased trajectory using <paramref name="dragOptions"/> (SendInput).
+    /// </summary>
+    /// <param name="durationMs">Drag duration in milliseconds (must be non-negative).</param>
+    /// <param name="dragOptions">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="moveDurationMs">Optional duration to move to the source before pressing (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after pressing and before releasing (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => DragHumanCoreAsync(to: null, durationMs, dragOptions, moveDurationMs, holdMs, options, cancellationToken);
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags to <paramref name="toAutomationId"/> along an eased trajectory using <paramref name="dragOptions"/> (SendInput).
+    /// </summary>
+    /// <param name="toAutomationId">Drop target automation id.</param>
+    /// <param name="durationMs">Drag duration in milliseconds (must be non-negative).</param>
+    /// <param name="dragOptions">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="moveDurationMs">Optional duration to move to the source before pressing (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after pressing and before releasing (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        string toAutomationId,
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(toAutomationId);
+        return DragHumanCoreAsync(
+            Selector.ByAutomationId(toAutomationId),
+            durationMs,
+            dragOptions,
+            moveDurationMs,
+            holdMs,
+            options,
+            cancellationToken
         );
+    }
+
+    /// <summary>
+    /// Waits until this element is actionable, then drags to <paramref name="to"/> along an eased trajectory using <paramref name="dragOptions"/> (SendInput).
+    /// </summary>
+    /// <param name="to">Drop target selector.</param>
+    /// <param name="durationMs">Drag duration in milliseconds (must be non-negative).</param>
+    /// <param name="dragOptions">Optional drag button, modifiers, origin, and start/destination coordinates.</param>
+    /// <param name="moveDurationMs">Optional duration to move to the source before pressing (must be non-negative).</param>
+    /// <param name="holdMs">Optional dwell duration after pressing and before releasing (must be non-negative).</param>
+    /// <param name="options">Optional trajectory settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when dragHuman succeeds.</returns>
+    public Task DragHumanAsync(
+        Selector to,
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs = 0,
+        int holdMs = 30,
+        HumanMouseOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(to);
+        return DragHumanCoreAsync(to, durationMs, dragOptions, moveDurationMs, holdMs, options, cancellationToken);
     }
 
     /// <summary>
@@ -468,6 +568,68 @@ public sealed partial class ElementQuery
     /// <exception cref="GraftException">Wait, resolve, or collapse failed.</exception>
     public Task CollapseAsync(CancellationToken cancellationToken = default) =>
         RunActionAsync(FailureSteps.Collapse, id => _session.Connection.CollapseAsync(id, cancellationToken), cancellationToken);
+
+    private Task DragCoreAsync(Selector? to, DragOptions? options, CancellationToken cancellationToken)
+    {
+        if (to is not null)
+        {
+            TreeSelector.ValidateSelector(to);
+        }
+
+        var validatedOptions = AgentConnection.ValidateDragOptions(options);
+        var label =
+            to is null ? null
+            : !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId
+            : to.Name ?? to.ControlType ?? "(selector)";
+        return RunActionAsync(
+            FailureSteps.Drag,
+            target => _session.Connection.DragAsync(target, to is null ? null : ResolveDragDestination(to), validatedOptions, cancellationToken),
+            cancellationToken,
+            detail: id => $"{id}->{label ?? id}"
+        );
+    }
+
+    private Task DragHumanCoreAsync(
+        Selector? to,
+        int durationMs,
+        DragOptions? dragOptions,
+        int moveDurationMs,
+        int holdMs,
+        HumanMouseOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        if (to is not null)
+        {
+            TreeSelector.ValidateSelector(to);
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(durationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(moveDurationMs);
+        ArgumentOutOfRangeException.ThrowIfNegative(holdMs);
+        var validatedDrag = AgentConnection.ValidateDragOptions(dragOptions);
+        var opts = AgentConnection.ValidateHumanMouseOptions(options);
+        var label =
+            to is null ? null
+            : !string.IsNullOrWhiteSpace(to.AutomationId) ? to.AutomationId
+            : to.Name ?? to.ControlType ?? "(selector)";
+        return RunActionAsync(
+            FailureSteps.DragHuman,
+            target =>
+                _session.Connection.DragHumanAsync(
+                    target,
+                    to is null ? null : ResolveDragDestination(to),
+                    durationMs,
+                    validatedDrag,
+                    moveDurationMs,
+                    holdMs,
+                    opts,
+                    cancellationToken
+                ),
+            cancellationToken,
+            detail: id => $"{id}->{label ?? id};durationMs={durationMs}"
+        );
+    }
 
     private async Task<ListWindowsResult> ListWindowsForStepAsync(CancellationToken cancellationToken)
     {

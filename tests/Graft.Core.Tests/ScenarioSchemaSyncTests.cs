@@ -153,15 +153,31 @@ public sealed class ScenarioSchemaSyncTests
             Assert.Equal(Order(expectedEasings), Order(easingEnum));
         }
 
-        var expectedButtons = new HashSet<string>(StringComparer.Ordinal) { Graft.Protocol.MouseButtons.Left, Graft.Protocol.MouseButtons.Right };
-        var buttonEnum = defs.GetProperty("clickHuman")
-            .GetProperty("properties")
-            .GetProperty("button")
-            .GetProperty("enum")
-            .EnumerateArray()
-            .Select(e => e.GetString()!)
-            .ToHashSet(StringComparer.Ordinal);
-        Assert.Equal(Order(expectedButtons), Order(buttonEnum));
+        var expectedButtons = Graft.Protocol.MouseButtons.All.ToHashSet(StringComparer.Ordinal);
+        foreach (var buttonAction in new[] { "clickHuman", "drag", "dragHuman" })
+        {
+            var buttonEnum = defs.GetProperty(buttonAction)
+                .GetProperty("properties")
+                .GetProperty("button")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(e => e.GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(expectedButtons), Order(buttonEnum));
+        }
+
+        var expectedOrigins = Graft.Protocol.DragPointOrigins.All.ToHashSet(StringComparer.Ordinal);
+        foreach (var originAction in new[] { "drag", "dragHuman" })
+        {
+            var originEnum = defs.GetProperty(originAction)
+                .GetProperty("properties")
+                .GetProperty("origin")
+                .GetProperty("enum")
+                .EnumerateArray()
+                .Select(e => e.GetString()!)
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Equal(Order(expectedOrigins), Order(originEnum));
+        }
 
         var expectedStates = Graft.Protocol.Messages.WindowStates.All.ToHashSet(StringComparer.Ordinal);
         var stateEnum = defs.GetProperty("setWindowState")
