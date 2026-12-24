@@ -14,6 +14,8 @@ internal static partial class NativeMethods
     public const uint MouseEventFLeftUp = 0x0004;
     public const uint MouseEventFRightDown = 0x0008;
     public const uint MouseEventFRightUp = 0x0010;
+    public const uint MouseEventFMiddleDown = 0x0020;
+    public const uint MouseEventFMiddleUp = 0x0040;
     public const uint MouseEventFWheel = 0x0800;
     public const uint MouseEventFAbsolute = 0x8000;
     public const uint MouseEventFVirtualDesk = 0x4000;

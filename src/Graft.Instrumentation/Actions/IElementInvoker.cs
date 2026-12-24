@@ -71,6 +71,28 @@ public interface IElementInvoker
     void Drag(ElementSelector from, ElementSelector to);
 
     /// <summary>
+    /// Drags from <paramref name="from"/> to optional <paramref name="to"/> (same element when <see langword="null"/>) using <paramref name="options"/> (SendInput).
+    /// </summary>
+    /// <param name="from">Source element selector.</param>
+    /// <param name="to">Optional destination element selector, or <see langword="null"/> for a same-element drag.</param>
+    /// <param name="options">Drag button, modifier keys, and start/destination point specifications.</param>
+    void Drag(ElementSelector from, ElementSelector? to, DragActionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(options);
+        if (to is not null && options.IsPlainLeftDrag)
+        {
+            Drag(from, to);
+            return;
+        }
+
+        throw new ElementActionException(
+            Protocol.GraftErrorCodes.ActionFailed,
+            "Extended drag options (same-element drag, non-left button, modifiers, or explicit drag points) are not supported by this IElementInvoker."
+        );
+    }
+
+    /// <summary>
     /// Left-clicks at the element's clickable point plus DIP offsets (SendInput).
     /// </summary>
     /// <param name="selector">Element selector (automationId required).</param>
@@ -97,7 +119,7 @@ public interface IElementInvoker
     /// </summary>
     /// <param name="selector">Element selector.</param>
     /// <param name="motion">Motion timing, easing, curvature, and DIP offsets.</param>
-    /// <param name="button">Mouse button (<c>left</c> or <c>right</c>).</param>
+    /// <param name="button">Mouse button (<c>left</c>, <c>right</c>, or <c>middle</c>).</param>
     /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
     void ClickHuman(ElementSelector selector, HumanMouseMotion motion, string button, int pressMs);
 
@@ -119,6 +141,32 @@ public interface IElementInvoker
     /// <param name="moveDurationMs">Duration in milliseconds to move to the source before pressing.</param>
     /// <param name="holdMs">Dwell duration in milliseconds after pressing and before releasing.</param>
     void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs);
+
+    /// <summary>
+    /// Drags from <paramref name="from"/> to optional <paramref name="to"/> (same element when <see langword="null"/>) along an eased trajectory using <paramref name="options"/> (SendInput).
+    /// </summary>
+    /// <param name="from">Source element selector.</param>
+    /// <param name="to">Optional destination element selector, or <see langword="null"/> for a same-element drag.</param>
+    /// <param name="motion">Drag motion timing, easing, and curvature.</param>
+    /// <param name="moveDurationMs">Duration in milliseconds to move to the source before pressing.</param>
+    /// <param name="holdMs">Dwell duration in milliseconds after pressing and before releasing.</param>
+    /// <param name="options">Drag button, modifier keys, and start/destination point specifications.</param>
+    void DragHuman(ElementSelector from, ElementSelector? to, HumanMouseMotion motion, int moveDurationMs, int holdMs, DragActionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(motion);
+        ArgumentNullException.ThrowIfNull(options);
+        if (to is not null && options.IsPlainLeftDrag)
+        {
+            DragHuman(from, to, motion, moveDurationMs, holdMs);
+            return;
+        }
+
+        throw new ElementActionException(
+            Protocol.GraftErrorCodes.ActionFailed,
+            "Extended dragHuman options (same-element drag, non-left button, modifiers, or explicit drag points) are not supported by this IElementInvoker."
+        );
+    }
 
     /// <summary>
     /// Moves to the element matched by <paramref name="selector"/> and scrolls the wheel in paced steps (SendInput).

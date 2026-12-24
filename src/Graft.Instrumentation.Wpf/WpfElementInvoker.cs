@@ -183,30 +183,40 @@ internal sealed class WpfElementInvoker : IElementInvoker
     /// <inheritdoc />
     public void Drag(ElementSelector from, ElementSelector to)
     {
-        ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
+        Drag(from, to, DragActionOptions.Default);
+    }
 
-        var dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is null)
-        {
-            throw new ElementActionException(GraftErrorCodes.ActionFailed, "WPF Application.Current is not available; cannot drag.");
-        }
+    /// <inheritdoc />
+    public void Drag(ElementSelector from, ElementSelector? to, DragActionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(options);
+        var normalizedModifiers = InputInjector.ValidateDragActionOptions(options);
 
+        var dispatcher = RequireDispatcher(ProtocolMethods.Drag);
         var (toElement, fromPoint, toPoint) = InvokeOnUi(
             dispatcher,
             () =>
             {
                 var fromElement = ResolveActionableFrameworkElement(from);
-                var target = ResolveActionableFrameworkElement(to);
-                var (start, end) = WpfInputInjection.PrepareDrag(fromElement, target);
-                return (target, start, end);
+                var target = to is null ? null : ResolveActionableFrameworkElement(to);
+                var (start, end) = WpfInputInjection.PrepareDrag(fromElement, target, options.FromPoint, options.ToPoint);
+                return (target ?? fromElement, start, end);
             }
         );
 
         WpfDispatch.RunOffUiThread(
             dispatcher,
             () =>
-                InputInjector.Drag((int)Math.Round(fromPoint.X), (int)Math.Round(fromPoint.Y), (int)Math.Round(toPoint.X), (int)Math.Round(toPoint.Y))
+                InputInjector.Drag(
+                    (int)Math.Round(fromPoint.X),
+                    (int)Math.Round(fromPoint.Y),
+                    (int)Math.Round(toPoint.X),
+                    (int)Math.Round(toPoint.Y),
+                    options.Button,
+                    normalizedModifiers
+                )
         );
 
         InvokeOnUi(dispatcher, () => WpfInputInjection.CompleteDrag(toElement));
@@ -268,12 +278,27 @@ internal sealed class WpfElementInvoker : IElementInvoker
     /// <inheritdoc />
     public void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs)
     {
-        ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
+        DragHuman(from, to, motion, moveDurationMs, holdMs, DragActionOptions.Default);
+    }
+
+    /// <inheritdoc />
+    public void DragHuman(
+        ElementSelector from,
+        ElementSelector? to,
+        HumanMouseMotion motion,
+        int moveDurationMs,
+        int holdMs,
+        DragActionOptions options
+    )
+    {
+        ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(motion);
+        ArgumentNullException.ThrowIfNull(options);
         InputInjector.ValidateMotion(motion);
         InputInjector.ValidateDuration(moveDurationMs, "moveDurationMs");
         InputInjector.ValidateDuration(holdMs, "holdMs");
+        var normalizedModifiers = InputInjector.ValidateDragActionOptions(options);
 
         var dispatcher = RequireDispatcher(ProtocolMethods.DragHuman);
         var (toElement, fromPoint, toPoint) = InvokeOnUi(
@@ -281,9 +306,9 @@ internal sealed class WpfElementInvoker : IElementInvoker
             () =>
             {
                 var fromElement = ResolveActionableFrameworkElement(from);
-                var target = ResolveActionableFrameworkElement(to);
-                var (start, end) = WpfInputInjection.PrepareDrag(fromElement, target);
-                return (target, start, end);
+                var target = to is null ? null : ResolveActionableFrameworkElement(to);
+                var (start, end) = WpfInputInjection.PrepareDrag(fromElement, target, options.FromPoint, options.ToPoint);
+                return (target ?? fromElement, start, end);
             }
         );
 
@@ -297,7 +322,9 @@ internal sealed class WpfElementInvoker : IElementInvoker
                     (int)Math.Round(toPoint.Y),
                     motion,
                     moveDurationMs,
-                    holdMs
+                    holdMs,
+                    options.Button,
+                    normalizedModifiers
                 )
         );
         InvokeOnUi(dispatcher, () => WpfInputInjection.FlushIdle(toElement));
