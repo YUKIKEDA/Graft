@@ -43,6 +43,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 
         var width = decoded.Width;
         var height = decoded.Height;
+        var layoutPlan = CalloutLayoutEngine.ComputeLayout(document);
         var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
 
         using var workingBitmap = new SKBitmap(info);
@@ -86,8 +87,8 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         DrawSpotlightMask(canvas, document, width, height, theme);
         DrawHighlights(canvas, document, width, height, theme);
         DrawArrows(canvas, document, theme);
-        DrawCallouts(canvas, document, width, height, theme);
-        DrawBadges(canvas, document, width, height, theme);
+        DrawCallouts(canvas, document, layoutPlan, theme);
+        DrawBadges(canvas, document, layoutPlan, theme);
 
         using var snapshot = surface.Snapshot();
         using var encoded = snapshot.Encode(SKEncodedImageFormat.Png, 100);
@@ -398,32 +399,21 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
     }
 
-    private static void DrawCallouts(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, AnnotationTheme theme)
+    private static void DrawCallouts(SKCanvas canvas, AnnotatedScreenshot document, AnnotationLayoutPlan layoutPlan, AnnotationTheme theme)
     {
-        var obstacles = document.Bounds.Select(b => new PixelRect(b.X, b.Y, b.Width, b.Height)).ToList();
-        var placed = new List<PixelRect>();
-
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 5, 5, new SKColor(0, 0, 0, 72));
 
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal)))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            var b = document.GetBounds(annotation.TargetId!);
-            var label = annotation.Label ?? string.Empty;
+            var annotation = document.Annotations[i];
+            if (!string.Equals(annotation.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var label = SvgRenderer.SanitizeXmlText(annotation.Label ?? string.Empty);
             var calloutStyle = AnnotationStyleResolver.ResolveCallout(theme, annotation);
-            var layout = CalloutLayoutEngine.PlaceCallout(
-                new PixelRect(b.X, b.Y, b.Width, b.Height),
-                label,
-                annotation.Placement ?? CalloutPlacement.Auto,
-                width,
-                height,
-                obstacles,
-                placed,
-                calloutStyle.FontSize,
-                calloutStyle.Padding,
-                calloutStyle.NumericFontWeight,
-                calloutStyle.CalloutStyle
-            );
-            placed.Add(layout.Bubble);
+            var layout = layoutPlan.Callouts[i];
 
             var fillColor = ToSkColor(calloutStyle.FillColor);
             var borderColor = ToSkColor(calloutStyle.BorderColor);
@@ -515,25 +505,21 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
     }
 
-    private static void DrawBadges(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, AnnotationTheme theme)
+    private static void DrawBadges(SKCanvas canvas, AnnotatedScreenshot document, AnnotationLayoutPlan layoutPlan, AnnotationTheme theme)
     {
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 4, 4, new SKColor(0, 0, 0, 80));
 
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal)))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            var rect = document.GetBounds(annotation.TargetId!);
+            var annotation = document.Annotations[i];
+            if (!string.Equals(annotation.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var text = AnnotationStyleResolver.ResolveBadgeText(annotation);
             var badgeStyle = AnnotationStyleResolver.ResolveBadge(theme, annotation.Style);
-            var badgeLayout = BadgeGeometry.Compute(
-                new PixelRect(rect.X, rect.Y, rect.Width, rect.Height),
-                text,
-                theme.BadgeRadius,
-                badgeStyle.FontSize,
-                badgeStyle.NumericFontWeight,
-                badgeStyle.Padding,
-                width,
-                height
-            );
+            var badgeLayout = layoutPlan.Badges[i];
 
             var fillColor = ToSkColor(badgeStyle.FillColor);
             var borderColor = ToSkColor(badgeStyle.BorderColor);
@@ -558,10 +544,10 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             if (badgeLayout.IsPill)
             {
                 var pillRect = new SKRect(
-                    (float)badgeLayout.X,
-                    (float)badgeLayout.Y,
-                    (float)(badgeLayout.X + badgeLayout.Width),
-                    (float)(badgeLayout.Y + badgeLayout.Height)
+                    (float)badgeLayout.Bounds.X,
+                    (float)badgeLayout.Bounds.Y,
+                    (float)badgeLayout.Bounds.Right,
+                    (float)badgeLayout.Bounds.Bottom
                 );
                 if (fillColor.Alpha > 0)
                 {

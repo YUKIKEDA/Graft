@@ -459,4 +459,152 @@ public sealed class SessionScreenshotAnnotatorTests
         Assert.Equal(144.0, sidecar.Image.DpiX);
         Assert.Equal(144.0, sidecar.Image.DpiY);
     }
+
+    /// <summary>
+    /// SessionScreenshotAnnotator defaults includeObstacles to true for callout/badge, false for highlight-only, and forwards WithAutoObstacles, WithLayoutMode, and Avoid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh SessionScreenshotAnnotator instances testing highlight-only, callout, badge, WithAutoObstacles, WithLayoutMode, and Avoid overloads
+    /// - In-memory named-pipe fake agent recording includeObstacles and targets on screenshot requests
+    ///
+    /// Steps:
+    /// - Inspect ResolveIncludeObstacles across highlight-only, callout, badge, and explicit WithAutoObstacles overrides
+    /// - Validate argument guards on WithLayoutMode and Avoid
+    /// - Run CaptureAnnotatedScreenshotAsync with Callout, Avoid(automationId), Avoid(Selector), Avoid(ScreenshotRect), and WithLayoutMode(BestEffort)
+    ///
+    /// Expected:
+    /// - IncludeObstacles defaults to false for highlight-only and true for callout or badge, overridden by WithAutoObstacles
+    /// - Wire screenshot RPC receives includeObstacles=true and deduplicated targets including Avoid selectors
+    /// - Resulting AnnotatedScreenshot carries BestEffort layout mode and all three explicit AvoidObstacles
+    /// </remarks>
+    [Fact]
+    public async Task SessionScreenshotAnnotator_AutoObstaclesLayoutModeAndAvoid_WireContractMatchesSpec()
+    {
+        var highlightOnly = new SessionScreenshotAnnotator().Highlight("Btn");
+        Assert.False(highlightOnly.ResolveIncludeObstacles());
+        Assert.True(highlightOnly.WithAutoObstacles(true).ResolveIncludeObstacles());
+
+        var withCallout = new SessionScreenshotAnnotator().Callout("Btn", "Click");
+        Assert.True(withCallout.ResolveIncludeObstacles());
+        Assert.False(withCallout.WithAutoObstacles(false).ResolveIncludeObstacles());
+
+        var withBadge = new SessionScreenshotAnnotator().NumberedStep("Btn", 1);
+        Assert.True(withBadge.ResolveIncludeObstacles());
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SessionScreenshotAnnotator().WithLayoutMode((AnnotationLayoutMode)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SessionScreenshotAnnotator().Avoid(new ScreenshotRect(-1, 0, 10, 10)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SessionScreenshotAnnotator().Avoid(new ScreenshotRect(0, 0, 0, 10)));
+        Assert.Throws<ArgumentException>(() => new SessionScreenshotAnnotator().Avoid(Selector.ByAutomationId("X").Filter(hasText: "Y")));
+
+        var pipeName = "graft-docs-annot-avoid-" + Guid.NewGuid().ToString("N");
+        bool? receivedIncludeObstacles = null;
+        List<string> receivedTargetIds = [];
+
+        var agentTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            var req = await JsonMessageCodec.ReadRequestAsync(server);
+            var bounds = new List<ScreenshotElementBounds>();
+            if (req.Params is { } p)
+            {
+                if (p.TryGetProperty("includeObstacles", out var inc))
+                {
+                    receivedIncludeObstacles = inc.GetBoolean();
+                }
+
+                if (p.TryGetProperty("targets", out var targets))
+                {
+                    var x = 10;
+                    foreach (var t in targets.EnumerateArray())
+                    {
+                        var id = t.GetProperty("id").GetString()!;
+                        receivedTargetIds.Add(id);
+                        bounds.Add(
+                            new ScreenshotElementBounds
+                            {
+                                Id = id,
+                                X = x,
+                                Y = 20,
+                                Width = 60,
+                                Height = 24,
+                            }
+                        );
+                        x += 80;
+                    }
+                }
+            }
+
+            var result = new ScreenshotResult
+            {
+                Format = "png",
+                Width = 400,
+                Height = 200,
+                PixelWidth = 400,
+                PixelHeight = 200,
+                ByteLength = MinimalPng.Length,
+                Bounds = bounds,
+                Obstacles =
+                [
+                    new ScreenshotElementBounds
+                    {
+                        AutomationId = "OtherLeaf",
+                        X = 300,
+                        Y = 150,
+                        Width = 50,
+                        Height = 20,
+                    },
+                ],
+            };
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = req.Id,
+                    Ok = true,
+                    Result = JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options),
+                }
+            );
+            await FrameIO.WriteAsync(server, MinimalPng);
+        });
+
+        await using var connection = await AgentConnection.ConnectAsync(pipeName, "test-token", TimeSpan.FromSeconds(5));
+        using var process = new Process();
+        var session = new GraftSession(process, connection);
+
+        var annotated = await session.CaptureAnnotatedScreenshotAsync(a =>
+            a.WithLayoutMode(AnnotationLayoutMode.BestEffort)
+                .Callout("SaveButton", "Save")
+                .Avoid("HeaderBanner")
+                .Avoid(Selector.ByName("StatusText"))
+                .Avoid(new ScreenshotRect(5, 5, 40, 20))
+        );
+
+        await agentTask;
+
+        Assert.True(receivedIncludeObstacles);
+        Assert.Equal(["SaveButton", "HeaderBanner", "target-2"], receivedTargetIds);
+        Assert.Equal(AnnotationLayoutMode.BestEffort, annotated.LayoutMode);
+        Assert.Equal(3, annotated.AvoidObstacles.Count);
+        Assert.Single(annotated.Screenshot.Obstacles);
+    }
 }

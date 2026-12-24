@@ -24,4 +24,9 @@ public sealed class ScreenshotCaptureOptions
     /// Gets the optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.
     /// </summary>
     public double? Dpi { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether to collect visible leaf UI element bounds in the same UI dispatcher frame as the screenshot render.
+    /// </summary>
+    public bool IncludeObstacles { get; init; }
 }

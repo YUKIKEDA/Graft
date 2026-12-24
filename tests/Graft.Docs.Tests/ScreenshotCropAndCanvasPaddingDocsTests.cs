@@ -521,6 +521,98 @@ public sealed class ScreenshotCropAndCanvasPaddingDocsTests : IDisposable
         Assert.False(File.Exists(badPath));
     }
 
+    /// <summary>
+    /// AnnotatedScreenshotBuilder preserves LayoutMode and transforms both leaf Screenshot.Obstacles and explicit AvoidObstacles across crop and canvas padding.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 120x80 real RGBA PNG with target "save", leaf obstacles (inside, partial, outside), and explicit Avoid rects (inside, outside)
+    ///
+    /// Steps:
+    /// - Build without crop/padding using AnnotationLayoutMode.BestEffort
+    /// - Build with WithCrop(20, 10, 60, 40), WithCanvasPadding(top=15, right=25, bottom=5, left=10), and AnnotationLayoutMode.BestEffort
+    ///
+    /// Expected:
+    /// - No-op build preserves LayoutMode and AvoidObstacles unchanged
+    /// - Cropped/padded build preserves LayoutMode, shifts intersecting leaf and avoid obstacles by (-20 + 10, -10 + 15) = (-10, +5), clamps partial obstacles, and drops outside obstacles
+    /// </remarks>
+    [Fact]
+    public void Builder_CropAndCanvasPadding_TransformsLeafAndAvoidObstaclesAndPreservesLayoutMode()
+    {
+        var pixels = new byte[120 * 80 * 4];
+        var png = PngCodec.EncodeRgba(120, 80, pixels);
+        var shot = new Screenshot(
+            "png",
+            120,
+            80,
+            png,
+            pixelWidth: 120,
+            pixelHeight: 80,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "save",
+                    AutomationId = "SaveButton",
+                    X = 30,
+                    Y = 20,
+                    Width = 25,
+                    Height = 15,
+                },
+            ],
+            obstacles:
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "LeafInside",
+                    X = 40,
+                    Y = 25,
+                    Width = 10,
+                    Height = 8,
+                },
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "LeafPartial",
+                    X = 10,
+                    Y = 15,
+                    Width = 20,
+                    Height = 10,
+                },
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "LeafOutside",
+                    X = 95,
+                    Y = 60,
+                    Width = 15,
+                    Height = 10,
+                },
+            ]
+        );
+
+        var noop = shot.Annotate().WithLayoutMode(AnnotationLayoutMode.BestEffort).Avoid(new ScreenshotRect(35, 18, 12, 6)).Build();
+        Assert.Equal(AnnotationLayoutMode.BestEffort, noop.LayoutMode);
+        Assert.Equal([new PixelRect(35, 18, 12, 6)], noop.AvoidObstacles);
+
+        var transformed = shot.Annotate()
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
+            .Avoid(new ScreenshotRect(35, 18, 12, 6))
+            .Avoid(new ScreenshotRect(90, 60, 10, 10))
+            .Highlight("save")
+            .WithCrop(new ScreenshotRect(20, 10, 60, 40))
+            .WithCanvasPadding(new CanvasPadding(top: 15, right: 25, bottom: 5, left: 10))
+            .Build();
+
+        Assert.Equal(AnnotationLayoutMode.BestEffort, transformed.LayoutMode);
+        Assert.Equal(2, transformed.Screenshot.Obstacles.Count);
+        var obs0 = transformed.Screenshot.Obstacles[0];
+        var obs1 = transformed.Screenshot.Obstacles[1];
+        Assert.Equal((30, 30, 10, 8), (obs0.X, obs0.Y, obs0.Width, obs0.Height));
+        Assert.Equal((10, 20, 10, 10), (obs1.X, obs1.Y, obs1.Width, obs1.Height));
+        Assert.Equal([new PixelRect(25, 23, 12, 6)], transformed.AvoidObstacles);
+    }
+
     private static Screenshot CreateRealScreenshot(
         int width,
         int height,

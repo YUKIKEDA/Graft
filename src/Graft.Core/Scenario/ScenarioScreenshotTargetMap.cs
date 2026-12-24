@@ -10,15 +10,18 @@ public sealed class ScenarioScreenshotTargetMap
     /// </summary>
     /// <param name="annotations">Optional mapping from annotation index to resolved annotation target identifiers.</param>
     /// <param name="cropTargetIds">Optional ordered target identifiers registered for element-union cropping.</param>
+    /// <param name="avoidTargetIds">Optional mapping from avoid-entry index to resolved obstacle target identifier.</param>
     public ScenarioScreenshotTargetMap(
         IReadOnlyDictionary<int, ScenarioAnnotationTargets>? annotations = null,
-        IReadOnlyList<string>? cropTargetIds = null
+        IReadOnlyList<string>? cropTargetIds = null,
+        IReadOnlyDictionary<int, string>? avoidTargetIds = null
     )
     {
         Annotations = annotations is null
             ? new Dictionary<int, ScenarioAnnotationTargets>()
             : new Dictionary<int, ScenarioAnnotationTargets>(annotations);
         CropTargetIds = cropTargetIds is null ? [] : Array.AsReadOnly(cropTargetIds.ToArray());
+        AvoidTargetIds = avoidTargetIds is null ? new Dictionary<int, string>() : new Dictionary<int, string>(avoidTargetIds);
     }
 
     /// <summary>
@@ -30,6 +33,11 @@ public sealed class ScenarioScreenshotTargetMap
     /// Gets the ordered target identifiers registered for element-union cropping.
     /// </summary>
     public IReadOnlyList<string> CropTargetIds { get; }
+
+    /// <summary>
+    /// Gets the mapping from avoid-entry index to resolved obstacle target identifier.
+    /// </summary>
+    public IReadOnlyDictionary<int, string> AvoidTargetIds { get; }
 
     /// <summary>
     /// Converts <see cref="Annotations"/> into the legacy tuple dictionary shape for backward-compatible writers.

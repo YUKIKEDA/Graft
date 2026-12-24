@@ -1,6 +1,7 @@
 using System.Text;
 using Graft.Core;
 using Graft.Core.Imaging;
+using Graft.Core.Scenario;
 
 namespace Graft.Docs;
 
@@ -35,10 +36,82 @@ public sealed class AnnotatedScreenshot
         CanvasPadding? canvasPadding = null,
         string? canvasBackground = null
     )
+        : this(
+            screenshot,
+            bounds,
+            annotations,
+            theme,
+            imagePath,
+            background,
+            AnnotationLayoutMode.Strict,
+            avoidObstacles: null,
+            crop,
+            canvasPadding,
+            canvasBackground
+        ) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AnnotatedScreenshot"/> class with layout mode, explicit avoid obstacles, and optional crop or canvas padding.
+    /// </summary>
+    /// <param name="screenshot">Captured screenshot and metadata.</param>
+    /// <param name="bounds">Resolved target bounding boxes referenced by annotations.</param>
+    /// <param name="annotations">Ordered annotation specifications.</param>
+    /// <param name="theme">Optional theme tokens.</param>
+    /// <param name="imagePath">Relative or display image path used in linked SVG and sidecar JSON.</param>
+    /// <param name="background">Optional background mode used during capture.</param>
+    /// <param name="layoutMode">Strict fail-fast or best-effort fallback layout mode.</param>
+    /// <param name="avoidObstacles">Optional additional pixel-space obstacle rectangles to avoid during auto-layout.</param>
+    /// <param name="crop">Optional resolved pixel-space crop rectangle applied to the captured screenshot.</param>
+    /// <param name="canvasPadding">Optional outer canvas padding applied around the screenshot.</param>
+    /// <param name="canvasBackground">Optional CSS background color used for outer canvas padding.</param>
+    public AnnotatedScreenshot(
+        Screenshot screenshot,
+        IReadOnlyList<SidecarBounds> bounds,
+        IReadOnlyList<AnnotationSpec> annotations,
+        AnnotationTheme? theme,
+        string? imagePath,
+        string? background,
+        AnnotationLayoutMode layoutMode,
+        IReadOnlyList<PixelRect>? avoidObstacles = null,
+        ScreenshotRect? crop = null,
+        CanvasPadding? canvasPadding = null,
+        string? canvasBackground = null
+    )
     {
         ArgumentNullException.ThrowIfNull(screenshot);
         ArgumentNullException.ThrowIfNull(bounds);
         ArgumentNullException.ThrowIfNull(annotations);
+        if (!Enum.IsDefined(layoutMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layoutMode), layoutMode, "Unsupported annotation layout mode.");
+        }
+
+        PixelRect[] copiedAvoid = [];
+        if (avoidObstacles is { Count: > 0 })
+        {
+            copiedAvoid = new PixelRect[avoidObstacles.Count];
+            for (var i = 0; i < avoidObstacles.Count; i++)
+            {
+                var rect = avoidObstacles[i];
+                if (
+                    !double.IsFinite(rect.X)
+                    || !double.IsFinite(rect.Y)
+                    || !double.IsFinite(rect.Width)
+                    || !double.IsFinite(rect.Height)
+                    || rect.Width <= 0
+                    || rect.Height <= 0
+                )
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(avoidObstacles),
+                        rect,
+                        "Avoid obstacle coordinates must be finite with positive width and height."
+                    );
+                }
+
+                copiedAvoid[i] = rect;
+            }
+        }
 
         if (crop is { } cropRect)
         {
@@ -56,6 +129,8 @@ public sealed class AnnotatedScreenshot
         Theme = theme ?? AnnotationTheme.Default;
         ImagePath = string.IsNullOrWhiteSpace(imagePath) ? "screenshot.png" : imagePath;
         Background = background;
+        LayoutMode = layoutMode;
+        AvoidObstacles = Array.AsReadOnly(copiedAvoid);
         Crop = crop;
         CanvasPadding = canvasPadding is { IsZero: false } nonZeroPadding ? nonZeroPadding : null;
         CanvasBackground = CanvasPadding is not null ? (canvasBackground?.Trim() ?? CssColorParser.DefaultCanvasBackground) : null;
@@ -91,6 +166,16 @@ public sealed class AnnotatedScreenshot
     /// Gets the optional background mode reported for capture.
     /// </summary>
     public string? Background { get; }
+
+    /// <summary>
+    /// Gets the annotation auto-layout mode (<see cref="AnnotationLayoutMode.Strict"/> by default).
+    /// </summary>
+    public AnnotationLayoutMode LayoutMode { get; }
+
+    /// <summary>
+    /// Gets explicit pixel-space obstacle rectangles avoided during auto-layout in addition to auto-captured leaf UI obstacles.
+    /// </summary>
+    public IReadOnlyList<PixelRect> AvoidObstacles { get; }
 
     /// <summary>
     /// Gets the resolved pixel-space crop rectangle applied to the captured screenshot, or <see langword="null"/> when uncropped.
@@ -156,6 +241,7 @@ public sealed class AnnotatedScreenshot
             },
             Bounds = Bounds,
             Theme = Theme,
+            LayoutMode = LayoutMode == AnnotationLayoutMode.Strict ? null : ScreenshotLayoutModes.BestEffort,
             Annotations = Annotations
                 .Select(a => new SidecarAnnotation
                 {
@@ -199,9 +285,10 @@ public sealed class AnnotatedScreenshot
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(svgPath);
+        var svg = ToSvg(embedPng, version);
         var fullSvg = Path.GetFullPath(svgPath);
         EnsureDirectory(fullSvg);
-        await File.WriteAllTextAsync(fullSvg, ToSvg(embedPng, version), Utf8NoBom, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(fullSvg, svg, Utf8NoBom, cancellationToken).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(sidecarPath))
         {

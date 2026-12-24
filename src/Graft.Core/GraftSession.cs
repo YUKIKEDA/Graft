@@ -696,7 +696,8 @@ public sealed class GraftSession : IAsyncDisposable
                 meta.PixelHeight,
                 meta.DpiX,
                 meta.DpiY,
-                meta.Bounds
+                meta.Bounds,
+                meta.Obstacles
             );
             await RecordSuccessAsync(
                     FailureSteps.Screenshot,

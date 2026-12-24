@@ -29,6 +29,12 @@ public sealed class SessionScreenshotAnnotator
 
     internal double? Dpi { get; private set; }
 
+    internal AnnotationLayoutMode LayoutMode { get; private set; } = AnnotationLayoutMode.Strict;
+
+    internal bool? AutoObstacles { get; private set; }
+
+    internal bool HasAutoPlacedAnnotations { get; private set; }
+
     internal ScreenshotCropSpec? Crop { get; private set; }
 
     internal IReadOnlyList<string>? CropTargetIds { get; private set; }
@@ -107,6 +113,70 @@ public sealed class SessionScreenshotAnnotator
         }
 
         Dpi = dpi;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the annotation auto-layout mode (<see cref="AnnotationLayoutMode.Strict"/> by default, or <see cref="AnnotationLayoutMode.BestEffort"/>).
+    /// </summary>
+    /// <param name="layoutMode">Desired annotation auto-layout mode.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layoutMode"/> is not a defined <see cref="AnnotationLayoutMode"/> value.</exception>
+    public SessionScreenshotAnnotator WithLayoutMode(AnnotationLayoutMode layoutMode)
+    {
+        if (!Enum.IsDefined(layoutMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layoutMode), layoutMode, "Unsupported annotation layout mode.");
+        }
+
+        LayoutMode = layoutMode;
+        return this;
+    }
+
+    /// <summary>
+    /// Overrides whether same-frame leaf UI obstacles are captured automatically (defaults to <see langword="true"/> when callouts or badges are present).
+    /// </summary>
+    /// <param name="enabled"><see langword="true"/> to request leaf UI obstacles; <see langword="false"/> to disable automatic obstacle capture.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator WithAutoObstacles(bool enabled = true)
+    {
+        AutoObstacles = enabled;
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an element matched by <paramref name="automationId"/> as an explicit obstacle avoided during annotation auto-layout.
+    /// </summary>
+    /// <param name="automationId">Element automation id.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Avoid(string automationId) => Avoid(Selector.ByAutomationId(automationId));
+
+    /// <summary>
+    /// Registers an element matched by <paramref name="selector"/> as an explicit obstacle avoided during annotation auto-layout.
+    /// </summary>
+    /// <param name="selector">Wire-compatible element selector.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Avoid(Selector selector)
+    {
+        var id = _registry.Register(selector);
+        _pendingActions.Add(builder => builder.Avoid(id));
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an explicit pixel-space rectangle as an obstacle avoided during annotation auto-layout.
+    /// </summary>
+    /// <param name="rect">Pixel-space rectangle with non-negative origin and positive dimensions.</param>
+    /// <returns>This configurator instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rect"/> has negative origin or non-positive dimensions.</exception>
+    public SessionScreenshotAnnotator Avoid(ScreenshotRect rect)
+    {
+        if (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rect), rect, "Avoid rectangle requires x >= 0, y >= 0, width > 0, and height > 0.");
+        }
+
+        _pendingActions.Add(builder => builder.Avoid(rect));
         return this;
     }
 
@@ -380,6 +450,7 @@ public sealed class SessionScreenshotAnnotator
         }
 
         var id = _registry.Register(selector);
+        HasAutoPlacedAnnotations = true;
         _pendingActions.Add(builder => builder.Callout(id, text, placement, calloutStyle, style));
         return this;
     }
@@ -426,6 +497,7 @@ public sealed class SessionScreenshotAnnotator
         }
 
         var id = _registry.Register(selector);
+        HasAutoPlacedAnnotations = true;
         _pendingActions.Add(builder => builder.NumberedStep(id, step, style));
         return this;
     }
@@ -452,6 +524,7 @@ public sealed class SessionScreenshotAnnotator
         ScreenshotTargetRegistry.Validate(selector, nameof(selector));
         AnnotationStyleResolver.ValidateBadgeLabel(label, nameof(label));
         var id = _registry.Register(selector);
+        HasAutoPlacedAnnotations = true;
         _pendingActions.Add(builder => builder.Badge(id, label, style));
         return this;
     }
@@ -544,4 +617,6 @@ public sealed class SessionScreenshotAnnotator
         _pendingActions.Add(builder => builder.Redact(id, mode, style));
         return this;
     }
+
+    internal bool ResolveIncludeObstacles() => AutoObstacles ?? HasAutoPlacedAnnotations;
 }

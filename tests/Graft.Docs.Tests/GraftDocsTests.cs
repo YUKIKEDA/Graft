@@ -867,6 +867,499 @@ public sealed class GraftDocsTests
         Assert.Equal(144.0, capturedParams.Value.GetProperty("dpi").GetDouble());
     }
 
+    /// <summary>
+    /// ComputeLayout places badges and callouts strictly without colliding with leaf obstacles, explicit Avoid rects, highlights, redacts, arrow corridors, or each other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 420x280 screenshot with target bounds ("src", "dst"), leaf UI obstacles flanking the top and right of "dst", and an explicit Avoid rect
+    /// - Annotations combining highlight, redact, arrow, two badges, and two callouts under default AnnotationLayoutMode.Strict
+    ///
+    /// Steps:
+    /// - Call CalloutLayoutEngine.ComputeLayout and AnnotatedScreenshot.ToSvg
+    /// - Verify every placed badge and callout stays inside canvas bounds and has zero overlap with every obstacle and arrow corridor
+    ///
+    /// Expected:
+    /// - Both badges and both callouts are placed inside [0, 420] x [0, 280]
+    /// - Zero overlap with leaf obstacles, explicit Avoid rects, targets, highlight outer footprints, redacts, arrow corridors, and each other
+    /// - Rendered SVG parses cleanly and places circles and callout rects at the exact coordinates from ComputeLayout
+    /// </remarks>
+    [Fact]
+    public void ComputeLayout_StrictMode_AvoidsLeafObstaclesAvoidRectsHighlightsArrowsAndPlacedAnnotations()
+    {
+        var leafTop = new ScreenshotElementBounds
+        {
+            AutomationId = "LeafTop",
+            X = 180,
+            Y = 70,
+            Width = 140,
+            Height = 40,
+        };
+        var leafRight = new ScreenshotElementBounds
+        {
+            AutomationId = "LeafRight",
+            X = 320,
+            Y = 120,
+            Width = 90,
+            Height = 70,
+        };
+        var avoidRect = new ScreenshotRect(40, 210, 120, 40);
+
+        var shot = new Screenshot(
+            "png",
+            420,
+            280,
+            MinimalPng,
+            pixelWidth: 420,
+            pixelHeight: 280,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "src",
+                    AutomationId = "SrcBox",
+                    X = 40,
+                    Y = 40,
+                    Width = 80,
+                    Height = 32,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "dst",
+                    AutomationId = "DstButton",
+                    X = 210,
+                    Y = 140,
+                    Width = 90,
+                    Height = 36,
+                },
+            ],
+            obstacles: [leafTop, leafRight]
+        );
+
+        var annotated = shot.Annotate()
+            .Avoid(avoidRect)
+            .Redact("src", RedactionMode.Solid)
+            .Highlight("dst")
+            .Arrow("src", "dst", "Flow")
+            .NumberedStep("src", 1)
+            .NumberedStep("dst", 2)
+            .Callout("src", "Token", CalloutPlacement.Auto)
+            .Callout("dst", "Save item", CalloutPlacement.Auto)
+            .Build();
+
+        Assert.Equal(AnnotationLayoutMode.Strict, annotated.LayoutMode);
+        var plan = CalloutLayoutEngine.ComputeLayout(annotated);
+        Assert.Equal(2, plan.Badges.Count);
+        Assert.Equal(2, plan.Callouts.Count);
+
+        var highlightOuter = CalloutLayoutEngine.ComputeHighlightOuterFootprint(new PixelRect(210, 140, 90, 36), annotated.Theme.StrokeWidth);
+        PixelRect[] staticObstacles =
+        [
+            new(leafTop.X, leafTop.Y, leafTop.Width, leafTop.Height),
+            new(leafRight.X, leafRight.Y, leafRight.Width, leafRight.Height),
+            new(avoidRect.X, avoidRect.Y, avoidRect.Width, avoidRect.Height),
+            new(40, 40, 80, 32),
+            new(210, 140, 90, 36),
+            highlightOuter,
+        ];
+
+        var placed = new List<PixelRect>();
+        foreach (var badge in plan.Badges.Values)
+        {
+            Assert.InRange(badge.Bounds.X, 0, 420 - badge.Bounds.Width);
+            Assert.InRange(badge.Bounds.Y, 0, 280 - badge.Bounds.Height);
+            foreach (var obs in staticObstacles)
+            {
+                Assert.Equal(0, badge.Bounds.OverlapArea(obs));
+            }
+
+            Assert.False(CalloutLayoutEngine.IntersectsSegmentCorridor(badge.Bounds, 80, 56, 255, 158, 3.5));
+            foreach (var prev in placed)
+            {
+                Assert.Equal(0, badge.Bounds.OverlapArea(prev));
+            }
+
+            placed.Add(badge.Bounds);
+        }
+
+        foreach (var callout in plan.Callouts.Values)
+        {
+            Assert.InRange(callout.Bubble.X, 0, 420 - callout.Bubble.Width);
+            Assert.InRange(callout.Bubble.Y, 0, 280 - callout.Bubble.Height);
+            foreach (var obs in staticObstacles)
+            {
+                Assert.Equal(0, callout.Bubble.OverlapArea(obs));
+            }
+
+            Assert.False(CalloutLayoutEngine.IntersectsSegmentCorridor(callout.Bubble, 80, 56, 255, 158, 3.5));
+            foreach (var prev in placed)
+            {
+                Assert.Equal(0, callout.Bubble.OverlapArea(prev));
+            }
+
+            placed.Add(callout.Bubble);
+        }
+
+        // Verify SVG uses the exact layout computed by CalloutLayoutEngine.ComputeLayout.
+        var svg = annotated.ToSvg();
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var doc = XDocument.Parse(svg);
+        var calloutRects = doc.Descendants(svgNs + "rect").Where(e => e.Attribute("data-graft-annotation")?.Value == "callout").ToList();
+        Assert.Equal(2, calloutRects.Count);
+        var expectedCallouts = plan.Callouts.OrderBy(kv => kv.Key).Select(kv => kv.Value.Bubble).ToList();
+        for (var i = 0; i < expectedCallouts.Count; i++)
+        {
+            var actualX = double.Parse(calloutRects[i].Attribute("x")!.Value, CultureInfo.InvariantCulture);
+            var actualY = double.Parse(calloutRects[i].Attribute("y")!.Value, CultureInfo.InvariantCulture);
+            Assert.InRange(Math.Abs(actualX - expectedCallouts[i].X), 0, 0.02);
+            Assert.InRange(Math.Abs(actualY - expectedCallouts[i].Y), 0, 0.02);
+        }
+    }
+
+    /// <summary>
+    /// ComputeLayout uses exact inflated segment-vs-AABB intersection for arrow corridors rather than a coarse diagonal bounding box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Diagonal arrow from (20, 20) to (220, 220) with corridor half-width 4px
+    /// - One rectangle sitting off-diagonal inside the arrow's AABB at (140, 20, 60, 32) and another crossing the diagonal at (100, 100, 40, 32)
+    ///
+    /// Steps:
+    /// - Call CalloutLayoutEngine.IntersectsSegmentCorridor on both rectangles
+    ///
+    /// Expected:
+    /// - Off-diagonal rectangle returns false (not blocked by a coarse diagonal AABB)
+    /// - Diagonal-crossing rectangle returns true
+    /// </remarks>
+    [Fact]
+    public void IntersectsSegmentCorridor_DiagonalArrow_AllowsOffDiagonalAndBlocksShaft()
+    {
+        var offDiagonal = new PixelRect(140, 20, 60, 32);
+        var onShaft = new PixelRect(100, 100, 40, 32);
+
+        Assert.False(CalloutLayoutEngine.IntersectsSegmentCorridor(offDiagonal, 20, 20, 220, 220, 4.0));
+        Assert.True(CalloutLayoutEngine.IntersectsSegmentCorridor(onShaft, 20, 20, 220, 220, 4.0));
+    }
+
+    /// <summary>
+    /// Strict layout mode throws AnnotationLayoutException with diagnostic properties when crowded, leaves no file on SaveSvgAsync, and BestEffort opts out cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 160x100 cramped screenshot with a target near the center and blocking leaf obstacles covering remaining space
+    /// - Explicit Top placement that cannot fit without colliding or clipping
+    ///
+    /// Steps:
+    /// - Call ToSvg and SaveSvgAsync under default Strict mode
+    /// - Call PlaceCallout 8-argument overload with Strict and BestEffort
+    /// - Rebuild with WithLayoutMode(AnnotationLayoutMode.BestEffort) and call ToSvg and ToSidecarJson
+    ///
+    /// Expected:
+    /// - Strict mode throws AnnotationLayoutException populated with AnnotationIndex, AnnotationType, TargetId, Label, CanvasBounds, and BlockingObstacles
+    /// - SaveSvgAsync creates neither output file nor parent directory on failure
+    /// - BestEffort succeeds and serializes "layoutMode": "bestEffort" in sidecar JSON while Strict omits layoutMode
+    /// </remarks>
+    [Fact]
+    public async Task StrictLayoutFailure_ThrowsAnnotationLayoutExceptionWithDiagnostics_AndBestEffortSucceeds()
+    {
+        var blocker = new ScreenshotElementBounds
+        {
+            AutomationId = "FullBlocker",
+            X = 0,
+            Y = 0,
+            Width = 160,
+            Height = 100,
+        };
+        var shot = new Screenshot(
+            "png",
+            160,
+            100,
+            MinimalPng,
+            pixelWidth: 160,
+            pixelHeight: 100,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "btn",
+                    AutomationId = "SaveBtn",
+                    X = 50,
+                    Y = 30,
+                    Width = 60,
+                    Height = 30,
+                },
+            ],
+            obstacles: [blocker]
+        );
+
+        var strictDoc = shot.Annotate().Callout("btn", "Save changes", CalloutPlacement.Top).Build();
+        var ex = Assert.Throws<AnnotationLayoutException>(() => strictDoc.ToSvg());
+        Assert.Equal(0, ex.AnnotationIndex);
+        Assert.Equal(AnnotationSpec.CalloutType, ex.AnnotationType);
+        Assert.Equal("btn", ex.TargetId);
+        Assert.Equal("Save changes", ex.Label);
+        Assert.Equal(new PixelRect(0, 0, 160, 100), ex.CanvasBounds);
+        Assert.NotEmpty(ex.BlockingObstacles);
+        Assert.Contains("BestEffort", ex.Message, StringComparison.Ordinal);
+
+        // SaveSvgAsync must not write files or create directories when Strict layout fails.
+        var tempDir = Path.Combine(Path.GetTempPath(), "graft-strict-fail-" + Guid.NewGuid().ToString("N"));
+        var svgPath = Path.Combine(tempDir, "nested", "fail.svg");
+        await Assert.ThrowsAsync<AnnotationLayoutException>(() => strictDoc.SaveSvgAsync(svgPath));
+        Assert.False(File.Exists(svgPath));
+        Assert.False(Directory.Exists(tempDir));
+
+        // 8-arg PlaceCallout overload enforces Strict and permits BestEffort.
+        var target = new PixelRect(50, 30, 60, 30);
+        PixelRect[] blockingRects = [new PixelRect(0, 0, 160, 100)];
+        Assert.Throws<AnnotationLayoutException>(() =>
+            CalloutLayoutEngine.PlaceCallout(target, "Save changes", CalloutPlacement.Auto, 160, 100, blockingRects, [], AnnotationLayoutMode.Strict)
+        );
+        var bestEffortPlacement = CalloutLayoutEngine.PlaceCallout(
+            target,
+            "Save changes",
+            CalloutPlacement.Auto,
+            160,
+            100,
+            blockingRects,
+            [],
+            AnnotationLayoutMode.BestEffort
+        );
+        Assert.InRange(bestEffortPlacement.Bubble.X, 0, 160 - bestEffortPlacement.Bubble.Width);
+
+        // BestEffort opt-out renders SVG and records layoutMode in sidecar JSON; Strict omits layoutMode.
+        var bestEffortDoc = shot.Annotate()
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
+            .Callout("btn", "Save changes", CalloutPlacement.Top)
+            .Build();
+        Assert.Equal("svg", XDocument.Parse(bestEffortDoc.ToSvg()).Root?.Name.LocalName);
+        var bestEffortSidecarJson = bestEffortDoc.ToSidecarJson();
+        Assert.Contains("\"layoutMode\": \"bestEffort\"", bestEffortSidecarJson, StringComparison.Ordinal);
+        var parsedBestEffort = SidecarJson.Deserialize(bestEffortSidecarJson);
+        Assert.Equal("bestEffort", parsedBestEffort.LayoutMode);
+
+        var strictSidecarJson = strictDoc.ToSidecarJson();
+        Assert.DoesNotContain("\"layoutMode\"", strictSidecarJson, StringComparison.Ordinal);
+
+        // Invalid sidecar layoutMode is rejected.
+        Assert.Throws<InvalidDataException>(() =>
+            SidecarJson.Deserialize("""{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"layoutMode":"loose"}""")
+        );
+
+        // Badge strict failure also throws AnnotationLayoutException with AnnotationType="badge".
+        var badgeDoc = shot.Annotate().NumberedStep("btn", 1).Build();
+        var badgeEx = Assert.Throws<AnnotationLayoutException>(() => badgeDoc.ToSvg());
+        Assert.Equal(AnnotationSpec.BadgeType, badgeEx.AnnotationType);
+        Assert.Equal("btn", badgeEx.TargetId);
+        Assert.Equal("1", badgeEx.Label);
+    }
+
+    /// <summary>
+    /// ComputeLayout terminates promptly with finite in-bounds placements for overflowing integer element bounds.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 320x200 screenshot with targets at (int.MaxValue, 0, int.MaxValue, 40) and (20, int.MaxValue, 80, int.MaxValue)
+    /// - Variants with and without a full-canvas blocking obstacle
+    ///
+    /// Steps:
+    /// - Call CalloutLayoutEngine.ComputeLayout with badges and callouts under Strict and BestEffort modes
+    /// - Call ComputeLayout on the fully blocked screenshot under Strict and BestEffort modes
+    ///
+    /// Expected:
+    /// - Unblocked Strict and BestEffort runs return finite badge and callout rectangles inside [0, 320] x [0, 200]
+    /// - Blocked Strict run throws AnnotationLayoutException without stalling or exhausting memory
+    /// - Blocked BestEffort run returns finite rectangles inside [0, 320] x [0, 200]
+    /// </remarks>
+    [Fact]
+    public void ComputeLayout_OverflowingIntBounds_CompletesWithValidFinitePlacements()
+    {
+        var shot = new Screenshot(
+            "png",
+            320,
+            200,
+            MinimalPng,
+            pixelWidth: 320,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "overflow-x",
+                    X = int.MaxValue,
+                    Y = 0,
+                    Width = int.MaxValue,
+                    Height = 40,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "overflow-y",
+                    X = 20,
+                    Y = int.MaxValue,
+                    Width = 80,
+                    Height = int.MaxValue,
+                },
+            ]
+        );
+
+        foreach (var mode in new[] { AnnotationLayoutMode.Strict, AnnotationLayoutMode.BestEffort })
+        {
+            var doc = shot.Annotate()
+                .WithLayoutMode(mode)
+                .NumberedStep("overflow-x", 1)
+                .NumberedStep("overflow-y", 2)
+                .Callout("overflow-x", "X", CalloutPlacement.Auto)
+                .Callout("overflow-x", "XB", CalloutPlacement.Bottom)
+                .Callout("overflow-y", "Y", CalloutPlacement.Right)
+                .Build();
+
+            var plan = CalloutLayoutEngine.ComputeLayout(doc);
+            Assert.Equal(2, plan.Badges.Count);
+            Assert.Equal(3, plan.Callouts.Count);
+            foreach (var badge in plan.Badges.Values)
+            {
+                AssertFiniteInBounds(badge.Bounds, 320, 200);
+            }
+
+            foreach (var callout in plan.Callouts.Values)
+            {
+                AssertFiniteInBounds(callout.Bubble, 320, 200);
+            }
+        }
+
+        var blockedShot = new Screenshot(
+            "png",
+            320,
+            200,
+            MinimalPng,
+            pixelWidth: 320,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "overflow-x",
+                    X = int.MaxValue,
+                    Y = 0,
+                    Width = int.MaxValue,
+                    Height = 40,
+                },
+            ],
+            obstacles:
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "FullBlocker",
+                    X = 0,
+                    Y = 0,
+                    Width = 320,
+                    Height = 200,
+                },
+            ]
+        );
+
+        var strictBlocked = blockedShot.Annotate().Callout("overflow-x", "X", CalloutPlacement.Auto).Build();
+        Assert.Throws<AnnotationLayoutException>(() => CalloutLayoutEngine.ComputeLayout(strictBlocked));
+
+        var bestEffortBlocked = blockedShot
+            .Annotate()
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
+            .Callout("overflow-x", "X", CalloutPlacement.Auto)
+            .Build();
+        var fallbackPlan = CalloutLayoutEngine.ComputeLayout(bestEffortBlocked);
+        AssertFiniteInBounds(Assert.Single(fallbackPlan.Callouts.Values).Bubble, 320, 200);
+    }
+
+    /// <summary>
+    /// PlaceCallout 8-argument overload terminates promptly for extreme finite coordinates under Strict and BestEffort modes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Extreme finite PixelRect targets spanning 1e308, -1e308, double.MaxValue, and single-axis extreme cases
+    /// - All CalloutPlacement values (Auto, Top, Bottom, Left, Right)
+    /// - Image size 100x100 with and without a full-canvas obstacle
+    ///
+    /// Steps:
+    /// - Call the 8-argument CalloutLayoutEngine.PlaceCallout overload with Strict and BestEffort modes
+    ///
+    /// Expected:
+    /// - Every call completes without hanging, overflowing into an infinite loop, or exhausting memory
+    /// - BestEffort always returns a concrete side and a finite bubble within [0, 100] x [0, 100]
+    /// - Strict either returns a finite bubble within [0, 100] x [0, 100] or throws AnnotationLayoutException when blocked or constrained
+    /// </remarks>
+    [Theory]
+    [InlineData(1e308, 1e308, 1e308, 1e308)]
+    [InlineData(-1e308, -1e308, 1e308, 1e308)]
+    [InlineData(double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue)]
+    [InlineData(1e308, 100, 1e308, 40)]
+    [InlineData(100, 1e308, 80, 1e308)]
+    public void PlaceCallout_ExtremeFiniteCoordinates_CompletesWithoutHangOrOverflow(double x, double y, double width, double height)
+    {
+        var target = new PixelRect(x, y, width, height);
+        PixelRect[] fullBlocker = [new PixelRect(0, 0, 100, 100)];
+        CalloutPlacement[] placements =
+        [
+            CalloutPlacement.Auto,
+            CalloutPlacement.Top,
+            CalloutPlacement.Bottom,
+            CalloutPlacement.Left,
+            CalloutPlacement.Right,
+        ];
+
+        foreach (var placement in placements)
+        {
+            var bestEffort = CalloutLayoutEngine.PlaceCallout(target, "Hi", placement, 100, 100, [], [], AnnotationLayoutMode.BestEffort);
+            Assert.NotEqual(CalloutPlacement.Auto, bestEffort.Side);
+            AssertFiniteInBounds(bestEffort.Bubble, 100, 100);
+
+            var bestEffortBlocked = CalloutLayoutEngine.PlaceCallout(
+                target,
+                "Hi",
+                placement,
+                100,
+                100,
+                fullBlocker,
+                [],
+                AnnotationLayoutMode.BestEffort
+            );
+            Assert.NotEqual(CalloutPlacement.Auto, bestEffortBlocked.Side);
+            AssertFiniteInBounds(bestEffortBlocked.Bubble, 100, 100);
+
+            Assert.Throws<AnnotationLayoutException>(() =>
+                CalloutLayoutEngine.PlaceCallout(target, "Hi", placement, 100, 100, fullBlocker, [], AnnotationLayoutMode.Strict)
+            );
+
+            try
+            {
+                var strict = CalloutLayoutEngine.PlaceCallout(target, "Hi", placement, 100, 100, [], [], AnnotationLayoutMode.Strict);
+                Assert.NotEqual(CalloutPlacement.Auto, strict.Side);
+                AssertFiniteInBounds(strict.Bubble, 100, 100);
+            }
+            catch (AnnotationLayoutException)
+            {
+                // Valid strict outcome when the requested side cannot fit on the canvas.
+            }
+        }
+    }
+
+    private static void AssertFiniteInBounds(PixelRect rect, int canvasWidth, int canvasHeight)
+    {
+        Assert.True(double.IsFinite(rect.X), $"Expected finite X, got {rect.X}.");
+        Assert.True(double.IsFinite(rect.Y), $"Expected finite Y, got {rect.Y}.");
+        Assert.True(double.IsFinite(rect.Width) && rect.Width > 0, $"Expected finite positive Width, got {rect.Width}.");
+        Assert.True(double.IsFinite(rect.Height) && rect.Height > 0, $"Expected finite positive Height, got {rect.Height}.");
+        Assert.InRange(rect.X, 0, canvasWidth - rect.Width);
+        Assert.InRange(rect.Y, 0, canvasHeight - rect.Height);
+    }
+
     private static Screenshot CreateSampleScreenshot() =>
         new(
             "png",

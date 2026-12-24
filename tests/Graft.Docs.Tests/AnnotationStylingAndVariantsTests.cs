@@ -568,6 +568,103 @@ public sealed class AnnotationStylingAndVariantsTests
         }
     }
 
+    /// <summary>
+    /// ComputeLayout sizes pill badges, styled callouts, and tag pointer clearances using #408 style resolution so strict placement stays collision-free.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 420x260 screenshot with a target box and obstacles near its top edge
+    /// - Pill badge "7-1" with wide padding, a Tag callout, and a large-font padded callout
+    ///
+    /// Steps:
+    /// - Compute layout via CalloutLayoutEngine.ComputeLayout under Strict mode
+    /// - Verify pill badge dimensions, tag pointer clearance, and zero overlap between all placed annotations and obstacles
+    ///
+    /// Expected:
+    /// - Pill badge sets IsPill=true with width strictly greater than height and matches SVG rect coordinates
+    /// - Tag callout pointer footprint does not overlap obstacles or the pill badge
+    /// - Styled callout footprint reflects custom font size and padding
+    /// </remarks>
+    [Fact]
+    public void ComputeLayout_StyledPillBadgeAndTagCallout_AvoidsObstaclesUsingActualFootprints()
+    {
+        var shot = new Screenshot(
+            "png",
+            420,
+            260,
+            MinimalPng,
+            pixelWidth: 420,
+            pixelHeight: 260,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "save",
+                    AutomationId = "SaveButton",
+                    X = 160,
+                    Y = 120,
+                    Width = 100,
+                    Height = 36,
+                },
+            ],
+            obstacles:
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "TopObstacle",
+                    X = 160,
+                    Y = 108,
+                    Width = 100,
+                    Height = 10,
+                },
+            ]
+        );
+
+        var largeStyle = new AnnotationStyle
+        {
+            FontSize = 20,
+            Padding = new AnnotationPadding(12, 18, 12, 18),
+            StrokeWidth = 4,
+        };
+        var doc = shot.Annotate()
+            .Badge("save", "7-1", new AnnotationStyle { Padding = AnnotationPadding.Uniform(12) })
+            .Callout("save", "OK", CalloutPlacement.Top, CalloutStyle.Tag)
+            .Callout("save", "Styled", CalloutPlacement.Auto, CalloutStyle.Plain, largeStyle)
+            .Build();
+
+        var plan = CalloutLayoutEngine.ComputeLayout(doc);
+        var badge = plan.Badges[0];
+        var tagCallout = plan.Callouts[1];
+        var largeCallout = plan.Callouts[2];
+
+        Assert.True(badge.IsPill);
+        Assert.True(badge.Bounds.Width > badge.Bounds.Height);
+        Assert.Equal(0, badge.Bounds.OverlapArea(new PixelRect(160, 120, 100, 36)));
+        Assert.Equal(0, badge.Bounds.OverlapArea(new PixelRect(160, 108, 100, 10)));
+
+        var tagWithPointer = new PixelRect(
+            tagCallout.Bubble.X,
+            tagCallout.Bubble.Y,
+            tagCallout.Bubble.Width,
+            tagCallout.Bubble.Height + CalloutPathGeometry.TagPointerHeight
+        );
+        Assert.Equal(0, tagWithPointer.OverlapArea(new PixelRect(160, 108, 100, 10)));
+        Assert.Equal(0, tagWithPointer.OverlapArea(badge.Bounds));
+
+        var expectedLarge = CalloutLayoutEngine.EstimateBubbleSize("Styled", 20, largeStyle.Padding!.Value, 400, CalloutStyle.Plain);
+        Assert.InRange(Math.Abs(largeCallout.Bubble.Width - expectedLarge.Width), 0, 0.01);
+        Assert.InRange(Math.Abs(largeCallout.Bubble.Height - expectedLarge.Height), 0, 0.01);
+        Assert.Equal(0, largeCallout.Bubble.OverlapArea(badge.Bounds));
+        Assert.Equal(0, largeCallout.Bubble.OverlapArea(tagWithPointer));
+
+        var svg = XDocument.Parse(doc.ToSvg());
+        var svgBadgeRect = svg.Descendants(SvgNs + "g").Single(g => g.Attribute("data-graft-annotation")?.Value == "badge").Element(SvgNs + "rect")!;
+        Assert.InRange(Math.Abs(double.Parse(svgBadgeRect.Attribute("x")!.Value, CultureInfo.InvariantCulture) - badge.Bounds.X), 0, 0.02);
+        Assert.InRange(Math.Abs(double.Parse(svgBadgeRect.Attribute("width")!.Value, CultureInfo.InvariantCulture) - badge.Bounds.Width), 0, 0.02);
+    }
+
     private static Screenshot CreateSampleScreenshot() =>
         new(
             "png",

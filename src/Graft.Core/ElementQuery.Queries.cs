@@ -272,7 +272,8 @@ public sealed partial class ElementQuery
                 meta.PixelHeight,
                 meta.DpiX,
                 meta.DpiY,
-                meta.Bounds
+                meta.Bounds,
+                meta.Obstacles
             );
             await RecordSuccessAsync(FailureSteps.Screenshot, $"{shot.Width}x{shot.Height}:{pngBytes.Length}", cancellationToken, pngBytes)
                 .ConfigureAwait(false);

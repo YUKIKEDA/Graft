@@ -77,12 +77,24 @@ public static class ScenarioRunner
         return (options, targetMap.ToLegacyDictionary());
     }
 
+    internal static (
+        ScreenshotCaptureOptions Options,
+        Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds,
+        Dictionary<int, string> AvoidTargetIds
+    ) BuildScreenshotCaptureOptionsWithAvoid(ScreenshotOperation screenshot)
+    {
+        var (options, targetMap) = BuildScreenshotCapturePlan(screenshot);
+        return (options, targetMap.ToLegacyDictionary(), new Dictionary<int, string>(targetMap.AvoidTargetIds));
+    }
+
     internal static (ScreenshotCaptureOptions Options, ScenarioScreenshotTargetMap TargetMap) BuildScreenshotCapturePlan(
         ScreenshotOperation screenshot
     )
     {
         var registry = new ScreenshotTargetRegistry();
         var map = new Dictionary<int, ScenarioAnnotationTargets>();
+        var avoidTargetIds = new Dictionary<int, string>();
+        var hasAutoPlacedAnnotation = false;
 
         if (screenshot.Annotations is { Count: > 0 } annotations)
         {
@@ -93,6 +105,11 @@ public static class ScenarioRunner
                 {
                     map[i] = new ScenarioAnnotationTargets();
                     continue;
+                }
+
+                if (string.Equals(entry.Type, "callout", StringComparison.Ordinal) || string.Equals(entry.Type, "badge", StringComparison.Ordinal))
+                {
+                    hasAutoPlacedAnnotation = true;
                 }
 
                 var targetId = entry.Target is not null ? registry.Register(entry.Target) : null;
@@ -112,14 +129,28 @@ public static class ScenarioRunner
             }
         }
 
+        if (screenshot.Avoid is { Count: > 0 } avoidList)
+        {
+            for (var i = 0; i < avoidList.Count; i++)
+            {
+                var entry = avoidList[i];
+                if (entry?.Target is { } avoidTarget)
+                {
+                    avoidTargetIds[i] = registry.Register(avoidTarget, $"avoid[{i}]");
+                }
+            }
+        }
+
+        var includeObstacles = screenshot.AutoObstacles ?? hasAutoPlacedAnnotation;
         var options = new ScreenshotCaptureOptions
         {
             PaddingPx = screenshot.PaddingPx,
             Background = screenshot.Background,
             Dpi = screenshot.Dpi,
+            IncludeObstacles = includeObstacles,
             Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
-        return (options, new ScenarioScreenshotTargetMap(map, cropTargetIds));
+        return (options, new ScenarioScreenshotTargetMap(map, cropTargetIds, avoidTargetIds));
     }
 
     private static async Task<ScenarioRunResult> ExecuteWithResultAsync(
@@ -652,6 +683,7 @@ public static class ScenarioRunner
                     captureOptions.PaddingPx is not null
                     || captureOptions.Background is not null
                     || captureOptions.Dpi is not null
+                    || captureOptions.IncludeObstacles
                     || captureOptions.Targets is { Count: > 0 };
 
                 var shot = screenshot.Target is { } shotTarget
@@ -1377,6 +1409,29 @@ public static class ScenarioRunner
                             GraftErrorCodes.ActionFailed,
                             $"steps[{i}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'."
                         );
+                    }
+
+                    if (
+                        screenshot.LayoutMode is not null
+                        && (!ScreenshotLayoutModes.TryNormalize(screenshot.LayoutMode, out var normalizedLayoutMode) || normalizedLayoutMode is null)
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] screenshot.layoutMode must be '{ScreenshotLayoutModes.Strict}' or '{ScreenshotLayoutModes.BestEffort}'."
+                        );
+                    }
+
+                    if (screenshot.Avoid is { Count: > 0 } avoidEntries)
+                    {
+                        for (var j = 0; j < avoidEntries.Count; j++)
+                        {
+                            var avoidEntry = avoidEntries[j];
+                            if (avoidEntry is null)
+                            {
+                                throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}].avoid[{j}] must not be null.");
+                            }
+                        }
                     }
 
                     if (screenshot.Crop?.Kind == ScreenshotCropKind.Annotations && screenshot.Annotations is not { Count: > 0 })

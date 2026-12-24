@@ -135,7 +135,9 @@ internal static class RequestParamsReader
             targets = list;
         }
 
-        if (!hasSelector && targets is null && parsed.PaddingPx is null && background is null && parsed.Dpi is null)
+        var includeObstacles = parsed.IncludeObstacles == true;
+
+        if (!hasSelector && targets is null && parsed.PaddingPx is null && background is null && parsed.Dpi is null && !includeObstacles)
         {
             return ScreenshotOptions.Default;
         }
@@ -147,6 +149,7 @@ internal static class RequestParamsReader
             PaddingPx = parsed.PaddingPx,
             Background = background,
             Dpi = parsed.Dpi,
+            IncludeObstacles = includeObstacles,
         };
     }
 
