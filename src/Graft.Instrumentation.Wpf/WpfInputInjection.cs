@@ -222,6 +222,53 @@ internal static class WpfInputInjection
         FlushIdle(element);
     }
 
+    /// <summary>
+    /// Performs best-effort activation on <paramref name="window"/> without throwing when the window is closing or the OS denies foreground focus.
+    /// </summary>
+    /// <param name="window">Window to activate.</param>
+    internal static void TryActivateWindow(Window? window) => TryActivateWindowCore(window, InputInjector.SetForegroundWindow);
+
+    /// <summary>
+    /// Performs best-effort activation on <paramref name="window"/> using a custom foreground activation delegate.
+    /// </summary>
+    /// <param name="window">Window to activate.</param>
+    /// <param name="setForegroundWindow">Delegate that calls Win32 <c>SetForegroundWindow</c>.</param>
+    internal static void TryActivateWindowCore(Window? window, Func<IntPtr, bool> setForegroundWindow)
+    {
+        ArgumentNullException.ThrowIfNull(setForegroundWindow);
+
+        var dispatcher = window?.Dispatcher;
+        if (window is null || dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        try
+        {
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            if (!window.IsActive)
+            {
+                _ = window.Activate();
+            }
+
+            var handle = new WindowInteropHelper(window).EnsureHandle();
+            if (handle != IntPtr.Zero)
+            {
+                _ = setForegroundWindow(handle);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Best-effort: closing or unshown windows may reject activation or handle creation.
+        }
+
+        WpfDispatch.Idle(window);
+    }
+
     internal static void EnsureKeyboardFocus(FrameworkElement element, string operation)
     {
         if (element.IsKeyboardFocused || element.IsKeyboardFocusWithin)

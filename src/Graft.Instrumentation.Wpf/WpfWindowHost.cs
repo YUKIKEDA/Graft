@@ -47,18 +47,28 @@ internal sealed class WpfWindowHost : IWindowCatalog
         });
 
     /// <inheritdoc />
-    public void SwitchWindow(int windowId) =>
-        InvokeOnUi(() =>
+    public void SwitchWindow(int windowId)
+    {
+        var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
+        dispatcher.InvokeWithTimeout(() =>
         {
-            PruneClosed_NoLock();
-            if (!_windowsById.TryGetValue(windowId, out var window))
+            Window window;
+            lock (_gate)
             {
-                throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Window id {windowId} was not found.");
+                PruneClosed_NoLock();
+                if (!_windowsById.TryGetValue(windowId, out window!))
+                {
+                    throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Window id {windowId} was not found.");
+                }
+
+                _target = window;
+                _targetWindowId = windowId;
             }
 
-            _target = window;
-            _targetWindowId = windowId;
+            // Run activation and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
+            WpfInputInjection.TryActivateWindow(window);
         });
+    }
 
     /// <inheritdoc />
     public void ResizeWindow(int? windowId, double width, double height) =>
@@ -223,13 +233,6 @@ internal sealed class WpfWindowHost : IWindowCatalog
             apply(window);
         });
     }
-
-    private void InvokeOnUi(Action action) =>
-        InvokeOnUi(() =>
-        {
-            action();
-            return true;
-        });
 
     private void PruneClosed_NoLock()
     {

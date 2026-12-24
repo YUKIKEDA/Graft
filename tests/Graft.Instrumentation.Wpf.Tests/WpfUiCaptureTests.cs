@@ -52,6 +52,7 @@ public sealed class WpfUiCaptureTests
     /// - Exercise TabItem visibility guards, virtualized ComboBox scrolling/key selection, and read-only ValuePattern diagnostics
     /// - Exercise atomic screenshot targets, DPI metadata, paddingPx clamping, and background fills
     /// - Exercise WpfWindowHost resize/move/state on shown SizeToContent windows and closed-window handling
+    /// - Exercise best-effort window activation on SwitchWindow, Invoke, and BeginInvoke for Button and Hyperlink controls
     /// - Exercise closed target window errors, non-blocking UI delays/off-thread dispatch, and keyboard focus guards
     /// - Exercise vertical/horizontal ScrollViewer BringIntoView, ClipToBounds rejection, and ClickAt offset bounds checks
     /// - Exercise WpfActionabilityChecker stationary convergence, transform animations, timeout clamping, overlay/popup occlusion, ScrollViewer clipping, zero-size/detached/hitTestVisible guards, Hyperlink targets, occlusion-only mode, and shutdown cancellation
@@ -392,6 +393,7 @@ public sealed class WpfUiCaptureTests
             WpfTabAndComboBoxVirtualizationTests.Exercise(window);
             WpfScreenshotGeometryTests.Exercise();
             WpfWindowGeometryTests.Exercise(window);
+            WpfWindowActivationTests.Exercise(window);
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
             WpfActionabilityCheckerTests.Exercise(window);
