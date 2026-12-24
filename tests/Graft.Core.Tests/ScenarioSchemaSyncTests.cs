@@ -209,6 +209,16 @@ public sealed class ScenarioSchemaSyncTests
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(Order(expectedStates), Order(stateEnum));
 
+        var expectedLayoutModes = new HashSet<string>(StringComparer.Ordinal) { ScreenshotLayoutModes.Strict, ScreenshotLayoutModes.BestEffort };
+        var layoutModeEnum = defs.GetProperty("screenshot")
+            .GetProperty("properties")
+            .GetProperty("layoutMode")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(expectedLayoutModes), Order(layoutModeEnum));
+
         var targetSchemaProps = defs.GetProperty("target")
             .GetProperty("properties")
             .EnumerateObject()

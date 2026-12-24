@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Screenshot;
 using Graft.Protocol.Messages;
@@ -286,6 +287,37 @@ public sealed class WpfScreenshotGeometryTests
         Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, ex.Code);
     }
 
+    /// <summary>
+    /// IsBackdropObstacle excludes elements covering at least 50 percent of output area and keeps smaller elements.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 400x300 output area (120000 square pixels; 50% threshold is 60000)
+    /// - Cases spanning below, exactly at, and above 50% area
+    ///
+    /// Steps:
+    /// - Call WpfScreenshotProvider.IsBackdropObstacle for each rectangle size
+    ///
+    /// Expected:
+    /// - Elements with area &gt;= 50% return true; elements with area &lt; 50% return false
+    /// </remarks>
+    [Theory]
+    [InlineData(400, 150, 400, 300, true)]
+    [InlineData(400, 300, 400, 300, true)]
+    [InlineData(400, 149, 400, 300, false)]
+    [InlineData(100, 40, 400, 300, false)]
+    public void IsBackdropObstacle_AreaThreshold_MatchesFiftyPercentRule(int width, int height, int outputWidth, int outputHeight, bool expected)
+    {
+        var rect = new ScreenshotElementBounds
+        {
+            X = 0,
+            Y = 0,
+            Width = width,
+            Height = height,
+        };
+        Assert.Equal(expected, WpfScreenshotProvider.IsBackdropObstacle(rect, outputWidth, outputHeight));
+    }
+
     internal static void Exercise()
     {
         var windows = new WpfWindowHost();
@@ -423,6 +455,7 @@ public sealed class WpfScreenshotGeometryTests
 
         ExerciseCompositeAlignmentLogicalAncestorsAndTargets(windows, provider, originalId);
         ExerciseFixedCaptureDpi(windows, provider, originalId);
+        ExerciseLeafObstacleCapture(windows, provider, originalId);
     }
 
     private static void ExerciseFixedCaptureDpi(WpfWindowHost windows, WpfScreenshotProvider provider, int originalId)
@@ -830,6 +863,307 @@ public sealed class WpfScreenshotGeometryTests
             popup.IsOpen = false;
             windows.SwitchWindow(originalId);
             host.Close();
+        }
+    }
+
+    private static void ExerciseLeafObstacleCapture(WpfWindowHost windows, WpfScreenshotProvider provider, int originalId)
+    {
+        var host = new Window
+        {
+            Title = "Leaf Obstacle Capture Window",
+            Width = 400,
+            Height = 300,
+            Left = 80,
+            Top = 80,
+            Background = Brushes.White,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+        };
+
+        var canvas = new Canvas
+        {
+            Width = 400,
+            Height = 300,
+            Background = Brushes.Transparent,
+        };
+        AutomationProperties.SetAutomationId(canvas, "RootCanvas");
+
+        var backdrop = new Rectangle
+        {
+            Width = 400,
+            Height = 200,
+            Fill = Brushes.AliceBlue,
+        };
+        AutomationProperties.SetAutomationId(backdrop, "BackdropShape");
+        Canvas.SetLeft(backdrop, 0);
+        Canvas.SetTop(backdrop, 0);
+
+        var transparentShape = new Rectangle
+        {
+            Width = 60,
+            Height = 24,
+            Fill = Brushes.Transparent,
+            Stroke = null,
+        };
+        AutomationProperties.SetAutomationId(transparentShape, "TransparentShape");
+        Canvas.SetLeft(transparentShape, 10);
+        Canvas.SetTop(transparentShape, 10);
+
+        var visibleShape = new Rectangle
+        {
+            Width = 40,
+            Height = 20,
+            Fill = Brushes.CornflowerBlue,
+        };
+        AutomationProperties.SetAutomationId(visibleShape, "VisibleShape");
+        Canvas.SetLeft(visibleShape, 20);
+        Canvas.SetTop(visibleShape, 20);
+
+        var duplicateShape = new Rectangle
+        {
+            Width = 40,
+            Height = 20,
+            Fill = Brushes.DarkBlue,
+        };
+        AutomationProperties.SetAutomationId(duplicateShape, "DuplicateShape");
+        Canvas.SetLeft(duplicateShape, 20);
+        Canvas.SetTop(duplicateShape, 20);
+
+        var containerBorder = new Border
+        {
+            Width = 120,
+            Height = 60,
+            Background = Brushes.LightGray,
+        };
+        AutomationProperties.SetAutomationId(containerBorder, "ContainerBorder");
+        var button = new Button
+        {
+            Width = 90,
+            Height = 32,
+            Content = "Save",
+        };
+        AutomationProperties.SetAutomationId(button, "LeafSaveButton");
+        containerBorder.Child = button;
+        Canvas.SetLeft(containerBorder, 100);
+        Canvas.SetTop(containerBorder, 20);
+
+        var passwordBox = new PasswordBox
+        {
+            Width = 100,
+            Height = 26,
+            Password = "super-secret-value",
+        };
+        AutomationProperties.SetAutomationId(passwordBox, "LeafPasswordBox");
+        Canvas.SetLeft(passwordBox, 240);
+        Canvas.SetTop(passwordBox, 20);
+
+        var collapsedButton = new Button
+        {
+            Width = 80,
+            Height = 26,
+            Content = "Hidden",
+            Visibility = Visibility.Collapsed,
+        };
+        AutomationProperties.SetAutomationId(collapsedButton, "CollapsedButton");
+        Canvas.SetLeft(collapsedButton, 20);
+        Canvas.SetTop(collapsedButton, 120);
+
+        var zeroOpacityText = new TextBlock
+        {
+            Text = "Invisible",
+            Width = 80,
+            Height = 20,
+            Opacity = 0,
+        };
+        AutomationProperties.SetAutomationId(zeroOpacityText, "ZeroOpacityText");
+        Canvas.SetLeft(zeroOpacityText, 120);
+        Canvas.SetTop(zeroOpacityText, 120);
+
+        var visibleText = new TextBlock
+        {
+            Text = "Status Ready",
+            Width = 90,
+            Height = 20,
+        };
+        AutomationProperties.SetAutomationId(visibleText, "LeafStatusText");
+        Canvas.SetLeft(visibleText, 20);
+        Canvas.SetTop(visibleText, 160);
+
+        var popupButton = new Button
+        {
+            Width = 70,
+            Height = 24,
+            Content = "PopupAction",
+        };
+        AutomationProperties.SetAutomationId(popupButton, "PopupLeafButton");
+        var popup = new Popup
+        {
+            PlacementTarget = button,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = true,
+            Child = new Border { Background = Brushes.White, Child = popupButton },
+        };
+
+        canvas.Children.Add(backdrop);
+        canvas.Children.Add(transparentShape);
+        canvas.Children.Add(visibleShape);
+        canvas.Children.Add(duplicateShape);
+        canvas.Children.Add(containerBorder);
+        canvas.Children.Add(passwordBox);
+        canvas.Children.Add(collapsedButton);
+        canvas.Children.Add(zeroOpacityText);
+        canvas.Children.Add(visibleText);
+        canvas.Children.Add(popup);
+        host.Content = canvas;
+
+        try
+        {
+            host.Show();
+            host.UpdateLayout();
+            var hostId = windows.ListWindows().Windows.Single(w => w.Title == host.Title).WindowId;
+            windows.SwitchWindow(hostId);
+
+            // Default (IncludeObstacles=false) omits Obstacles.
+            var withoutObstacles = provider.Capture(new ScreenshotOptions { Dpi = 96.0 });
+            Assert.Null(withoutObstacles.Meta.Obstacles);
+
+            // IncludeObstacles=true at fixed 144 DPI (1.5x) aligns with Bounds, filters containers/backdrops/hidden/transparent, and deduplicates.
+            var withObstacles = provider.Capture(
+                new ScreenshotOptions
+                {
+                    IncludeObstacles = true,
+                    Dpi = 144.0,
+                    Targets =
+                    [
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "save",
+                            Selector = new ElementSelector { AutomationId = "LeafSaveButton" },
+                        },
+                    ],
+                }
+            );
+
+            Assert.NotNull(withObstacles.Meta.Obstacles);
+            var obstacles = withObstacles.Meta.Obstacles;
+            Assert.Contains(obstacles, o => o.AutomationId == "LeafSaveButton");
+            Assert.Contains(obstacles, o => o.AutomationId == "LeafPasswordBox");
+            Assert.Contains(obstacles, o => o.AutomationId == "LeafStatusText");
+            Assert.Contains(obstacles, o => o.AutomationId == "VisibleShape");
+
+            // Excluded containers, >= 50% backdrop, transparent shape, hidden/zero-opacity, and deduplicated shape must be absent.
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "RootCanvas");
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "ContainerBorder");
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "BackdropShape");
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "TransparentShape");
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "CollapsedButton");
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "ZeroOpacityText");
+            Assert.DoesNotContain(obstacles, o => o.AutomationId == "DuplicateShape");
+
+            // Verify 144 DPI alignment with atomic Bounds on the same element.
+            var saveTarget = Assert.Single(withObstacles.Meta.Bounds!);
+            var saveObstacle = obstacles.Single(o => o.AutomationId == "LeafSaveButton");
+            Assert.Equal(saveTarget.X, saveObstacle.X);
+            Assert.Equal(saveTarget.Y, saveObstacle.Y);
+            Assert.Equal(saveTarget.Width, saveObstacle.Width);
+            Assert.Equal(saveTarget.Height, saveObstacle.Height);
+
+            // Composite mode with open Popup captures both window and overlay leaf obstacles at fixed 144 DPI.
+            popup.IsOpen = true;
+            host.UpdateLayout();
+            var compositeWithObstacles = provider.Capture(
+                new ScreenshotOptions
+                {
+                    IncludeObstacles = true,
+                    Dpi = 144.0,
+                    Targets =
+                    [
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "popupBtn",
+                            Selector = new ElementSelector { AutomationId = "PopupLeafButton" },
+                        },
+                    ],
+                }
+            );
+            Assert.NotNull(compositeWithObstacles.Meta.Obstacles);
+            var popupTarget = Assert.Single(compositeWithObstacles.Meta.Bounds!);
+            var popupObstacle = compositeWithObstacles.Meta.Obstacles.Single(o => o.AutomationId == "PopupLeafButton");
+            Assert.InRange(Math.Abs(popupObstacle.X - popupTarget.X), 0, 1);
+            Assert.InRange(Math.Abs(popupObstacle.Y - popupTarget.Y), 0, 1);
+            Assert.InRange(Math.Abs(popupObstacle.Width - popupTarget.Width), 0, 1);
+            Assert.InRange(Math.Abs(popupObstacle.Height - popupTarget.Height), 0, 1);
+            Assert.Contains(compositeWithObstacles.Meta.Obstacles, o => o.AutomationId == "LeafSaveButton");
+            popup.IsOpen = false;
+            host.UpdateLayout();
+
+            // Element clip subtree collects leaf obstacles shifted by crop + paddingPx.
+            var clipShot = provider.Capture(
+                new ScreenshotOptions
+                {
+                    Selector = new ElementSelector { AutomationId = "ContainerBorder" },
+                    PaddingPx = 8,
+                    Dpi = 96.0,
+                    IncludeObstacles = true,
+                }
+            );
+            Assert.NotNull(clipShot.Meta.Obstacles);
+            var clippedLeaf = Assert.Single(clipShot.Meta.Obstacles);
+            Assert.Equal("LeafSaveButton", clippedLeaf.AutomationId);
+            Assert.InRange(clippedLeaf.X, 0, clipShot.Meta.PixelWidth!.Value);
+            Assert.InRange(clippedLeaf.Y, 0, clipShot.Meta.PixelHeight!.Value);
+        }
+        finally
+        {
+            popup.IsOpen = false;
+            windows.SwitchWindow(originalId);
+            host.Close();
+        }
+
+        // Verify deterministic 512-obstacle cap.
+        var capWindow = new Window
+        {
+            Title = "Obstacle Cap Test Window",
+            Width = 600,
+            Height = 400,
+            Left = 80,
+            Top = 80,
+            Background = Brushes.White,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+        };
+        var capCanvas = new Canvas { Width = 600, Height = 400 };
+        for (var i = 0; i < WpfScreenshotProvider.MaxObstacles + 28; i++)
+        {
+            var col = i % 30;
+            var row = i / 30;
+            var chip = new Rectangle
+            {
+                Width = 10,
+                Height = 10,
+                Fill = Brushes.SteelBlue,
+            };
+            Canvas.SetLeft(chip, col * 18);
+            Canvas.SetTop(chip, row * 18);
+            capCanvas.Children.Add(chip);
+        }
+
+        capWindow.Content = capCanvas;
+        try
+        {
+            capWindow.Show();
+            capWindow.UpdateLayout();
+            var capId = windows.ListWindows().Windows.Single(w => w.Title == capWindow.Title).WindowId;
+            windows.SwitchWindow(capId);
+
+            var capped = provider.Capture(new ScreenshotOptions { IncludeObstacles = true, Dpi = 96.0 });
+            Assert.NotNull(capped.Meta.Obstacles);
+            Assert.Equal(WpfScreenshotProvider.MaxObstacles, capped.Meta.Obstacles.Count);
+        }
+        finally
+        {
+            windows.SwitchWindow(originalId);
+            capWindow.Close();
         }
     }
 }

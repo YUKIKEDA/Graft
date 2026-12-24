@@ -1,6 +1,7 @@
 using System.Globalization;
 using Graft.Core;
 using Graft.Core.Scenario;
+using Graft.Core.Selectors;
 using Graft.Docs;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
@@ -24,7 +25,10 @@ internal static class McpScreenshotAnnotationHelper
         string format,
         string outputPath,
         string? sidecarPath,
-        double? dpi = null
+        double? dpi = null,
+        string? layoutMode = null,
+        bool? autoObstacles = null,
+        IReadOnlyList<McpScreenshotAvoid>? avoid = null
     )
     {
         if (paddingPx is < 0)
@@ -43,6 +47,28 @@ internal static class McpScreenshotAnnotationHelper
                 GraftErrorCodes.ActionFailed,
                 string.Create(CultureInfo.InvariantCulture, $"dpi must be a finite number between {ScreenshotDpi.MinDpi} and {ScreenshotDpi.MaxDpi}.")
             );
+        }
+
+        string? normalizedLayoutMode = null;
+        if (layoutMode is not null)
+        {
+            if (!ScreenshotLayoutModes.TryNormalize(layoutMode, out normalizedLayoutMode) || normalizedLayoutMode is null)
+            {
+                throw new GraftException(
+                    GraftErrorCodes.ActionFailed,
+                    $"layoutMode must be '{ScreenshotLayoutModes.Strict}' or '{ScreenshotLayoutModes.BestEffort}'."
+                );
+            }
+        }
+
+        List<ScreenshotAvoidSpec>? avoidSpecs = null;
+        if (avoid is { Count: > 0 })
+        {
+            avoidSpecs = new List<ScreenshotAvoidSpec>(avoid.Count);
+            for (var i = 0; i < avoid.Count; i++)
+            {
+                avoidSpecs.Add(ConvertAvoidEntry(avoid[i], i));
+            }
         }
 
         List<ScreenshotAnnotationSpec>? specs = null;
@@ -91,9 +117,88 @@ internal static class McpScreenshotAnnotationHelper
             SidecarPath: sidecarPath,
             Annotations: specs,
             Dpi: dpi
-        );
+        )
+        {
+            LayoutMode = normalizedLayoutMode,
+            AutoObstacles = autoObstacles,
+            Avoid = avoidSpecs,
+        };
         var (captureOptions, targetIds) = ScenarioRunner.BuildScreenshotCaptureOptions(operation);
         _ = DocsScenarioAnnotationWriter.CompileAnnotations(operation.Annotations, targetIds);
         return (captureOptions, operation, targetIds);
+    }
+
+    private static ScreenshotAvoidSpec ConvertAvoidEntry(McpScreenshotAvoid? entry, int index)
+    {
+        if (entry is null)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}] must not be null.");
+        }
+
+        var hasSelector =
+            entry.AutomationId is not null
+            || entry.Name is not null
+            || entry.ControlType is not null
+            || entry.NearAutomationId is not null
+            || entry.Nth is not null;
+        var hasRect = entry.X is not null || entry.Y is not null || entry.Width is not null || entry.Height is not null;
+
+        if (hasSelector && hasRect)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}] must specify either a selector or a pixel rectangle, not both.");
+        }
+
+        if (!hasSelector && !hasRect)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"avoid[{index}] must specify either a selector (automationId, name, controlType, or nearAutomationId) or a pixel rectangle (x, y, width, height)."
+            );
+        }
+
+        if (hasRect)
+        {
+            if (entry.X is not int x || x < 0)
+            {
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}].x must be an integer >= 0.");
+            }
+
+            if (entry.Y is not int y || y < 0)
+            {
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}].y must be an integer >= 0.");
+            }
+
+            if (entry.Width is not int width || width < 1)
+            {
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}].width must be an integer >= 1.");
+            }
+
+            if (entry.Height is not int height || height < 1)
+            {
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}].height must be an integer >= 1.");
+            }
+
+            return ScreenshotAvoidSpec.FromRect(new ScreenshotRect(x, y, width, height));
+        }
+
+        if (entry.Nth is < 0)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}].nth must be >= 0.");
+        }
+
+        var selector = new Selector
+        {
+            AutomationId = string.IsNullOrWhiteSpace(entry.AutomationId) ? null : entry.AutomationId,
+            Name = string.IsNullOrWhiteSpace(entry.Name) ? null : entry.Name,
+            ControlType = string.IsNullOrWhiteSpace(entry.ControlType) ? null : entry.ControlType,
+            NearAutomationId = string.IsNullOrWhiteSpace(entry.NearAutomationId) ? null : entry.NearAutomationId,
+            Nth = entry.Nth,
+        };
+        if (selector.AutomationId is null && selector.Name is null && selector.ControlType is null && selector.NearAutomationId is null)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{index}] must set automationId, name, controlType, or nearAutomationId.");
+        }
+
+        return ScreenshotAvoidSpec.FromTarget(selector);
     }
 }

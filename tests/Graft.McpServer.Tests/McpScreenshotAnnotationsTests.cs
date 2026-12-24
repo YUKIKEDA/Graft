@@ -350,7 +350,10 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
                 new ScreenshotAnnotationSpec("badge", Target: Selector.ByName("Save"), Step: 1),
                 new ScreenshotAnnotationSpec("arrow", From: Selector.ByAutomationId("target-1"), To: Selector.ByName("Save"), Label: "Next"),
             ]
-        );
+        )
+        {
+            LayoutMode = ScreenshotLayoutModes.BestEffort,
+        };
         var targetIds = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>
         {
             [0] = ("target-1", null, null),
@@ -702,7 +705,8 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
                         Placement = "top",
                     },
                 ],
-                dpi: 144.0
+                dpi: 144.0,
+                layoutMode: ScreenshotLayoutModes.BestEffort
             );
             Assert.False(svgResult.IsError ?? false);
             var svgPayloadText = string.Join("\n", svgResult.Content.OfType<TextContentBlock>().Select(b => b.Text));
@@ -774,6 +778,282 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
             Assert.Equal(192.0, parsedBakedSidecar.Image.DpiX);
             Assert.Equal(192.0, parsedBakedSidecar.Image.DpiY);
             Assert.Single(parsedBakedSidecar.Annotations);
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// McpScreenshotAnnotationHelper.Prepare validates layoutMode, autoObstacles, and avoid, and McpPathPolicy.CanonicalizeScenario preserves all three.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid layoutMode="bestEffort", autoObstacles=false, and selector + rect McpScreenshotAvoid entries
+    /// - Invalid layoutMode and malformed avoid entries (null, empty, mixed selector+rect, negative rect/nth)
+    ///
+    /// Steps:
+    /// - Call McpScreenshotAnnotationHelper.Prepare with valid and invalid inputs
+    /// - Pass the resulting ScreenshotOperation through McpPathPolicy.CanonicalizeScenario
+    ///
+    /// Expected:
+    /// - Valid inputs populate ScreenshotOperation.LayoutMode, AutoObstacles, Avoid, and register avoid selectors on ScreenshotCaptureOptions.Targets
+    /// - McpPathPolicy.CanonicalizeScenario preserves LayoutMode, AutoObstacles, and Avoid
+    /// - Invalid inputs throw GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void PrepareAndCanonicalize_LayoutModeAutoObstaclesAndAvoid_ValidatesAndPreserves()
+    {
+        var svgPath = Path.Combine(_root, "layout-opts.svg");
+        var (opts, op, _) = McpScreenshotAnnotationHelper.Prepare(
+            [
+                new McpScreenshotAnnotation
+                {
+                    Type = "callout",
+                    AutomationId = "SaveBtn",
+                    Label = "Save",
+                },
+            ],
+            paddingPx: null,
+            background: null,
+            ScreenshotOutputFormat.Svg,
+            svgPath,
+            sidecarPath: null,
+            dpi: null,
+            layoutMode: ScreenshotLayoutModes.BestEffort,
+            autoObstacles: false,
+            avoid:
+            [
+                new McpScreenshotAvoid { AutomationId = "HeaderBanner" },
+                new McpScreenshotAvoid
+                {
+                    X = 10,
+                    Y = 20,
+                    Width = 80,
+                    Height = 30,
+                },
+            ]
+        );
+
+        Assert.False(opts.IncludeObstacles);
+        Assert.NotNull(opts.Targets);
+        Assert.Equal(["SaveBtn", "HeaderBanner"], opts.Targets.Select(t => t.Id));
+        Assert.Equal(ScreenshotLayoutModes.BestEffort, op.LayoutMode);
+        Assert.False(op.AutoObstacles);
+        Assert.NotNull(op.Avoid);
+        Assert.Equal(2, op.Avoid.Count);
+
+        var canonical = McpPathPolicy.CanonicalizeScenario(
+            new ScenarioDocument { Version = ScenarioDocument.CurrentVersion, Operations = [op] },
+            appPathOverride: null
+        );
+        var canonicalOp = Assert.IsType<ScreenshotOperation>(canonical.Operations[0]);
+        Assert.Equal(ScreenshotLayoutModes.BestEffort, canonicalOp.LayoutMode);
+        Assert.False(canonicalOp.AutoObstacles);
+        Assert.Equal(op.Avoid, canonicalOp.Avoid);
+
+        Assert.Throws<GraftException>(() =>
+            McpScreenshotAnnotationHelper.Prepare(null, null, null, ScreenshotOutputFormat.Png, svgPath, null, layoutMode: "loose")
+        );
+        Assert.Throws<GraftException>(() =>
+            McpScreenshotAnnotationHelper.Prepare(null, null, null, ScreenshotOutputFormat.Png, svgPath, null, layoutMode: " ")
+        );
+
+        McpScreenshotAvoid?[] badAvoidEntries =
+        [
+            null,
+            new McpScreenshotAvoid(),
+            new McpScreenshotAvoid
+            {
+                AutomationId = "A",
+                X = 0,
+                Y = 0,
+                Width = 10,
+                Height = 10,
+            },
+            new McpScreenshotAvoid
+            {
+                X = -1,
+                Y = 0,
+                Width = 10,
+                Height = 10,
+            },
+            new McpScreenshotAvoid
+            {
+                X = 0,
+                Y = 0,
+                Width = 0,
+                Height = 10,
+            },
+            new McpScreenshotAvoid
+            {
+                X = 0,
+                Y = 0,
+                Width = 10,
+            },
+            new McpScreenshotAvoid { Nth = -1, AutomationId = "A" },
+            new McpScreenshotAvoid { Nth = 0 },
+        ];
+        foreach (var bad in badAvoidEntries)
+        {
+            var ex = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare(null, null, null, ScreenshotOutputFormat.Png, svgPath, null, avoid: [bad!])
+            );
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
+    /// <summary>
+    /// graft_screenshot sends includeObstacles=true by default for callouts, fails with action.failed when strict layout collides, and succeeds under bestEffort.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Open GraftSessionHub backed by a mock agent returning a full-canvas obstacle whenever includeObstacles is requested
+    ///
+    /// Steps:
+    /// - Call tools.Screenshot with format="svg" and a callout under default Strict mode
+    /// - Call tools.Screenshot with the same callout and layoutMode="bestEffort"
+    ///
+    /// Expected:
+    /// - Wire request carries includeObstacles=true
+    /// - Strict mode returns IsError=true with action.failed and writes no file
+    /// - BestEffort mode succeeds and writes a valid SVG file
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotTool_StrictCollisionReturnsActionFailed_AndBestEffortSucceeds()
+    {
+        var strictPath = Path.Combine(_root, "mcp-strict-fail.svg");
+        var bestEffortPath = Path.Combine(_root, "mcp-best-effort.svg");
+        var receivedIncludeObstacles = new List<bool?>();
+
+        await using var hub = new GraftSessionHub();
+        var pipeName = "graft-mcp-strict-" + Guid.NewGuid().ToString("N");
+        var serverTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            try
+            {
+                var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = handshake.Id,
+                        Ok = true,
+                    }
+                );
+
+                while (true)
+                {
+                    var req = await JsonMessageCodec.ReadRequestAsync(server);
+                    bool? includeFlag = null;
+                    if (req.Params is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty("includeObstacles", out var inc))
+                    {
+                        includeFlag = inc.GetBoolean();
+                    }
+
+                    receivedIncludeObstacles.Add(includeFlag);
+                    var meta = new ScreenshotResult
+                    {
+                        Format = "png",
+                        Width = 160,
+                        Height = 100,
+                        PixelWidth = 160,
+                        PixelHeight = 100,
+                        ByteLength = MinimalPng.Length,
+                        Bounds =
+                        [
+                            new ScreenshotElementBounds
+                            {
+                                Id = "SaveBtn",
+                                AutomationId = "SaveBtn",
+                                X = 50,
+                                Y = 30,
+                                Width = 60,
+                                Height = 30,
+                            },
+                        ],
+                        Obstacles =
+                            includeFlag == true
+                                ?
+                                [
+                                    new ScreenshotElementBounds
+                                    {
+                                        AutomationId = "Blocker",
+                                        X = 0,
+                                        Y = 0,
+                                        Width = 160,
+                                        Height = 100,
+                                    },
+                                ]
+                                : null,
+                    };
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = req.Id,
+                            Ok = true,
+                            Result = JsonSerializer.SerializeToElement(meta, JsonMessageCodec.Options),
+                        }
+                    );
+                    await FrameIO.WriteAsync(server, MinimalPng);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or EndOfStreamException or ObjectDisposedException)
+            {
+                // Client disconnected.
+            }
+        });
+
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var sessionCtor = typeof(GraftSession).GetConstructor(
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            [typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)],
+            modifiers: null
+        )!;
+        hub.SetSession((GraftSession)sessionCtor.Invoke([new Process(), connection, null]));
+
+        try
+        {
+            var tools = new GraftAtomicTools(hub);
+            McpScreenshotAnnotation[] callout =
+            [
+                new McpScreenshotAnnotation
+                {
+                    Type = "callout",
+                    AutomationId = "SaveBtn",
+                    Label = "Save changes",
+                },
+            ];
+
+            var strictResult = await tools.Screenshot(path: strictPath, format: ScreenshotOutputFormat.Svg, annotations: callout);
+            Assert.True(strictResult.IsError);
+            var strictText = string.Join("\n", strictResult.Content.OfType<TextContentBlock>().Select(b => b.Text));
+            Assert.Contains(GraftErrorCodes.ActionFailed, strictText, StringComparison.Ordinal);
+            Assert.False(File.Exists(strictPath));
+
+            var bestEffortResult = await tools.Screenshot(
+                path: bestEffortPath,
+                format: ScreenshotOutputFormat.Svg,
+                annotations: callout,
+                layoutMode: ScreenshotLayoutModes.BestEffort
+            );
+            Assert.False(bestEffortResult.IsError ?? false);
+            Assert.Equal("svg", XDocument.Parse(await File.ReadAllTextAsync(bestEffortPath)).Root?.Name.LocalName);
+            Assert.Equal([true, true], receivedIncludeObstacles);
         }
         finally
         {

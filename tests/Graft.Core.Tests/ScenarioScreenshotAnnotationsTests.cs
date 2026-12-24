@@ -407,6 +407,254 @@ public sealed class ScenarioScreenshotAnnotationsTests
         }
     }
 
+    /// <summary>
+    /// ScenarioJson parses layoutMode, autoObstacles, and mixed selector/pixelRect avoid entries on screenshot steps, and rejects invalid values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid Scenario JSON with layoutMode="bestEffort", autoObstacles=false, and avoid containing a selector and a pixelRect
+    /// - Invalid Scenario JSON payloads covering bad layoutMode, non-boolean autoObstacles, mixed avoid object, negative rect, and empty avoid selector
+    ///
+    /// Steps:
+    /// - Parse the valid payload via ScenarioJson.Parse and inspect ScreenshotOperation fields
+    /// - Call ScenarioJson.Parse on each invalid payload
+    ///
+    /// Expected:
+    /// - Valid payload populates LayoutMode, AutoObstacles, and both Avoid specs accurately
+    /// - Every invalid payload throws GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public void Parse_LayoutModeAutoObstaclesAndAvoid_ValidatesAndCompiles()
+    {
+        const string validJson = """
+            {
+              "v": 1,
+              "steps": [
+                {
+                  "action": "screenshot",
+                  "path": "out/doc.svg",
+                  "format": "svg",
+                  "layoutMode": "bestEffort",
+                  "autoObstacles": false,
+                  "avoid": [
+                    { "automationId": "HeaderBanner" },
+                    { "name": "StatusText", "controlType": "TextBlock", "nth": 1 },
+                    { "x": 10, "y": 20, "width": 120, "height": 30 }
+                  ],
+                  "annotations": [
+                    { "type": "callout", "automationId": "SaveButton", "label": "Save" }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        var parsed = ScenarioJson.Parse(validJson);
+        var op = Assert.IsType<ScreenshotOperation>(parsed.Operations[0]);
+        Assert.Equal(ScreenshotLayoutModes.BestEffort, op.LayoutMode);
+        Assert.False(op.AutoObstacles);
+        Assert.NotNull(op.Avoid);
+        Assert.Equal(3, op.Avoid.Count);
+        Assert.Equal("HeaderBanner", op.Avoid[0].Target?.AutomationId);
+        Assert.Null(op.Avoid[0].Rect);
+        Assert.Equal("StatusText", op.Avoid[1].Target?.Name);
+        Assert.Equal("TextBlock", op.Avoid[1].Target?.ControlType);
+        Assert.Equal(1, op.Avoid[1].Target?.Nth);
+        Assert.Null(op.Avoid[2].Target);
+        Assert.Equal(new ScreenshotRect(10, 20, 120, 30), op.Avoid[2].Rect);
+
+        string[] invalidPayloads =
+        [
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "layoutMode": "relaxed" } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "layoutMode": "" } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "autoObstacles": "true" } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": {} } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": [ {} ] } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": [ { "automationId": "A", "x": 0, "y": 0, "width": 10, "height": 10 } ] } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": [ { "x": -1, "y": 0, "width": 10, "height": 10 } ] } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": [ { "x": 0, "y": 0, "width": 0, "height": 10 } ] } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": [ { "nth": 0 } ] } ] }""",
+            """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "avoid": [ { "unknown": 1 } ] } ] }""",
+        ];
+
+        foreach (var bad in invalidPayloads)
+        {
+            var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(bad));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
+    /// <summary>
+    /// BuildScreenshotCaptureOptions defaults IncludeObstacles to true when callout or badge exists, false otherwise, honors explicit autoObstacles overrides, and registers avoid selectors.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ScreenshotOperation instances with highlight-only, callout, badge, explicit autoObstacles overrides, and selector/rect avoid entries
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.BuildScreenshotCaptureOptionsWithAvoid for each case
+    ///
+    /// Expected:
+    /// - IncludeObstacles defaults to false for highlight-only and true for callout or badge
+    /// - Explicit AutoObstacles overrides the default in both directions
+    /// - Avoid selector targets are registered alongside annotation targets without colliding
+    /// </remarks>
+    [Fact]
+    public void BuildScreenshotCaptureOptions_AutoObstaclesDefaultAndAvoidRegistration_MatchesContract()
+    {
+        var highlightOnly = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("Btn"))]
+        );
+        Assert.False(ScenarioRunner.BuildScreenshotCaptureOptions(highlightOnly).Options.IncludeObstacles);
+
+        var withCallout = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("callout", Target: Selector.ByAutomationId("Btn"), Label: "Click")]
+        );
+        Assert.True(ScenarioRunner.BuildScreenshotCaptureOptions(withCallout).Options.IncludeObstacles);
+
+        var withBadge = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("badge", Target: Selector.ByAutomationId("Btn"), Step: 1)]
+        );
+        Assert.True(ScenarioRunner.BuildScreenshotCaptureOptions(withBadge).Options.IncludeObstacles);
+
+        var disabledOverride = withCallout with { AutoObstacles = false };
+        Assert.False(ScenarioRunner.BuildScreenshotCaptureOptions(disabledOverride).Options.IncludeObstacles);
+
+        var enabledOverride = highlightOnly with { AutoObstacles = true };
+        Assert.True(ScenarioRunner.BuildScreenshotCaptureOptions(enabledOverride).Options.IncludeObstacles);
+
+        var withAvoid = withCallout with
+        {
+            Avoid =
+            [
+                ScreenshotAvoidSpec.FromTarget(Selector.ByAutomationId("Banner")),
+                ScreenshotAvoidSpec.FromTarget(Selector.ByName("Status")),
+                ScreenshotAvoidSpec.FromRect(new ScreenshotRect(0, 0, 100, 20)),
+            ],
+        };
+        var (opts, _, avoidTargetIds) = ScenarioRunner.BuildScreenshotCaptureOptionsWithAvoid(withAvoid);
+        Assert.NotNull(opts.Targets);
+        Assert.Equal(["Btn", "Banner", "target-2"], opts.Targets.Select(t => t.Id));
+        Assert.Equal("Banner", avoidTargetIds[0]);
+        Assert.Equal("target-2", avoidTargetIds[1]);
+        Assert.False(avoidTargetIds.ContainsKey(2));
+    }
+
+    /// <summary>
+    /// GraftSession.ScreenshotAsync and ElementQuery.ScreenshotAsync forward IncludeObstacles over the wire and expose returned Obstacles on Screenshot.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In-memory named-pipe fake agent recording includeObstacles on screenshot requests and returning Obstacles when requested
+    /// - Connected GraftSession
+    ///
+    /// Steps:
+    /// - Call session.ScreenshotAsync() without options, then session.ScreenshotAsync(new ScreenshotCaptureOptions { IncludeObstacles = true })
+    ///
+    /// Expected:
+    /// - Plain ScreenshotAsync omits includeObstacles on the wire and returns empty Screenshot.Obstacles
+    /// - IncludeObstacles=true sends includeObstacles=true and populates Screenshot.Obstacles
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotAsync_IncludeObstacles_ForwardsOverWireAndPopulatesScreenshotObstacles()
+    {
+        var pipeName = "graft-core-obstacles-" + Guid.NewGuid().ToString("N");
+        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0 };
+        var receivedIncludeFlags = new List<bool?>();
+
+        var serverTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            for (var i = 0; i < 2; i++)
+            {
+                var req = await JsonMessageCodec.ReadRequestAsync(server);
+                bool? flag = null;
+                if (req.Params is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty("includeObstacles", out var prop))
+                {
+                    flag = prop.GetBoolean();
+                }
+
+                receivedIncludeFlags.Add(flag);
+
+                var result = new ScreenshotResult
+                {
+                    Format = "png",
+                    Width = 200,
+                    Height = 100,
+                    PixelWidth = 200,
+                    PixelHeight = 100,
+                    ByteLength = pngBytes.Length,
+                    Obstacles =
+                        flag == true
+                            ?
+                            [
+                                new ScreenshotElementBounds
+                                {
+                                    AutomationId = "LeafBtn",
+                                    X = 12,
+                                    Y = 14,
+                                    Width = 60,
+                                    Height = 24,
+                                },
+                            ]
+                            : null,
+                };
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = req.Id,
+                        Ok = true,
+                        Result = JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options),
+                    }
+                );
+                await FrameIO.WriteAsync(server, pngBytes);
+            }
+        });
+
+        await using var connection = await AgentConnection.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        using var process = new Process();
+        var session = new GraftSession(process, connection);
+
+        var plain = await session.ScreenshotAsync();
+        var withObstacles = await session.ScreenshotAsync(new ScreenshotCaptureOptions { IncludeObstacles = true });
+        await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal([null, true], receivedIncludeFlags);
+        Assert.Empty(plain.Obstacles);
+        var obstacle = Assert.Single(withObstacles.Obstacles);
+        Assert.Equal("LeafBtn", obstacle.AutomationId);
+        Assert.Equal(12, obstacle.X);
+        Assert.Equal(14, obstacle.Y);
+        Assert.Equal(60, obstacle.Width);
+        Assert.Equal(24, obstacle.Height);
+    }
+
     private static async Task RunFakeScreenshotAgentAsync(string pipeName, byte[] pngBytes, List<string> receivedTargetIds)
     {
         await using var server = new NamedPipeServerStream(

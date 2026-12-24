@@ -157,11 +157,14 @@ public static class ScenarioJson
         [ScenarioActions.Screenshot] = Props(
             "action",
             "annotations",
+            "autoObstacles",
             "automationId",
+            "avoid",
             "background",
             "description",
             "dpi",
             "format",
+            "layoutMode",
             "paddingPx",
             "path",
             "sidecarPath",
@@ -1167,12 +1170,113 @@ public static class ScenarioJson
         }
 
         var dpi = TryReadOptionalDpi(step, "screenshot", index);
+
+        string? layoutMode = null;
+        if (step.TryGetProperty("layoutMode", out var layoutModeElement))
+        {
+            if (
+                layoutModeElement.ValueKind != JsonValueKind.String
+                || !ScreenshotLayoutModes.TryNormalize(layoutModeElement.GetString(), out layoutMode)
+                || layoutMode is null
+            )
+            {
+                throw Invalid(
+                    $"steps[{index}] screenshot.layoutMode must be '{ScreenshotLayoutModes.Strict}' or '{ScreenshotLayoutModes.BestEffort}'."
+                );
+            }
+        }
+
+        bool? autoObstacles = null;
+        if (step.TryGetProperty("autoObstacles", out var autoObstaclesElement))
+        {
+            if (autoObstaclesElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw Invalid($"steps[{index}] screenshot.autoObstacles must be a boolean.");
+            }
+
+            autoObstacles = autoObstaclesElement.GetBoolean();
+        }
+
+        IReadOnlyList<ScreenshotAvoidSpec>? avoid = null;
+        if (step.TryGetProperty("avoid", out var avoidElement))
+        {
+            if (avoidElement.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}] screenshot.avoid must be an array.");
+            }
+
+            var avoidList = new List<ScreenshotAvoidSpec>(avoidElement.GetArrayLength());
+            var entryIndex = 0;
+            foreach (var entry in avoidElement.EnumerateArray())
+            {
+                avoidList.Add(CompileScreenshotAvoid(entry, index, entryIndex));
+                entryIndex++;
+            }
+
+            avoid = avoidList;
+        }
+
         if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
         {
             throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
         }
 
-        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi);
+        return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi)
+        {
+            LayoutMode = layoutMode,
+            AutoObstacles = autoObstacles,
+            Avoid = avoid,
+        };
+    }
+
+    private static ScreenshotAvoidSpec CompileScreenshotAvoid(JsonElement entry, int stepIndex, int entryIndex)
+    {
+        var context = $"steps[{stepIndex}].avoid[{entryIndex}]";
+        if (entry.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        var hasRectProp = false;
+        var hasSelectorProp = false;
+        foreach (var property in entry.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "x" or "y" or "width" or "height":
+                    hasRectProp = true;
+                    break;
+                case "automationId" or "name" or "controlType" or "nearAutomationId" or "nth":
+                    hasSelectorProp = true;
+                    break;
+                default:
+                    throw Invalid($"{context} has unknown property '{property.Name}'.");
+            }
+        }
+
+        if (hasRectProp && hasSelectorProp)
+        {
+            throw Invalid($"{context} must be either a selector object or a pixel rectangle, not both.");
+        }
+
+        if (!hasRectProp && !hasSelectorProp)
+        {
+            throw Invalid(
+                $"{context} must specify either a selector (automationId, name, controlType, or nearAutomationId) or a pixel rectangle (x, y, width, height)."
+            );
+        }
+
+        if (hasRectProp)
+        {
+            var x = RequireMaskRegionInt(entry, "x", context, minimum: 0);
+            var y = RequireMaskRegionInt(entry, "y", context, minimum: 0);
+            var width = RequireMaskRegionInt(entry, "width", context, minimum: 1);
+            var height = RequireMaskRegionInt(entry, "height", context, minimum: 1);
+            return ScreenshotAvoidSpec.FromRect(new ScreenshotRect(x, y, width, height));
+        }
+
+        var selector = ParseSelectorObject(entry, context);
+        return ScreenshotAvoidSpec.FromTarget(selector);
     }
 
     private static ExpectScreenshotOperation CompileExpectScreenshot(JsonElement step, int index)
@@ -2069,6 +2173,11 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}].{objectName} must be an object.");
         }
 
+        return ParseSelectorObject(objectElement, $"steps[{index}].{objectName}");
+    }
+
+    private static Selector ParseSelectorObject(JsonElement objectElement, string context)
+    {
         string? automationId = null;
         string? name = null;
         string? controlType = null;
@@ -2079,32 +2188,32 @@ public static class ScenarioJson
             switch (property.Name)
             {
                 case "automationId":
-                    automationId = RequireTargetString(property.Value, index, objectName, property.Name);
+                    automationId = RequireSelectorString(property.Value, context, property.Name);
                     break;
                 case "name":
-                    name = RequireTargetString(property.Value, index, objectName, property.Name);
+                    name = RequireSelectorString(property.Value, context, property.Name);
                     break;
                 case "controlType":
-                    controlType = RequireTargetString(property.Value, index, objectName, property.Name);
+                    controlType = RequireSelectorString(property.Value, context, property.Name);
                     break;
                 case "nearAutomationId":
-                    nearAutomationId = RequireTargetString(property.Value, index, objectName, property.Name);
+                    nearAutomationId = RequireSelectorString(property.Value, context, property.Name);
                     break;
                 case "nth":
                     if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetInt32(out var nthValue))
                     {
-                        throw Invalid($"steps[{index}].{objectName}.nth must be an integer.");
+                        throw Invalid($"{context}.nth must be an integer.");
                     }
 
                     if (nthValue < 0)
                     {
-                        throw Invalid($"steps[{index}].{objectName}.nth must be >= 0.");
+                        throw Invalid($"{context}.nth must be >= 0.");
                     }
 
                     nth = nthValue;
                     break;
                 default:
-                    throw Invalid($"steps[{index}].{objectName} has unknown property '{property.Name}'.");
+                    throw Invalid($"{context} has unknown property '{property.Name}'.");
             }
         }
 
@@ -2115,7 +2224,7 @@ public static class ScenarioJson
             && string.IsNullOrWhiteSpace(nearAutomationId)
         )
         {
-            throw Invalid($"steps[{index}].{objectName} must set automationId, name, controlType, or nearAutomationId.");
+            throw Invalid($"{context} must set automationId, name, controlType, or nearAutomationId.");
         }
 
         return new Selector
@@ -2128,11 +2237,11 @@ public static class ScenarioJson
         };
     }
 
-    private static string RequireTargetString(JsonElement element, int index, string objectName, string propertyName)
+    private static string RequireSelectorString(JsonElement element, string context, string propertyName)
     {
         if (element.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(element.GetString()))
         {
-            throw Invalid($"steps[{index}].{objectName}.{propertyName} must be a non-empty string.");
+            throw Invalid($"{context}.{propertyName} must be a non-empty string.");
         }
 
         return element.GetString()!;

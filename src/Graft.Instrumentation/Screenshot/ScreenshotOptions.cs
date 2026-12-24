@@ -41,6 +41,11 @@ public sealed class ScreenshotOptions
     public double? Dpi { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether to collect visible leaf UI element obstacles in the same UI dispatcher frame.
+    /// </summary>
+    public bool IncludeObstacles { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether an element clip was requested.
     /// </summary>
     public bool HasElementSelector =>

@@ -88,6 +88,7 @@ public sealed class ScreenshotProtocolTests
         Assert.Null(result.DpiX);
         Assert.Null(result.DpiY);
         Assert.Null(result.Bounds);
+        Assert.Null(result.Obstacles);
     }
 
     /// <summary>
@@ -240,5 +241,77 @@ public sealed class ScreenshotProtocolTests
     public void ScreenshotDpi_IsValid_EnforcesInclusiveRange(double? dpi, bool expected)
     {
         Assert.Equal(expected, ScreenshotDpi.IsValid(dpi));
+    }
+
+    /// <summary>
+    /// ScreenshotParams.IncludeObstacles and ScreenshotResult.Obstacles round-trip over JSON and omit null values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ScreenshotParams with IncludeObstacles set to true and with IncludeObstacles omitted
+    /// - ScreenshotResult with one obstacle entry and with Obstacles omitted
+    ///
+    /// Steps:
+    /// - Serialize and deserialize both DTOs with JsonMessageCodec.Options
+    ///
+    /// Expected:
+    /// - Populated includeObstacles and obstacles round-trip accurately
+    /// - Null properties are omitted from serialized JSON
+    /// </remarks>
+    [Fact]
+    public void ScreenshotObstacles_WireFields_RoundTripAndOmitNull()
+    {
+        var withObstacles = new ScreenshotParams { IncludeObstacles = true };
+        var paramsJson = JsonSerializer.Serialize(withObstacles, JsonMessageCodec.Options);
+        using (var doc = JsonDocument.Parse(paramsJson))
+        {
+            Assert.True(doc.RootElement.GetProperty("includeObstacles").GetBoolean());
+        }
+
+        var parsedParams = JsonSerializer.Deserialize<ScreenshotParams>(paramsJson, JsonMessageCodec.Options);
+        Assert.NotNull(parsedParams);
+        Assert.True(parsedParams.IncludeObstacles);
+
+        var withoutObstacles = new ScreenshotParams();
+        Assert.DoesNotContain("\"includeObstacles\"", JsonSerializer.Serialize(withoutObstacles, JsonMessageCodec.Options), StringComparison.Ordinal);
+
+        var resultWithObstacles = new ScreenshotResult
+        {
+            Format = "png",
+            Width = 400,
+            Height = 300,
+            ByteLength = 100,
+            Obstacles =
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "HeaderLabel",
+                    X = 12,
+                    Y = 16,
+                    Width = 120,
+                    Height = 24,
+                },
+            ],
+        };
+        var resultJson = JsonSerializer.Serialize(resultWithObstacles, JsonMessageCodec.Options);
+        var parsedResult = JsonSerializer.Deserialize<ScreenshotResult>(resultJson, JsonMessageCodec.Options);
+        Assert.NotNull(parsedResult);
+        Assert.NotNull(parsedResult.Obstacles);
+        var obstacle = Assert.Single(parsedResult.Obstacles);
+        Assert.Null(obstacle.Id);
+        Assert.Equal("HeaderLabel", obstacle.AutomationId);
+        Assert.Equal(12, obstacle.X);
+        Assert.Equal(16, obstacle.Y);
+        Assert.Equal(120, obstacle.Width);
+        Assert.Equal(24, obstacle.Height);
+
+        var resultWithoutObstacles = new ScreenshotResult
+        {
+            Format = "png",
+            Width = 400,
+            Height = 300,
+            ByteLength = 100,
+        };
+        Assert.DoesNotContain("\"obstacles\"", JsonSerializer.Serialize(resultWithoutObstacles, JsonMessageCodec.Options), StringComparison.Ordinal);
     }
 }

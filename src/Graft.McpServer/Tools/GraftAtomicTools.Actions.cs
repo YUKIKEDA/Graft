@@ -331,6 +331,9 @@ public sealed partial class GraftAtomicTools
     /// <param name="sidecarPath">Optional path for the versioned (<c>v: 1</c>) sidecar JSON file inside allowed roots.</param>
     /// <param name="annotations">Optional declarative annotations to render.</param>
     /// <param name="dpi">Optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.</param>
+    /// <param name="layoutMode">Optional annotation auto-layout mode (<c>strict</c> default, or <c>bestEffort</c>).</param>
+    /// <param name="autoObstacles">Optional override for automatic same-frame leaf UI obstacle capture (defaults to <see langword="true"/> when callouts or badges exist).</param>
+    /// <param name="avoid">Optional extra element selectors or pixel-space rectangles to avoid during annotation auto-layout.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result with pixel dimensions, DPI, bounds, and written paths.</returns>
     [McpServerTool(Name = "graft_screenshot")]
@@ -348,6 +351,9 @@ public sealed partial class GraftAtomicTools
         [Description("Optional path for the v:1 sidecar JSON file inside the allowed roots.")] string? sidecarPath = null,
         [Description("Optional array of annotation specs (highlight, callout, badge, arrow, redact).")] McpScreenshotAnnotation[]? annotations = null,
         [Description("Optional fixed capture DPI override (24.0-960.0), applied to both axes.")] double? dpi = null,
+        [Description("Optional annotation auto-layout mode: strict (default) or bestEffort.")] string? layoutMode = null,
+        [Description("Override automatic leaf UI obstacle capture (default true for callouts/badges).")] bool? autoObstacles = null,
+        [Description("Extra selector targets or pixel rects ({x, y, width, height}) to avoid.")] McpScreenshotAvoid[]? avoid = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -376,12 +382,16 @@ public sealed partial class GraftAtomicTools
                     resolvedFormat,
                     dest,
                     resolvedSidecar,
-                    dpi
+                    dpi,
+                    layoutMode,
+                    autoObstacles,
+                    avoid
                 );
                 var hasOptions =
                     captureOptions.PaddingPx is not null
                     || captureOptions.Background is not null
                     || captureOptions.Dpi is not null
+                    || captureOptions.IncludeObstacles
                     || captureOptions.Targets is { Count: > 0 };
 
                 var clip = McpSelectors.Optional(automationId, target);

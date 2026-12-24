@@ -48,11 +48,14 @@ public static class ScreenshotAnnotationExtensions
             PaddingPx = annotator.PaddingPx,
             Background = annotator.Background,
             Dpi = annotator.Dpi,
+            IncludeObstacles = annotator.ResolveIncludeObstacles(),
             Targets = annotator.Targets,
         };
 
         var screenshot = await session.ScreenshotAsync(options, cancellationToken).ConfigureAwait(false);
-        var builder = new AnnotatedScreenshotBuilder(screenshot, annotator.Theme, annotator.ImagePath, annotator.Background);
+        var builder = new AnnotatedScreenshotBuilder(screenshot, annotator.Theme, annotator.ImagePath, annotator.Background).WithLayoutMode(
+            annotator.LayoutMode
+        );
         foreach (var apply in annotator.PendingActions)
         {
             apply(builder);

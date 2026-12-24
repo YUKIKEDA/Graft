@@ -44,17 +44,39 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
         EnsureAnnotationsSupportedForFormat(resolvedFormat, operation.Annotations is { Count: > 0 });
 
+        var layoutMode = ParseLayoutMode(operation.LayoutMode);
         var compiled = CompileAnnotations(operation.Annotations, targetIds);
         return WriteOutputsAsync(
             screenshot,
+            operation,
             outputPath,
             resolvedFormat,
             sidecarPath,
-            operation.Background,
+            layoutMode,
             compiled,
             _annotationRenderer,
             cancellationToken
         );
+    }
+
+    internal static AnnotationLayoutMode ParseLayoutMode(string? value)
+    {
+        if (value is null)
+        {
+            return AnnotationLayoutMode.Strict;
+        }
+
+        if (!ScreenshotLayoutModes.TryNormalize(value, out var normalized) || normalized is null)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"layoutMode must be '{ScreenshotLayoutModes.Strict}' or '{ScreenshotLayoutModes.BestEffort}'."
+            );
+        }
+
+        return string.Equals(normalized, ScreenshotLayoutModes.BestEffort, StringComparison.Ordinal)
+            ? AnnotationLayoutMode.BestEffort
+            : AnnotationLayoutMode.Strict;
     }
 
     internal static void EnsureAnnotationsSupportedForFormat(string format, bool hasAnnotations)
@@ -210,50 +232,120 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
 
     private static async Task WriteOutputsAsync(
         Screenshot screenshot,
+        ScreenshotOperation operation,
         string outputPath,
         string format,
         string? sidecarPath,
-        string? background,
+        AnnotationLayoutMode layoutMode,
         IReadOnlyList<AnnotationSpec> annotations,
         IAnnotationRenderer? renderer,
         CancellationToken cancellationToken
     )
     {
-        if (string.Equals(format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal))
+        try
         {
-            EnsureRendererAvailable(format, renderer);
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, annotations);
-            await annotated.SaveBakedPngAsync(renderer!, outputPath, sidecarPath, cancellationToken).ConfigureAwait(false);
-            return;
+            if (string.Equals(format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal))
+            {
+                EnsureRendererAvailable(format, renderer);
+                var annotated = BuildAnnotated(screenshot, operation, Path.GetFileName(outputPath), layoutMode, annotations);
+                await annotated.SaveBakedPngAsync(renderer!, outputPath, sidecarPath, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (string.Equals(format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal))
+            {
+                var annotated = BuildAnnotated(screenshot, operation, Path.GetFileName(outputPath), layoutMode, annotations);
+                await annotated
+                    .SaveSvgAsync(outputPath, embedPng: true, sidecarPath: sidecarPath, cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            EnsureAnnotationsSupportedForFormat(format, annotations.Count > 0);
+
+            await screenshot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(sidecarPath))
+            {
+                var annotated = BuildAnnotated(screenshot, operation, Path.GetFileName(outputPath), layoutMode, annotations);
+                await annotated.SaveSidecarAsync(sidecarPath, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
         }
-
-        if (string.Equals(format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal))
+        catch (AnnotationLayoutException ex)
         {
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, annotations);
-            await annotated
-                .SaveSvgAsync(outputPath, embedPng: true, sidecarPath: sidecarPath, cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
-            return;
-        }
-
-        EnsureAnnotationsSupportedForFormat(format, annotations.Count > 0);
-
-        await screenshot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(sidecarPath))
-        {
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, annotations);
-            await annotated.SaveSidecarAsync(sidecarPath, cancellationToken: cancellationToken).ConfigureAwait(false);
+            throw new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex);
         }
     }
 
     private static AnnotatedScreenshot BuildAnnotated(
         Screenshot screenshot,
+        ScreenshotOperation operation,
         string imagePath,
-        string? background,
+        AnnotationLayoutMode layoutMode,
         IReadOnlyList<AnnotationSpec> annotations
     )
     {
-        var builder = screenshot.Annotate(imagePath: imagePath, background: background);
+        var builder = screenshot.Annotate(imagePath: imagePath, background: operation.Background).WithLayoutMode(layoutMode);
+
+        if (operation.Avoid is { Count: > 0 } avoidList)
+        {
+            var (_, _, avoidTargetIds) = ScenarioRunner.BuildScreenshotCaptureOptionsWithAvoid(operation);
+            for (var i = 0; i < avoidList.Count; i++)
+            {
+                var avoid = avoidList[i];
+                if (avoid is null)
+                {
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{i}] must not be null.");
+                }
+
+                if (avoid.Rect is { } rect)
+                {
+                    try
+                    {
+                        builder.Avoid(rect);
+                    }
+                    catch (ArgumentOutOfRangeException ex)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{i}] is invalid: {ex.Message}", ex);
+                    }
+                }
+                else if (avoid.Target is { } target)
+                {
+                    var candidateId = avoidTargetIds.TryGetValue(i, out var registeredId) ? registeredId : target.AutomationId;
+                    try
+                    {
+                        if (!string.IsNullOrWhiteSpace(candidateId))
+                        {
+                            builder.Avoid(candidateId);
+                        }
+                        else
+                        {
+                            throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{i}] target was not found in captured screenshot bounds.");
+                        }
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        if (
+                            !string.IsNullOrWhiteSpace(target.AutomationId)
+                            && !string.Equals(candidateId, target.AutomationId, StringComparison.Ordinal)
+                        )
+                        {
+                            try
+                            {
+                                builder.Avoid(target.AutomationId);
+                                continue;
+                            }
+                            catch (InvalidOperationException)
+                            {
+                                // Fall through to action.failed below.
+                            }
+                        }
+
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"avoid[{i}]: {ex.Message}", ex);
+                    }
+                }
+            }
+        }
+
         foreach (var entry in annotations)
         {
             switch (entry.Type)

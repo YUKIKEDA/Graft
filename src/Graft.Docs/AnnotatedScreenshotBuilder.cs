@@ -12,9 +12,11 @@ public sealed class AnnotatedScreenshotBuilder
     private readonly List<SidecarBounds> _bounds = [];
     private readonly Dictionary<string, SidecarBounds> _boundsById = new(StringComparer.Ordinal);
     private readonly List<AnnotationSpec> _annotations = [];
+    private readonly List<PixelRect> _avoidObstacles = [];
     private AnnotationTheme _theme;
     private string? _imagePath;
     private string? _background;
+    private AnnotationLayoutMode _layoutMode = AnnotationLayoutMode.Strict;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AnnotatedScreenshotBuilder"/> class.
@@ -83,6 +85,57 @@ public sealed class AnnotatedScreenshotBuilder
     public AnnotatedScreenshotBuilder WithBackground(string? background)
     {
         _background = background;
+        return this;
+    }
+
+    /// <summary>
+    /// Sets the auto-layout mode (<see cref="AnnotationLayoutMode.Strict"/> by default, or <see cref="AnnotationLayoutMode.BestEffort"/>).
+    /// </summary>
+    /// <param name="layoutMode">Desired annotation auto-layout mode.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="layoutMode"/> is not a defined <see cref="AnnotationLayoutMode"/> value.</exception>
+    public AnnotatedScreenshotBuilder WithLayoutMode(AnnotationLayoutMode layoutMode)
+    {
+        if (!Enum.IsDefined(layoutMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layoutMode), layoutMode, "Unsupported annotation layout mode.");
+        }
+
+        _layoutMode = layoutMode;
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an existing bound target as an explicit obstacle avoided by auto-placed badges and callouts.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Avoid(string targetOrAutomationId)
+    {
+        var id = ResolveTargetId(targetOrAutomationId);
+        var bounds = _boundsById[id];
+        if (bounds.Width > 0 && bounds.Height > 0)
+        {
+            _avoidObstacles.Add(new PixelRect(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Registers an explicit pixel-space rectangle as an obstacle avoided by auto-placed badges and callouts.
+    /// </summary>
+    /// <param name="rect">Pixel-space rectangle with non-negative origin and positive dimensions.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rect"/> has negative origin or non-positive dimensions.</exception>
+    public AnnotatedScreenshotBuilder Avoid(ScreenshotRect rect)
+    {
+        if (rect.X < 0 || rect.Y < 0 || rect.Width <= 0 || rect.Height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(rect), rect, "Avoid rectangle requires x >= 0, y >= 0, width > 0, and height > 0.");
+        }
+
+        _avoidObstacles.Add(new PixelRect(rect.X, rect.Y, rect.Width, rect.Height));
         return this;
     }
 
@@ -223,7 +276,7 @@ public sealed class AnnotatedScreenshotBuilder
     /// Builds the immutable <see cref="AnnotatedScreenshot"/> instance.
     /// </summary>
     /// <returns>Annotated screenshot document.</returns>
-    public AnnotatedScreenshot Build() => new(_screenshot, _bounds, _annotations, _theme, _imagePath, _background);
+    public AnnotatedScreenshot Build() => new(_screenshot, _bounds, _annotations, _theme, _imagePath, _background, _layoutMode, _avoidObstacles);
 
     /// <summary>
     /// Builds the annotated screenshot and renders a standalone SVG overlay.

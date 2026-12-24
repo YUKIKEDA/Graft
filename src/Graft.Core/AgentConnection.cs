@@ -2338,6 +2338,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                 || options.PaddingPx is not null
                 || !string.IsNullOrWhiteSpace(options.Background)
                 || options.Dpi is not null
+                || options.IncludeObstacles
             );
 
         JsonElement? paramsElement = null;
@@ -2359,6 +2360,7 @@ public sealed partial class AgentConnection : IAsyncDisposable
                 holder.PaddingPx = options.PaddingPx;
                 holder.Background = background;
                 holder.Dpi = options.Dpi;
+                holder.IncludeObstacles = options.IncludeObstacles ? true : null;
                 if (options.Targets is { Count: > 0 } targets)
                 {
                     holder.Targets = targets

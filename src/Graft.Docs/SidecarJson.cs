@@ -100,6 +100,16 @@ public static class SidecarJson
             throw new InvalidDataException("Sidecar JSON field 'annotations' must not contain null entries.");
         }
 
+        if (
+            document.LayoutMode is not null
+            && (!Graft.Core.Scenario.ScreenshotLayoutModes.TryNormalize(document.LayoutMode, out var normalizedMode) || normalizedMode is null)
+        )
+        {
+            throw new InvalidDataException(
+                $"Sidecar JSON field 'layoutMode' must be '{Graft.Core.Scenario.ScreenshotLayoutModes.Strict}' or '{Graft.Core.Scenario.ScreenshotLayoutModes.BestEffort}'."
+            );
+        }
+
         return document;
     }
 

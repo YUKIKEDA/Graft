@@ -48,6 +48,7 @@ internal static class SvgRenderer
 
         var theme = document.Theme;
         ValidateTheme(theme);
+        var layoutPlan = CalloutLayoutEngine.ComputeLayout(document);
 
         var cornerRadius = theme.CornerRadius ?? 6.0;
         var strokeWidth = theme.StrokeWidth;
@@ -241,23 +242,16 @@ internal static class SvgRenderer
             }
         }
 
-        var obstacles = document.Bounds.Select(b => new PixelRect(b.X, b.Y, b.Width, b.Height)).ToList();
-        var placedBubbles = new List<PixelRect>();
-
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal)))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            var b = document.GetBounds(annotation.TargetId!);
+            var annotation = document.Annotations[i];
+            if (!string.Equals(annotation.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var sanitizedLabel = SanitizeXmlText(annotation.Label ?? string.Empty);
-            var layout = CalloutLayoutEngine.PlaceCallout(
-                new PixelRect(b.X, b.Y, b.Width, b.Height),
-                sanitizedLabel,
-                annotation.Placement ?? CalloutPlacement.Auto,
-                width,
-                height,
-                obstacles,
-                placedBubbles
-            );
-            placedBubbles.Add(layout.Bubble);
+            var layout = layoutPlan.Callouts[i];
 
             var bubbleCenterX = layout.Bubble.CenterX;
             var bubbleCenterY = layout.Bubble.CenterY;
@@ -303,12 +297,18 @@ internal static class SvgRenderer
             root.Add(calloutText);
         }
 
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal)))
+        for (var i = 0; i < document.Annotations.Count; i++)
         {
-            var rect = document.GetBounds(annotation.TargetId!);
-            var radius = theme.BadgeRadius;
-            var cx = Math.Clamp(rect.X, radius + 2, Math.Max(radius + 2, width - radius - 2));
-            var cy = Math.Clamp(rect.Y, radius + 2, Math.Max(radius + 2, height - radius - 2));
+            var annotation = document.Annotations[i];
+            if (!string.Equals(annotation.Type, AnnotationSpec.BadgeType, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var badge = layoutPlan.Badges[i];
+            var radius = badge.Radius;
+            var cx = badge.CenterX;
+            var cy = badge.CenterY;
             var circle = new XElement(
                 SvgNs + "circle",
                 new XAttribute("cx", Format(cx)),
@@ -467,6 +467,42 @@ internal static class SvgRenderer
         }
 
         return false;
+    }
+
+    internal static string SanitizeXmlText(string value)
+    {
+        if (value.Length == 0)
+        {
+            return value;
+        }
+
+        StringBuilder? builder = null;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsSurrogatePair(value, i))
+            {
+                if (builder is not null)
+                {
+                    builder.Append(value[i]);
+                    builder.Append(value[i + 1]);
+                }
+
+                i++;
+                continue;
+            }
+
+            var ch = value[i];
+            if (XmlConvert.IsXmlChar(ch))
+            {
+                builder?.Append(ch);
+            }
+            else
+            {
+                builder ??= new StringBuilder(value, 0, i, value.Length);
+            }
+        }
+
+        return builder is null ? value : builder.ToString();
     }
 
     private static string SerializeUtf8(XDocument doc)
@@ -712,42 +748,6 @@ internal static class SvgRenderer
         }
 
         return false;
-    }
-
-    private static string SanitizeXmlText(string value)
-    {
-        if (value.Length == 0)
-        {
-            return value;
-        }
-
-        StringBuilder? builder = null;
-        for (var i = 0; i < value.Length; i++)
-        {
-            if (char.IsSurrogatePair(value, i))
-            {
-                if (builder is not null)
-                {
-                    builder.Append(value[i]);
-                    builder.Append(value[i + 1]);
-                }
-
-                i++;
-                continue;
-            }
-
-            var ch = value[i];
-            if (XmlConvert.IsXmlChar(ch))
-            {
-                builder?.Append(ch);
-            }
-            else
-            {
-                builder ??= new StringBuilder(value, 0, i, value.Length);
-            }
-        }
-
-        return builder is null ? value : builder.ToString();
     }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
