@@ -13,6 +13,8 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
 {
     private const string WpfStubSource = """
         using System;
+        using System.Collections.Generic;
+        using System.Reflection;
 
         namespace Graft.Instrumentation.Wpf
         {
@@ -27,6 +29,37 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
                 public static void RegisterInvoke<T>(Func<T, bool> handler) { }
                 public static void RegisterSetValue<T>(Func<T, string, bool> handler) { }
                 public static void RegisterToggle<T>(Func<T, bool> handler) { }
+                public static void Clear() { }
+            }
+
+            public readonly record struct DialogHookResult(bool Canceled, IReadOnlyList<string> Paths)
+            {
+                public string? Path => Paths.Count > 0 ? Paths[0] : null;
+            }
+
+            public static class WpfDialogHooks
+            {
+                public static void RegisterOpenFolder(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult) { }
+                public static void RegisterOpenFile(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult) { }
+                public static void RegisterSaveFile(MethodBase targetMethod, Func<object?, DialogHookResult, object?> applyResult) { }
+                public static bool TryConsumeOpenFolder(out string[] paths, out bool canceled)
+                {
+                    paths = Array.Empty<string>();
+                    canceled = false;
+                    return false;
+                }
+                public static bool TryConsumeOpenFile(out string[] paths, out bool canceled)
+                {
+                    paths = Array.Empty<string>();
+                    canceled = false;
+                    return false;
+                }
+                public static bool TryConsumeSaveFile(out string? path, out bool canceled)
+                {
+                    path = null;
+                    canceled = false;
+                    return false;
+                }
                 public static void Clear() { }
             }
         }
@@ -250,6 +283,154 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
             """;
 
         await RunAsync(testCode, defineGraftTest: false, referenceInstrumentation: false, referenceWpfStub: true);
+    }
+
+    /// <summary>
+    /// All 7 public methods on WpfDialogHooks without GRAFT_TEST report GRAFT001.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Metadata reference to the WPF stub assembly defining WpfDialogHooks
+    ///
+    /// Steps:
+    /// - Invoke RegisterOpenFolder, RegisterOpenFile, RegisterSaveFile, TryConsumeOpenFolder, TryConsumeOpenFile, TryConsumeSaveFile, and Clear
+    ///
+    /// Expected:
+    /// - One GRAFT001 diagnostic on each of the 7 invocations
+    /// </remarks>
+    [Fact]
+    public async Task WpfDialogHooksMethods_WithoutGraftTest_ReportsGraft001()
+    {
+        const string testCode = """
+            using System.Reflection;
+            using Graft.Instrumentation.Wpf;
+
+            class C
+            {
+                void M(MethodBase method)
+                {
+                    {|GRAFT001:WpfDialogHooks.RegisterOpenFolder(method, (_, _) => null)|};
+                    {|GRAFT001:WpfDialogHooks.RegisterOpenFile(method, (_, _) => null)|};
+                    {|GRAFT001:WpfDialogHooks.RegisterSaveFile(method, (_, _) => null)|};
+                    {|GRAFT001:WpfDialogHooks.TryConsumeOpenFolder(out _, out _)|};
+                    {|GRAFT001:WpfDialogHooks.TryConsumeOpenFile(out _, out _)|};
+                    {|GRAFT001:WpfDialogHooks.TryConsumeSaveFile(out _, out _)|};
+                    {|GRAFT001:WpfDialogHooks.Clear()|};
+                }
+            }
+            """;
+
+        await RunAsync(testCode, defineGraftTest: false, referenceInstrumentation: false, referenceWpfStub: true);
+    }
+
+    /// <summary>
+    /// All 7 public methods on WpfDialogHooks with GRAFT_TEST defined report no GRAFT001 diagnostic.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation defines GRAFT_TEST
+    /// - Metadata reference to the WPF stub assembly defining WpfDialogHooks
+    ///
+    /// Steps:
+    /// - Invoke all 7 public methods on WpfDialogHooks
+    ///
+    /// Expected:
+    /// - No diagnostics
+    /// </remarks>
+    [Fact]
+    public async Task WpfDialogHooksMethods_WithGraftTest_NoDiagnostic()
+    {
+        const string testCode = """
+            using System.Reflection;
+            using Graft.Instrumentation.Wpf;
+
+            class C
+            {
+                void M(MethodBase method)
+                {
+                    WpfDialogHooks.RegisterOpenFolder(method, (_, _) => null);
+                    WpfDialogHooks.RegisterOpenFile(method, (_, _) => null);
+                    WpfDialogHooks.RegisterSaveFile(method, (_, _) => null);
+                    WpfDialogHooks.TryConsumeOpenFolder(out _, out _);
+                    WpfDialogHooks.TryConsumeOpenFile(out _, out _);
+                    WpfDialogHooks.TryConsumeSaveFile(out _, out _);
+                    WpfDialogHooks.Clear();
+                }
+            }
+            """;
+
+        await RunAsync(testCode, defineGraftTest: true, referenceInstrumentation: false, referenceWpfStub: true);
+    }
+
+    /// <summary>
+    /// Stripped Release WPF assembly still reports GRAFT001 for all 7 WpfDialogHooks methods and ignores nameof and unrelated types.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Compilation does not define GRAFT_TEST
+    /// - Stripped WPF stub containing only WpfInstrumentationAssembly
+    ///
+    /// Steps:
+    /// - Invoke all 7 WpfDialogHooks methods via namespace import, alias, qualified name, and using static
+    /// - Evaluate nameof(WpfDialogHooks.Clear) and call a local unrelated WpfDialogHooks.Clear()
+    ///
+    /// Expected:
+    /// - Exactly 7 GRAFT001 diagnostics for the Graft WpfDialogHooks methods
+    /// - No diagnostic for nameof or the local unrelated type
+    /// </remarks>
+    [Fact]
+    public async Task StrippedAssemblies_WpfDialogHooksWithoutGraftTest_ReportsGraft001()
+    {
+        const string testCode = """
+            using System.Reflection;
+            using Graft.Instrumentation.Wpf;
+            using DH = Graft.Instrumentation.Wpf.WpfDialogHooks;
+            using static Graft.Instrumentation.Wpf.WpfDialogHooks;
+
+            namespace Local
+            {
+                static class WpfDialogHooks
+                {
+                    public static void Clear() { }
+                }
+            }
+
+            class C
+            {
+                void M(MethodBase method)
+                {
+                    WpfDialogHooks.RegisterOpenFolder(method, null);
+                    DH.RegisterOpenFile(method, null);
+                    Graft.Instrumentation.Wpf.WpfDialogHooks.RegisterSaveFile(method, null);
+                    TryConsumeOpenFolder(out _, out _);
+                    WpfDialogHooks.TryConsumeOpenFile(out _, out _);
+                    DH.TryConsumeSaveFile(out _, out _);
+                    WpfDialogHooks.Clear();
+                    var name = nameof(WpfDialogHooks.Clear);
+                    Local.WpfDialogHooks.Clear();
+                }
+            }
+            """;
+
+        var diagnostics = await GetAnalyzerDiagnosticsAsync(
+            testCode,
+            defineGraftTest: false,
+            referenceInstrumentation: false,
+            referenceWpfStub: false,
+            referenceStrippedAgent: false,
+            referenceStrippedWpf: true
+        );
+
+        var messages = diagnostics.Where(d => d.Id == "GRAFT001").Select(d => d.GetMessage()).ToList();
+        Assert.Equal(7, messages.Count);
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.RegisterOpenFolder", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.RegisterOpenFile", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.RegisterSaveFile", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.TryConsumeOpenFolder", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.TryConsumeOpenFile", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.TryConsumeSaveFile", StringComparison.Ordinal));
+        Assert.Contains(messages, m => m.Contains("WpfDialogHooks.Clear", StringComparison.Ordinal));
     }
 
     /// <summary>
