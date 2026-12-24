@@ -134,6 +134,7 @@ internal sealed partial class AgentPipeServer
         const string invokerMissing = "No element invoker is registered. " + use;
         const string togglerMissing = "No element toggler is registered. " + use;
         const string keysMissing = "No element key sender is registered. " + use;
+        const string pasterMissing = "No element paster is registered. " + use;
         const string scrollerMissing = "No element scroller is registered. " + use;
         const string chooserMissing = "No element chooser is registered. " + use;
         const string menuMissing = "No menu selector is registered. " + use;
@@ -388,6 +389,17 @@ internal sealed partial class AgentPipeServer
                     {
                         var (selector, keys) = RequestParamsReader.ReadPressKeys(request.Params);
                         sender.PressKeys(selector, keys);
+                    }
+                ),
+            [ProtocolMethods.Paste] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.ElementPaster,
+                    pasterMissing,
+                    paster =>
+                    {
+                        var (selector, text, restoreClipboard) = RequestParamsReader.ReadPaste(request.Params);
+                        paster.Paste(selector, text, restoreClipboard);
                     }
                 ),
             [ProtocolMethods.ScrollIntoView] = (server, request) =>

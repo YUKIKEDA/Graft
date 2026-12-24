@@ -102,6 +102,7 @@ public static class ScenarioJson
         [ScenarioActions.SendKeys] = Props("action", "automationId", "redact", "target", "text"),
         [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "redact", "target", "text"),
         [ScenarioActions.PressKeys] = Props("action", "automationId", "keys", "target"),
+        [ScenarioActions.Paste] = Props("action", "automationId", "redact", "restoreClipboard", "target", "text"),
         [ScenarioActions.Screenshot] = Props(
             "action",
             "annotations",
@@ -358,6 +359,7 @@ public static class ScenarioJson
             ScenarioActions.SendKeys => CompileSendKeys(step, index),
             ScenarioActions.TypeHuman => CompileTypeHuman(step, index),
             ScenarioActions.PressKeys => CompilePressKeys(step, index),
+            ScenarioActions.Paste => CompilePaste(step, index),
             ScenarioActions.Screenshot => CompileScreenshot(step, index),
             ScenarioActions.ExpectScreenshot => CompileExpectScreenshot(step, index),
             ScenarioActions.ScrollIntoView => CompileScrollIntoView(step, index),
@@ -874,6 +876,22 @@ public static class ScenarioJson
         }
 
         return new TypeHumanOperation(automationId, textElement.GetString() ?? string.Empty, delayMs, TryReadOptionalBoolean(step, "redact", index));
+    }
+
+    private static PasteOperation CompilePaste(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        if (!step.TryGetProperty("text", out var textElement) || textElement.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid($"steps[{index}] paste requires string property 'text'.");
+        }
+
+        return new PasteOperation(
+            target,
+            textElement.GetString() ?? string.Empty,
+            TryReadOptionalBoolean(step, "restoreClipboard", index, defaultValue: true),
+            TryReadOptionalBoolean(step, "redact", index)
+        );
     }
 
     private static PressKeysOperation CompilePressKeys(JsonElement step, int index)
@@ -1771,11 +1789,11 @@ public static class ScenarioJson
         return new InvokeOpeningWindowOperation(automationId, waitForNewWindow);
     }
 
-    private static bool TryReadOptionalBoolean(JsonElement step, string propertyName, int index)
+    private static bool TryReadOptionalBoolean(JsonElement step, string propertyName, int index, bool defaultValue = false)
     {
         if (!step.TryGetProperty(propertyName, out var element))
         {
-            return false;
+            return defaultValue;
         }
 
         if (element.ValueKind != JsonValueKind.True && element.ValueKind != JsonValueKind.False)

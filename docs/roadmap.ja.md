@@ -11,5 +11,4 @@
 | Issue                                                | 内容                                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [#103](https://github.com/YUKIKEDA/Graft/issues/103) | Codegen / レコーダー（X03）                                                                |
-| [#116](https://github.com/YUKIKEDA/Graft/issues/116) | クリップボード経由の貼り付け（V06）                                                        |
 | [#118](https://github.com/YUKIKEDA/Graft/issues/118) | Inspector / Spy 相当の Id 採取（F08）                                                      |

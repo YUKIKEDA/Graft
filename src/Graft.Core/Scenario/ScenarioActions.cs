@@ -82,6 +82,9 @@ public static class ScenarioActions
     /// <summary>Press one keyboard chord on an element.</summary>
     public const string PressKeys = FailureSteps.PressKeys;
 
+    /// <summary>Paste text into an element via the clipboard without SendInput.</summary>
+    public const string Paste = FailureSteps.Paste;
+
     /// <summary>Capture the target window screenshot to a path.</summary>
     public const string Screenshot = FailureSteps.Screenshot;
 

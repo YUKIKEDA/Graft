@@ -158,6 +158,11 @@ public static class ProtocolMethods
     public const string PressKeys = "pressKeys";
 
     /// <summary>
+    /// Pastes text into an element via the clipboard without SendInput.
+    /// </summary>
+    public const string Paste = "paste";
+
+    /// <summary>
     /// Scrolls an element into view. Optional <c>params.index</c> targets a list item.
     /// </summary>
     public const string ScrollIntoView = "scrollIntoView";

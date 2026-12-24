@@ -181,6 +181,16 @@ public sealed class RequestParamsRoundTripTests
             covered
         );
         AssertRoundTrip(new PressKeysParams { AutomationId = "Box", Keys = "Control+A" }, "keys", covered);
+        AssertRoundTrip(
+            new PasteParams
+            {
+                AutomationId = "Box",
+                Text = "pasted",
+                RestoreClipboard = false,
+            },
+            "restoreClipboard",
+            covered
+        );
         AssertRoundTrip(new ScrollIntoViewParams { AutomationId = "List", Index = 2 }, "index", covered);
         AssertRoundTrip(new SelectParams { AutomationId = "List", Key = "Item" }, "key", covered);
         AssertRoundTrip(new SelectManyParams { AutomationId = "List", Indexes = [1, 3] }, "indexes", covered);
@@ -330,6 +340,40 @@ public sealed class RequestParamsRoundTripTests
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.Equal(names.Order(StringComparer.Ordinal), ProtocolMethodCatalog.ParamTypes.Keys.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// PasteParams defaults RestoreClipboard to true and coerces JSON null text to empty string while keeping omitted text null.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - JSON objects with omitted restoreClipboard, null text, and omitted text
+    ///
+    /// Steps:
+    /// - Deserialize each payload as PasteParams using JsonMessageCodec.Options
+    ///
+    /// Expected:
+    /// - Omitted restoreClipboard defaults to true
+    /// - JSON null text deserializes as empty string
+    /// - Omitted text remains null
+    /// </remarks>
+    [Fact]
+    public void PasteParams_DefaultsAndNullTextCoercion_WorkAsDesigned()
+    {
+        var withDefaults = JsonSerializer.Deserialize<PasteParams>("""{ "automationId": "Box", "text": "abc" }""", JsonMessageCodec.Options);
+        Assert.NotNull(withDefaults);
+        Assert.Equal("abc", withDefaults.Text);
+        Assert.True(withDefaults.RestoreClipboard);
+
+        var withNullText = JsonSerializer.Deserialize<PasteParams>("""{ "automationId": "Box", "text": null }""", JsonMessageCodec.Options);
+        Assert.NotNull(withNullText);
+        Assert.Equal(string.Empty, withNullText.Text);
+        Assert.True(withNullText.RestoreClipboard);
+
+        var withoutText = JsonSerializer.Deserialize<PasteParams>("""{ "automationId": "Box" }""", JsonMessageCodec.Options);
+        Assert.NotNull(withoutText);
+        Assert.Null(withoutText.Text);
+        Assert.True(withoutText.RestoreClipboard);
     }
 
     private static void AssertRoundTrip<T>(T value, string expectedFragment, HashSet<Type> covered)

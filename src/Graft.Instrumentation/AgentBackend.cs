@@ -54,6 +54,11 @@ public sealed class AgentBackend
     public IElementKeySender? ElementKeySender { get; init; }
 
     /// <summary>
+    /// Gets the element paster used for <c>paste</c>.
+    /// </summary>
+    public IElementPaster? ElementPaster { get; init; }
+
+    /// <summary>
     /// Gets the element scroller.
     /// </summary>
     public IElementScroller? ElementScroller { get; init; }

@@ -97,7 +97,7 @@ Inspector (F08) is **optional** for an in-house app that already has `getTree` (
 | V03 | PasswordBox input            | Yes         | OK    | Done     | 29a   | Set only (not exposed on get)       |
 | V04 | Slider / numeric range       | Yes         | OK    | Done     | —     |                                     |
 | V05 | RichTextBox / formatted text | PART        | PART  | Done     | 29a   | **Plain text only** (no formatting) |
-| V06 | Paste through the clipboard  | Yes         | NO    | Optional | —     |                                     |
+| V06 | Paste through the clipboard  | Yes         | OK    | Done     | —     | `PasteAsync(text, options)` (no `SendInput`; restores clipboard by default) |
 
 ---
 

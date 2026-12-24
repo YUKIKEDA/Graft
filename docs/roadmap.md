@@ -11,5 +11,4 @@ A title on this page is not permission to start coding. Open an Issue first. See
 | Issue                                                | What                                                                                                       |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | [#103](https://github.com/YUKIKEDA/Graft/issues/103) | Codegen / recorder (X03)                                                                                   |
-| [#116](https://github.com/YUKIKEDA/Graft/issues/116) | Paste through the clipboard (V06)                                                                          |
 | [#118](https://github.com/YUKIKEDA/Graft/issues/118) | Inspector / Spy-style capture of ids (F08)                                                                 |
