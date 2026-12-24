@@ -78,6 +78,17 @@ internal static class AnnotationStyleResolver
         ValidateOptionalColor(theme.CalloutBackgroundColor, nameof(AnnotationTheme.CalloutBackgroundColor));
         ValidateOptionalColor(theme.CalloutTextColor, nameof(AnnotationTheme.CalloutTextColor));
         ValidateOptionalColor(theme.RedactColor, nameof(AnnotationTheme.RedactColor));
+
+        if (theme.HighlightBorderPlacement is { } borderPlacement)
+        {
+            HighlightGeometry.ValidateBorderPlacement(borderPlacement, nameof(AnnotationTheme.HighlightBorderPlacement));
+        }
+
+        if (theme.HighlightBorderOffsetPx is { } borderOffsetPx)
+        {
+            HighlightGeometry.ValidateBorderOffsetPx(borderOffsetPx, nameof(AnnotationTheme.HighlightBorderOffsetPx));
+        }
+
         ValidateOptionalColor(theme.HighlightFillColor, nameof(AnnotationTheme.HighlightFillColor));
 
         if (theme.CalloutStyle is { } cs && !Enum.IsDefined(cs))

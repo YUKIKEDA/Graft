@@ -68,14 +68,9 @@ public static class ScenarioRunner
         CancellationToken cancellationToken = default
     ) => ExecuteWithResultAsync(scenario, options, launcher, throwOnWriteFailureWhenFailed: true, cancellationToken);
 
-    internal static (
-        ScreenshotCaptureOptions Options,
-        Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
-    ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
-    {
-        var (options, targetMap) = BuildScreenshotCapturePlan(screenshot);
-        return (options, targetMap.ToLegacyDictionary());
-    }
+    internal static (ScreenshotCaptureOptions Options, ScenarioScreenshotTargetMap TargetMap) BuildScreenshotCaptureOptions(
+        ScreenshotOperation screenshot
+    ) => BuildScreenshotCapturePlan(screenshot);
 
     internal static (
         ScreenshotCaptureOptions Options,
@@ -103,7 +98,7 @@ public static class ScenarioRunner
                 var entry = annotations[i];
                 if (entry is null)
                 {
-                    map[i] = new ScenarioAnnotationTargets();
+                    map[i] = ScenarioAnnotationTargets.Empty;
                     continue;
                 }
 
@@ -112,10 +107,18 @@ public static class ScenarioRunner
                     hasAutoPlacedAnnotation = true;
                 }
 
-                var targetId = entry.Target is not null ? registry.Register(entry.Target) : null;
-                var fromId = entry.From is not null ? registry.Register(entry.From) : null;
-                var toId = entry.To is not null ? registry.Register(entry.To) : null;
-                map[i] = new ScenarioAnnotationTargets(targetId, fromId, toId);
+                var targetId = entry.Target is not null ? registry.Register(entry.Target, "target") : null;
+                var targetIds = RegisterSelectorList(registry, entry.Targets, "targets");
+                var fromId = entry.From is not null ? registry.Register(entry.From, "from") : null;
+                var fromIds = RegisterSelectorList(registry, entry.FromTargets, "fromTargets");
+                var toId = entry.To is not null ? registry.Register(entry.To, "to") : null;
+                var toIds = RegisterSelectorList(registry, entry.ToTargets, "toTargets");
+                map[i] = new ScenarioAnnotationTargets(targetId, fromId, toId)
+                {
+                    TargetIds = targetIds,
+                    FromIds = fromIds,
+                    ToIds = toIds,
+                };
             }
         }
 
@@ -151,6 +154,26 @@ public static class ScenarioRunner
             Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
         return (options, new ScenarioScreenshotTargetMap(map, cropTargetIds, avoidTargetIds));
+    }
+
+    private static IReadOnlyList<string>? RegisterSelectorList(
+        ScreenshotTargetRegistry registry,
+        IReadOnlyList<Selector>? selectors,
+        string paramName
+    )
+    {
+        if (selectors is null)
+        {
+            return null;
+        }
+
+        var ids = new string[selectors.Count];
+        for (var i = 0; i < selectors.Count; i++)
+        {
+            ids[i] = registry.Register(selectors[i], paramName);
+        }
+
+        return ids;
     }
 
     private static async Task<ScenarioRunResult> ExecuteWithResultAsync(
@@ -1479,6 +1502,19 @@ public static class ScenarioRunner
                                 throw new GraftException(
                                     GraftErrorCodes.ActionFailed,
                                     $"{entryContext}.calloutStyle is only supported for callout annotations."
+                                );
+                            }
+
+                            if (string.Equals(entry.Type, "highlight", StringComparison.Ordinal))
+                            {
+                                ScreenshotStyleValidation.ValidateOptionalBorderPlacement(entry.BorderPlacement, $"{entryContext}.borderPlacement");
+                                ScreenshotStyleValidation.ValidateOptionalBorderOffsetPx(entry.BorderOffsetPx, $"{entryContext}.borderOffsetPx");
+                            }
+                            else if (entry.BorderPlacement is not null || entry.BorderOffsetPx is not null)
+                            {
+                                throw new GraftException(
+                                    GraftErrorCodes.ActionFailed,
+                                    $"{entryContext} borderPlacement and borderOffsetPx are only supported on highlight annotations."
                                 );
                             }
 

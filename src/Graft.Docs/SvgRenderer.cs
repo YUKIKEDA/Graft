@@ -94,10 +94,8 @@ internal static class SvgRenderer
         }
 
         var spotlightTargets = document
-            .Annotations.Where(a =>
-                string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight && a.TargetId is not null
-            )
-            .Select(a => (Bounds: document.GetBounds(a.TargetId!), Style: AnnotationStyleResolver.ResolveHighlight(theme, a.Style)))
+            .Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight)
+            .Select(a => (Bounds: document.ResolveBounds(a), Style: AnnotationStyleResolver.ResolveHighlight(theme, a.Style)))
             .ToList();
 
         if (spotlightTargets.Count > 0)
@@ -119,10 +117,10 @@ internal static class SvgRenderer
                 mask.Add(
                     new XElement(
                         SvgNs + "rect",
-                        new XAttribute("x", rect.X),
-                        new XAttribute("y", rect.Y),
-                        new XAttribute("width", rect.Width),
-                        new XAttribute("height", rect.Height),
+                        new XAttribute("x", Format(rect.X)),
+                        new XAttribute("y", Format(rect.Y)),
+                        new XAttribute("width", Format(rect.Width)),
+                        new XAttribute("height", Format(rect.Height)),
                         new XAttribute("rx", Format(hlStyle.CornerRadius)),
                         new XAttribute("ry", Format(hlStyle.CornerRadius)),
                         new XAttribute("fill", "#000000")
@@ -169,17 +167,17 @@ internal static class SvgRenderer
         // Redactions render before overlays so they always occlude the target box.
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.RedactType, StringComparison.Ordinal)))
         {
-            var rect = document.GetBounds(annotation.TargetId!);
+            var rect = document.ResolveBounds(annotation);
             var redactStyle = AnnotationStyleResolver.ResolveRedact(theme, annotation.Style);
             var redactRect = new XElement(
                 SvgNs + "rect",
                 new XAttribute("data-graft-annotation", "redact"),
-                new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
+                new XAttribute("data-graft-target", FormatTargetAttribute(annotation)),
                 new XAttribute("data-graft-mode", (annotation.Mode ?? RedactionMode.Solid).ToString()),
-                new XAttribute("x", rect.X),
-                new XAttribute("y", rect.Y),
-                new XAttribute("width", rect.Width),
-                new XAttribute("height", rect.Height)
+                new XAttribute("x", Format(rect.X)),
+                new XAttribute("y", Format(rect.Y)),
+                new XAttribute("width", Format(rect.Width)),
+                new XAttribute("height", Format(rect.Height))
             );
             ApplyParsedColor(redactRect, "fill", "fill-opacity", redactStyle.FillColor);
             root.Add(redactRect);
@@ -187,35 +185,81 @@ internal static class SvgRenderer
 
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal)))
         {
-            var rect = document.GetBounds(annotation.TargetId!);
+            var rect = document.ResolveBounds(annotation);
             var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
+            var placement = annotation.BorderPlacement ?? theme.HighlightBorderPlacement ?? HighlightBorderPlacement.Center;
+            var offsetPx = annotation.BorderOffsetPx ?? theme.HighlightBorderOffsetPx ?? 0.0;
+            var geometry = HighlightGeometry.Compute(rect, hlStyle.StrokeWidth, hlStyle.CornerRadius, placement, offsetPx);
+            if (geometry.DrawMode == HighlightDrawMode.Skip)
+            {
+                continue;
+            }
+
+            var targetAttr = FormatTargetAttribute(annotation);
+            var separateFill =
+                !hlStyle.FillColor.IsNone
+                && (geometry.DrawMode == HighlightDrawMode.Fill || placement != HighlightBorderPlacement.Center || offsetPx > 0.0);
+
+            if (separateFill)
+            {
+                var fillRect = new XElement(
+                    SvgNs + "rect",
+                    new XAttribute("data-graft-annotation", "highlight-fill"),
+                    new XAttribute("data-graft-target", targetAttr),
+                    new XAttribute("x", Format(rect.X)),
+                    new XAttribute("y", Format(rect.Y)),
+                    new XAttribute("width", Format(rect.Width)),
+                    new XAttribute("height", Format(rect.Height)),
+                    new XAttribute("rx", Format(hlStyle.CornerRadius)),
+                    new XAttribute("ry", Format(hlStyle.CornerRadius)),
+                    new XAttribute("stroke", "none")
+                );
+                ApplyParsedColor(fillRect, "fill", "fill-opacity", hlStyle.FillColor);
+                root.Add(fillRect);
+            }
+
             var highlightRect = new XElement(
                 SvgNs + "rect",
                 new XAttribute("data-graft-annotation", "highlight"),
-                new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
-                new XAttribute("x", rect.X),
-                new XAttribute("y", rect.Y),
-                new XAttribute("width", rect.Width),
-                new XAttribute("height", rect.Height),
-                new XAttribute("rx", Format(hlStyle.CornerRadius)),
-                new XAttribute("ry", Format(hlStyle.CornerRadius)),
-                new XAttribute("stroke-width", Format(hlStyle.StrokeWidth))
+                new XAttribute("data-graft-target", targetAttr),
+                new XAttribute("x", Format(geometry.DrawRect.X)),
+                new XAttribute("y", Format(geometry.DrawRect.Y)),
+                new XAttribute("width", Format(geometry.DrawRect.Width)),
+                new XAttribute("height", Format(geometry.DrawRect.Height)),
+                new XAttribute("rx", Format(geometry.CornerRadius)),
+                new XAttribute("ry", Format(geometry.CornerRadius))
             );
-            ApplyParsedColor(highlightRect, "fill", "fill-opacity", hlStyle.FillColor);
-            ApplyParsedColor(highlightRect, "stroke", "stroke-opacity", hlStyle.BorderColor);
+            if (geometry.DrawMode == HighlightDrawMode.Fill)
+            {
+                ApplyParsedColor(highlightRect, "fill", "fill-opacity", hlStyle.BorderColor);
+                highlightRect.Add(new XAttribute("stroke", "none"));
+            }
+            else
+            {
+                if (separateFill)
+                {
+                    highlightRect.Add(new XAttribute("fill", "none"));
+                }
+                else
+                {
+                    ApplyParsedColor(highlightRect, "fill", "fill-opacity", hlStyle.FillColor);
+                }
+
+                highlightRect.Add(new XAttribute("stroke-width", Format(hlStyle.StrokeWidth)));
+                ApplyParsedColor(highlightRect, "stroke", "stroke-opacity", hlStyle.BorderColor);
+            }
+
             root.Add(highlightRect);
         }
 
         foreach (var (annotation, arrowStyle) in arrows)
         {
-            var from = document.GetBounds(annotation.FromTargetId!);
-            var to = document.GetBounds(annotation.ToTargetId!);
-            var x1 = from.X + (from.Width / 2.0);
-            var y1 = from.Y + (from.Height / 2.0);
-            var x2 = to.X + (to.Width / 2.0);
-            var y2 = to.Y + (to.Height / 2.0);
+            var (from, to) = document.ResolveArrowBounds(annotation);
+            var x1 = from.CenterX;
+            var y1 = from.CenterY;
+            var x2 = to.CenterX;
+            var y2 = to.CenterY;
             var markerId = markerIdsByColorKey[(arrowStyle.BorderColor.SvgColor, arrowStyle.BorderColor.SvgOpacity)];
-
             var arrowLine = new XElement(
                 SvgNs + "line",
                 new XAttribute("data-graft-annotation", "arrow"),
@@ -280,7 +324,7 @@ internal static class SvgRenderer
                 var calloutPath = new XElement(
                     SvgNs + "path",
                     new XAttribute("data-graft-annotation", "callout"),
-                    new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
+                    new XAttribute("data-graft-target", FormatTargetAttribute(annotation)),
                     new XAttribute("data-graft-callout-style", styleName),
                     new XAttribute("d", CalloutPathGeometry.ToSvgPathData(contour)),
                     new XAttribute("stroke-width", Format(calloutStyle.StrokeWidth)),
@@ -295,7 +339,7 @@ internal static class SvgRenderer
                 var calloutRect = new XElement(
                     SvgNs + "rect",
                     new XAttribute("data-graft-annotation", "callout"),
-                    new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
+                    new XAttribute("data-graft-target", FormatTargetAttribute(annotation)),
                     new XAttribute("data-graft-callout-style", styleName),
                     new XAttribute("x", Format(layout.Bubble.X)),
                     new XAttribute("y", Format(layout.Bubble.Y)),
@@ -392,7 +436,7 @@ internal static class SvgRenderer
                 new XElement(
                     SvgNs + "g",
                     new XAttribute("data-graft-annotation", "badge"),
-                    new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
+                    new XAttribute("data-graft-target", FormatTargetAttribute(annotation)),
                     shape,
                     badgeText
                 )
@@ -404,6 +448,26 @@ internal static class SvgRenderer
     }
 
     internal static void ValidateTheme(AnnotationTheme theme) => AnnotationStyleResolver.ValidateTheme(theme);
+
+    internal static string FormatTargetAttribute(AnnotationSpec annotation)
+    {
+        if (annotation.TargetId is not null)
+        {
+            return SanitizeXmlText(annotation.TargetId);
+        }
+
+        if (annotation.TargetIds is { Count: > 0 } targetIds)
+        {
+            return SanitizeXmlText(string.Join(",", targetIds));
+        }
+
+        if (annotation.Rect is { } rect)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{rect.X},{rect.Y},{rect.Width},{rect.Height}");
+        }
+
+        throw new ArgumentException("Annotation target must specify targetId, targetIds, or rect.", nameof(annotation));
+    }
 
     internal static string SanitizeXmlText(string value)
     {

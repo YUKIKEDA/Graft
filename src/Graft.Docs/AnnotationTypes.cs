@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Graft.Core;
 
 namespace Graft.Docs;
 
@@ -102,6 +103,28 @@ public enum RedactionMode
 }
 
 /// <summary>
+/// Placement of a highlight stroke relative to its target bounding box.
+/// </summary>
+[JsonConverter(typeof(HighlightBorderPlacementJsonConverter))]
+public enum HighlightBorderPlacement
+{
+    /// <summary>
+    /// Centers the highlight stroke on the target rectangle edge (default).
+    /// </summary>
+    Center,
+
+    /// <summary>
+    /// Draws the highlight stroke strictly inside the target rectangle so no pixels spill outside.
+    /// </summary>
+    Inside,
+
+    /// <summary>
+    /// Draws the highlight stroke strictly outside the target rectangle so target pixels remain uncovered.
+    /// </summary>
+    Outside,
+}
+
+/// <summary>
 /// Immutable specification for a single annotation layered on top of a screenshot.
 /// </summary>
 public sealed class AnnotationSpec
@@ -142,14 +165,44 @@ public sealed class AnnotationSpec
     public string? TargetId { get; init; }
 
     /// <summary>
+    /// Gets the multi-target union ids for <c>highlight</c>, <c>callout</c>, <c>badge</c>, and <c>redact</c>.
+    /// </summary>
+    public IReadOnlyList<string>? TargetIds { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space target rectangle for <c>highlight</c>, <c>callout</c>, <c>badge</c>, and <c>redact</c>.
+    /// </summary>
+    public ScreenshotRect? Rect { get; init; }
+
+    /// <summary>
     /// Gets the source target id for <c>arrow</c>.
     /// </summary>
     public string? FromTargetId { get; init; }
 
     /// <summary>
+    /// Gets the multi-target union source ids for <c>arrow</c>.
+    /// </summary>
+    public IReadOnlyList<string>? FromTargetIds { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space source rectangle for <c>arrow</c>.
+    /// </summary>
+    public ScreenshotRect? FromRect { get; init; }
+
+    /// <summary>
     /// Gets the destination target id for <c>arrow</c>.
     /// </summary>
     public string? ToTargetId { get; init; }
+
+    /// <summary>
+    /// Gets the multi-target union destination ids for <c>arrow</c>.
+    /// </summary>
+    public IReadOnlyList<string>? ToTargetIds { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space destination rectangle for <c>arrow</c>.
+    /// </summary>
+    public ScreenshotRect? ToRect { get; init; }
 
     /// <summary>
     /// Gets the optional text label for <c>callout</c>, <c>badge</c> (mutually exclusive with <see cref="Step"/>), or <c>arrow</c>.
@@ -175,6 +228,16 @@ public sealed class AnnotationSpec
     /// Gets a value indicating whether <c>highlight</c> dims the surrounding image.
     /// </summary>
     public bool Spotlight { get; init; }
+
+    /// <summary>
+    /// Gets the optional border placement override for <c>highlight</c>.
+    /// </summary>
+    public HighlightBorderPlacement? BorderPlacement { get; init; }
+
+    /// <summary>
+    /// Gets the optional finite non-negative border offset in pixels for <c>highlight</c>.
+    /// </summary>
+    public double? BorderOffsetPx { get; init; }
 
     /// <summary>
     /// Gets the redaction mode for <c>redact</c>.

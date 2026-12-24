@@ -26,7 +26,8 @@ public interface IScenarioAnnotationWriter
     );
 
     /// <summary>
-    /// Writes the requested annotated or transformed output and optional sidecar JSON file using structured target mappings.
+    /// Writes the requested annotated or transformed output and optional sidecar JSON file using structured target mappings
+    /// supporting single-element, multi-element union, explicit pixel-rectangle annotations, and element-union crop targets.
     /// </summary>
     /// <param name="screenshot">Captured screenshot containing atomic pixel-space bounds.</param>
     /// <param name="operation">Scenario screenshot operation metadata.</param>

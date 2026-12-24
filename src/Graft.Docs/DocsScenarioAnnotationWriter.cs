@@ -195,10 +195,14 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         };
     }
 
-    internal static (CalloutPlacement? Placement, CalloutStyle? CalloutStyle, RedactionMode? Mode, AnnotationStyle? Style) ValidateEntryFields(
-        ScreenshotAnnotationSpec? entry,
-        int index
-    )
+    internal static (
+        CalloutPlacement? Placement,
+        CalloutStyle? CalloutStyle,
+        RedactionMode? Mode,
+        HighlightBorderPlacement? BorderPlacement,
+        double? BorderOffsetPx,
+        AnnotationStyle? Style
+    ) ValidateEntryFields(ScreenshotAnnotationSpec? entry, int index)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.Type))
         {
@@ -215,10 +219,18 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         switch (entry.Type)
         {
             case AnnotationSpec.HighlightType:
+            {
+                var borderPlacement = ParseBorderPlacement(entry.BorderPlacement, index);
+                var borderOffsetPx = ValidateBorderOffsetPx(entry.BorderOffsetPx, index);
+                return (null, null, null, borderPlacement, borderOffsetPx, style);
+            }
+
             case AnnotationSpec.ArrowType:
-                return (null, null, null, style);
+                EnsureNoHighlightOnlyFields(entry, index);
+                return (null, null, null, null, null, style);
 
             case AnnotationSpec.CalloutType:
+                EnsureNoHighlightOnlyFields(entry, index);
                 if (string.IsNullOrWhiteSpace(entry.Label))
                 {
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].label is required for callout.");
@@ -228,15 +240,19 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                     ParsePlacement(entry.Placement, index),
                     ParseCalloutStyle(entry.CalloutStyle, $"annotations[{index}].calloutStyle"),
                     null,
+                    null,
+                    null,
                     style
                 );
 
             case AnnotationSpec.BadgeType:
+                EnsureNoHighlightOnlyFields(entry, index);
                 ScreenshotStyleValidation.ValidateBadgeStepOrLabel(entry.Step, entry.Label, $"annotations[{index}]");
-                return (null, null, null, style);
+                return (null, null, null, null, null, style);
 
             case AnnotationSpec.RedactType:
-                return (null, null, ParseRedactionMode(entry.Mode, index), style);
+                EnsureNoHighlightOnlyFields(entry, index);
+                return (null, null, ParseRedactionMode(entry.Mode, index), null, null, style);
 
             default:
                 throw new GraftException(
@@ -265,12 +281,89 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         for (var i = 0; i < annotations.Count; i++)
         {
             var entry = annotations[i];
-            var (placement, calloutStyle, mode, style) = ValidateEntryFields(entry, i);
+            var (placement, calloutStyle, mode, borderPlacement, borderOffsetPx, style) = ValidateEntryFields(entry, i);
 
-            if (!targetMap.Annotations.TryGetValue(i, out var ids))
+            targetMap.Annotations.TryGetValue(i, out var ids);
+            if (ids is null && entry.Rect is null && entry.FromRect is null && entry.ToRect is null)
             {
                 throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{i}] is missing resolved target ids.");
             }
+
+            if (string.Equals(entry.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
+            {
+                if (entry.Target is not null || entry.Targets is not null || entry.Rect is not null)
+                {
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        $"annotations[{i}] arrow annotations cannot set target, targets, or rect."
+                    );
+                }
+
+                var (fromId, fromIds, fromRect) = ResolveCompiledSlot(
+                    ids?.FromId,
+                    ids?.FromIds,
+                    entry.From is not null,
+                    entry.FromTargets is not null,
+                    entry.FromRect,
+                    i,
+                    "from",
+                    "fromTargets",
+                    "fromRect"
+                );
+                var (toId, toIds, toRect) = ResolveCompiledSlot(
+                    ids?.ToId,
+                    ids?.ToIds,
+                    entry.To is not null,
+                    entry.ToTargets is not null,
+                    entry.ToRect,
+                    i,
+                    "to",
+                    "toTargets",
+                    "toRect"
+                );
+                compiled.Add(
+                    new AnnotationSpec
+                    {
+                        Type = AnnotationSpec.ArrowType,
+                        FromTargetId = fromId,
+                        FromTargetIds = fromIds,
+                        FromRect = fromRect,
+                        ToTargetId = toId,
+                        ToTargetIds = toIds,
+                        ToRect = toRect,
+                        Label = entry.Label,
+                        Style = style,
+                    }
+                );
+                continue;
+            }
+
+            if (
+                entry.From is not null
+                || entry.FromTargets is not null
+                || entry.FromRect is not null
+                || entry.To is not null
+                || entry.ToTargets is not null
+                || entry.ToRect is not null
+            )
+            {
+                throw new GraftException(
+                    GraftErrorCodes.ActionFailed,
+                    $"annotations[{i}] {entry.Type} annotations cannot set arrow from/to target fields."
+                );
+            }
+
+            var (targetId, targetIds, rect) = ResolveCompiledSlot(
+                ids?.TargetId,
+                ids?.TargetIds,
+                entry.Target is not null,
+                entry.Targets is not null,
+                entry.Rect,
+                i,
+                "target",
+                "targets",
+                "rect"
+            );
 
             switch (entry.Type)
             {
@@ -279,8 +372,12 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                         new AnnotationSpec
                         {
                             Type = AnnotationSpec.HighlightType,
-                            TargetId = RequireTargetId(ids.TargetId, i, "target"),
+                            TargetId = targetId,
+                            TargetIds = targetIds,
+                            Rect = rect,
                             Spotlight = entry.Spotlight,
+                            BorderPlacement = borderPlacement,
+                            BorderOffsetPx = borderOffsetPx,
                             Style = style,
                         }
                     );
@@ -291,7 +388,9 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                         new AnnotationSpec
                         {
                             Type = AnnotationSpec.CalloutType,
-                            TargetId = RequireTargetId(ids.TargetId, i, "target"),
+                            TargetId = targetId,
+                            TargetIds = targetIds,
+                            Rect = rect,
                             Label = entry.Label,
                             Placement = placement,
                             CalloutStyle = calloutStyle,
@@ -305,21 +404,10 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                         new AnnotationSpec
                         {
                             Type = AnnotationSpec.BadgeType,
-                            TargetId = RequireTargetId(ids.TargetId, i, "target"),
+                            TargetId = targetId,
+                            TargetIds = targetIds,
+                            Rect = rect,
                             Step = entry.Step,
-                            Label = entry.Label,
-                            Style = style,
-                        }
-                    );
-                    break;
-
-                case AnnotationSpec.ArrowType:
-                    compiled.Add(
-                        new AnnotationSpec
-                        {
-                            Type = AnnotationSpec.ArrowType,
-                            FromTargetId = RequireTargetId(ids.FromId, i, "from"),
-                            ToTargetId = RequireTargetId(ids.ToId, i, "to"),
                             Label = entry.Label,
                             Style = style,
                         }
@@ -331,7 +419,9 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                         new AnnotationSpec
                         {
                             Type = AnnotationSpec.RedactType,
-                            TargetId = RequireTargetId(ids.TargetId, i, "target"),
+                            TargetId = targetId,
+                            TargetIds = targetIds,
+                            Rect = rect,
                             Mode = mode,
                             Style = style,
                         }
@@ -523,27 +613,47 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                 switch (entry.Type)
                 {
                     case AnnotationSpec.HighlightType:
-                        builder.Highlight(entry.TargetId!, entry.Spotlight, entry.Style);
+                        builder.Highlight(
+                            ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect),
+                            new HighlightOptions(entry.Spotlight, entry.BorderPlacement, entry.BorderOffsetPx),
+                            entry.Style
+                        );
                         break;
                     case AnnotationSpec.CalloutType:
-                        builder.Callout(entry.TargetId!, entry.Label!, entry.Placement ?? CalloutPlacement.Auto, entry.CalloutStyle, entry.Style);
+                        builder.Callout(
+                            ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect),
+                            entry.Label!,
+                            entry.Placement ?? CalloutPlacement.Auto,
+                            entry.CalloutStyle,
+                            entry.Style
+                        );
                         break;
                     case AnnotationSpec.BadgeType:
+                        var badgeTarget = ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect);
                         if (entry.Step.HasValue)
                         {
-                            builder.NumberedStep(entry.TargetId!, entry.Step.Value, entry.Style);
+                            builder.NumberedStep(badgeTarget, entry.Step.Value, entry.Style);
                         }
                         else
                         {
-                            builder.Badge(entry.TargetId!, entry.Label!, entry.Style);
+                            builder.Badge(badgeTarget, entry.Label!, entry.Style);
                         }
 
                         break;
                     case AnnotationSpec.ArrowType:
-                        builder.Arrow(entry.FromTargetId!, entry.ToTargetId!, entry.Label, entry.Style);
+                        builder.Arrow(
+                            ToAnnotationTarget(entry.FromTargetId, entry.FromTargetIds, entry.FromRect),
+                            ToAnnotationTarget(entry.ToTargetId, entry.ToTargetIds, entry.ToRect),
+                            entry.Label,
+                            entry.Style
+                        );
                         break;
                     case AnnotationSpec.RedactType:
-                        builder.Redact(entry.TargetId!, entry.Mode ?? RedactionMode.Solid, entry.Style);
+                        builder.Redact(
+                            ToAnnotationTarget(entry.TargetId, entry.TargetIds, entry.Rect),
+                            entry.Mode ?? RedactionMode.Solid,
+                            entry.Style
+                        );
                         break;
                 }
             }
@@ -571,10 +681,137 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
 
             return builder.Build();
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException)
+        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException or InvalidDataException)
         {
             throw new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex);
         }
+    }
+
+    private static AnnotationTarget ToAnnotationTarget(string? targetId, IReadOnlyList<string>? targetIds, ScreenshotRect? rect)
+    {
+        if (targetId is not null)
+        {
+            return AnnotationTarget.FromId(targetId);
+        }
+
+        if (targetIds is not null)
+        {
+            return AnnotationTarget.Union(targetIds);
+        }
+
+        return AnnotationTarget.FromRect(rect!.Value);
+    }
+
+    private static (string? TargetId, IReadOnlyList<string>? TargetIds, ScreenshotRect? Rect) ResolveCompiledSlot(
+        string? mappedSingleId,
+        IReadOnlyList<string>? mappedUnionIds,
+        bool hasSingleSpec,
+        bool hasUnionSpec,
+        ScreenshotRect? rect,
+        int index,
+        string singleName,
+        string unionName,
+        string rectName
+    )
+    {
+        var hasSingle = !string.IsNullOrWhiteSpace(mappedSingleId) || hasSingleSpec;
+        var hasUnion = mappedUnionIds is not null || hasUnionSpec;
+        var hasRect = rect is not null;
+
+        var count = (hasSingle ? 1 : 0) + (hasUnion ? 1 : 0) + (hasRect ? 1 : 0);
+        if (count == 0)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"annotations[{index}] requires exactly one of '{singleName}', '{unionName}', or '{rectName}'."
+            );
+        }
+
+        if (count > 1)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"annotations[{index}] must set only one of '{singleName}', '{unionName}', or '{rectName}'."
+            );
+        }
+
+        if (hasSingle)
+        {
+            if (string.IsNullOrWhiteSpace(mappedSingleId))
+            {
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].{singleName} is missing a resolved target id.");
+            }
+
+            return (mappedSingleId, null, null);
+        }
+
+        if (hasUnion)
+        {
+            if (mappedUnionIds is not { Count: > 0 })
+            {
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].{unionName} must contain at least one target.");
+            }
+
+            var copy = new string[mappedUnionIds.Count];
+            for (var i = 0; i < mappedUnionIds.Count; i++)
+            {
+                if (string.IsNullOrWhiteSpace(mappedUnionIds[i]))
+                {
+                    throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].{unionName}[{i}] is missing a resolved target id.");
+                }
+
+                copy[i] = mappedUnionIds[i];
+            }
+
+            return (null, copy, null);
+        }
+
+        var pixelRect = rect!.Value;
+        if (!pixelRect.IsValid)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"annotations[{index}].{rectName} must have x >= 0, y >= 0, width > 0, and height > 0."
+            );
+        }
+
+        return (null, null, pixelRect);
+    }
+
+    private static void EnsureNoHighlightOnlyFields(ScreenshotAnnotationSpec entry, int index)
+    {
+        if (entry.BorderPlacement is not null || entry.BorderOffsetPx is not null)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"annotations[{index}] borderPlacement and borderOffsetPx are only supported on highlight annotations."
+            );
+        }
+    }
+
+    private static HighlightBorderPlacement? ParseBorderPlacement(string? value, int index)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (!HighlightGeometry.TryParse(value, out var placement))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].borderPlacement must be 'center', 'inside', or 'outside'.");
+        }
+
+        return placement;
+    }
+
+    private static double? ValidateBorderOffsetPx(double? value, int index)
+    {
+        if (value is { } offset && (!double.IsFinite(offset) || offset < 0.0))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].borderOffsetPx must be a finite non-negative number.");
+        }
+
+        return value;
     }
 
     private static AnnotationStyle? ValidateAndConvertStyle(ScreenshotAnnotationStyleSpec? styleSpec, string context)
@@ -634,14 +871,4 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
             "Pixelate" => RedactionMode.Pixelate,
             _ => throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].mode must be 'Solid', 'Blur', or 'Pixelate'."),
         };
-
-    private static string RequireTargetId(string? id, int index, string fieldName)
-    {
-        if (string.IsNullOrWhiteSpace(id))
-        {
-            throw new GraftException(GraftErrorCodes.ActionFailed, $"annotations[{index}].{fieldName} is required.");
-        }
-
-        return id;
-    }
 }

@@ -56,7 +56,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         // Apply redactions destructively directly to workingBitmap pixels before drawing any overlays.
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.RedactType, StringComparison.Ordinal)))
         {
-            var bounds = document.GetBounds(annotation.TargetId!);
+            var bounds = document.ResolveBounds(annotation);
             var rect = ClampRect(bounds, width, height);
             if (rect.IsEmpty)
             {
@@ -98,18 +98,27 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
     private static SKColor ToSkColor(ParsedAnnotationColor color) =>
         color.IsNone ? SKColors.Transparent : new SKColor(color.R, color.G, color.B, color.A);
 
-    private static SKRectI ClampRect(SidecarBounds bounds, int width, int height)
+    private static SKRectI ClampRect(PixelRect bounds, int width, int height)
     {
-        var left = (int)Math.Clamp((long)bounds.X, 0, width);
-        var top = (int)Math.Clamp((long)bounds.Y, 0, height);
-        var right = (int)Math.Clamp((long)bounds.X + bounds.Width, 0, width);
-        var bottom = (int)Math.Clamp((long)bounds.Y + bounds.Height, 0, height);
+        var left = (int)Math.Clamp(Math.Floor(bounds.X), 0.0, width);
+        var top = (int)Math.Clamp(Math.Floor(bounds.Y), 0.0, height);
+        var right = (int)Math.Clamp(Math.Ceiling(bounds.Right), 0.0, width);
+        var bottom = (int)Math.Clamp(Math.Ceiling(bounds.Bottom), 0.0, height);
         if (right <= left || bottom <= top)
         {
             return SKRectI.Empty;
         }
 
         return new SKRectI(left, top, right, bottom);
+    }
+
+    private static SKRect ClampToCanvasMargin(PixelRect bounds, int width, int height, double margin)
+    {
+        var left = (float)Math.Clamp(bounds.X, -margin, width + margin);
+        var top = (float)Math.Clamp(bounds.Y, -margin, height + margin);
+        var right = (float)Math.Clamp(bounds.Right, -margin, width + margin);
+        var bottom = (float)Math.Clamp(bounds.Bottom, -margin, height + margin);
+        return new SKRect(left, top, right, bottom);
     }
 
     private static void ApplySolidRedaction(SKBitmap bitmap, SKRectI rect, SKColor color)
@@ -243,12 +252,10 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
     private static void DrawSpotlightMask(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, AnnotationTheme theme)
     {
         var spotlightTargets = document
-            .Annotations.Where(a =>
-                string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight && a.TargetId is not null
-            )
+            .Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight)
             .Select(a =>
                 (
-                    Rect: ClampRect(document.GetBounds(a.TargetId!), width, height),
+                    Rect: ClampRect(document.ResolveBounds(a), width, height),
                     CornerRadius: (float)AnnotationStyleResolver.ResolveHighlight(theme, a.Style).CornerRadius
                 )
             )
@@ -288,32 +295,62 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal)))
         {
-            var rect = ClampRect(document.GetBounds(annotation.TargetId!), width, height);
-            if (rect.IsEmpty)
+            var target = document.ResolveBounds(annotation);
+            var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
+            var placement = annotation.BorderPlacement ?? theme.HighlightBorderPlacement ?? HighlightBorderPlacement.Center;
+            var offsetPx = annotation.BorderOffsetPx ?? theme.HighlightBorderOffsetPx ?? 0.0;
+            var geometry = HighlightGeometry.Compute(target, hlStyle.StrokeWidth, hlStyle.CornerRadius, placement, offsetPx);
+            if (geometry.DrawMode == HighlightDrawMode.Skip)
             {
                 continue;
             }
 
-            var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
-            var skRect = new SKRect(rect.Left, rect.Top, rect.Right, rect.Bottom);
-            var cornerRadius = (float)hlStyle.CornerRadius;
-
             var fillColor = ToSkColor(hlStyle.FillColor);
-            if (fillColor.Alpha > 0)
+            var borderColor = ToSkColor(hlStyle.BorderColor);
+            var hasVisibleFill = fillColor.Alpha > 0 && target.Right > 0.0 && target.Bottom > 0.0 && target.X < width && target.Y < height;
+            var hasVisibleBorder =
+                borderColor.Alpha > 0
+                && geometry.OuterFootprint.Right > 0.0
+                && geometry.OuterFootprint.Bottom > 0.0
+                && geometry.OuterFootprint.X < width
+                && geometry.OuterFootprint.Y < height;
+            if (!hasVisibleFill && !hasVisibleBorder)
             {
+                continue;
+            }
+
+            // Clamp only far outside the canvas so extreme int.MaxValue bounds avoid float overflow
+            // while normal and Outside strokes clip naturally at the canvas boundary.
+            var margin = Math.Max(64.0, hlStyle.StrokeWidth + Math.Max(hlStyle.CornerRadius, geometry.CornerRadius) + 64.0);
+            var targetRect = ClampToCanvasMargin(target, width, height, margin);
+
+            if (hasVisibleFill && targetRect.Width > 0f && targetRect.Height > 0f)
+            {
+                var targetRadius = (float)hlStyle.CornerRadius;
                 using var fillPaint = new SKPaint
                 {
                     Color = fillColor,
                     Style = SKPaintStyle.Fill,
                     IsAntialias = true,
                 };
-                canvas.DrawRoundRect(skRect, cornerRadius, cornerRadius, fillPaint);
+                canvas.DrawRoundRect(targetRect, targetRadius, targetRadius, fillPaint);
             }
 
-            var borderColor = ToSkColor(hlStyle.BorderColor);
-            if (borderColor.Alpha > 0)
+            if (!hasVisibleBorder)
             {
-                using var strokePaint = new SKPaint
+                continue;
+            }
+
+            var drawRect = ClampToCanvasMargin(geometry.DrawRect, width, height, margin);
+            if (drawRect.Width <= 0f || drawRect.Height <= 0f)
+            {
+                continue;
+            }
+
+            var rx = (float)geometry.CornerRadius;
+            if (placement == HighlightBorderPlacement.Center)
+            {
+                using var centerStrokePaint = new SKPaint
                 {
                     Color = borderColor,
                     Style = SKPaintStyle.Stroke,
@@ -321,7 +358,49 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                     IsAntialias = true,
                     ImageFilter = shadow,
                 };
-                canvas.DrawRoundRect(skRect, cornerRadius, cornerRadius, strokePaint);
+                canvas.DrawRoundRect(drawRect, rx, rx, centerStrokePaint);
+                continue;
+            }
+
+            canvas.Save();
+            try
+            {
+                var clipOp = placement == HighlightBorderPlacement.Inside ? SKClipOperation.Intersect : SKClipOperation.Difference;
+                if (hlStyle.CornerRadius > 0.0)
+                {
+                    using var clipRoundRect = new SKRoundRect(targetRect, (float)hlStyle.CornerRadius, (float)hlStyle.CornerRadius);
+                    canvas.ClipRoundRect(clipRoundRect, clipOp, antialias: true);
+                }
+                else
+                {
+                    canvas.ClipRect(targetRect, clipOp, antialias: false);
+                }
+
+                if (geometry.DrawMode == HighlightDrawMode.Fill)
+                {
+                    using var crispFillPaint = new SKPaint
+                    {
+                        Color = borderColor,
+                        Style = SKPaintStyle.Fill,
+                        IsAntialias = true,
+                    };
+                    canvas.DrawRoundRect(drawRect, rx, rx, crispFillPaint);
+                }
+                else
+                {
+                    using var crispStrokePaint = new SKPaint
+                    {
+                        Color = borderColor,
+                        Style = SKPaintStyle.Stroke,
+                        StrokeWidth = (float)hlStyle.StrokeWidth,
+                        IsAntialias = true,
+                    };
+                    canvas.DrawRoundRect(drawRect, rx, rx, crispStrokePaint);
+                }
+            }
+            finally
+            {
+                canvas.Restore();
             }
         }
     }
@@ -330,12 +409,11 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
     {
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal)))
         {
-            var from = document.GetBounds(annotation.FromTargetId!);
-            var to = document.GetBounds(annotation.ToTargetId!);
-            var x1 = from.X + (from.Width / 2f);
-            var y1 = from.Y + (from.Height / 2f);
-            var x2 = to.X + (to.Width / 2f);
-            var y2 = to.Y + (to.Height / 2f);
+            var (from, to) = document.ResolveArrowBounds(annotation);
+            var x1 = (float)from.CenterX;
+            var y1 = (float)from.CenterY;
+            var x2 = (float)to.CenterX;
+            var y2 = (float)to.CenterY;
 
             var arrowStyle = AnnotationStyleResolver.ResolveArrow(theme, annotation.Style);
             var borderColor = ToSkColor(arrowStyle.BorderColor);

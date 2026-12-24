@@ -210,6 +210,64 @@ public sealed class AnnotatedScreenshot
     }
 
     /// <summary>
+    /// Resolves the pixel-space target rectangle for a non-arrow <paramref name="annotation"/>,
+    /// supporting single-element <see cref="AnnotationSpec.TargetId"/>, multi-element union <see cref="AnnotationSpec.TargetIds"/>,
+    /// and explicit pixel rectangle <see cref="AnnotationSpec.Rect"/>.
+    /// </summary>
+    /// <param name="annotation">Non-arrow annotation specification.</param>
+    /// <returns>Resolved pixel-space bounding rectangle.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="annotation"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="annotation"/> is an arrow or does not specify exactly one target form.</exception>
+    /// <exception cref="KeyNotFoundException">A referenced target id was not present in <see cref="Bounds"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An explicit pixel rectangle is invalid or exceeds captured image bounds.</exception>
+    public PixelRect ResolveBounds(AnnotationSpec annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        if (string.Equals(annotation.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
+        {
+            throw new ArgumentException(
+                "Arrow annotations have separate source and destination targets. Use ResolveArrowFromBounds, ResolveArrowToBounds, or ResolveArrowBounds.",
+                nameof(annotation)
+            );
+        }
+
+        return ResolveTargetSlot(annotation.TargetId, annotation.TargetIds, annotation.Rect, "target", nameof(annotation));
+    }
+
+    /// <summary>
+    /// Resolves the pixel-space source rectangle for an <c>arrow</c> <paramref name="annotation"/>.
+    /// </summary>
+    /// <param name="annotation">Arrow annotation specification.</param>
+    /// <returns>Resolved pixel-space source bounding rectangle.</returns>
+    public PixelRect ResolveArrowFromBounds(AnnotationSpec annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        return ResolveTargetSlot(annotation.FromTargetId, annotation.FromTargetIds, annotation.FromRect, "from", nameof(annotation));
+    }
+
+    /// <summary>
+    /// Resolves the pixel-space destination rectangle for an <c>arrow</c> <paramref name="annotation"/>.
+    /// </summary>
+    /// <param name="annotation">Arrow annotation specification.</param>
+    /// <returns>Resolved pixel-space destination bounding rectangle.</returns>
+    public PixelRect ResolveArrowToBounds(AnnotationSpec annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        return ResolveTargetSlot(annotation.ToTargetId, annotation.ToTargetIds, annotation.ToRect, "to", nameof(annotation));
+    }
+
+    /// <summary>
+    /// Resolves both source and destination pixel-space rectangles for an <c>arrow</c> <paramref name="annotation"/>.
+    /// </summary>
+    /// <param name="annotation">Arrow annotation specification.</param>
+    /// <returns>Tuple containing the resolved source and destination rectangles.</returns>
+    public (PixelRect From, PixelRect To) ResolveArrowBounds(AnnotationSpec annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+        return (ResolveArrowFromBounds(annotation), ResolveArrowToBounds(annotation));
+    }
+
+    /// <summary>
     /// Generates a standalone SVG 1.1 or 2.0 overlay referencing or embedding the PNG image.
     /// </summary>
     /// <param name="embedPng"><see langword="true"/> to embed base64 PNG bytes inside the SVG; <see langword="false"/> to link <see cref="ImagePath"/>.</param>
@@ -243,19 +301,35 @@ public sealed class AnnotatedScreenshot
             Theme = Theme,
             LayoutMode = LayoutMode == AnnotationLayoutMode.Strict ? null : ScreenshotLayoutModes.BestEffort,
             Annotations = Annotations
-                .Select(a => new SidecarAnnotation
+                .Select(a =>
                 {
-                    Type = a.Type,
-                    TargetId = a.TargetId,
-                    FromTargetId = a.FromTargetId,
-                    ToTargetId = a.ToTargetId,
-                    Label = a.Label,
-                    Placement = a.Placement?.ToString().ToLowerInvariant(),
-                    CalloutStyle = a.CalloutStyle?.ToString().ToLowerInvariant(),
-                    Step = a.Step,
-                    Spotlight = a.Spotlight ? true : null,
-                    Mode = a.Mode?.ToString(),
-                    Style = a.Style,
+                    if (a.BorderOffsetPx is { } offsetPx)
+                    {
+                        HighlightGeometry.ValidateBorderOffsetPx(offsetPx, nameof(AnnotationSpec.BorderOffsetPx));
+                    }
+
+                    return new SidecarAnnotation
+                    {
+                        Type = a.Type,
+                        TargetId = a.TargetId,
+                        TargetIds = a.TargetIds?.ToArray(),
+                        Rect = a.Rect,
+                        FromTargetId = a.FromTargetId,
+                        FromTargetIds = a.FromTargetIds?.ToArray(),
+                        FromRect = a.FromRect,
+                        ToTargetId = a.ToTargetId,
+                        ToTargetIds = a.ToTargetIds?.ToArray(),
+                        ToRect = a.ToRect,
+                        Label = a.Label,
+                        Placement = a.Placement?.ToString().ToLowerInvariant(),
+                        CalloutStyle = a.CalloutStyle?.ToString().ToLowerInvariant(),
+                        Step = a.Step,
+                        Spotlight = a.Spotlight ? true : null,
+                        BorderPlacement = a.BorderPlacement is { } bp ? HighlightGeometry.ToWireString(bp) : null,
+                        BorderOffsetPx = a.BorderOffsetPx,
+                        Mode = a.Mode?.ToString(),
+                        Style = a.Style,
+                    };
                 })
                 .ToArray(),
         };
@@ -343,6 +417,70 @@ public sealed class AnnotatedScreenshot
         {
             await SidecarJson.WriteAsync(sidecarPath, ToSidecar(Path.GetFileName(fullPath)), cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private PixelRect ResolveTargetSlot(string? targetId, IReadOnlyList<string>? targetIds, ScreenshotRect? rect, string slotName, string paramName)
+    {
+        var count = (targetId is not null ? 1 : 0) + (targetIds is not null ? 1 : 0) + (rect is not null ? 1 : 0);
+        if (count != 1)
+        {
+            throw new ArgumentException(
+                $"Annotation {slotName} must specify exactly one of single target id, multi-target union ids, or explicit pixel rect.",
+                paramName
+            );
+        }
+
+        if (targetId is not null)
+        {
+            var b = GetBounds(targetId);
+            return new PixelRect(b.X, b.Y, b.Width, b.Height);
+        }
+
+        if (targetIds is not null)
+        {
+            if (targetIds.Count == 0)
+            {
+                throw new ArgumentException($"Annotation {slotName} union requires at least one target id.", paramName);
+            }
+
+            var minX = long.MaxValue;
+            var minY = long.MaxValue;
+            var maxRight = long.MinValue;
+            var maxBottom = long.MinValue;
+            for (var i = 0; i < targetIds.Count; i++)
+            {
+                var b = GetBounds(targetIds[i]);
+                var left = (long)b.X;
+                var top = (long)b.Y;
+                var right = left + b.Width;
+                var bottom = top + b.Height;
+                if (left < minX)
+                {
+                    minX = left;
+                }
+
+                if (top < minY)
+                {
+                    minY = top;
+                }
+
+                if (right > maxRight)
+                {
+                    maxRight = right;
+                }
+
+                if (bottom > maxBottom)
+                {
+                    maxBottom = bottom;
+                }
+            }
+
+            return new PixelRect(minX, minY, maxRight - minX, maxBottom - minY);
+        }
+
+        var pixelRect = rect!.Value;
+        pixelRect.ValidateWithin(Screenshot.PixelWidth, Screenshot.PixelHeight, paramName);
+        return new PixelRect(pixelRect.X, pixelRect.Y, pixelRect.Width, pixelRect.Height);
     }
 
     private static void EnsureDirectory(string fullPath)

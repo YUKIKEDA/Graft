@@ -522,6 +522,189 @@ public sealed class ScreenshotCropAndCanvasPaddingDocsTests : IDisposable
     }
 
     /// <summary>
+    /// WithCropToAnnotations encloses multi-target unions, explicit pixel rects, arrow fromRect/toRect,
+    /// and Outside or offset Center highlight stroke footprints using resolved stroke widths.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 240x180 real RGBA PNG with bounds a, b, outsideHl, and offsetCenterHl
+    ///
+    /// Steps:
+    /// - Auto-crop a Highlight on AnnotationTarget.Union("a", "b") combined with an explicit Callout rect and arrow fromRect/toRect
+    /// - Auto-crop a Highlight with BorderPlacement.Outside and explicit Style.StrokeWidth = 2 and BorderOffsetPx = 4
+    /// - Auto-crop a Highlight with BorderPlacement.Center, BorderOffsetPx = 5, and theme StrokeWidth = 3
+    /// - Auto-crop a Highlight with BorderPlacement.Center and BorderOffsetPx = 0 to confirm target bounds stay unexpanded
+    /// - Auto-crop a Highlight on a multi-target union with BorderPlacement.Outside
+    ///
+    /// Expected:
+    /// - Each crop rectangle matches the exact expected enclosing rectangle including outer stroke footprints
+    /// - Explicit pixel rects inside the resulting AnnotatedScreenshot and sidecar are shifted into the cropped space
+    /// </remarks>
+    [Fact]
+    public void Builder_WithCropToAnnotations_IncludesMultiTargetsExplicitRectsAndHighlightFootprints()
+    {
+        var shot = CreateRealScreenshot(
+            240,
+            180,
+            [
+                ("a", "a", 20, 30, 20, 10),
+                ("b", "b", 80, 70, 30, 20),
+                ("outsideHl", "outsideHl", 50, 40, 40, 30),
+                ("offsetCenterHl", "offsetCenterHl", 50, 40, 40, 30),
+                ("centerZeroHl", "centerZeroHl", 50, 40, 40, 30),
+            ]
+        );
+
+        // 1. Union + explicit Callout rect + arrow fromRect/toRect
+        var mixed = shot.Annotate()
+            .WithCropToAnnotations(paddingPx: 5)
+            .Highlight(AnnotationTarget.Union("a", "b"))
+            .Callout(AnnotationTarget.FromRect(new ScreenshotRect(120, 20, 30, 15)), "Note")
+            .Arrow(AnnotationTarget.FromRect(new ScreenshotRect(15, 100, 10, 10)), AnnotationTarget.FromRect(new ScreenshotRect(140, 120, 20, 10)))
+            .Build();
+
+        // Raw bounds: x in [15, 160], y in [20, 130]; +5 padding => (10, 15, 155, 120).
+        Assert.Equal(new ScreenshotRect(10, 15, 155, 120), mixed.Crop);
+        Assert.Equal(new ScreenshotRect(110, 5, 30, 15), mixed.Annotations[1].Rect);
+        Assert.Equal(new ScreenshotRect(5, 85, 10, 10), mixed.Annotations[2].FromRect);
+        Assert.Equal(new ScreenshotRect(130, 105, 20, 10), mixed.Annotations[2].ToRect);
+
+        // 2. Outside highlight: offset 4 + strokeWidth 2 = 6 expansion on all sides.
+        var outside = shot.Annotate()
+            .WithCropToAnnotations(paddingPx: 2)
+            .Highlight(
+                "outsideHl",
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 4),
+                new AnnotationStyle { StrokeWidth = 2 }
+            )
+            .Build();
+
+        // Footprint: (44, 34, 52, 42); +2 => (42, 32, 56, 46).
+        Assert.Equal(new ScreenshotRect(42, 32, 56, 46), outside.Crop);
+        Assert.Equal((8, 8), (outside.GetBounds("outsideHl").X, outside.GetBounds("outsideHl").Y));
+
+        // 3. Offset Center highlight: offset 5 + halfStroke 1.5 = 6.5 -> floor/ceil (43, 33, 54, 44).
+        var offsetCenter = shot.Annotate(theme: new AnnotationTheme { StrokeWidth = 3 })
+            .WithCropToAnnotations(paddingPx: 0)
+            .Highlight("offsetCenterHl", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Center, BorderOffsetPx: 5))
+            .Build();
+
+        Assert.Equal(new ScreenshotRect(43, 33, 54, 44), offsetCenter.Crop);
+
+        // 4. Center with offset 0 keeps exact target bounds (no stroke expansion).
+        var centerZero = shot.Annotate(theme: new AnnotationTheme { StrokeWidth = 6 })
+            .WithCropToAnnotations(paddingPx: 4)
+            .Highlight("centerZeroHl", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Center, BorderOffsetPx: 0))
+            .Build();
+
+        Assert.Equal(new ScreenshotRect(46, 36, 48, 38), centerZero.Crop);
+
+        // 5. Multi-target union with Outside highlight expands around the union box.
+        var unionOutside = shot.Annotate(
+                theme: new AnnotationTheme
+                {
+                    HighlightBorderPlacement = HighlightBorderPlacement.Outside,
+                    HighlightBorderOffsetPx = 3,
+                    StrokeWidth = 2,
+                }
+            )
+            .WithCropToAnnotations(paddingPx: 0)
+            .Highlight(AnnotationTarget.Union("a", "b"))
+            .Build();
+
+        // Union (20, 30, 90, 60); expand by 3 + 2 = 5 => (15, 25, 100, 70).
+        Assert.Equal(new ScreenshotRect(15, 25, 100, 70), unionOutside.Crop);
+    }
+
+    /// <summary>
+    /// Explicit pixel rect annotations shift by (-cropX + padLeft, -cropY + padTop) across highlight, callout,
+    /// badge, redact, and arrow sides, remain idempotent across repeated Build calls, and fail fast when outside crop.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 120x80 real RGBA PNG with bounds inside and outside the crop rectangle
+    ///
+    /// Steps:
+    /// - Configure WithCrop(20, 10, 60, 40) and WithCanvasPadding(top=15, right=25, bottom=5, left=10, "#FFFFFF")
+    /// - Add explicit-rect highlight, callout, badge, redact, and arrow (fromRect/toRect) annotations with BestEffort layout for the compact 95x60 canvas
+    /// - Call Build() twice and inspect Annotations, SVG coordinates, and round-tripped sidecar JSON
+    /// - Test Build() with an explicit rect outside the crop and a multi-target union having one member outside the crop
+    ///
+    /// Expected:
+    /// - Every explicit pixel rect shifts by (-10, +5) consistently in Annotations, SVG, and sidecar JSON
+    /// - Partial explicit rect clamps to the cropped interior before adding canvas padding
+    /// - Calling Build() twice yields identical shifted coordinates (no double shifting)
+    /// - Zero-intersection explicit rect or union member throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public void Builder_ExplicitRectAnnotations_ShiftWithCropAndCanvasPaddingAndFailOutsideCrop()
+    {
+        var shot = CreateRealScreenshot(120, 80, [("inside", "inside", 30, 20, 20, 10), ("outside", "outside", 95, 60, 15, 10)]);
+
+        var builder = shot.Annotate()
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
+            .WithCrop(new ScreenshotRect(20, 10, 60, 40))
+            .WithCanvasPadding(new CanvasPadding(top: 15, right: 25, bottom: 5, left: 10), "#FFFFFF")
+            .Highlight(AnnotationTarget.FromRect(new ScreenshotRect(30, 20, 25, 15)))
+            .Callout(AnnotationTarget.FromRect(new ScreenshotRect(40, 25, 20, 10)), "Tip")
+            .Badge(AnnotationTarget.FromRect(new ScreenshotRect(10, 15, 20, 10)), "1-a")
+            .Redact(AnnotationTarget.FromRect(new ScreenshotRect(50, 30, 15, 12)))
+            .Arrow(AnnotationTarget.FromRect(new ScreenshotRect(25, 15, 10, 10)), AnnotationTarget.FromRect(new ScreenshotRect(60, 35, 12, 10)));
+
+        var first = builder.Build();
+        var second = builder.Build();
+
+        // Shift = (-20 + 10, -10 + 15) = (-10, +5).
+        Assert.Equal(new ScreenshotRect(20, 25, 25, 15), first.Annotations[0].Rect);
+        Assert.Equal(new ScreenshotRect(30, 30, 20, 10), first.Annotations[1].Rect);
+
+        // Partial badge rect (10, 15, 20, 10) clamps to crop x=20 => (10, 20, 10, 10).
+        Assert.Equal(new ScreenshotRect(10, 20, 10, 10), first.Annotations[2].Rect);
+        Assert.Equal(new ScreenshotRect(40, 35, 15, 12), first.Annotations[3].Rect);
+        Assert.Equal(new ScreenshotRect(15, 20, 10, 10), first.Annotations[4].FromRect);
+        Assert.Equal(new ScreenshotRect(50, 40, 12, 10), first.Annotations[4].ToRect);
+
+        // Repeated Build() must be idempotent.
+        Assert.Equal(first.Annotations[0].Rect, second.Annotations[0].Rect);
+        Assert.Equal(first.Annotations[4].FromRect, second.Annotations[4].FromRect);
+        Assert.Equal(first.Annotations[4].ToRect, second.Annotations[4].ToRect);
+
+        // Verify SVG highlight and redact rects use shifted coordinates.
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var doc = XDocument.Parse(first.ToSvg(embedPng: false, SvgVersion.Svg20));
+        var hl = doc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "highlight");
+        Assert.Equal(
+            ("20", "25", "25", "15"),
+            (hl.Attribute("x")?.Value, hl.Attribute("y")?.Value, hl.Attribute("width")?.Value, hl.Attribute("height")?.Value)
+        );
+        var redact = doc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "redact");
+        Assert.Equal(
+            ("40", "35", "15", "12"),
+            (redact.Attribute("x")?.Value, redact.Attribute("y")?.Value, redact.Attribute("width")?.Value, redact.Attribute("height")?.Value)
+        );
+
+        // Verify sidecar JSON emits shifted explicit rects.
+        var roundTripped = SidecarJson.Deserialize(first.ToSidecarJson());
+        Assert.Equal(new ScreenshotRect(20, 25, 25, 15), roundTripped.Annotations[0].Rect);
+        Assert.Equal(new ScreenshotRect(15, 20, 10, 10), roundTripped.Annotations[4].FromRect);
+        Assert.Equal(new ScreenshotRect(50, 40, 12, 10), roundTripped.Annotations[4].ToRect);
+
+        // Zero-intersection explicit rects and union members fail fast.
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate().WithCrop(20, 10, 60, 40).Highlight(AnnotationTarget.FromRect(new ScreenshotRect(90, 55, 10, 10))).Build()
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate()
+                .WithCrop(20, 10, 60, 40)
+                .Arrow(AnnotationTarget.FromRect(new ScreenshotRect(30, 20, 10, 10)), AnnotationTarget.FromRect(new ScreenshotRect(90, 55, 10, 10)))
+                .Build()
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate().WithCrop(20, 10, 60, 40).Highlight(AnnotationTarget.Union("inside", "outside")).Build()
+        );
+    }
+
+    /// <summary>
     /// AnnotatedScreenshotBuilder preserves LayoutMode and transforms both leaf Screenshot.Obstacles and explicit AvoidObstacles across crop and canvas padding.
     /// </summary>
     /// <remarks>

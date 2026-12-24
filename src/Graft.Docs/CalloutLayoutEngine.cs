@@ -175,11 +175,9 @@ public static class CalloutLayoutEngine
                 continue;
             }
 
-            var targetBounds = document.GetBounds(annotation.TargetId!);
-            var targetRect = new PixelRect(targetBounds.X, targetBounds.Y, targetBounds.Width, targetBounds.Height);
-            var anchorBase = obstacles.AnchorBasesByTargetId.TryGetValue(annotation.TargetId!, out var highlightedBase)
-                ? highlightedBase
-                : targetRect;
+            var targetRect = document.ResolveBounds(annotation);
+            var anchorBase = obstacles.AnchorBasesByTargetRect.TryGetValue(targetRect, out var highlightedBase) ? highlightedBase : targetRect;
+            var targetIdLabel = annotation.TargetId ?? SvgRenderer.FormatTargetAttribute(annotation);
 
             var badgeLabel = AnnotationStyleResolver.ResolveBadgeText(annotation);
             var badgeStyle = AnnotationStyleResolver.ResolveBadge(theme, annotation.Style);
@@ -196,7 +194,7 @@ public static class CalloutLayoutEngine
             var badgeRingHalfStroke = badgeStyle.StrokeWidth / 2.0;
             var (resolvedBadge, outerFootprint) = PlaceBadgeCore(
                 i,
-                annotation.TargetId,
+                targetIdLabel,
                 badgeLabel,
                 anchorBase,
                 badgeMetrics,
@@ -219,11 +217,9 @@ public static class CalloutLayoutEngine
                 continue;
             }
 
-            var targetBounds = document.GetBounds(annotation.TargetId!);
-            var targetRect = new PixelRect(targetBounds.X, targetBounds.Y, targetBounds.Width, targetBounds.Height);
-            var anchorBase = obstacles.AnchorBasesByTargetId.TryGetValue(annotation.TargetId!, out var highlightedBase)
-                ? highlightedBase
-                : targetRect;
+            var targetRect = document.ResolveBounds(annotation);
+            var anchorBase = obstacles.AnchorBasesByTargetRect.TryGetValue(targetRect, out var highlightedBase) ? highlightedBase : targetRect;
+            var targetIdLabel = annotation.TargetId ?? SvgRenderer.FormatTargetAttribute(annotation);
 
             var sanitizedLabel = SvgRenderer.SanitizeXmlText(annotation.Label ?? string.Empty);
             var calloutStyle = AnnotationStyleResolver.ResolveCallout(theme, annotation);
@@ -243,7 +239,7 @@ public static class CalloutLayoutEngine
 
             var (resolvedCallout, outerFootprint) = PlaceCalloutCore(
                 i,
-                annotation.TargetId,
+                targetIdLabel,
                 sanitizedLabel,
                 anchorBase,
                 bubbleW,
@@ -400,11 +396,16 @@ public static class CalloutLayoutEngine
         return PlaceCalloutCore(target, estimated, gap, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
     }
 
-    internal static PixelRect ComputeHighlightOuterFootprint(PixelRect target, double strokeWidth)
-    {
-        var half = strokeWidth / 2.0;
-        return new PixelRect(target.X - half, target.Y - half, target.Width + strokeWidth, target.Height + strokeWidth);
-    }
+    internal static PixelRect ComputeHighlightOuterFootprint(PixelRect target, double strokeWidth) =>
+        ComputeHighlightOuterFootprint(target, strokeWidth, cornerRadius: 0.0, HighlightBorderPlacement.Center, borderOffsetPx: 0.0);
+
+    internal static PixelRect ComputeHighlightOuterFootprint(
+        PixelRect target,
+        double strokeWidth,
+        double cornerRadius,
+        HighlightBorderPlacement placement,
+        double borderOffsetPx
+    ) => HighlightGeometry.Compute(target, strokeWidth, cornerRadius, placement, borderOffsetPx).OuterFootprint;
 
     internal static bool IntersectsSegmentCorridor(PixelRect rect, double x1, double y1, double x2, double y2, double halfWidth)
     {
@@ -521,34 +522,55 @@ public static class CalloutLayoutEngine
 
         foreach (var annotation in document.Annotations)
         {
-            if (string.Equals(annotation.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && annotation.TargetId is not null)
+            if (string.Equals(annotation.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal))
             {
-                var b = document.GetBounds(annotation.TargetId);
-                var rect = new PixelRect(b.X, b.Y, b.Width, b.Height);
+                var rect = document.ResolveBounds(annotation);
                 var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
-                var outer = ComputeHighlightOuterFootprint(rect, hlStyle.StrokeWidth);
-                if (seenTarget.Add(outer))
+                var placement = annotation.BorderPlacement ?? theme.HighlightBorderPlacement ?? HighlightBorderPlacement.Center;
+                var offsetPx = annotation.BorderOffsetPx ?? theme.HighlightBorderOffsetPx ?? 0.0;
+                var geometry = HighlightGeometry.Compute(rect, hlStyle.StrokeWidth, hlStyle.CornerRadius, placement, offsetPx);
+                if (geometry.DrawMode == HighlightDrawMode.Skip)
+                {
+                    continue;
+                }
+
+                if (rect.Width > 0 && rect.Height > 0 && seenTarget.Add(rect))
+                {
+                    context.TargetAndHighlightObstacles.Add(rect);
+                }
+
+                var outer = geometry.OuterFootprint;
+                if (outer.Width > 0 && outer.Height > 0 && seenTarget.Add(outer))
                 {
                     context.TargetAndHighlightObstacles.Add(outer);
                 }
 
-                if (context.AnchorBasesByTargetId.TryGetValue(annotation.TargetId, out var existing))
+                if (context.AnchorBasesByTargetRect.TryGetValue(rect, out var existing))
                 {
-                    context.AnchorBasesByTargetId[annotation.TargetId] = UnionRect(existing, outer);
+                    context.AnchorBasesByTargetRect[rect] = UnionRect(existing, outer);
                 }
                 else
                 {
-                    context.AnchorBasesByTargetId[annotation.TargetId] = outer;
+                    context.AnchorBasesByTargetRect[rect] = outer;
                 }
             }
             else if (string.Equals(annotation.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
             {
-                var from = document.GetBounds(annotation.FromTargetId!);
-                var to = document.GetBounds(annotation.ToTargetId!);
-                var x1 = from.X + (from.Width / 2.0);
-                var y1 = from.Y + (from.Height / 2.0);
-                var x2 = to.X + (to.Width / 2.0);
-                var y2 = to.Y + (to.Height / 2.0);
+                var (from, to) = document.ResolveArrowBounds(annotation);
+                if (from.Width > 0 && from.Height > 0 && seenTarget.Add(from))
+                {
+                    context.TargetAndHighlightObstacles.Add(from);
+                }
+
+                if (to.Width > 0 && to.Height > 0 && seenTarget.Add(to))
+                {
+                    context.TargetAndHighlightObstacles.Add(to);
+                }
+
+                var x1 = from.CenterX;
+                var y1 = from.CenterY;
+                var x2 = to.CenterX;
+                var y2 = to.CenterY;
                 var arrowStyle = AnnotationStyleResolver.ResolveArrow(theme, annotation.Style);
                 context.ArrowCorridors.Add(new ArrowCorridor(x1, y1, x2, y2, (arrowStyle.StrokeWidth / 2.0) + 2.0));
 
@@ -564,6 +586,14 @@ public static class CalloutLayoutEngine
                     {
                         context.TargetAndHighlightObstacles.Add(labelRect);
                     }
+                }
+            }
+            else if (annotation.TargetIds is not null || annotation.Rect is not null)
+            {
+                var rect = document.ResolveBounds(annotation);
+                if (rect.Width > 0 && rect.Height > 0 && seenTarget.Add(rect))
+                {
+                    context.TargetAndHighlightObstacles.Add(rect);
                 }
             }
         }
@@ -1779,6 +1809,6 @@ public static class CalloutLayoutEngine
 
         public List<ArrowCorridor> ArrowCorridors { get; } = [];
 
-        public Dictionary<string, PixelRect> AnchorBasesByTargetId { get; } = new(StringComparer.Ordinal);
+        public Dictionary<PixelRect, PixelRect> AnchorBasesByTargetRect { get; } = [];
     }
 }

@@ -27,6 +27,46 @@ public sealed record ScreenshotAnnotationSpec(
 )
 {
     /// <summary>
+    /// Gets the multi-element union selectors for non-arrow annotations.
+    /// </summary>
+    public IReadOnlyList<Selector>? Targets { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space rectangle for non-arrow annotations.
+    /// </summary>
+    public ScreenshotRect? Rect { get; init; }
+
+    /// <summary>
+    /// Gets the multi-element union source selectors for <c>arrow</c>.
+    /// </summary>
+    public IReadOnlyList<Selector>? FromTargets { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space source rectangle for <c>arrow</c>.
+    /// </summary>
+    public ScreenshotRect? FromRect { get; init; }
+
+    /// <summary>
+    /// Gets the multi-element union destination selectors for <c>arrow</c>.
+    /// </summary>
+    public IReadOnlyList<Selector>? ToTargets { get; init; }
+
+    /// <summary>
+    /// Gets the explicit pixel-space destination rectangle for <c>arrow</c>.
+    /// </summary>
+    public ScreenshotRect? ToRect { get; init; }
+
+    /// <summary>
+    /// Gets the optional border placement override for <c>highlight</c> (<c>center</c>, <c>inside</c>, or <c>outside</c>).
+    /// </summary>
+    public string? BorderPlacement { get; init; }
+
+    /// <summary>
+    /// Gets the optional non-negative border offset in pixels for <c>highlight</c>.
+    /// </summary>
+    public double? BorderOffsetPx { get; init; }
+
+    /// <summary>
     /// Gets the optional callout shape style (<c>leader</c>, <c>speech</c>, <c>tag</c>, or <c>plain</c>) for <c>callout</c>.
     /// </summary>
     public string? CalloutStyle { get; init; }

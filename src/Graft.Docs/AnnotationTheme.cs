@@ -79,6 +79,20 @@ public sealed class AnnotationTheme
     public string? RedactColor { get; init; } = "#0F172A";
 
     /// <summary>
+    /// Gets the default highlight border placement (<see langword="null"/> resolves to <see cref="Graft.Docs.HighlightBorderPlacement.Center"/>).
+    /// </summary>
+    [JsonPropertyName("highlightBorderPlacement")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HighlightBorderPlacement? HighlightBorderPlacement { get; init; }
+
+    /// <summary>
+    /// Gets the default highlight border offset in pixels (<see langword="null"/> resolves to <c>0.0</c>).
+    /// </summary>
+    [JsonPropertyName("highlightBorderOffsetPx")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? HighlightBorderOffsetPx { get; init; }
+
+    /// <summary>
     /// Gets the optional default highlight interior fill color (defaults to no fill when <see langword="null"/>).
     /// </summary>
     [JsonPropertyName("highlightFillColor")]

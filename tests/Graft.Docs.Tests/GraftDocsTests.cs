@@ -868,6 +868,399 @@ public sealed class GraftDocsTests
     }
 
     /// <summary>
+    /// HighlightGeometry.Compute calculates exact draw rectangles, corner radii, draw modes, and outer footprints
+    /// for Center, Outside, and Inside placements across normal, thin, and collapsed targets.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Target rectangle (50, 50, 100, 40) with strokeWidth=4 and cornerRadius=6 (and cornerRadius=0)
+    /// - Thin target (10, 10, 10, 10) with strokeWidth=4 and offsets 4 (fill) and 5 (skip)
+    ///
+    /// Steps:
+    /// - Call HighlightGeometry.Compute for Center, Outside, and Inside with zero and positive offsets
+    /// - Call HighlightGeometry.Compute with invalid strokeWidth, cornerRadius, placement, and offset values
+    ///
+    /// Expected:
+    /// - Center at offset 0 preserves target rect and cornerRadius and expands outer footprint by sw/2
+    /// - Outside places inner stroke edge at distance offsetPx outside target and keeps radius 0 when input cornerRadius is 0
+    /// - Inside keeps outer footprint equal to target, strokes when interior exceeds sw, fills when interior <= sw, and skips when interior <= 0
+    /// - Invalid arguments throw ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public void HighlightGeometry_Compute_MatchesBorderPlacementFormulasAndValidatesInputs()
+    {
+        var target = new PixelRect(50, 50, 100, 40);
+
+        var centerZero = HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Center, offsetPx: 0);
+        Assert.Equal(HighlightDrawMode.Stroke, centerZero.DrawMode);
+        Assert.Equal(target, centerZero.DrawRect);
+        Assert.Equal(6, centerZero.CornerRadius);
+        Assert.Equal(new PixelRect(48, 48, 104, 44), centerZero.OuterFootprint);
+
+        var centerOffset = HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Center, offsetPx: 3);
+        Assert.Equal(HighlightDrawMode.Stroke, centerOffset.DrawMode);
+        Assert.Equal(new PixelRect(47, 47, 106, 46), centerOffset.DrawRect);
+        Assert.Equal(9, centerOffset.CornerRadius);
+        Assert.Equal(new PixelRect(45, 45, 110, 50), centerOffset.OuterFootprint);
+
+        var centerSharp = HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 0, HighlightBorderPlacement.Center, offsetPx: 3);
+        Assert.Equal(0, centerSharp.CornerRadius);
+
+        var outside = HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Outside, offsetPx: 2);
+        Assert.Equal(HighlightDrawMode.Stroke, outside.DrawMode);
+        Assert.Equal(new PixelRect(46, 46, 108, 48), outside.DrawRect);
+        Assert.Equal(10, outside.CornerRadius);
+        Assert.Equal(new PixelRect(44, 44, 112, 52), outside.OuterFootprint);
+
+        var outsideSharp = HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 0, HighlightBorderPlacement.Outside, offsetPx: 2);
+        Assert.Equal(0, outsideSharp.CornerRadius);
+
+        var insideNormal = HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Inside, offsetPx: 3);
+        Assert.Equal(HighlightDrawMode.Stroke, insideNormal.DrawMode);
+        Assert.Equal(new PixelRect(55, 55, 90, 30), insideNormal.DrawRect);
+        Assert.Equal(1, insideNormal.CornerRadius);
+        Assert.Equal(target, insideNormal.OuterFootprint);
+
+        var smallTarget = new PixelRect(10, 10, 10, 10);
+        var insideFill = HighlightGeometry.Compute(smallTarget, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Inside, offsetPx: 4);
+        Assert.Equal(HighlightDrawMode.Fill, insideFill.DrawMode);
+        Assert.Equal(new PixelRect(14, 14, 2, 2), insideFill.DrawRect);
+        Assert.Equal(2, insideFill.CornerRadius);
+        Assert.Equal(smallTarget, insideFill.OuterFootprint);
+
+        var insideSkip = HighlightGeometry.Compute(smallTarget, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Inside, offsetPx: 5);
+        Assert.Equal(HighlightDrawMode.Skip, insideSkip.DrawMode);
+        Assert.Equal(smallTarget, insideSkip.OuterFootprint);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            HighlightGeometry.Compute(target, strokeWidth: 0, cornerRadius: 6, HighlightBorderPlacement.Center, offsetPx: 0)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: -1, HighlightBorderPlacement.Center, offsetPx: 0)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, (HighlightBorderPlacement)99, offsetPx: 0)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Outside, offsetPx: -0.5)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            HighlightGeometry.Compute(target, strokeWidth: 4, cornerRadius: 6, HighlightBorderPlacement.Outside, offsetPx: double.NaN)
+        );
+    }
+
+    /// <summary>
+    /// ToSvg applies theme defaults and per-annotation HighlightOptions overrides for Center, Outside, and Inside placements
+    /// while preserving spotlight cutouts on the target box and byte-compatible default rendering.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Sample screenshot with save (600, 500, 140, 44) and token (120, 200, 400, 36) bounds
+    /// - Theme with StrokeWidth=4, CornerRadius=6, HighlightBorderPlacement=Outside, HighlightBorderOffsetPx=2
+    ///
+    /// Steps:
+    /// - Render SVG with default theme Center highlight (offset 0) and verify exact target rect attributes
+    /// - Render SVG with Outside theme default, per-annotation Inside override, and thin Inside fill fallback
+    /// - Verify invalid theme and per-annotation border options throw ArgumentOutOfRangeException
+    ///
+    /// Expected:
+    /// - Default Center highlight emits exact target coordinates (600, 500, 140, 44, rx=6)
+    /// - Outside highlight expands rect by d + sw/2 while spotlight mask cutout stays at (600, 500, 140, 44)
+    /// - Thin Inside highlight emits a filled rect with stroke="none" and collapsed Inside skips emitting a rect
+    /// - Invalid theme or HighlightOptions values throw ArgumentOutOfRangeException
+    /// </remarks>
+    [Fact]
+    public void ToSvg_HighlightBorderPlacement_RendersCenterOutsideInsideAndSpotlightCutout()
+    {
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var shot = CreateSampleScreenshot();
+
+        var defaultSvg = shot.Annotate().Highlight("save").ToSvg();
+        var defaultHighlight = XDocument
+            .Parse(defaultSvg)
+            .Descendants(svgNs + "rect")
+            .Single(e => e.Attribute("data-graft-annotation")?.Value == "highlight");
+        Assert.Equal("600", defaultHighlight.Attribute("x")?.Value);
+        Assert.Equal("500", defaultHighlight.Attribute("y")?.Value);
+        Assert.Equal("140", defaultHighlight.Attribute("width")?.Value);
+        Assert.Equal("44", defaultHighlight.Attribute("height")?.Value);
+        Assert.Equal("6", defaultHighlight.Attribute("rx")?.Value);
+        Assert.Equal("none", defaultHighlight.Attribute("fill")?.Value);
+
+        var theme = new AnnotationTheme
+        {
+            StrokeWidth = 4,
+            CornerRadius = 6,
+            HighlightBorderPlacement = HighlightBorderPlacement.Outside,
+            HighlightBorderOffsetPx = 2,
+        };
+        var svg = shot.Annotate(theme)
+            .Highlight("save", spotlight: true)
+            .Highlight("token", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 1))
+            .Highlight(
+                AnnotationTarget.FromRect(new ScreenshotRect(10, 10, 8, 8)),
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 2)
+            )
+            .Highlight(
+                AnnotationTarget.FromRect(new ScreenshotRect(30, 10, 8, 8)),
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 4)
+            )
+            .ToSvg();
+
+        var doc = XDocument.Parse(svg);
+        var maskCutout = doc.Descendants(svgNs + "mask").Single().Elements(svgNs + "rect").Last();
+        Assert.Equal("600", maskCutout.Attribute("x")?.Value);
+        Assert.Equal("500", maskCutout.Attribute("y")?.Value);
+        Assert.Equal("140", maskCutout.Attribute("width")?.Value);
+        Assert.Equal("44", maskCutout.Attribute("height")?.Value);
+
+        var highlights = doc.Descendants(svgNs + "rect").Where(e => e.Attribute("data-graft-annotation")?.Value == "highlight").ToArray();
+
+        // 4th highlight has availW == 0 so it is skipped.
+        Assert.Equal(3, highlights.Length);
+
+        // Outside: delta = 2 + 2 = 4 => (596, 496, 148, 52), rx=10.
+        Assert.Equal("save", highlights[0].Attribute("data-graft-target")?.Value);
+        Assert.Equal("596", highlights[0].Attribute("x")?.Value);
+        Assert.Equal("496", highlights[0].Attribute("y")?.Value);
+        Assert.Equal("148", highlights[0].Attribute("width")?.Value);
+        Assert.Equal("52", highlights[0].Attribute("height")?.Value);
+        Assert.Equal("10", highlights[0].Attribute("rx")?.Value);
+
+        // Inside override on token (120, 200, 400, 36), d=1, sw=4 => (123, 203, 394, 30), rx=3.
+        Assert.Equal("token", highlights[1].Attribute("data-graft-target")?.Value);
+        Assert.Equal("123", highlights[1].Attribute("x")?.Value);
+        Assert.Equal("203", highlights[1].Attribute("y")?.Value);
+        Assert.Equal("394", highlights[1].Attribute("width")?.Value);
+        Assert.Equal("30", highlights[1].Attribute("height")?.Value);
+        Assert.Equal("3", highlights[1].Attribute("rx")?.Value);
+
+        // Thin Inside on (10, 10, 8, 8), d=2, sw=4 => availW=4 <= sw => fill (12, 12, 4, 4), rx=4, stroke="none".
+        Assert.Equal("10,10,8,8", highlights[2].Attribute("data-graft-target")?.Value);
+        Assert.Equal("12", highlights[2].Attribute("x")?.Value);
+        Assert.Equal("12", highlights[2].Attribute("y")?.Value);
+        Assert.Equal("4", highlights[2].Attribute("width")?.Value);
+        Assert.Equal("4", highlights[2].Attribute("height")?.Value);
+        Assert.Equal("none", highlights[2].Attribute("stroke")?.Value);
+        Assert.Equal(theme.AccentColor, highlights[2].Attribute("fill")?.Value);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate(new AnnotationTheme { HighlightBorderOffsetPx = -1 }).Highlight("save").ToSvg()
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate(new AnnotationTheme { HighlightBorderOffsetPx = double.PositiveInfinity }).Highlight("save").ToSvg()
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate(new AnnotationTheme { HighlightBorderPlacement = (HighlightBorderPlacement)77 }).Highlight("save").ToSvg()
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() => shot.Annotate().Highlight("save", new HighlightOptions(BorderOffsetPx: -2)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            shot.Annotate().Highlight("save", new HighlightOptions(BorderPlacement: (HighlightBorderPlacement)77))
+        );
+    }
+
+    /// <summary>
+    /// AnnotatedScreenshot and AnnotatedScreenshotBuilder support single, multi-element union, and explicit pixel rect targets
+    /// across all five annotation types without adding synthetic union rows to Bounds.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Sample screenshot with save (600, 500, 140, 44) and token (120, 200, 400, 36) bounds on an 800x600 image
+    /// - CurrentCulture temporarily set to de-DE to verify invariant data-graft-target formatting
+    ///
+    /// Steps:
+    /// - Build annotations using AnnotationTarget.Union and AnnotationTarget.FromRect for highlight, callout, badge, redact, and arrow
+    /// - Call ResolveBounds / ResolveArrowBounds and render SVG
+    /// - Exercise invalid targets (missing union member, out-of-bounds rect, overflowing rect, default AnnotationTarget, dual target slots)
+    ///
+    /// Expected:
+    /// - Union of token and save resolves to (120, 200, 620, 344) while Bounds keeps only the 2 original element entries
+    /// - SVG data-graft-target emits "token,save" for union and "10,20,80,30" for explicit rect
+    /// - Invalid or missing targets fail fast with InvalidOperationException, KeyNotFoundException, ArgumentOutOfRangeException, or ArgumentException
+    /// </remarks>
+    [Fact]
+    public void UnifiedTargeting_UnionAndPixelRects_ResolveEmitSvgAndFailFastOnInvalidInputs()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            var shot = CreateSampleScreenshot();
+            var rect = new ScreenshotRect(10, 20, 80, 30);
+
+            var annotated = shot.Annotate()
+                .Highlight(AnnotationTarget.Union("token", "save"), new HighlightOptions(Spotlight: true))
+                .Callout(AnnotationTarget.FromRect(rect), "Region", CalloutPlacement.Bottom)
+                .NumberedStep(AnnotationTarget.Union(["token", "save"]), 3)
+                .Redact(AnnotationTarget.FromRect(new ScreenshotRect(20, 60, 50, 25)), RedactionMode.Blur)
+                .Arrow(AnnotationTarget.Union("token", "save"), AnnotationTarget.FromRect(rect), "Flow")
+                .Build();
+
+            // No synthetic union rows added to Bounds.
+            Assert.Equal(2, annotated.Bounds.Count);
+
+            var expectedUnion = new PixelRect(120, 200, 620, 344);
+            Assert.Equal(expectedUnion, annotated.ResolveBounds(annotated.Annotations[0]));
+            Assert.Equal(new PixelRect(10, 20, 80, 30), annotated.ResolveBounds(annotated.Annotations[1]));
+            Assert.Equal(expectedUnion, annotated.ResolveBounds(annotated.Annotations[2]));
+            Assert.Equal(new PixelRect(20, 60, 50, 25), annotated.ResolveBounds(annotated.Annotations[3]));
+            var (arrowFrom, arrowTo) = annotated.ResolveArrowBounds(annotated.Annotations[4]);
+            Assert.Equal(expectedUnion, arrowFrom);
+            Assert.Equal(new PixelRect(10, 20, 80, 30), arrowTo);
+            Assert.Throws<ArgumentException>(() => annotated.ResolveBounds(annotated.Annotations[4]));
+
+            XNamespace svgNs = "http://www.w3.org/2000/svg";
+            var svgDoc = XDocument.Parse(annotated.ToSvg());
+            var highlightEl = svgDoc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "highlight");
+            Assert.Equal("token,save", highlightEl.Attribute("data-graft-target")?.Value);
+            Assert.Equal("120", highlightEl.Attribute("x")?.Value);
+            Assert.Equal("200", highlightEl.Attribute("y")?.Value);
+            Assert.Equal("620", highlightEl.Attribute("width")?.Value);
+            Assert.Equal("344", highlightEl.Attribute("height")?.Value);
+
+            var calloutEl = svgDoc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "callout");
+            Assert.Equal("10,20,80,30", calloutEl.Attribute("data-graft-target")?.Value);
+
+            var badgeEl = svgDoc.Descendants(svgNs + "g").Single(e => e.Attribute("data-graft-annotation")?.Value == "badge");
+            Assert.Equal("token,save", badgeEl.Attribute("data-graft-target")?.Value);
+
+            var redactEl = svgDoc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "redact");
+            Assert.Equal("20,60,50,25", redactEl.Attribute("data-graft-target")?.Value);
+
+            // Fail-fast validations.
+            Assert.Throws<InvalidOperationException>(() => shot.Annotate().Highlight(AnnotationTarget.Union("save", "missing")));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                shot.Annotate().Highlight(AnnotationTarget.FromRect(new ScreenshotRect(750, 0, 100, 20)))
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                shot.Annotate().Redact(AnnotationTarget.FromRect(new ScreenshotRect(int.MaxValue - 2, 0, 10, 10)))
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTarget.FromRect(new ScreenshotRect(-1, 0, 10, 10)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTarget.FromRect(new ScreenshotRect(0, 0, 0, 10)));
+            Assert.Throws<ArgumentException>(() => AnnotationTarget.Union());
+            Assert.Throws<ArgumentException>(() => shot.Annotate().Highlight(default(AnnotationTarget)));
+
+            var missingMemberDoc = new AnnotatedScreenshot(
+                shot,
+                annotated.Bounds,
+                [new AnnotationSpec { Type = AnnotationSpec.HighlightType, TargetIds = ["save", "missing"] }]
+            );
+            Assert.Throws<KeyNotFoundException>(() => missingMemberDoc.ResolveBounds(missingMemberDoc.Annotations[0]));
+
+            var dualTargetDoc = new AnnotatedScreenshot(
+                shot,
+                annotated.Bounds,
+                [
+                    new AnnotationSpec
+                    {
+                        Type = AnnotationSpec.HighlightType,
+                        TargetId = "save",
+                        Rect = rect,
+                    },
+                ]
+            );
+            Assert.Throws<ArgumentException>(() => dualTargetDoc.ResolveBounds(dualTargetDoc.Annotations[0]));
+
+            var outOfBoundsSpecDoc = new AnnotatedScreenshot(
+                shot,
+                annotated.Bounds,
+                [new AnnotationSpec { Type = AnnotationSpec.HighlightType, Rect = new ScreenshotRect(0, 580, 10, 30) }]
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() => outOfBoundsSpecDoc.ResolveBounds(outOfBoundsSpecDoc.Annotations[0]));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// SidecarJson keeps v:1 default single-target JSON free of new optional fields, round-trips new border/targeting fields,
+    /// and rejects invalid highlightBorderPlacement, borderOffsetPx, and rect values on deserialization.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Default single-target annotated screenshot and an extended annotated screenshot with border placement, union targets, and pixel rects
+    /// - Malformed sidecar JSON payloads with unknown or numeric border placement, negative offset, and invalid rect dimensions
+    ///
+    /// Steps:
+    /// - Serialize default single-target sidecar JSON and verify absence of all new optional keys
+    /// - Serialize and deserialize the extended sidecar JSON
+    /// - Call SidecarJson.Deserialize on each invalid payload
+    ///
+    /// Expected:
+    /// - SidecarDocument.CurrentVersion stays 1 and default JSON omits all new optional properties
+    /// - Extended JSON emits lowercase "outside" / "inside" and round-trips every additive field
+    /// - Invalid payloads throw InvalidDataException
+    /// </remarks>
+    [Fact]
+    public void SidecarJson_AdditiveBorderAndTargetingFields_OmittedByDefaultRoundTripAndRejectInvalidValues()
+    {
+        Assert.Equal(1, SidecarDocument.CurrentVersion);
+
+        var shot = CreateSampleScreenshot();
+        var defaultJson = shot.Annotate().Highlight("save").ToSidecarJson();
+        Assert.DoesNotContain("highlightBorderPlacement", defaultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("highlightBorderOffsetPx", defaultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("borderPlacement", defaultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("borderOffsetPx", defaultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("targetIds", defaultJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"rect\"", defaultJson, StringComparison.Ordinal);
+
+        var theme = new AnnotationTheme { HighlightBorderPlacement = HighlightBorderPlacement.Outside, HighlightBorderOffsetPx = 3.5 };
+        var extendedJson = shot.Annotate(theme)
+            .Highlight(
+                AnnotationTarget.Union("token", "save"),
+                new HighlightOptions(Spotlight: true, BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 2.0)
+            )
+            .Arrow(AnnotationTarget.FromRect(new ScreenshotRect(10, 20, 40, 30)), AnnotationTarget.Union("save", "token"), "Next")
+            .ToSidecarJson();
+
+        Assert.Contains("\"highlightBorderPlacement\": \"outside\"", extendedJson, StringComparison.Ordinal);
+        Assert.Contains("\"borderPlacement\": \"inside\"", extendedJson, StringComparison.Ordinal);
+
+        var parsed = SidecarJson.Deserialize(extendedJson);
+        Assert.Equal(1, parsed.V);
+        Assert.Equal(HighlightBorderPlacement.Outside, parsed.Theme.HighlightBorderPlacement);
+        Assert.Equal(3.5, parsed.Theme.HighlightBorderOffsetPx);
+        Assert.Equal(["token", "save"], parsed.Annotations[0].TargetIds);
+        Assert.Equal("inside", parsed.Annotations[0].BorderPlacement);
+        Assert.Equal(2.0, parsed.Annotations[0].BorderOffsetPx);
+        Assert.Equal(new ScreenshotRect(10, 20, 40, 30), parsed.Annotations[1].FromRect);
+        Assert.Equal(["save", "token"], parsed.Annotations[1].ToTargetIds);
+
+        string[] invalidPayloads =
+        [
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"theme":{"highlightBorderPlacement":"outer"}}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"theme":{"highlightBorderPlacement":"Outside"}}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"theme":{"highlightBorderPlacement":1}}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"theme":{"highlightBorderOffsetPx":-1}}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"highlight","targetId":"a","borderPlacement":"outer"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"highlight","targetId":"a","borderOffsetPx":-0.5}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"highlight","rect":{"x":-1,"y":0,"width":10,"height":10}}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromRect":{"x":0,"y":0,"width":0,"height":10},"toTargetId":"a"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toRect":{"x":0,"y":0,"width":10,"height":0}}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"callout","targetId":"a","label":"x","borderPlacement":"outside"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"callout","targetId":"a","label":"x","borderOffsetPx":1.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"badge","targetId":"a","step":1,"borderPlacement":"inside"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"badge","targetId":"a","label":"1-a","borderOffsetPx":0.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toTargetId":"b","borderPlacement":"center"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toTargetId":"b","borderOffsetPx":2.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"redact","targetId":"a","borderPlacement":"outside"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"redact","targetId":"a","borderOffsetPx":1.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"highlight","targetId":"a","calloutStyle":"speech"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"badge","targetId":"a","step":1,"calloutStyle":"tag"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toTargetId":"b","calloutStyle":"plain"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"redact","targetId":"a","calloutStyle":"leader"}]}""",
+        ];
+
+        foreach (var bad in invalidPayloads)
+        {
+            Assert.Throws<InvalidDataException>(() => SidecarJson.Deserialize(bad));
+        }
+    }
+
+    /// <summary>
     /// ComputeLayout places badges and callouts strictly without colliding with leaf obstacles, explicit Avoid rects, highlights, redacts, arrow corridors, or each other.
     /// </summary>
     /// <remarks>
@@ -1348,6 +1741,187 @@ public sealed class GraftDocsTests
                 // Valid strict outcome when the requested side cannot fit on the canvas.
             }
         }
+    }
+
+    /// <summary>
+    /// ComputeLayout under Strict mode avoids Outside and offset Center highlight outer footprints,
+    /// multi-target union annotations, explicit pixel rect annotations, and explicit fromRect/toRect arrow endpoints.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 420x280 screenshot with bounds "a" (40, 80, 50, 30), "b" (100, 90, 50, 30), and "outsideHl" (220, 80, 80, 40)
+    /// - Theme with StrokeWidth=6 and CornerRadius=4
+    /// - Annotations:
+    ///   - Highlight on "outsideHl" with Outside placement and BorderOffsetPx=8
+    ///   - Callout and badge targeting "outsideHl"
+    ///   - Highlight on explicit rect (220, 170, 80, 40) with Center placement and BorderOffsetPx=6
+    ///   - Callout targeting the same explicit rect (220, 170, 80, 40)
+    ///   - Highlight and badge targeting union ["a", "b"]
+    ///   - Arrow from union ["a", "b"] to explicit rect (340, 170, 40, 30)
+    ///
+    /// Steps:
+    /// - Call CalloutLayoutEngine.ComputeLayout under default AnnotationLayoutMode.Strict
+    /// - Render SVG and verify every placed badge/callout avoids all highlight outer footprints, union bounds, explicit rects, and arrow corridors
+    /// - Build a cramped canvas where only an Outside highlight border expands into the available space and confirm Strict throws AnnotationLayoutException
+    ///
+    /// Expected:
+    /// - ComputeLayout succeeds without crashing on union or explicit-rect annotations
+    /// - Callout and badge on "outsideHl" have zero overlap with HighlightGeometry Outside outer footprint
+    /// - Callout on explicit rect has zero overlap with offset Center highlight outer footprint
+    /// - Badge on union ["a", "b"] has zero overlap with union outer footprint and arrow endpoints
+    /// - Cramped Outside highlight triggers AnnotationLayoutException with formatted targetId diagnostics
+    /// </remarks>
+    [Fact]
+    public void ComputeLayout_StrictMode_AvoidsOutsideAndOffsetCenterHighlightsUnionAndExplicitRects()
+    {
+        var shot = new Screenshot(
+            "png",
+            420,
+            280,
+            MinimalPng,
+            pixelWidth: 420,
+            pixelHeight: 280,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "a",
+                    AutomationId = "ItemA",
+                    X = 40,
+                    Y = 80,
+                    Width = 50,
+                    Height = 30,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "b",
+                    AutomationId = "ItemB",
+                    X = 100,
+                    Y = 90,
+                    Width = 50,
+                    Height = 30,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "outsideHl",
+                    AutomationId = "OutsideTarget",
+                    X = 220,
+                    Y = 80,
+                    Width = 80,
+                    Height = 40,
+                },
+            ]
+        );
+
+        var theme = new AnnotationTheme { StrokeWidth = 6, CornerRadius = 4 };
+        var explicitRect = new ScreenshotRect(220, 170, 80, 40);
+        var arrowToRect = new ScreenshotRect(340, 170, 40, 30);
+
+        var annotated = shot.Annotate(theme)
+            .Highlight("outsideHl", new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 8))
+            .Callout("outsideHl", "Outside", CalloutPlacement.Top)
+            .NumberedStep("outsideHl", 1)
+            .Highlight(
+                AnnotationTarget.FromRect(explicitRect),
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Center, BorderOffsetPx: 6)
+            )
+            .Callout(AnnotationTarget.FromRect(explicitRect), "Rect", CalloutPlacement.Bottom)
+            .Highlight(AnnotationTarget.Union("a", "b"), new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 4))
+            .NumberedStep(AnnotationTarget.Union("a", "b"), 2)
+            .Arrow(AnnotationTarget.Union("a", "b"), AnnotationTarget.FromRect(arrowToRect))
+            .Build();
+
+        var plan = CalloutLayoutEngine.ComputeLayout(annotated);
+        Assert.Equal(2, plan.Callouts.Count);
+        Assert.Equal(2, plan.Badges.Count);
+
+        var outsideOuter = CalloutLayoutEngine.ComputeHighlightOuterFootprint(
+            new PixelRect(220, 80, 80, 40),
+            strokeWidth: 6,
+            cornerRadius: 4,
+            HighlightBorderPlacement.Outside,
+            borderOffsetPx: 8
+        );
+        var offsetCenterOuter = CalloutLayoutEngine.ComputeHighlightOuterFootprint(
+            new PixelRect(220, 170, 80, 40),
+            strokeWidth: 6,
+            cornerRadius: 4,
+            HighlightBorderPlacement.Center,
+            borderOffsetPx: 6
+        );
+        var unionOuter = CalloutLayoutEngine.ComputeHighlightOuterFootprint(
+            new PixelRect(40, 80, 110, 40),
+            strokeWidth: 6,
+            cornerRadius: 4,
+            HighlightBorderPlacement.Outside,
+            borderOffsetPx: 4
+        );
+        var arrowToPixelRect = new PixelRect(arrowToRect.X, arrowToRect.Y, arrowToRect.Width, arrowToRect.Height);
+
+        PixelRect[] allProtected = [outsideOuter, offsetCenterOuter, unionOuter, arrowToPixelRect];
+
+        foreach (var callout in plan.Callouts.Values)
+        {
+            AssertFiniteInBounds(callout.Bubble, 420, 280);
+            foreach (var rect in allProtected)
+            {
+                Assert.Equal(0, callout.Bubble.OverlapArea(rect));
+            }
+        }
+
+        foreach (var badge in plan.Badges.Values)
+        {
+            AssertFiniteInBounds(badge.Bounds, 420, 280);
+            foreach (var rect in allProtected)
+            {
+                Assert.Equal(0, badge.Bounds.OverlapArea(rect));
+            }
+        }
+
+        // Verify the callout anchor on "outsideHl" rests on the Outside highlight border, not the inner target box.
+        Assert.Equal(outsideOuter.Y, plan.Callouts[1].AnchorY, precision: 3);
+
+        // Verify SVG renders cleanly from the unified layout plan.
+        var svg = annotated.ToSvg();
+        Assert.Contains("data-graft-annotation=\"callout\"", svg, StringComparison.Ordinal);
+
+        // Cramped canvas: a callout with Placement=Top fits above (20, 48, 60, 24) with Center/0px border,
+        // but fails under Strict when Outside placement + offset pushes the anchor upward leaving < bubble height.
+        var crampedShot = new Screenshot(
+            "png",
+            120,
+            100,
+            MinimalPng,
+            pixelWidth: 120,
+            pixelHeight: 100,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "btn",
+                    X = 20,
+                    Y = 48,
+                    Width = 60,
+                    Height = 24,
+                },
+            ]
+        );
+        var crampedRect = new ScreenshotRect(20, 48, 60, 24);
+        var crampedDoc = crampedShot
+            .Annotate(new AnnotationTheme { StrokeWidth = 4 })
+            .Highlight(
+                AnnotationTarget.FromRect(crampedRect),
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 12)
+            )
+            .Callout(AnnotationTarget.FromRect(crampedRect), "Top", CalloutPlacement.Top)
+            .Build();
+
+        var ex = Assert.Throws<AnnotationLayoutException>(() => CalloutLayoutEngine.ComputeLayout(crampedDoc));
+        Assert.Equal("20,48,60,24", ex.TargetId);
     }
 
     private static void AssertFiniteInBounds(PixelRect rect, int canvasWidth, int canvasHeight)

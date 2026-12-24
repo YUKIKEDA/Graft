@@ -479,6 +479,173 @@ public sealed class DocsScenarioAnnotationWriterTests : IDisposable
     }
 
     /// <summary>
+    /// WriteAsync with ScenarioScreenshotTargetMap writes SVG and v:1 sidecar JSON for union targets, pixel rects,
+    /// mixed arrow endpoints, and highlight border placement/offset overrides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 400x240 screenshot containing bounds for A (10, 20, 80, 30) and B (120, 40, 90, 40)
+    /// - ScreenshotOperation with highlight (targets union + outside border + 4px offset), redact (explicit rect), and arrow (fromTargets -> toRect)
+    ///
+    /// Steps:
+    /// - Build capture options and ScenarioScreenshotTargetMap via ScenarioRunner.BuildScreenshotCaptureOptions
+    /// - Invoke DocsScenarioAnnotationWriter.WriteAsync with the targetMap overload
+    ///
+    /// Expected:
+    /// - Output SVG contains expanded Outside highlight rect for union (10, 20, 200, 60) with data-graft-target="A,B"
+    /// - Sidecar JSON preserves v:1, targetIds, borderPlacement="outside", borderOffsetPx=4, rect, fromTargetIds, and toRect
+    /// </remarks>
+    [Fact]
+    public async Task WriteAsync_TargetMapWithUnionTargetsRectsAndBorderPlacement_WritesSvgAndSidecar()
+    {
+        var shot = CreateBoundsScreenshot(("A", "A", 10, 20, 80, 30), ("B", "B", 120, 40, 90, 40));
+        var svgPath = Path.Combine(_root, "unified.svg");
+        var sidecarPath = Path.Combine(_root, "unified.graft.json");
+        var op = new ScreenshotOperation(
+            svgPath,
+            Format: ScreenshotOutputFormat.Svg,
+            SidecarPath: sidecarPath,
+            Annotations:
+            [
+                new ScreenshotAnnotationSpec("highlight", Spotlight: true)
+                {
+                    Targets = [Selector.ByAutomationId("A"), Selector.ByAutomationId("B")],
+                    BorderPlacement = "outside",
+                    BorderOffsetPx = 4,
+                },
+                new ScreenshotAnnotationSpec("redact", Mode: "Solid") { Rect = new ScreenshotRect(250, 100, 100, 40) },
+                new ScreenshotAnnotationSpec("arrow", Label: "Next")
+                {
+                    FromTargets = [Selector.ByAutomationId("A"), Selector.ByAutomationId("B")],
+                    ToRect = new ScreenshotRect(250, 100, 100, 40),
+                },
+            ]
+        );
+        var (_, targetMap) = ScenarioRunner.BuildScreenshotCaptureOptions(op);
+
+        IScenarioAnnotationWriter writer = new DocsScenarioAnnotationWriter();
+        await writer.WriteAsync(shot, op, svgPath, sidecarPath, targetMap, CancellationToken.None);
+
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var svgDoc = XDocument.Parse(await File.ReadAllTextAsync(svgPath));
+        var highlight = svgDoc.Descendants(svgNs + "rect").Single(e => e.Attribute("data-graft-annotation")?.Value == "highlight");
+        Assert.Equal("A,B", highlight.Attribute("data-graft-target")?.Value);
+
+        // Union is (10, 20, 200, 60); Outside with default sw=3, d=4 => delta=5.5 => (4.5, 14.5, 211, 71).
+        Assert.Equal("4.5", highlight.Attribute("x")?.Value);
+        Assert.Equal("14.5", highlight.Attribute("y")?.Value);
+        Assert.Equal("211", highlight.Attribute("width")?.Value);
+        Assert.Equal("71", highlight.Attribute("height")?.Value);
+
+        var sidecar = await SidecarJson.ReadAsync(sidecarPath);
+        Assert.Equal(1, sidecar.V);
+        Assert.Equal(["A", "B"], sidecar.Annotations[0].TargetIds);
+        Assert.Equal("outside", sidecar.Annotations[0].BorderPlacement);
+        Assert.Equal(4.0, sidecar.Annotations[0].BorderOffsetPx);
+        Assert.Equal(new ScreenshotRect(250, 100, 100, 40), sidecar.Annotations[1].Rect);
+        Assert.Equal(["A", "B"], sidecar.Annotations[2].FromTargetIds);
+        Assert.Equal(new ScreenshotRect(250, 100, 100, 40), sidecar.Annotations[2].ToRect);
+    }
+
+    /// <summary>
+    /// WriteAsync fails fast with GraftException action.failed without writing files when rects exceed screenshot bounds,
+    /// union members are missing, targeting slots conflict, or borderPlacement/borderOffsetPx are invalid.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 400x240 screenshot containing bounds for only "A"
+    /// - Invalid operations covering out-of-bounds rect, missing union member, dual targets, empty union, invalid borderPlacement, negative offset, and borderPlacement on callout
+    ///
+    /// Steps:
+    /// - Invoke DocsScenarioAnnotationWriter.WriteAsync for each invalid case
+    ///
+    /// Expected:
+    /// - Every case throws GraftException with code action.failed and creates no output file
+    /// </remarks>
+    [Fact]
+    public async Task WriteAsync_InvalidRectMissingUnionMemberOrBorderOptions_ThrowsActionFailedWithoutWritingFiles()
+    {
+        var shot = CreateBoundsScreenshot(("A", "A", 10, 20, 80, 30));
+        var writer = new DocsScenarioAnnotationWriter();
+
+        (ScreenshotOperation Op, ScenarioScreenshotTargetMap Map)[] cases =
+        [
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "oob-rect.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations: [new ScreenshotAnnotationSpec("highlight") { Rect = new ScreenshotRect(350, 0, 100, 20) }]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = ScenarioAnnotationTargets.Empty })
+            ),
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "missing-union.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations:
+                    [
+                        new ScreenshotAnnotationSpec("highlight") { Targets = [Selector.ByAutomationId("A"), Selector.ByAutomationId("Missing")] },
+                    ]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = new() { TargetIds = ["A", "Missing"] } })
+            ),
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "dual-target.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations:
+                    [
+                        new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("A")) { Rect = new ScreenshotRect(0, 0, 20, 20) },
+                    ]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = new() { TargetId = "A" } })
+            ),
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "empty-union.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations: [new ScreenshotAnnotationSpec("highlight") { Targets = [] }]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = new() { TargetIds = [] } })
+            ),
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "bad-placement.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("A")) { BorderPlacement = "outer" }]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = new() { TargetId = "A" } })
+            ),
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "neg-offset.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("A")) { BorderOffsetPx = -1 }]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = new() { TargetId = "A" } })
+            ),
+            (
+                new ScreenshotOperation(
+                    Path.Combine(_root, "callout-border.svg"),
+                    Format: ScreenshotOutputFormat.Svg,
+                    Annotations:
+                    [
+                        new ScreenshotAnnotationSpec("callout", Target: Selector.ByAutomationId("A"), Label: "Hi") { BorderPlacement = "outside" },
+                    ]
+                ),
+                new ScenarioScreenshotTargetMap(new Dictionary<int, ScenarioAnnotationTargets> { [0] = new() { TargetId = "A" } })
+            ),
+        ];
+
+        foreach (var (op, map) in cases)
+        {
+            var ex = await Assert.ThrowsAsync<GraftException>(() => writer.WriteAsync(shot, op, op.Path, null, map, CancellationToken.None));
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+            Assert.False(File.Exists(op.Path));
+        }
+    }
+
+    /// <summary>
     /// DocsScenarioAnnotationWriter maps strict AnnotationLayoutException to GraftException(action.failed) without creating output files, and honors avoid and bestEffort.
     /// </summary>
     /// <remarks>

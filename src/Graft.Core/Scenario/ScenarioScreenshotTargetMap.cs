@@ -6,6 +6,11 @@ namespace Graft.Core.Scenario;
 public sealed class ScenarioScreenshotTargetMap
 {
     /// <summary>
+    /// Gets an empty target map.
+    /// </summary>
+    public static ScenarioScreenshotTargetMap Empty { get; } = new();
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="ScenarioScreenshotTargetMap"/> class.
     /// </summary>
     /// <param name="annotations">Optional mapping from annotation index to resolved annotation target identifiers.</param>
@@ -25,7 +30,7 @@ public sealed class ScenarioScreenshotTargetMap
     }
 
     /// <summary>
-    /// Gets the mapping from annotation index to resolved target identifiers.
+    /// Gets the mapping from zero-based annotation index to resolved target identifiers.
     /// </summary>
     public IReadOnlyDictionary<int, ScenarioAnnotationTargets> Annotations { get; }
 
@@ -44,7 +49,10 @@ public sealed class ScenarioScreenshotTargetMap
     /// </summary>
     /// <returns>A dictionary mapping annotation index to <c>(TargetId, FromId, ToId)</c>.</returns>
     public Dictionary<int, (string? TargetId, string? FromId, string? ToId)> ToLegacyDictionary() =>
-        Annotations.ToDictionary(kvp => kvp.Key, kvp => (kvp.Value.TargetId, kvp.Value.FromId, kvp.Value.ToId));
+        Annotations.ToDictionary(
+            kvp => kvp.Key,
+            kvp => kvp.Value is null ? (null, null, null) : (kvp.Value.TargetId, kvp.Value.FromId, kvp.Value.ToId)
+        );
 
     /// <summary>
     /// Creates a <see cref="ScenarioScreenshotTargetMap"/> from a legacy tuple dictionary.

@@ -254,7 +254,26 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <returns>This builder instance.</returns>
     public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight = false) =>
-        Highlight(targetOrAutomationId, spotlight, style: null);
+        Highlight(AnnotationTarget.FromId(targetOrAutomationId), new HighlightOptions(Spotlight: spotlight), style: null);
+
+    /// <summary>
+    /// Adds a highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/> with custom highlight options.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, HighlightOptions options) =>
+        Highlight(AnnotationTarget.FromId(targetOrAutomationId), options, style: null);
+
+    /// <summary>
+    /// Adds a styled highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/> with custom highlight options.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, HighlightOptions options, AnnotationStyle? style) =>
+        Highlight(AnnotationTarget.FromId(targetOrAutomationId), options, style);
 
     /// <summary>
     /// Adds a styled highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/>.
@@ -263,7 +282,7 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
     public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, AnnotationStyle? style) =>
-        Highlight(targetOrAutomationId, spotlight: false, style);
+        Highlight(AnnotationTarget.FromId(targetOrAutomationId), new HighlightOptions(), style);
 
     /// <summary>
     /// Adds a styled highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/>.
@@ -272,15 +291,47 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight, AnnotationStyle? style)
+    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight, AnnotationStyle? style) =>
+        Highlight(AnnotationTarget.FromId(targetOrAutomationId), new HighlightOptions(Spotlight: spotlight), style);
+
+    /// <summary>
+    /// Adds a highlight rectangle around a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(AnnotationTarget target, bool spotlight = false) =>
+        Highlight(target, new HighlightOptions(Spotlight: spotlight), style: null);
+
+    /// <summary>
+    /// Adds a highlight rectangle around a single target, multi-target union, or explicit pixel rectangle with custom highlight options.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(AnnotationTarget target, HighlightOptions options) => Highlight(target, options, style: null);
+
+    /// <summary>
+    /// Adds a styled highlight rectangle around a single target, multi-target union, or explicit pixel rectangle with custom highlight options.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="options">Highlight options including spotlight and border placement/offset overrides.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(AnnotationTarget target, HighlightOptions options, AnnotationStyle? style)
     {
-        var id = ResolveTargetId(targetOrAutomationId);
+        HighlightGeometry.ValidateHighlightOptions(options, nameof(options));
+        var (targetId, targetIds, rect) = ResolveAnnotationTarget(target, nameof(target));
         _annotations.Add(
             new AnnotationSpec
             {
                 Type = AnnotationSpec.HighlightType,
-                TargetId = id,
-                Spotlight = spotlight,
+                TargetId = targetId,
+                TargetIds = targetIds,
+                Rect = rect,
+                Spotlight = options.Spotlight,
+                BorderPlacement = options.BorderPlacement,
+                BorderOffsetPx = options.BorderOffsetPx,
                 Style = style,
             }
         );
@@ -329,7 +380,17 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
     /// <returns>This builder instance.</returns>
     public AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutPlacement placement = CalloutPlacement.Auto) =>
-        Callout(targetOrAutomationId, text, placement, calloutStyle: null, style: null);
+        Callout(AnnotationTarget.FromId(targetOrAutomationId), text, placement, calloutStyle: null, style: null);
+
+    /// <summary>
+    /// Adds a callout label bubble pointing at a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Callout(AnnotationTarget target, string text, CalloutPlacement placement = CalloutPlacement.Auto) =>
+        Callout(target, text, placement, calloutStyle: null, style: null);
 
     /// <summary>
     /// Adds a callout label bubble with a specific <paramref name="calloutStyle"/> and optional <paramref name="style"/>.
@@ -340,7 +401,7 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
     public AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutStyle calloutStyle, AnnotationStyle? style = null) =>
-        Callout(targetOrAutomationId, text, CalloutPlacement.Auto, calloutStyle, style);
+        Callout(AnnotationTarget.FromId(targetOrAutomationId), text, CalloutPlacement.Auto, calloutStyle, style);
 
     /// <summary>
     /// Adds a callout label bubble pointing at <paramref name="targetOrAutomationId"/> with custom shape and style overrides.
@@ -357,6 +418,23 @@ public sealed class AnnotatedScreenshotBuilder
         CalloutPlacement placement,
         CalloutStyle? calloutStyle,
         AnnotationStyle? style = null
+    ) => Callout(AnnotationTarget.FromId(targetOrAutomationId), text, placement, calloutStyle, style);
+
+    /// <summary>
+    /// Adds a callout label bubble pointing at a single target, multi-target union, or explicit pixel rectangle with custom shape and style overrides.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
+    /// <param name="calloutStyle">Optional callout shape variant overriding <see cref="AnnotationTheme.CalloutStyle"/>.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Callout(
+        AnnotationTarget target,
+        string text,
+        CalloutPlacement placement,
+        CalloutStyle? calloutStyle,
+        AnnotationStyle? style = null
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -365,12 +443,14 @@ public sealed class AnnotatedScreenshotBuilder
             throw new ArgumentOutOfRangeException(nameof(calloutStyle), cs, "Unsupported callout style.");
         }
 
-        var id = ResolveTargetId(targetOrAutomationId);
+        var (targetId, targetIds, rect) = ResolveAnnotationTarget(target, nameof(target));
         _annotations.Add(
             new AnnotationSpec
             {
                 Type = AnnotationSpec.CalloutType,
-                TargetId = id,
+                TargetId = targetId,
+                TargetIds = targetIds,
+                Rect = rect,
                 Label = text,
                 Placement = placement,
                 CalloutStyle = calloutStyle,
@@ -386,7 +466,8 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="targetOrAutomationId">Target id or element automation id.</param>
     /// <param name="step">Positive step number.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step) => NumberedStep(targetOrAutomationId, step, style: null);
+    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step) =>
+        NumberedStep(AnnotationTarget.FromId(targetOrAutomationId), step, style: null);
 
     /// <summary>
     /// Adds a styled numbered step badge anchored to <paramref name="targetOrAutomationId"/>.
@@ -395,19 +476,39 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="step">Positive step number.</param>
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step, AnnotationStyle? style)
+    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step, AnnotationStyle? style) =>
+        NumberedStep(AnnotationTarget.FromId(targetOrAutomationId), step, style);
+
+    /// <summary>
+    /// Adds a numbered step badge anchored to a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="step">Positive step number.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder NumberedStep(AnnotationTarget target, int step) => NumberedStep(target, step, style: null);
+
+    /// <summary>
+    /// Adds a styled numbered step badge anchored to a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="step">Positive step number.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder NumberedStep(AnnotationTarget target, int step, AnnotationStyle? style)
     {
         if (step <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(step), step, "Step number must be positive.");
         }
 
-        var id = ResolveTargetId(targetOrAutomationId);
+        var (targetId, targetIds, rect) = ResolveAnnotationTarget(target, nameof(target));
         _annotations.Add(
             new AnnotationSpec
             {
                 Type = AnnotationSpec.BadgeType,
-                TargetId = id,
+                TargetId = targetId,
+                TargetIds = targetIds,
+                Rect = rect,
                 Step = step,
                 Style = style,
             }
@@ -422,15 +523,27 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="label">Non-empty badge label without XML control characters.</param>
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Badge(string targetOrAutomationId, string label, AnnotationStyle? style = null)
+    public AnnotatedScreenshotBuilder Badge(string targetOrAutomationId, string label, AnnotationStyle? style = null) =>
+        Badge(AnnotationTarget.FromId(targetOrAutomationId), label, style);
+
+    /// <summary>
+    /// Adds a string-labeled badge (such as <c>"7-1"</c> or <c>"1-a"</c>) anchored to a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="label">Non-empty badge label without XML control characters.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Badge(AnnotationTarget target, string label, AnnotationStyle? style = null)
     {
         AnnotationStyleResolver.ValidateBadgeLabel(label, nameof(label));
-        var id = ResolveTargetId(targetOrAutomationId);
+        var (targetId, targetIds, rect) = ResolveAnnotationTarget(target, nameof(target));
         _annotations.Add(
             new AnnotationSpec
             {
                 Type = AnnotationSpec.BadgeType,
-                TargetId = id,
+                TargetId = targetId,
+                TargetIds = targetIds,
+                Rect = rect,
                 Label = label,
                 Style = style,
             }
@@ -446,7 +559,7 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="label">Optional arrow label.</param>
     /// <returns>This builder instance.</returns>
     public AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string? label = null) =>
-        Arrow(fromTargetOrAutomationId, toTargetOrAutomationId, label, style: null);
+        Arrow(AnnotationTarget.FromId(fromTargetOrAutomationId), AnnotationTarget.FromId(toTargetOrAutomationId), label, style: null);
 
     /// <summary>
     /// Adds a styled arrow connecting <paramref name="fromTargetOrAutomationId"/> to <paramref name="toTargetOrAutomationId"/>.
@@ -456,16 +569,42 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="label">Optional arrow label.</param>
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string? label, AnnotationStyle? style)
+    public AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string? label, AnnotationStyle? style) =>
+        Arrow(AnnotationTarget.FromId(fromTargetOrAutomationId), AnnotationTarget.FromId(toTargetOrAutomationId), label, style);
+
+    /// <summary>
+    /// Adds an arrow connecting <paramref name="from"/> to <paramref name="to"/>, where each side may independently be
+    /// a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="from">Discriminated source annotation target.</param>
+    /// <param name="to">Discriminated destination annotation target.</param>
+    /// <param name="label">Optional arrow label.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Arrow(AnnotationTarget from, AnnotationTarget to, string? label = null) => Arrow(from, to, label, style: null);
+
+    /// <summary>
+    /// Adds a styled arrow connecting <paramref name="from"/> to <paramref name="to"/>, where each side may independently be
+    /// a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="from">Discriminated source annotation target.</param>
+    /// <param name="to">Discriminated destination annotation target.</param>
+    /// <param name="label">Optional arrow label.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Arrow(AnnotationTarget from, AnnotationTarget to, string? label, AnnotationStyle? style)
     {
-        var fromId = ResolveTargetId(fromTargetOrAutomationId);
-        var toId = ResolveTargetId(toTargetOrAutomationId);
+        var (fromId, fromIds, fromRect) = ResolveAnnotationTarget(from, nameof(from));
+        var (toId, toIds, toRect) = ResolveAnnotationTarget(to, nameof(to));
         _annotations.Add(
             new AnnotationSpec
             {
                 Type = AnnotationSpec.ArrowType,
                 FromTargetId = fromId,
+                FromTargetIds = fromIds,
+                FromRect = fromRect,
                 ToTargetId = toId,
+                ToTargetIds = toIds,
+                ToRect = toRect,
                 Label = label,
                 Style = style,
             }
@@ -480,7 +619,7 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="mode">Redaction mode (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>, or <see cref="RedactionMode.Pixelate"/>).</param>
     /// <returns>This builder instance.</returns>
     public AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode = RedactionMode.Solid) =>
-        Redact(targetOrAutomationId, mode, style: null);
+        Redact(AnnotationTarget.FromId(targetOrAutomationId), mode, style: null);
 
     /// <summary>
     /// Adds a styled redaction box covering <paramref name="targetOrAutomationId"/>.
@@ -489,14 +628,34 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="mode">Redaction mode (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>, or <see cref="RedactionMode.Pixelate"/>).</param>
     /// <param name="style">Optional per-annotation visual style overrides.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode, AnnotationStyle? style)
+    public AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode, AnnotationStyle? style) =>
+        Redact(AnnotationTarget.FromId(targetOrAutomationId), mode, style);
+
+    /// <summary>
+    /// Adds a redaction box covering a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="mode">Redaction mode (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>, or <see cref="RedactionMode.Pixelate"/>).</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Redact(AnnotationTarget target, RedactionMode mode = RedactionMode.Solid) => Redact(target, mode, style: null);
+
+    /// <summary>
+    /// Adds a styled redaction box covering a single target, multi-target union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated annotation target.</param>
+    /// <param name="mode">Redaction mode (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>, or <see cref="RedactionMode.Pixelate"/>).</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Redact(AnnotationTarget target, RedactionMode mode, AnnotationStyle? style)
     {
-        var id = ResolveTargetId(targetOrAutomationId);
+        var (targetId, targetIds, rect) = ResolveAnnotationTarget(target, nameof(target));
         _annotations.Add(
             new AnnotationSpec
             {
                 Type = AnnotationSpec.RedactType,
-                TargetId = id,
+                TargetId = targetId,
+                TargetIds = targetIds,
+                Rect = rect,
                 Mode = mode,
                 Style = style,
             }
@@ -567,10 +726,12 @@ public sealed class AnnotatedScreenshotBuilder
             shiftedElementBounds
         );
 
+        var shiftedAnnotations = ShiftAnnotationRects(_annotations, resolvedCrop, padding);
+
         return new AnnotatedScreenshot(
             transformedScreenshot,
             shiftedSidecarBounds,
-            _annotations,
+            shiftedAnnotations,
             _theme,
             _imagePath,
             _background,
@@ -645,6 +806,34 @@ public sealed class AnnotatedScreenshotBuilder
         string? sidecarPath = null,
         CancellationToken cancellationToken = default
     ) => Build().SaveBakedPngAsync(renderer, path, sidecarPath, cancellationToken);
+
+    private (string? TargetId, IReadOnlyList<string>? TargetIds, ScreenshotRect? Rect) ResolveAnnotationTarget(
+        AnnotationTarget target,
+        string paramName
+    )
+    {
+        target.EnsureInitialized(paramName);
+
+        if (target.TargetId is not null)
+        {
+            return (ResolveTargetId(target.TargetId), null, null);
+        }
+
+        if (target.TargetIds is not null)
+        {
+            var resolved = new string[target.TargetIds.Count];
+            for (var i = 0; i < target.TargetIds.Count; i++)
+            {
+                resolved[i] = ResolveTargetId(target.TargetIds[i]);
+            }
+
+            return (null, Array.AsReadOnly(resolved), null);
+        }
+
+        var rect = target.Rect!.Value;
+        rect.ValidateWithin(_screenshot.PixelWidth, _screenshot.PixelHeight, paramName);
+        return (null, null, rect);
+    }
 
     private string ResolveTargetId(string targetOrAutomationId)
     {
@@ -797,15 +986,174 @@ public sealed class AnnotatedScreenshotBuilder
     {
         if (string.Equals(annotation.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
         {
-            var from = _boundsById[annotation.FromTargetId!];
-            var to = _boundsById[annotation.ToTargetId!];
-            output.Add((from.X, from.Y, from.Width, from.Height));
-            output.Add((to.X, to.Y, to.Width, to.Height));
+            CollectSlotAutoCropBounds(annotation.FromTargetId, annotation.FromTargetIds, annotation.FromRect, output);
+            CollectSlotAutoCropBounds(annotation.ToTargetId, annotation.ToTargetIds, annotation.ToRect, output);
             return;
         }
 
-        var target = _boundsById[annotation.TargetId!];
-        output.Add((target.X, target.Y, target.Width, target.Height));
+        if (string.Equals(annotation.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal))
+        {
+            var placement = annotation.BorderPlacement ?? _theme.HighlightBorderPlacement ?? HighlightBorderPlacement.Center;
+            var offsetPx = annotation.BorderOffsetPx ?? _theme.HighlightBorderOffsetPx ?? 0.0;
+            if (placement == HighlightBorderPlacement.Outside || (placement == HighlightBorderPlacement.Center && offsetPx > 0.0))
+            {
+                var targetRect = ResolveSlotPixelRect(annotation.TargetId, annotation.TargetIds, annotation.Rect);
+                var resolvedStyle = AnnotationStyleResolver.ResolveHighlight(_theme, annotation.Style);
+                var geometry = HighlightGeometry.Compute(targetRect, resolvedStyle.StrokeWidth, resolvedStyle.CornerRadius, placement, offsetPx);
+                output.Add(ToEnclosingIntRect(geometry.OuterFootprint));
+                return;
+            }
+        }
+
+        CollectSlotAutoCropBounds(annotation.TargetId, annotation.TargetIds, annotation.Rect, output);
+    }
+
+    private void CollectSlotAutoCropBounds(
+        string? targetId,
+        IReadOnlyList<string>? targetIds,
+        ScreenshotRect? rect,
+        List<(int X, int Y, int Width, int Height)> output
+    )
+    {
+        if (targetId is not null)
+        {
+            var b = _boundsById[targetId];
+            output.Add((b.X, b.Y, b.Width, b.Height));
+            return;
+        }
+
+        if (targetIds is not null)
+        {
+            for (var i = 0; i < targetIds.Count; i++)
+            {
+                var b = _boundsById[targetIds[i]];
+                output.Add((b.X, b.Y, b.Width, b.Height));
+            }
+
+            return;
+        }
+
+        var r = rect!.Value;
+        output.Add((r.X, r.Y, r.Width, r.Height));
+    }
+
+    private PixelRect ResolveSlotPixelRect(string? targetId, IReadOnlyList<string>? targetIds, ScreenshotRect? rect)
+    {
+        if (targetId is not null)
+        {
+            var b = _boundsById[targetId];
+            return new PixelRect(b.X, b.Y, b.Width, b.Height);
+        }
+
+        if (targetIds is not null)
+        {
+            var minX = long.MaxValue;
+            var minY = long.MaxValue;
+            var maxRight = long.MinValue;
+            var maxBottom = long.MinValue;
+            for (var i = 0; i < targetIds.Count; i++)
+            {
+                var b = _boundsById[targetIds[i]];
+                var left = (long)b.X;
+                var top = (long)b.Y;
+                minX = Math.Min(minX, left);
+                minY = Math.Min(minY, top);
+                maxRight = Math.Max(maxRight, left + b.Width);
+                maxBottom = Math.Max(maxBottom, top + b.Height);
+            }
+
+            return new PixelRect(minX, minY, maxRight - minX, maxBottom - minY);
+        }
+
+        var r = rect!.Value;
+        return new PixelRect(r.X, r.Y, r.Width, r.Height);
+    }
+
+    private static (int X, int Y, int Width, int Height) ToEnclosingIntRect(PixelRect rect)
+    {
+        var left = ClampToEnclosingInt(Math.Floor(rect.X));
+        var top = ClampToEnclosingInt(Math.Floor(rect.Y));
+        var right = ClampToEnclosingInt(Math.Ceiling(rect.X + rect.Width));
+        var bottom = ClampToEnclosingInt(Math.Ceiling(rect.Y + rect.Height));
+        return (left, top, (int)Math.Max(0L, (long)right - left), (int)Math.Max(0L, (long)bottom - top));
+    }
+
+    private static int ClampToEnclosingInt(double value)
+    {
+        const int min = int.MinValue / 2;
+        const int max = int.MaxValue / 2;
+        if (!double.IsFinite(value))
+        {
+            return value > 0.0 ? max : (value < 0.0 ? min : 0);
+        }
+
+        return (int)Math.Clamp(value, min, max);
+    }
+
+    private static List<AnnotationSpec> ShiftAnnotationRects(
+        IReadOnlyList<AnnotationSpec> annotations,
+        ScreenshotRect? resolvedCrop,
+        CanvasPadding padding
+    )
+    {
+        var shifted = new List<AnnotationSpec>(annotations.Count);
+        foreach (var annotation in annotations)
+        {
+            var rect = ShiftExplicitRect(annotation.Rect, "rect", resolvedCrop, padding);
+            var fromRect = ShiftExplicitRect(annotation.FromRect, "fromRect", resolvedCrop, padding);
+            var toRect = ShiftExplicitRect(annotation.ToRect, "toRect", resolvedCrop, padding);
+
+            if (rect == annotation.Rect && fromRect == annotation.FromRect && toRect == annotation.ToRect)
+            {
+                shifted.Add(annotation);
+                continue;
+            }
+
+            shifted.Add(
+                new AnnotationSpec
+                {
+                    Type = annotation.Type,
+                    TargetId = annotation.TargetId,
+                    TargetIds = annotation.TargetIds,
+                    Rect = rect,
+                    FromTargetId = annotation.FromTargetId,
+                    FromTargetIds = annotation.FromTargetIds,
+                    FromRect = fromRect,
+                    ToTargetId = annotation.ToTargetId,
+                    ToTargetIds = annotation.ToTargetIds,
+                    ToRect = toRect,
+                    Label = annotation.Label,
+                    Placement = annotation.Placement,
+                    CalloutStyle = annotation.CalloutStyle,
+                    Step = annotation.Step,
+                    Spotlight = annotation.Spotlight,
+                    BorderPlacement = annotation.BorderPlacement,
+                    BorderOffsetPx = annotation.BorderOffsetPx,
+                    Mode = annotation.Mode,
+                    Style = annotation.Style,
+                }
+            );
+        }
+
+        return shifted;
+    }
+
+    private static ScreenshotRect? ShiftExplicitRect(ScreenshotRect? rect, string slotName, ScreenshotRect? resolvedCrop, CanvasPadding padding)
+    {
+        if (rect is not { } r)
+        {
+            return null;
+        }
+
+        if (!ScreenshotImageProcessor.TryTransformBounds(r.X, r.Y, r.Width, r.Height, resolvedCrop, padding, out var shifted))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(_crop),
+                $"Annotation explicit {slotName} ({r.X}, {r.Y}, {r.Width}x{r.Height}) does not intersect the crop rectangle ({resolvedCrop!.Value.X}, {resolvedCrop.Value.Y}, {resolvedCrop.Value.Width}x{resolvedCrop.Value.Height})."
+            );
+        }
+
+        return new ScreenshotRect(shifted.X, shifted.Y, shifted.Width, shifted.Height);
     }
 
     private HashSet<string> CollectReferencedBoundIds()
@@ -813,23 +1161,36 @@ public sealed class AnnotatedScreenshotBuilder
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var annotation in _annotations)
         {
-            if (annotation.TargetId is not null)
-            {
-                ids.Add(annotation.TargetId);
-            }
-
-            if (annotation.FromTargetId is not null)
-            {
-                ids.Add(annotation.FromTargetId);
-            }
-
-            if (annotation.ToTargetId is not null)
-            {
-                ids.Add(annotation.ToTargetId);
-            }
+            AddBoundId(ids, annotation.TargetId);
+            AddBoundIds(ids, annotation.TargetIds);
+            AddBoundId(ids, annotation.FromTargetId);
+            AddBoundIds(ids, annotation.FromTargetIds);
+            AddBoundId(ids, annotation.ToTargetId);
+            AddBoundIds(ids, annotation.ToTargetIds);
         }
 
         return ids;
+    }
+
+    private static void AddBoundId(HashSet<string> ids, string? id)
+    {
+        if (id is not null)
+        {
+            ids.Add(id);
+        }
+    }
+
+    private static void AddBoundIds(HashSet<string> ids, IReadOnlyList<string>? targetIds)
+    {
+        if (targetIds is null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < targetIds.Count; i++)
+        {
+            ids.Add(targetIds[i]);
+        }
     }
 
     private static List<PixelRect> TransformAvoidObstacles(IReadOnlyList<PixelRect> avoidObstacles, ScreenshotRect? crop, CanvasPadding padding)

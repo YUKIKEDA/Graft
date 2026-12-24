@@ -461,6 +461,120 @@ public sealed class SessionScreenshotAnnotatorTests
     }
 
     /// <summary>
+    /// CaptureTarget and HighlightOptions overloads register deduplicated union selectors, skip wire targets for explicit rects,
+    /// and fail fast on invalid selectors, empty unions, invalid rects, or invalid highlight options.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh SessionScreenshotAnnotator
+    /// - Valid CaptureTarget instances covering FromAutomationId, FromSelector, Union(string[]), Union(IReadOnlyList&lt;Selector&gt;), and FromRect
+    /// - Invalid inputs covering Has/HasText filters, empty unions, negative/zero rects, default CaptureTarget, and invalid HighlightOptions
+    ///
+    /// Steps:
+    /// - Configure all five annotation types using CaptureTarget and HighlightOptions and apply pending actions onto an AnnotatedScreenshotBuilder
+    /// - Exercise invalid factory and annotator calls expecting ArgumentException or ArgumentOutOfRangeException
+    ///
+    /// Expected:
+    /// - Duplicate selectors across single and union targets share one wire target entry and FromRect registers zero wire targets
+    /// - Built AnnotatedScreenshot preserves TargetIds, Rect, FromTargetIds, ToRect, BorderPlacement, and BorderOffsetPx
+    /// - Every invalid call throws immediately without adding targets
+    /// </remarks>
+    [Fact]
+    public void CaptureTargetAndHighlightOptions_DeduplicateRegisterAndValidateEagerly()
+    {
+        var rect = new ScreenshotRect(15, 25, 60, 30);
+        var annotator = new SessionScreenshotAnnotator()
+            .Highlight("FieldA", new HighlightOptions(Spotlight: true, BorderPlacement: HighlightBorderPlacement.Outside, BorderOffsetPx: 4))
+            .Highlight(
+                CaptureTarget.Union("FieldA", "FieldB"),
+                new HighlightOptions(BorderPlacement: HighlightBorderPlacement.Inside, BorderOffsetPx: 2)
+            )
+            .Callout(CaptureTarget.Union([Selector.ByAutomationId("FieldB"), Selector.ByName("Submit")]), "Group", CalloutPlacement.Bottom)
+            .NumberedStep(CaptureTarget.FromRect(rect), 1)
+            .Arrow(CaptureTarget.FromSelector(Selector.ByName("Submit")), CaptureTarget.FromRect(rect), "To area")
+            .Redact(CaptureTarget.FromRect(new ScreenshotRect(5, 5, 20, 15)), RedactionMode.Pixelate);
+
+        Assert.Equal(["FieldA", "FieldB", "target-2"], annotator.Targets.Select(t => t.Id));
+
+        var shot = new Screenshot(
+            "png",
+            400,
+            240,
+            MinimalPng,
+            pixelWidth: 400,
+            pixelHeight: 240,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "FieldA",
+                    AutomationId = "FieldA",
+                    X = 10,
+                    Y = 10,
+                    Width = 80,
+                    Height = 30,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "FieldB",
+                    AutomationId = "FieldB",
+                    X = 110,
+                    Y = 10,
+                    Width = 80,
+                    Height = 30,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "target-2",
+                    X = 210,
+                    Y = 10,
+                    Width = 80,
+                    Height = 30,
+                },
+            ]
+        );
+        var builder = new AnnotatedScreenshotBuilder(shot);
+        foreach (var apply in annotator.PendingActions)
+        {
+            apply(builder);
+        }
+
+        var built = builder.Build();
+        Assert.Equal(6, built.Annotations.Count);
+        Assert.Equal(HighlightBorderPlacement.Outside, built.Annotations[0].BorderPlacement);
+        Assert.Equal(4, built.Annotations[0].BorderOffsetPx);
+        Assert.Equal(["FieldA", "FieldB"], built.Annotations[1].TargetIds);
+        Assert.Equal(HighlightBorderPlacement.Inside, built.Annotations[1].BorderPlacement);
+        Assert.Equal(["FieldB", "target-2"], built.Annotations[2].TargetIds);
+        Assert.Equal(rect, built.Annotations[3].Rect);
+        Assert.Equal("target-2", built.Annotations[4].FromTargetId);
+        Assert.Equal(rect, built.Annotations[4].ToRect);
+        Assert.Equal(new ScreenshotRect(5, 5, 20, 15), built.Annotations[5].Rect);
+
+        var rectOnly = new SessionScreenshotAnnotator().Highlight(CaptureTarget.FromRect(rect));
+        Assert.Empty(rectOnly.Targets);
+
+        var badAnnotator = new SessionScreenshotAnnotator();
+        Assert.Throws<ArgumentException>(() => CaptureTarget.Union());
+        Assert.Throws<ArgumentException>(() => CaptureTarget.Union(Array.Empty<Selector>()));
+        Assert.Throws<ArgumentException>(() => CaptureTarget.Union([Selector.ByAutomationId("A").Filter(hasText: "x")]));
+        Assert.Throws<ArgumentException>(() => CaptureTarget.FromSelector(Selector.ByControlType("Row").Filter(has: Selector.ByName("Edit"))));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CaptureTarget.FromRect(new ScreenshotRect(-1, 0, 10, 10)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CaptureTarget.FromRect(new ScreenshotRect(0, 0, 10, 0)));
+        Assert.Throws<ArgumentException>(() => badAnnotator.Highlight(default(CaptureTarget)));
+        Assert.Throws<ArgumentException>(() => badAnnotator.Arrow(default(CaptureTarget), CaptureTarget.FromRect(rect)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => badAnnotator.Highlight("FieldA", new HighlightOptions(BorderOffsetPx: -1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            badAnnotator.Highlight(CaptureTarget.FromRect(rect), new HighlightOptions(BorderPlacement: (HighlightBorderPlacement)99))
+        );
+        Assert.Empty(badAnnotator.Targets);
+        Assert.True(new SessionScreenshotAnnotator().Callout(CaptureTarget.FromRect(rect), "Area").ResolveIncludeObstacles());
+        Assert.True(new SessionScreenshotAnnotator().NumberedStep(CaptureTarget.FromRect(rect), 1).ResolveIncludeObstacles());
+    }
+
+    /// <summary>
     /// SessionScreenshotAnnotator defaults includeObstacles to true for callout/badge, false for highlight-only, and forwards WithAutoObstacles, WithLayoutMode, and Avoid.
     /// </summary>
     /// <remarks>
@@ -606,5 +720,113 @@ public sealed class SessionScreenshotAnnotatorTests
         Assert.Equal(AnnotationLayoutMode.BestEffort, annotated.LayoutMode);
         Assert.Equal(3, annotated.AvoidObstacles.Count);
         Assert.Single(annotated.Screenshot.Obstacles);
+    }
+
+    /// <summary>
+    /// Badge(CaptureTarget, string, AnnotationStyle?) supports single, union, and pixel-rect targets with optional style and enables automatic obstacle capture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh SessionScreenshotAnnotator instances
+    /// - Screenshot bounds for "single", "u1", and "u2" on a 400x240 image
+    ///
+    /// Steps:
+    /// - Call Badge with CaptureTarget.FromAutomationId, CaptureTarget.Union, and CaptureTarget.FromRect (with and without AnnotationStyle)
+    /// - Inspect ResolveIncludeObstacles() and apply PendingActions to an AnnotatedScreenshotBuilder
+    /// - Call Badge with an empty label, a label containing a control character, and an uninitialized CaptureTarget
+    ///
+    /// Expected:
+    /// - ResolveIncludeObstacles() returns true when only Badge(CaptureTarget, ...) is configured
+    /// - Built annotations preserve TargetId, TargetIds, Rect, Label, and Style
+    /// - Invalid label and uninitialized CaptureTarget throw ArgumentException without registering targets
+    /// </remarks>
+    [Fact]
+    public void Badge_CaptureTargetOverloads_SupportsSingleUnionRectStyleAndSetsAutoObstacles()
+    {
+        var customStyle = new AnnotationStyle
+        {
+            FillColor = "#112233",
+            TextColor = "#FFFFFF",
+            StrokeWidth = 2.0,
+        };
+        var explicitRect = new ScreenshotRect(20, 30, 80, 40);
+
+        var annotator = new SessionScreenshotAnnotator()
+            .Badge(CaptureTarget.FromAutomationId("single"), "1-a")
+            .Badge(CaptureTarget.Union("u1", "u2"), "2-b", customStyle)
+            .Badge(CaptureTarget.FromRect(explicitRect), "3-c", customStyle);
+
+        Assert.True(annotator.ResolveIncludeObstacles());
+        Assert.Equal(["single", "u1", "u2"], annotator.Targets.Select(t => t.Id));
+
+        var shot = new Screenshot(
+            "png",
+            400,
+            240,
+            MinimalPng,
+            pixelWidth: 400,
+            pixelHeight: 240,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "single",
+                    AutomationId = "single",
+                    X = 10,
+                    Y = 10,
+                    Width = 50,
+                    Height = 24,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "u1",
+                    AutomationId = "u1",
+                    X = 120,
+                    Y = 20,
+                    Width = 40,
+                    Height = 20,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "u2",
+                    AutomationId = "u2",
+                    X = 170,
+                    Y = 25,
+                    Width = 40,
+                    Height = 20,
+                },
+            ]
+        );
+        var builder = new AnnotatedScreenshotBuilder(shot);
+        foreach (var apply in annotator.PendingActions)
+        {
+            apply(builder);
+        }
+
+        var built = builder.Build();
+        Assert.Equal(3, built.Annotations.Count);
+
+        Assert.Equal(AnnotationSpec.BadgeType, built.Annotations[0].Type);
+        Assert.Equal("single", built.Annotations[0].TargetId);
+        Assert.Equal("1-a", built.Annotations[0].Label);
+        Assert.Null(built.Annotations[0].Style);
+
+        Assert.Equal(AnnotationSpec.BadgeType, built.Annotations[1].Type);
+        Assert.Equal(["u1", "u2"], built.Annotations[1].TargetIds);
+        Assert.Equal("2-b", built.Annotations[1].Label);
+        Assert.Equal("#112233", built.Annotations[1].Style?.FillColor);
+
+        Assert.Equal(AnnotationSpec.BadgeType, built.Annotations[2].Type);
+        Assert.Equal(explicitRect, built.Annotations[2].Rect);
+        Assert.Equal("3-c", built.Annotations[2].Label);
+        Assert.Equal("#FFFFFF", built.Annotations[2].Style?.TextColor);
+
+        var guardAnnotator = new SessionScreenshotAnnotator();
+        Assert.Throws<ArgumentException>(() => guardAnnotator.Badge(CaptureTarget.FromAutomationId("single"), string.Empty));
+        Assert.Throws<ArgumentException>(() => guardAnnotator.Badge(CaptureTarget.FromAutomationId("single"), "bad\u0001label"));
+        Assert.Throws<ArgumentException>(() => guardAnnotator.Badge(default(CaptureTarget), "1-a"));
+        Assert.Empty(guardAnnotator.Targets);
     }
 }

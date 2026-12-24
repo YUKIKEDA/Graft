@@ -15,11 +15,7 @@ namespace Graft.McpServer.Tools;
 /// </summary>
 internal static class McpScreenshotAnnotationHelper
 {
-    public static (
-        ScreenshotCaptureOptions Options,
-        ScreenshotOperation Operation,
-        IReadOnlyDictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
-    ) Prepare(
+    public static (ScreenshotCaptureOptions Options, ScreenshotOperation Operation, ScenarioScreenshotTargetMap TargetMap) Prepare(
         IReadOnlyList<McpScreenshotAnnotation>? annotations,
         int? paddingPx,
         string? background,
@@ -31,9 +27,8 @@ internal static class McpScreenshotAnnotationHelper
         bool? autoObstacles = null,
         IReadOnlyList<McpScreenshotAvoid>? avoid = null,
         ScreenshotThemeSpec? theme = null
-    )
-    {
-        var (options, operation, targetMap) = PreparePlan(
+    ) =>
+        PreparePlan(
             annotations,
             paddingPx,
             background,
@@ -46,8 +41,6 @@ internal static class McpScreenshotAnnotationHelper
             autoObstacles: autoObstacles,
             avoid: avoid
         );
-        return (options, operation, targetMap.ToLegacyDictionary());
-    }
 
     public static (ScreenshotCaptureOptions Options, ScreenshotOperation Operation, ScenarioScreenshotTargetMap TargetMap) PreparePlan(
         IReadOnlyList<McpScreenshotAnnotation>? annotations,
@@ -149,6 +142,8 @@ internal static class McpScreenshotAnnotationHelper
                     Mode: entry.Mode
                 )
                 {
+                    BorderPlacement = entry.BorderPlacement,
+                    BorderOffsetPx = entry.BorderOffsetPx,
                     CalloutStyle = entry.CalloutStyle,
                     Style = entry.Style,
                 };
@@ -156,14 +151,84 @@ internal static class McpScreenshotAnnotationHelper
 
                 if (string.Equals(entry.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
                 {
-                    var from = McpSelectors.RequireWireSide(entry.FromAutomationId, entry.From, "fromAutomationId", "from");
-                    var to = McpSelectors.RequireWireSide(entry.ToAutomationId, entry.To, "toAutomationId", "to");
-                    specs.Add(fieldSpec with { From = from, To = to });
+                    if (
+                        !string.IsNullOrWhiteSpace(entry.AutomationId)
+                        || entry.Target is not null
+                        || entry.Targets is not null
+                        || entry.Rect is not null
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"annotations[{i}] arrow annotations cannot set automationId, target, targets, or rect."
+                        );
+                    }
+
+                    var (from, fromTargets, fromRect) = ResolveTargetSlot(
+                        entry.FromAutomationId,
+                        entry.From,
+                        entry.FromTargets,
+                        entry.FromRect,
+                        i,
+                        "fromAutomationId",
+                        "from",
+                        "fromTargets",
+                        "fromRect"
+                    );
+                    var (to, toTargets, toRect) = ResolveTargetSlot(
+                        entry.ToAutomationId,
+                        entry.To,
+                        entry.ToTargets,
+                        entry.ToRect,
+                        i,
+                        "toAutomationId",
+                        "to",
+                        "toTargets",
+                        "toRect"
+                    );
+                    specs.Add(
+                        fieldSpec with
+                        {
+                            From = from,
+                            FromTargets = fromTargets,
+                            FromRect = fromRect,
+                            To = to,
+                            ToTargets = toTargets,
+                            ToRect = toRect,
+                        }
+                    );
                 }
                 else
                 {
-                    var target = McpSelectors.RequireWire(entry.AutomationId, entry.Target);
-                    specs.Add(fieldSpec with { Target = target });
+                    if (
+                        !string.IsNullOrWhiteSpace(entry.FromAutomationId)
+                        || entry.From is not null
+                        || entry.FromTargets is not null
+                        || entry.FromRect is not null
+                        || !string.IsNullOrWhiteSpace(entry.ToAutomationId)
+                        || entry.To is not null
+                        || entry.ToTargets is not null
+                        || entry.ToRect is not null
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"annotations[{i}] {entry.Type} annotations cannot set arrow from/to target fields."
+                        );
+                    }
+
+                    var (target, targets, rect) = ResolveTargetSlot(
+                        entry.AutomationId,
+                        entry.Target,
+                        entry.Targets,
+                        entry.Rect,
+                        i,
+                        "automationId",
+                        "target",
+                        "targets",
+                        "rect"
+                    );
+                    specs.Add(fieldSpec with { Target = target, Targets = targets, Rect = rect });
                 }
             }
         }
@@ -194,6 +259,86 @@ internal static class McpScreenshotAnnotationHelper
         var (captureOptions, targetMap) = ScenarioRunner.BuildScreenshotCapturePlan(operation);
         _ = DocsScenarioAnnotationWriter.CompileAnnotations(operation.Annotations, targetMap);
         return (captureOptions, operation, targetMap);
+    }
+
+    private static (Selector? Target, IReadOnlyList<Selector>? Targets, ScreenshotRect? Rect) ResolveTargetSlot(
+        string? automationId,
+        Selector? target,
+        Selector[]? targets,
+        ScreenshotRect? rect,
+        int index,
+        string idName,
+        string targetName,
+        string targetsName,
+        string rectName
+    )
+    {
+        var hasId = !string.IsNullOrWhiteSpace(automationId);
+        var hasTarget = target is not null;
+        var hasTargets = targets is not null;
+        var hasRect = rect is not null;
+
+        var count = (hasId ? 1 : 0) + (hasTarget ? 1 : 0) + (hasTargets ? 1 : 0) + (hasRect ? 1 : 0);
+        if (count == 0)
+        {
+            throw new GraftException(
+                GraftErrorCodes.SelectorInvalid,
+                $"annotations[{index}] requires exactly one of {idName}, {targetName}, {targetsName}, or {rectName}."
+            );
+        }
+
+        if (count > 1)
+        {
+            throw new GraftException(
+                GraftErrorCodes.SelectorInvalid,
+                $"annotations[{index}] must set only one of {idName}, {targetName}, {targetsName}, or {rectName}."
+            );
+        }
+
+        if (hasId)
+        {
+            return (Selector.ByAutomationId(automationId!), null, null);
+        }
+
+        if (hasTarget)
+        {
+            var resolved = McpSelectors.RequireWireSide(null, target, idName, targetName);
+            return (resolved, null, null);
+        }
+
+        if (hasTargets)
+        {
+            if (targets!.Length == 0)
+            {
+                throw new GraftException(GraftErrorCodes.SelectorInvalid, $"annotations[{index}].{targetsName} must contain at least one selector.");
+            }
+
+            var validated = new Selector[targets.Length];
+            for (var i = 0; i < targets.Length; i++)
+            {
+                var item = targets[i];
+                if (item is null)
+                {
+                    throw new GraftException(GraftErrorCodes.SelectorInvalid, $"annotations[{index}].{targetsName}[{i}] must not be null.");
+                }
+
+                var resolved = McpSelectors.RequireWireSide(null, item, idName, $"{targetsName}[{i}]");
+                validated[i] = resolved;
+            }
+
+            return (null, validated, null);
+        }
+
+        var pixelRect = rect!.Value;
+        if (!pixelRect.IsValid)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"annotations[{index}].{rectName} must have x >= 0, y >= 0, width > 0, and height > 0."
+            );
+        }
+
+        return (null, null, pixelRect);
     }
 
     private static ScreenshotAvoidSpec ConvertAvoidEntry(McpScreenshotAvoid? entry, int index)
