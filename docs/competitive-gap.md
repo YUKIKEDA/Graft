@@ -204,7 +204,7 @@ Inspector (F08) is **optional** for an in-house app that already has `getTree` (
 | W09 | Progress dialog → done → next screen       | Yes         | OK    | Done         | 24    | Sample `ProgressWindow`    |
 | W10 | Stable check of an in-window screen change | Yes         | OK    | Done         | 24    | `NextScreenPanel`          |
 | W11 | Auto-wait for async UI (Dispatcher delay)  | Yes         | PART  | Done         | 24    | No dedicated API (polling) |
-| W12 | Toast / transient notification             | PART        | NO    | Optional     | —     |                            |
+| W12 | Toast / transient notification             | PART        | OK    | Done         | —     | `WaitForTransientAsync`, Scenario `waitForTransient`, MCP `graft_wait_for_transient` |
 
 ---
 

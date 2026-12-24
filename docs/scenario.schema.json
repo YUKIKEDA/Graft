@@ -152,6 +152,9 @@
           "$ref": "#/$defs/waitFor"
         },
         {
+          "$ref": "#/$defs/waitForTransient"
+        },
+        {
           "$ref": "#/$defs/waitForStable"
         },
         {
@@ -2567,6 +2570,65 @@
         },
         "target": {
           "$ref": "#/$defs/target"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "waitForTransient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "waitForTransient"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "appearTimeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "disappearTimeoutMs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expectDisappear": {
+          "type": "boolean"
+        },
+        "expectedName": {
+          "type": "string"
+        },
+        "expectedNameContains": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "oneOf": [

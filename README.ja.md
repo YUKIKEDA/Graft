@@ -227,6 +227,7 @@ _ = await app.GetByAutomationId("ImportButton")
 await app.GetByAutomationId("StatusText").ExpectNameAsync("Saved");
 await app.GetByControlType("ListBoxItem").ExpectCountAsync(3);
 await app.GetByAutomationId("Row").WaitForAsync();
+var toast = await app.GetByAutomationId("ToastBanner").WaitForTransientAsync();
 await app.WaitForWindowAsync(automationId: "Main");
 ```
 

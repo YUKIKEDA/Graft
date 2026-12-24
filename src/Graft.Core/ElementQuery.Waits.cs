@@ -19,6 +19,206 @@ public sealed partial class ElementQuery
     public Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default) => WaitForCoreAsync(recordSuccess: true, cancellationToken);
 
     /// <summary>
+    /// Waits for a transient element (such as a toast or notification) to appear, captures its node,
+    /// and optionally waits for it to disappear.
+    /// </summary>
+    /// <param name="options">Optional appear/disappear timeouts, disappearance toggle, and node predicate.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The <see cref="TreeNode"/> captured during the appearance phase.</returns>
+    /// <exception cref="GraftException">
+    /// <c>action.timeout</c> with <see cref="FailureSteps.WaitForTransient"/> when either the appear or disappear phase times out.
+    /// </exception>
+    public async Task<TreeNode> WaitForTransientAsync(TransientWaitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => WaitForTransientAsync(options, cancellationToken)).ConfigureAwait(false);
+        }
+
+        var appearOptions = options?.Appear ?? _session.WaitOptions;
+        var disappearOptions = options?.Disappear ?? _session.WaitOptions;
+        var expectDisappear = options?.ExpectDisappear ?? true;
+        var predicate = options?.Predicate;
+
+        var appearTimeout = appearOptions.ResolvedExpectTimeout;
+        var appearPoll = appearOptions.ResolvedPollInterval;
+        TreeNode? lastRoot = null;
+        TreeNode? captured = null;
+        string? lastActual = null;
+
+        var appeared = await PollUntilAsync(
+                appearTimeout,
+                async ct =>
+                {
+                    try
+                    {
+                        var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
+                        lastRoot = tree.Root;
+                        Call.SuccessRoot = tree.Root;
+
+                        if (predicate is null)
+                        {
+                            var node = ResolveNode(tree.Root);
+                            if (!node.Visible)
+                            {
+                                lastActual = "visible=False";
+                                return false;
+                            }
+
+                            captured = node;
+                            return true;
+                        }
+
+                        var nodes = ResolveAllEffectiveNodes(tree.Root);
+                        if (nodes.Count == 0)
+                        {
+                            lastActual = "not-found";
+                            return false;
+                        }
+
+                        var visibleNodes = nodes.Where(static n => n.Visible).ToList();
+                        if (visibleNodes.Count == 0)
+                        {
+                            lastActual = "visible=False";
+                            return false;
+                        }
+
+                        var matching = visibleNodes.Where(predicate).ToList();
+                        if (matching.Count == 0)
+                        {
+                            lastActual = $"predicate=false (name='{visibleNodes[0].Name}')";
+                            return false;
+                        }
+
+                        if (matching.Count > 1)
+                        {
+                            throw await CreateFailureAsync(
+                                    GraftErrorCodes.ElementAmbiguous,
+                                    $"Multiple visible elements matched selector and predicate ({matching.Count}).",
+                                    FailureSteps.WaitForTransient,
+                                    expected: "appear",
+                                    actual: $"matching={matching.Count}",
+                                    treeRoot: lastRoot,
+                                    cancellationToken: ct
+                                )
+                                .ConfigureAwait(false);
+                        }
+
+                        captured = matching[0];
+                        return true;
+                    }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.ElementNotFound or GraftErrorCodes.ActionFailed)
+                    {
+                        lastActual = ex.Code == GraftErrorCodes.ElementNotFound ? "not-found" : ex.Message;
+                        return false;
+                    }
+                },
+                cancellationToken,
+                appearPoll
+            )
+            .ConfigureAwait(false);
+
+        if (!appeared)
+        {
+            var appearTimeoutMessage =
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Timed out after {appearTimeout.TotalSeconds:0.###}s waiting for transient element to appear"
+                ) + (lastActual is null ? "." : $" ({lastActual}).");
+            throw await CreateFailureAsync(
+                    GraftErrorCodes.ActionTimeout,
+                    appearTimeoutMessage,
+                    FailureSteps.WaitForTransient,
+                    expected: "appear",
+                    actual: lastActual,
+                    timedOut: true,
+                    treeRoot: lastRoot,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        if (expectDisappear)
+        {
+            var disappearTimeout = disappearOptions.ResolvedExpectTimeout;
+            var disappearPoll = disappearOptions.ResolvedPollInterval;
+            lastActual = null;
+            var disappeared = await PollUntilAsync(
+                    disappearTimeout,
+                    async ct =>
+                    {
+                        try
+                        {
+                            var tree = await _session.Connection.GetTreeAsync(ct).ConfigureAwait(false);
+                            lastRoot = tree.Root;
+                            Call.SuccessRoot = tree.Root;
+
+                            var nodes = ResolveAllEffectiveNodes(tree.Root);
+                            var visibleNodes = nodes.Where(static n => n.Visible).ToList();
+                            if (visibleNodes.Count == 0)
+                            {
+                                return true;
+                            }
+
+                            if (predicate is not null)
+                            {
+                                var stillMatching = visibleNodes.Where(predicate).ToList();
+                                if (stillMatching.Count == 0)
+                                {
+                                    return true;
+                                }
+
+                                lastActual =
+                                    stillMatching.Count == 1
+                                        ? $"visible=True, name='{stillMatching[0].Name}'"
+                                        : $"Multiple matching elements still visible ({stillMatching.Count}).";
+                                return false;
+                            }
+
+                            lastActual =
+                                visibleNodes.Count == 1
+                                    ? $"visible=True, name='{visibleNodes[0].Name}'"
+                                    : $"Multiple elements still visible ({visibleNodes.Count}).";
+                            return false;
+                        }
+                        catch (GraftException ex) when (ex.Code is GraftErrorCodes.ActionFailed)
+                        {
+                            return false;
+                        }
+                    },
+                    cancellationToken,
+                    disappearPoll
+                )
+                .ConfigureAwait(false);
+
+            if (!disappeared)
+            {
+                var disappearTimeoutMessage =
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Timed out after {disappearTimeout.TotalSeconds:0.###}s waiting for transient element to disappear"
+                    ) + (lastActual is null ? "." : $" ({lastActual}).");
+                throw await CreateFailureAsync(
+                        GraftErrorCodes.ActionTimeout,
+                        disappearTimeoutMessage,
+                        FailureSteps.WaitForTransient,
+                        expected: "disappear",
+                        actual: lastActual,
+                        timedOut: true,
+                        treeRoot: lastRoot,
+                        cancellationToken: cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+        }
+
+        var label = !string.IsNullOrWhiteSpace(captured!.AutomationId) ? captured.AutomationId : captured.Name;
+        await RecordSuccessAsync(FailureSteps.WaitForTransient, $"{label};disappeared={(expectDisappear ? "true" : "false")}", cancellationToken)
+            .ConfigureAwait(false);
+        return captured;
+    }
+
+    /// <summary>
     /// Waits until the element is present, its bounding box stabilizes across consecutive frames,
     /// and optionally verifies the click point is not occluded by another visual.
     /// </summary>

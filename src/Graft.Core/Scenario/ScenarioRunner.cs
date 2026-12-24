@@ -496,6 +496,14 @@ public static class ScenarioRunner
                     await session!.GetBy(waitFor.Target).WaitForAsync(cancellationToken).ConfigureAwait(false);
                     break;
 
+                case WaitForTransientOperation waitForTransient:
+                    EnsureSession(session);
+                    _ = await session!
+                        .GetBy(waitForTransient.Target)
+                        .WaitForTransientAsync(BuildTransientWaitOptions(waitForTransient, session!.WaitOptions), cancellationToken)
+                        .ConfigureAwait(false);
+                    break;
+
                 case WaitForStableOperation waitForStable:
                     EnsureSession(session);
                     await session!
@@ -841,8 +849,52 @@ public static class ScenarioRunner
 
                 case ExpectCellTextOperation expectCellText when expectCellText.ColumnKey is null && expectCellText.Column is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] expectCellText requires either 'columnKey' or 'column'.");
+
+                case WaitForTransientOperation waitForTransient:
+                    if (waitForTransient.AppearTimeoutMs is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] waitForTransient.appearTimeoutMs must be positive.");
+                    }
+
+                    if (waitForTransient.DisappearTimeoutMs is <= 0)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] waitForTransient.disappearTimeoutMs must be positive.");
+                    }
+
+                    if (waitForTransient.ExpectedNameContains is { Length: 0 })
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] waitForTransient.expectedNameContains must be non-empty when specified."
+                        );
+                    }
+
+                    break;
             }
         }
+    }
+
+    private static TransientWaitOptions BuildTransientWaitOptions(WaitForTransientOperation operation, WaitOptions sessionWaitOptions)
+    {
+        var pollInterval = sessionWaitOptions.ResolvedPollInterval;
+        Func<Graft.Protocol.Messages.TreeNode, bool>? predicate =
+            operation.ExpectedName is null && operation.ExpectedNameContains is null
+                ? null
+                : node =>
+                    (operation.ExpectedName is null || string.Equals(node.Name, operation.ExpectedName, StringComparison.Ordinal))
+                    && (operation.ExpectedNameContains is null || node.Name.Contains(operation.ExpectedNameContains, StringComparison.Ordinal));
+
+        return new TransientWaitOptions
+        {
+            Appear = operation.AppearTimeoutMs is { } appearMs
+                ? new WaitOptions { ExpectTimeout = TimeSpan.FromMilliseconds(appearMs), PollInterval = pollInterval }
+                : null,
+            Disappear = operation.DisappearTimeoutMs is { } disappearMs
+                ? new WaitOptions { ExpectTimeout = TimeSpan.FromMilliseconds(disappearMs), PollInterval = pollInterval }
+                : null,
+            ExpectDisappear = operation.ExpectDisappear,
+            Predicate = predicate,
+        };
     }
 
     private sealed class SessionHolder

@@ -320,6 +320,88 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Waits for a transient element (such as a toast or notification) to appear and optionally disappear.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="appearTimeoutMs">Optional timeout in milliseconds for the appearance phase (&gt; 0).</param>
+    /// <param name="disappearTimeoutMs">Optional timeout in milliseconds for the disappearance phase (&gt; 0).</param>
+    /// <param name="expectDisappear">Whether to wait for the element to disappear after appearing (default <see langword="true"/>).</param>
+    /// <param name="expectedName">Optional exact ordinal node name predicate.</param>
+    /// <param name="expectedNameContains">Optional non-empty ordinal substring predicate for node name.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result containing the captured node metadata and disappearance flag.</returns>
+    [McpServerTool(Name = "graft_wait_for_transient")]
+    [Description("Wait for a transient element (such as a toast or notification) to appear and optionally disappear in the open session.")]
+    public partial Task<CallToolResult> WaitForTransient(
+        [Description("Target automation id. Omit when target is set.")] string? automationId = null,
+        [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("Optional timeout in milliseconds for the appearance phase (> 0).")] int? appearTimeoutMs = null,
+        [Description("Optional timeout in milliseconds for the disappearance phase (> 0).")] int? disappearTimeoutMs = null,
+        [Description("When true (default), wait for the matched element to disappear after it appears.")] bool expectDisappear = true,
+        [Description("Optional exact ordinal node name filter.")] string? expectedName = null,
+        [Description("Optional non-empty ordinal substring filter for node name.")] string? expectedNameContains = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var selector = McpSelectors.Require(automationId, target);
+                if (appearTimeoutMs is <= 0)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(appearTimeoutMs), appearTimeoutMs, "appearTimeoutMs must be a positive integer.");
+                }
+
+                if (disappearTimeoutMs is <= 0)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(disappearTimeoutMs),
+                        disappearTimeoutMs,
+                        "disappearTimeoutMs must be a positive integer."
+                    );
+                }
+
+                if (expectedNameContains is { Length: 0 })
+                {
+                    throw new ArgumentException("expectedNameContains must be non-empty when specified.", nameof(expectedNameContains));
+                }
+
+                var pollInterval = session.WaitOptions.ResolvedPollInterval;
+                Func<Graft.Protocol.Messages.TreeNode, bool>? predicate =
+                    expectedName is null && expectedNameContains is null
+                        ? null
+                        : node =>
+                            (expectedName is null || string.Equals(node.Name, expectedName, StringComparison.Ordinal))
+                            && (expectedNameContains is null || node.Name.Contains(expectedNameContains, StringComparison.Ordinal));
+
+                var options = new Graft.Core.TransientWaitOptions
+                {
+                    Appear = appearTimeoutMs is { } appearMs
+                        ? new Graft.Core.WaitOptions { ExpectTimeout = TimeSpan.FromMilliseconds(appearMs), PollInterval = pollInterval }
+                        : null,
+                    Disappear = disappearTimeoutMs is { } disappearMs
+                        ? new Graft.Core.WaitOptions { ExpectTimeout = TimeSpan.FromMilliseconds(disappearMs), PollInterval = pollInterval }
+                        : null,
+                    ExpectDisappear = expectDisappear,
+                    Predicate = predicate,
+                };
+
+                var node = await session.GetBy(selector).WaitForTransientAsync(options, cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(
+                    new JsonObject
+                    {
+                        ["name"] = node.Name,
+                        ["automationId"] = node.AutomationId,
+                        ["runtimeId"] = node.RuntimeId,
+                        ["controlType"] = node.ControlType,
+                        ["disappeared"] = expectDisappear,
+                    }
+                );
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Waits until an element is not found or not visible.
     /// </summary>
     /// <param name="automationId">Target automation id.</param>
