@@ -1158,6 +1158,208 @@ public sealed class GraftDocsTests
         Assert.Equal("1", badgeEx.Label);
     }
 
+    /// <summary>
+    /// ComputeLayout terminates promptly with finite in-bounds placements for overflowing integer element bounds.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 320x200 screenshot with targets at (int.MaxValue, 0, int.MaxValue, 40) and (20, int.MaxValue, 80, int.MaxValue)
+    /// - Variants with and without a full-canvas blocking obstacle
+    ///
+    /// Steps:
+    /// - Call CalloutLayoutEngine.ComputeLayout with badges and callouts under Strict and BestEffort modes
+    /// - Call ComputeLayout on the fully blocked screenshot under Strict and BestEffort modes
+    ///
+    /// Expected:
+    /// - Unblocked Strict and BestEffort runs return finite badge and callout rectangles inside [0, 320] x [0, 200]
+    /// - Blocked Strict run throws AnnotationLayoutException without stalling or exhausting memory
+    /// - Blocked BestEffort run returns finite rectangles inside [0, 320] x [0, 200]
+    /// </remarks>
+    [Fact]
+    public void ComputeLayout_OverflowingIntBounds_CompletesWithValidFinitePlacements()
+    {
+        var shot = new Screenshot(
+            "png",
+            320,
+            200,
+            MinimalPng,
+            pixelWidth: 320,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "overflow-x",
+                    X = int.MaxValue,
+                    Y = 0,
+                    Width = int.MaxValue,
+                    Height = 40,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "overflow-y",
+                    X = 20,
+                    Y = int.MaxValue,
+                    Width = 80,
+                    Height = int.MaxValue,
+                },
+            ]
+        );
+
+        foreach (var mode in new[] { AnnotationLayoutMode.Strict, AnnotationLayoutMode.BestEffort })
+        {
+            var doc = shot.Annotate()
+                .WithLayoutMode(mode)
+                .NumberedStep("overflow-x", 1)
+                .NumberedStep("overflow-y", 2)
+                .Callout("overflow-x", "X", CalloutPlacement.Auto)
+                .Callout("overflow-x", "XB", CalloutPlacement.Bottom)
+                .Callout("overflow-y", "Y", CalloutPlacement.Right)
+                .Build();
+
+            var plan = CalloutLayoutEngine.ComputeLayout(doc);
+            Assert.Equal(2, plan.Badges.Count);
+            Assert.Equal(3, plan.Callouts.Count);
+            foreach (var badge in plan.Badges.Values)
+            {
+                AssertFiniteInBounds(badge.Bounds, 320, 200);
+            }
+
+            foreach (var callout in plan.Callouts.Values)
+            {
+                AssertFiniteInBounds(callout.Bubble, 320, 200);
+            }
+        }
+
+        var blockedShot = new Screenshot(
+            "png",
+            320,
+            200,
+            MinimalPng,
+            pixelWidth: 320,
+            pixelHeight: 200,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "overflow-x",
+                    X = int.MaxValue,
+                    Y = 0,
+                    Width = int.MaxValue,
+                    Height = 40,
+                },
+            ],
+            obstacles:
+            [
+                new ScreenshotElementBounds
+                {
+                    AutomationId = "FullBlocker",
+                    X = 0,
+                    Y = 0,
+                    Width = 320,
+                    Height = 200,
+                },
+            ]
+        );
+
+        var strictBlocked = blockedShot.Annotate().Callout("overflow-x", "X", CalloutPlacement.Auto).Build();
+        Assert.Throws<AnnotationLayoutException>(() => CalloutLayoutEngine.ComputeLayout(strictBlocked));
+
+        var bestEffortBlocked = blockedShot
+            .Annotate()
+            .WithLayoutMode(AnnotationLayoutMode.BestEffort)
+            .Callout("overflow-x", "X", CalloutPlacement.Auto)
+            .Build();
+        var fallbackPlan = CalloutLayoutEngine.ComputeLayout(bestEffortBlocked);
+        AssertFiniteInBounds(Assert.Single(fallbackPlan.Callouts.Values).Bubble, 320, 200);
+    }
+
+    /// <summary>
+    /// PlaceCallout 8-argument overload terminates promptly for extreme finite coordinates under Strict and BestEffort modes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Extreme finite PixelRect targets spanning 1e308, -1e308, double.MaxValue, and single-axis extreme cases
+    /// - All CalloutPlacement values (Auto, Top, Bottom, Left, Right)
+    /// - Image size 100x100 with and without a full-canvas obstacle
+    ///
+    /// Steps:
+    /// - Call the 8-argument CalloutLayoutEngine.PlaceCallout overload with Strict and BestEffort modes
+    ///
+    /// Expected:
+    /// - Every call completes without hanging, overflowing into an infinite loop, or exhausting memory
+    /// - BestEffort always returns a concrete side and a finite bubble within [0, 100] x [0, 100]
+    /// - Strict either returns a finite bubble within [0, 100] x [0, 100] or throws AnnotationLayoutException when blocked or constrained
+    /// </remarks>
+    [Theory]
+    [InlineData(1e308, 1e308, 1e308, 1e308)]
+    [InlineData(-1e308, -1e308, 1e308, 1e308)]
+    [InlineData(double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue)]
+    [InlineData(1e308, 100, 1e308, 40)]
+    [InlineData(100, 1e308, 80, 1e308)]
+    public void PlaceCallout_ExtremeFiniteCoordinates_CompletesWithoutHangOrOverflow(double x, double y, double width, double height)
+    {
+        var target = new PixelRect(x, y, width, height);
+        PixelRect[] fullBlocker = [new PixelRect(0, 0, 100, 100)];
+        CalloutPlacement[] placements =
+        [
+            CalloutPlacement.Auto,
+            CalloutPlacement.Top,
+            CalloutPlacement.Bottom,
+            CalloutPlacement.Left,
+            CalloutPlacement.Right,
+        ];
+
+        foreach (var placement in placements)
+        {
+            var bestEffort = CalloutLayoutEngine.PlaceCallout(target, "Hi", placement, 100, 100, [], [], AnnotationLayoutMode.BestEffort);
+            Assert.NotEqual(CalloutPlacement.Auto, bestEffort.Side);
+            AssertFiniteInBounds(bestEffort.Bubble, 100, 100);
+
+            var bestEffortBlocked = CalloutLayoutEngine.PlaceCallout(
+                target,
+                "Hi",
+                placement,
+                100,
+                100,
+                fullBlocker,
+                [],
+                AnnotationLayoutMode.BestEffort
+            );
+            Assert.NotEqual(CalloutPlacement.Auto, bestEffortBlocked.Side);
+            AssertFiniteInBounds(bestEffortBlocked.Bubble, 100, 100);
+
+            Assert.Throws<AnnotationLayoutException>(() =>
+                CalloutLayoutEngine.PlaceCallout(target, "Hi", placement, 100, 100, fullBlocker, [], AnnotationLayoutMode.Strict)
+            );
+
+            try
+            {
+                var strict = CalloutLayoutEngine.PlaceCallout(target, "Hi", placement, 100, 100, [], [], AnnotationLayoutMode.Strict);
+                Assert.NotEqual(CalloutPlacement.Auto, strict.Side);
+                AssertFiniteInBounds(strict.Bubble, 100, 100);
+            }
+            catch (AnnotationLayoutException)
+            {
+                // Valid strict outcome when the requested side cannot fit on the canvas.
+            }
+        }
+    }
+
+    private static void AssertFiniteInBounds(PixelRect rect, int canvasWidth, int canvasHeight)
+    {
+        Assert.True(double.IsFinite(rect.X), $"Expected finite X, got {rect.X}.");
+        Assert.True(double.IsFinite(rect.Y), $"Expected finite Y, got {rect.Y}.");
+        Assert.True(double.IsFinite(rect.Width) && rect.Width > 0, $"Expected finite positive Width, got {rect.Width}.");
+        Assert.True(double.IsFinite(rect.Height) && rect.Height > 0, $"Expected finite positive Height, got {rect.Height}.");
+        Assert.InRange(rect.X, 0, canvasWidth - rect.Width);
+        Assert.InRange(rect.Y, 0, canvasHeight - rect.Height);
+    }
+
     private static Screenshot CreateSampleScreenshot() =>
         new(
             "png",

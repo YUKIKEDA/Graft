@@ -32,7 +32,6 @@ internal static class SvgRenderer
 
         var theme = document.Theme;
         ValidateTheme(theme);
-        ValidateTheme(theme);
         AnnotationStyleResolver.ValidateDocumentAnnotations(document);
         var layoutPlan = CalloutLayoutEngine.ComputeLayout(document);
 

@@ -950,27 +950,54 @@ public static class CalloutLayoutEngine
     )
     {
         var list = new List<PixelRect>();
-        if (width > canvasWidth || height > canvasHeight)
+        if (
+            !double.IsFinite(width)
+            || !double.IsFinite(height)
+            || !double.IsFinite(marginX)
+            || !double.IsFinite(marginY)
+            || !double.IsFinite(SlideStridePx)
+            || SlideStridePx <= 0
+            || width > canvasWidth
+            || height > canvasHeight
+        )
         {
             return list;
         }
 
         var maxX = Math.Max(marginX, canvasWidth - marginX - width);
         var maxY = Math.Max(marginY, canvasHeight - marginY - height);
+        if (!double.IsFinite(maxX) || !double.IsFinite(maxY))
+        {
+            return list;
+        }
 
-        for (var x = marginX; x < maxX; x += SlideStridePx)
+        for (var x = marginX; x < maxX; )
         {
             list.Add(new PixelRect(x, marginY, width, height));
             list.Add(new PixelRect(x, maxY, width, height));
+            var nextX = x + SlideStridePx;
+            if (!double.IsFinite(nextX) || nextX <= x)
+            {
+                break;
+            }
+
+            x = nextX;
         }
 
         list.Add(new PixelRect(maxX, marginY, width, height));
         list.Add(new PixelRect(maxX, maxY, width, height));
 
-        for (var y = marginY; y < maxY; y += SlideStridePx)
+        for (var y = marginY; y < maxY; )
         {
             list.Add(new PixelRect(marginX, y, width, height));
             list.Add(new PixelRect(maxX, y, width, height));
+            var nextY = y + SlideStridePx;
+            if (!double.IsFinite(nextY) || nextY <= y)
+            {
+                break;
+            }
+
+            y = nextY;
         }
 
         list.Add(new PixelRect(marginX, maxY, width, height));
@@ -1001,42 +1028,80 @@ public static class CalloutLayoutEngine
         if (side is CalloutPlacement.Top or CalloutPlacement.Bottom)
         {
             var y = centered.Y;
-            var maxSlide = Math.Max(centered.X - marginX, maxX - centered.X);
-            for (var delta = SlideStridePx; delta <= maxSlide + SlideStridePx; delta += SlideStridePx)
+            if (!double.IsFinite(y) || !double.IsFinite(marginX) || !double.IsFinite(maxX) || maxX < marginX)
             {
-                if (centered.X + delta <= maxX + 0.001)
-                {
-                    list.Add((new PixelRect(centered.X + delta, y, outerW, outerH), side, ax, ay));
-                }
-
-                if (centered.X - delta >= marginX - 0.001)
-                {
-                    list.Add((new PixelRect(centered.X - delta, y, outerW, outerH), side, ax, ay));
-                }
+                return;
             }
 
+            AddSlidingCandidates(list, centered.X, marginX, maxX, y, outerW, outerH, side, ax, ay, horizontal: true);
             list.Add((new PixelRect(marginX, y, outerW, outerH), side, ax, ay));
             list.Add((new PixelRect(maxX, y, outerW, outerH), side, ax, ay));
         }
         else
         {
             var x = centered.X;
-            var maxSlide = Math.Max(centered.Y - marginY, maxY - centered.Y);
-            for (var delta = SlideStridePx; delta <= maxSlide + SlideStridePx; delta += SlideStridePx)
+            if (!double.IsFinite(x) || !double.IsFinite(marginY) || !double.IsFinite(maxY) || maxY < marginY)
             {
-                if (centered.Y + delta <= maxY + 0.001)
-                {
-                    list.Add((new PixelRect(x, centered.Y + delta, outerW, outerH), side, ax, ay));
-                }
-
-                if (centered.Y - delta >= marginY - 0.001)
-                {
-                    list.Add((new PixelRect(x, centered.Y - delta, outerW, outerH), side, ax, ay));
-                }
+                return;
             }
 
+            AddSlidingCandidates(list, centered.Y, marginY, maxY, x, outerW, outerH, side, ax, ay, horizontal: false);
             list.Add((new PixelRect(x, marginY, outerW, outerH), side, ax, ay));
             list.Add((new PixelRect(x, maxY, outerW, outerH), side, ax, ay));
+        }
+    }
+
+    private static void AddSlidingCandidates(
+        List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)> list,
+        double centeredCoord,
+        double minCoord,
+        double maxCoord,
+        double fixedCoord,
+        double outerW,
+        double outerH,
+        CalloutPlacement side,
+        double ax,
+        double ay,
+        bool horizontal
+    )
+    {
+        if (!double.IsFinite(centeredCoord) || !double.IsFinite(SlideStridePx) || SlideStridePx <= 0)
+        {
+            return;
+        }
+
+        // Clamp the slide origin to the valid canvas band so out-of-range targets cannot trigger unbounded loops or IEEE-754 stalls.
+        var origin = Math.Clamp(centeredCoord, minCoord, maxCoord);
+        var span = maxCoord - minCoord;
+        if (!double.IsFinite(span) || span <= 0)
+        {
+            return;
+        }
+
+        var maxSlide = Math.Min(span, Math.Max(origin - minCoord, maxCoord - origin));
+        for (var delta = SlideStridePx; delta <= maxSlide; )
+        {
+            var positive = origin + delta;
+            if (positive <= maxCoord + 0.001)
+            {
+                var rect = horizontal ? new PixelRect(positive, fixedCoord, outerW, outerH) : new PixelRect(fixedCoord, positive, outerW, outerH);
+                list.Add((rect, side, ax, ay));
+            }
+
+            var negative = origin - delta;
+            if (negative >= minCoord - 0.001)
+            {
+                var rect = horizontal ? new PixelRect(negative, fixedCoord, outerW, outerH) : new PixelRect(fixedCoord, negative, outerW, outerH);
+                list.Add((rect, side, ax, ay));
+            }
+
+            var nextDelta = delta + SlideStridePx;
+            if (!double.IsFinite(nextDelta) || nextDelta <= delta)
+            {
+                break;
+            }
+
+            delta = nextDelta;
         }
     }
 
@@ -1052,7 +1117,16 @@ public static class CalloutLayoutEngine
     )
     {
         var list = new List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)>();
-        if (outerW > canvasWidth || outerH > canvasHeight)
+        if (
+            !double.IsFinite(outerW)
+            || !double.IsFinite(outerH)
+            || !double.IsFinite(marginX)
+            || !double.IsFinite(marginY)
+            || !double.IsFinite(SlideStridePx)
+            || SlideStridePx <= 0
+            || outerW > canvasWidth
+            || outerH > canvasHeight
+        )
         {
             return list;
         }
@@ -1060,18 +1134,17 @@ public static class CalloutLayoutEngine
         var (ax, ay) = AnchorPoint(anchorBase, side);
         var maxX = Math.Max(marginX, canvasWidth - marginX - outerW);
         var maxY = Math.Max(marginY, canvasHeight - marginY - outerH);
+        if (!double.IsFinite(maxX) || !double.IsFinite(maxY))
+        {
+            return list;
+        }
 
         switch (side)
         {
             case CalloutPlacement.Top:
                 if (marginY + outerH <= anchorBase.Y)
                 {
-                    for (var x = marginX; x < maxX; x += SlideStridePx)
-                    {
-                        list.Add((new PixelRect(x, marginY, outerW, outerH), side, ax, ay));
-                    }
-
-                    list.Add((new PixelRect(maxX, marginY, outerW, outerH), side, ax, ay));
+                    AddAxisBandCandidates(list, marginX, maxX, marginY, outerW, outerH, side, ax, ay, horizontal: true);
                 }
 
                 break;
@@ -1079,12 +1152,7 @@ public static class CalloutLayoutEngine
             case CalloutPlacement.Bottom:
                 if (maxY >= anchorBase.Bottom)
                 {
-                    for (var x = marginX; x < maxX; x += SlideStridePx)
-                    {
-                        list.Add((new PixelRect(x, maxY, outerW, outerH), side, ax, ay));
-                    }
-
-                    list.Add((new PixelRect(maxX, maxY, outerW, outerH), side, ax, ay));
+                    AddAxisBandCandidates(list, marginX, maxX, maxY, outerW, outerH, side, ax, ay, horizontal: true);
                 }
 
                 break;
@@ -1092,12 +1160,7 @@ public static class CalloutLayoutEngine
             case CalloutPlacement.Left:
                 if (marginX + outerW <= anchorBase.X)
                 {
-                    for (var y = marginY; y < maxY; y += SlideStridePx)
-                    {
-                        list.Add((new PixelRect(marginX, y, outerW, outerH), side, ax, ay));
-                    }
-
-                    list.Add((new PixelRect(marginX, maxY, outerW, outerH), side, ax, ay));
+                    AddAxisBandCandidates(list, marginY, maxY, marginX, outerW, outerH, side, ax, ay, horizontal: false);
                 }
 
                 break;
@@ -1105,18 +1168,43 @@ public static class CalloutLayoutEngine
             case CalloutPlacement.Right:
                 if (maxX >= anchorBase.Right)
                 {
-                    for (var y = marginY; y < maxY; y += SlideStridePx)
-                    {
-                        list.Add((new PixelRect(maxX, y, outerW, outerH), side, ax, ay));
-                    }
-
-                    list.Add((new PixelRect(maxX, maxY, outerW, outerH), side, ax, ay));
+                    AddAxisBandCandidates(list, marginY, maxY, maxX, outerW, outerH, side, ax, ay, horizontal: false);
                 }
 
                 break;
         }
 
         return list;
+    }
+
+    private static void AddAxisBandCandidates(
+        List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)> list,
+        double minCoord,
+        double maxCoord,
+        double fixedCoord,
+        double outerW,
+        double outerH,
+        CalloutPlacement side,
+        double ax,
+        double ay,
+        bool horizontal
+    )
+    {
+        for (var pos = minCoord; pos < maxCoord; )
+        {
+            var rect = horizontal ? new PixelRect(pos, fixedCoord, outerW, outerH) : new PixelRect(fixedCoord, pos, outerW, outerH);
+            list.Add((rect, side, ax, ay));
+            var nextPos = pos + SlideStridePx;
+            if (!double.IsFinite(nextPos) || nextPos <= pos)
+            {
+                break;
+            }
+
+            pos = nextPos;
+        }
+
+        var endRect = horizontal ? new PixelRect(maxCoord, fixedCoord, outerW, outerH) : new PixelRect(fixedCoord, maxCoord, outerW, outerH);
+        list.Add((endRect, side, ax, ay));
     }
 
     private static List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)> GenerateDiagonalCalloutCandidates(
