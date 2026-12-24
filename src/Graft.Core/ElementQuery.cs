@@ -9,7 +9,7 @@ namespace Graft.Core;
 /// Lazy element query: wait + resolve against getTree, then act or expect.
 /// </summary>
 /// <remarks>
-/// <see cref="Child"/>, <see cref="Sibling"/>, <see cref="Filter"/>, <see cref="Has"/>, <see cref="HasText"/>, <see cref="First"/>, <see cref="Last"/>, and <see cref="Nth"/> return a new query.
+/// <see cref="Child"/>, <see cref="Sibling"/>, <see cref="Filter"/>, <see cref="Has"/>, <see cref="HasText"/>, <see cref="First"/>, <see cref="Last"/>, <see cref="Nth"/>, <see cref="WithWaitOptions"/>, and <see cref="WithTimeout"/> return a new query.
 /// A self-heal applies only for the rest of the call that found it. The next call on the same query starts from the original selector, so reusing a query matches a fresh one.
 /// </remarks>
 public sealed partial class ElementQuery
@@ -154,6 +154,51 @@ public sealed partial class ElementQuery
         }
 
         return WithRelative(new NthStep(index));
+    }
+
+    /// <summary>
+    /// Returns a new query bound to <paramref name="waitOptions"/>, preserving the selector and relative steps.
+    /// </summary>
+    /// <param name="waitOptions">Wait and polling options for the returned query.</param>
+    /// <returns>A new query using <paramref name="waitOptions"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="waitOptions"/> is <see langword="null"/>.</exception>
+    public ElementQuery WithWaitOptions(WaitOptions waitOptions)
+    {
+        ArgumentNullException.ThrowIfNull(waitOptions);
+        return new ElementQuery(_session.WithWaitOptions(waitOptions), _selector, _relativeSteps);
+    }
+
+    /// <summary>
+    /// Returns a new query whose action and expect timeouts are set to <paramref name="timeout"/>,
+    /// preserving poll interval, stability settings, selector, and relative steps.
+    /// </summary>
+    /// <param name="timeout">Positive wait budget at most <c>4294967.294</c> seconds (<c>uint.MaxValue - 1</c> ms).</param>
+    /// <returns>A new query with both <see cref="WaitOptions.ActionTimeout"/> and <see cref="WaitOptions.ExpectTimeout"/> set to <paramref name="timeout"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is not positive or exceeds the maximum supported timeout.</exception>
+    public ElementQuery WithTimeout(TimeSpan timeout)
+    {
+        if (timeout <= TimeSpan.Zero || timeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(timeout),
+                timeout,
+                "Timeout must be positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
+        var current = _session.WaitOptions;
+        var updated = new WaitOptions
+        {
+            ActionTimeout = timeout,
+            ExpectTimeout = timeout,
+            PollInterval = current.PollInterval,
+            RequireStable = current.RequireStable,
+            RequireUnoccluded = current.RequireUnoccluded,
+            StableFrames = current.StableFrames,
+            StabilitySampleInterval = current.StabilitySampleInterval,
+            StabilityTolerance = current.StabilityTolerance,
+        };
+        return new ElementQuery(_session.WithWaitOptions(updated), _selector, _relativeSteps);
     }
 
     internal static string ScrubSecret(string message, string secret) =>

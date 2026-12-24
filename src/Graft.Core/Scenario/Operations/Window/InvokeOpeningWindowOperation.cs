@@ -11,4 +11,4 @@ namespace Graft.Core.Scenario;
 /// When false, only queues BeginInvoke (for OpenFile, SaveFile, OpenFolder, or MessageBox seams).
 /// </param>
 public sealed record InvokeOpeningWindowOperation(Selector Target, bool WaitForNewWindow = true)
-    : ScenarioOperation(ScenarioActions.InvokeOpeningWindow);
+    : TimedScenarioOperation(ScenarioActions.InvokeOpeningWindow);

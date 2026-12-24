@@ -10,4 +10,4 @@ namespace Graft.Core.Scenario;
 /// <param name="Label">Optional caption label.</param>
 /// <param name="Color">Optional color string.</param>
 public sealed record HighlightOperation(Selector Target, int? DurationMs = null, string? Label = null, string? Color = null)
-    : ScenarioOperation(ScenarioActions.Highlight);
+    : TimedScenarioOperation(ScenarioActions.Highlight);

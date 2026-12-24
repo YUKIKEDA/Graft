@@ -10,4 +10,4 @@ namespace Graft.Core.Scenario;
 /// <param name="Column">Zero-based column index (xor <paramref name="ColumnKey"/>).</param>
 /// <param name="ColumnKey">Column Header key (xor <paramref name="Column"/>).</param>
 public sealed record SelectCellOperation(Selector Target, int Row, int? Column = null, string? ColumnKey = null)
-    : ScenarioOperation(ScenarioActions.SelectCell);
+    : TimedScenarioOperation(ScenarioActions.SelectCell);

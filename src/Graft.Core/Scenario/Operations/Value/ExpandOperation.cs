@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Expand an element by automation id.
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record ExpandOperation(Selector Target) : ScenarioOperation(ScenarioActions.Expand);
+public sealed record ExpandOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.Expand);

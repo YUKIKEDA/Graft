@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">DataGrid automation id.</param>
 /// <param name="ColumnKey">Column Header string.</param>
-public sealed record ClickColumnHeaderOperation(Selector Target, string ColumnKey) : ScenarioOperation(ScenarioActions.ClickColumnHeader);
+public sealed record ClickColumnHeaderOperation(Selector Target, string ColumnKey) : TimedScenarioOperation(ScenarioActions.ClickColumnHeader);

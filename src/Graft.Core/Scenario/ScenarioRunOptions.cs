@@ -38,4 +38,13 @@ public sealed class ScenarioRunOptions
     /// empty or whitespace-only keys, <see langword="null"/> values, and case-insensitive duplicate keys are rejected.
     /// </remarks>
     public IReadOnlyDictionary<string, string>? Environment { get; init; }
+
+    /// <summary>
+    /// Gets optional runtime wait and polling options that override any root <c>waitOptions</c> declared in the Scenario document.
+    /// </summary>
+    /// <remarks>
+    /// When non-<see langword="null"/>, this replaces <see cref="ScenarioDocument.WaitOptions"/> as a whole while preserving
+    /// <see cref="Graft.Core.WaitOptions"/> non-positive fallback semantics. Per-step <c>timeoutMs</c> still takes precedence.
+    /// </remarks>
+    public WaitOptions? WaitOptions { get; init; }
 }

@@ -114,18 +114,54 @@ public sealed class ScenarioSchemaSyncTests
         Assert.Equal(Order(rootProps), Order(ScenarioJson.AllowedRootProperties));
 
         var defs = schema.RootElement.GetProperty("$defs");
+        var waitOptionsDef = defs.GetProperty("waitOptions");
+        Assert.False(waitOptionsDef.GetProperty("additionalProperties").GetBoolean());
+        var waitOptionsProps = waitOptionsDef.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(waitOptionsProps), Order(ScenarioJson.AllowedWaitOptionsProperties));
+        foreach (var waitOptionProp in waitOptionsDef.GetProperty("properties").EnumerateObject())
+        {
+            Assert.Equal("integer", waitOptionProp.Value.GetProperty("type").GetString());
+            Assert.Equal(1, waitOptionProp.Value.GetProperty("minimum").GetInt32());
+            Assert.Equal(int.MaxValue, waitOptionProp.Value.GetProperty("maximum").GetInt32());
+        }
+
         var schemaActions = ActionConstants(defs);
         Assert.Equal(Order(schemaActions), Order(ScenarioJson.AllowedStepProperties.Keys.ToHashSet(StringComparer.Ordinal)));
 
+        var timedOperationActions = typeof(ScenarioOperation)
+            .Assembly.GetTypes()
+            .Where(type => !type.IsAbstract && typeof(TimedScenarioOperation).IsAssignableFrom(type))
+            .Select(type =>
+            {
+                var actionField = typeof(ScenarioActions)
+                    .GetFields(BindingFlags.Public | BindingFlags.Static)
+                    .Single(field =>
+                        field.IsLiteral
+                        && field.FieldType == typeof(string)
+                        && string.Equals(field.Name + "Operation", type.Name, StringComparison.Ordinal)
+                    );
+                return (string)actionField.GetRawConstantValue()!;
+            })
+            .Append(ScenarioActions.WaitForStable)
+            .ToHashSet(StringComparer.Ordinal);
+        var schemaTimedActions = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (var action in schemaActions)
         {
-            var expectedProps = defs.GetProperty(action)
-                .GetProperty("properties")
-                .EnumerateObject()
-                .Select(p => p.Name)
-                .ToHashSet(StringComparer.Ordinal);
+            var propsObj = defs.GetProperty(action).GetProperty("properties");
+            var expectedProps = propsObj.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
             Assert.Equal(Order(expectedProps), Order(ScenarioJson.AllowedStepProperties[action]));
+
+            if (propsObj.TryGetProperty("timeoutMs", out var timeoutProp))
+            {
+                schemaTimedActions.Add(action);
+                Assert.Equal("integer", timeoutProp.GetProperty("type").GetString());
+                Assert.Equal(1, timeoutProp.GetProperty("minimum").GetInt32());
+                Assert.Equal(int.MaxValue, timeoutProp.GetProperty("maximum").GetInt32());
+            }
         }
+
+        Assert.Equal(Order(timedOperationActions), Order(schemaTimedActions));
 
         var messageBoxEnum = defs.GetProperty("armMessageBox")
             .GetProperty("properties")

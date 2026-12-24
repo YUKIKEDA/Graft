@@ -11,4 +11,4 @@ namespace Graft.Core.Scenario;
 /// <param name="ColumnKey">Column Header string, or <see langword="null"/> when using index.</param>
 /// <param name="Text">Expected cell text.</param>
 public sealed record ExpectCellTextOperation(Selector Target, int Row, int? Column, string? ColumnKey, string Text)
-    : ScenarioOperation(ScenarioActions.ExpectCellText);
+    : TimedScenarioOperation(ScenarioActions.ExpectCellText);

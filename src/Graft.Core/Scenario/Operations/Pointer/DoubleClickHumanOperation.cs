@@ -24,4 +24,4 @@ public sealed record DoubleClickHumanOperation(
     int? Steps = null,
     string? Easing = null,
     double Curvature = 0
-) : ScenarioOperation(ScenarioActions.DoubleClickHuman);
+) : TimedScenarioOperation(ScenarioActions.DoubleClickHuman);

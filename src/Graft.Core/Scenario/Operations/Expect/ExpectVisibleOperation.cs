@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Visible">Expected visible state.</param>
-public sealed record ExpectVisibleOperation(Selector Target, bool Visible) : ScenarioOperation(ScenarioActions.ExpectVisible);
+public sealed record ExpectVisibleOperation(Selector Target, bool Visible) : TimedScenarioOperation(ScenarioActions.ExpectVisible);

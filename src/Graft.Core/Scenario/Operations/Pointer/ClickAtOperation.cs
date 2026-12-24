@@ -8,4 +8,4 @@ namespace Graft.Core.Scenario;
 /// <param name="Target">Target automation id.</param>
 /// <param name="OffsetX">Horizontal DIP offset.</param>
 /// <param name="OffsetY">Vertical DIP offset.</param>
-public sealed record ClickAtOperation(Selector Target, double OffsetX, double OffsetY) : ScenarioOperation(ScenarioActions.ClickAt);
+public sealed record ClickAtOperation(Selector Target, double OffsetX, double OffsetY) : TimedScenarioOperation(ScenarioActions.ClickAt);
