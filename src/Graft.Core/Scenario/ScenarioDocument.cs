@@ -21,6 +21,11 @@ public sealed class ScenarioDocument
     public string? Name { get; init; }
 
     /// <summary>
+    /// Gets an optional human-readable description.
+    /// </summary>
+    public string? Description { get; init; }
+
+    /// <summary>
     /// Gets the compiled operation list (execution order).
     /// </summary>
     public required IReadOnlyList<ScenarioOperation> Operations { get; init; }

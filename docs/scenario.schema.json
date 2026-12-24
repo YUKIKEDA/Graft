@@ -20,6 +20,12 @@
       "minLength": 1,
       "description": "Optional human-readable scenario name."
     },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Optional human-readable scenario description."
+    },
     "steps": {
       "type": "array",
       "minItems": 1,
@@ -266,6 +272,11 @@
         "action": {
           "const": "setFixedTime"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "utcTime": {
           "type": "string",
           "minLength": 1
@@ -282,6 +293,11 @@
       "properties": {
         "action": {
           "const": "advanceTime"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "deltaMs": {
           "type": "number",
@@ -300,6 +316,11 @@
       "properties": {
         "action": {
           "const": "group"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "name": {
           "type": "string",
@@ -324,6 +345,11 @@
       "properties": {
         "action": {
           "const": "launch"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "appPath": {
           "type": "string",
@@ -391,6 +417,11 @@
         "action": {
           "const": "invoke"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -431,6 +462,11 @@
       "properties": {
         "action": {
           "const": "rightClick"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -473,6 +509,11 @@
         "action": {
           "const": "doubleClick"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -514,6 +555,11 @@
         "action": {
           "const": "hover"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -554,6 +600,11 @@
       "properties": {
         "action": {
           "const": "drag"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -633,6 +684,11 @@
         "action": {
           "const": "clickAt"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -681,6 +737,11 @@
         "action": {
           "const": "wheel"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -725,6 +786,11 @@
       "properties": {
         "action": {
           "const": "moveHuman"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -791,6 +857,11 @@
       "properties": {
         "action": {
           "const": "clickHuman"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -869,6 +940,11 @@
         "action": {
           "const": "doubleClickHuman"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -942,6 +1018,11 @@
       "properties": {
         "action": {
           "const": "dragHuman"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -1048,6 +1129,11 @@
         "action": {
           "const": "wheelHuman"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1105,6 +1191,11 @@
         "action": {
           "const": "setValue"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1152,6 +1243,11 @@
         "action": {
           "const": "toggle"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1193,6 +1289,11 @@
       "properties": {
         "action": {
           "const": "sendKeys"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -1241,6 +1342,11 @@
       "properties": {
         "action": {
           "const": "paste"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -1294,6 +1400,11 @@
         "action": {
           "const": "typeHuman"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1346,6 +1457,11 @@
         "action": {
           "const": "pressKeys"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1391,6 +1507,11 @@
       "properties": {
         "action": {
           "const": "screenshot"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "path": {
           "type": "string",
@@ -1451,6 +1572,11 @@
       "properties": {
         "action": {
           "const": "expectScreenshot"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "baselinePath": {
           "type": "string",
@@ -1823,6 +1949,11 @@
         "action": {
           "const": "scrollIntoView"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1867,6 +1998,11 @@
       "properties": {
         "action": {
           "const": "select"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -1946,6 +2082,11 @@
         "action": {
           "const": "selectMany"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1995,6 +2136,11 @@
         "action": {
           "const": "selectMenu"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2041,6 +2187,11 @@
         "action": {
           "const": "selectTree"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2086,6 +2237,11 @@
         "action": {
           "const": "expand"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2126,6 +2282,11 @@
       "properties": {
         "action": {
           "const": "collapse"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2168,6 +2329,11 @@
       "properties": {
         "action": {
           "const": "expectName"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2214,6 +2380,11 @@
         "action": {
           "const": "expectSelected"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2258,6 +2429,11 @@
       "properties": {
         "action": {
           "const": "expectExpanded"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2304,6 +2480,11 @@
         "action": {
           "const": "expectChecked"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2348,6 +2529,11 @@
       "properties": {
         "action": {
           "const": "expectEnabled"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2394,6 +2580,11 @@
         "action": {
           "const": "expectVisible"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2438,6 +2629,11 @@
         "action": {
           "const": "expectFocused"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2479,6 +2675,11 @@
       "properties": {
         "action": {
           "const": "expectNameContains"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2526,6 +2727,11 @@
         "action": {
           "const": "expectNameMatches"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2572,6 +2778,11 @@
         "action": {
           "const": "expectValue"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2617,6 +2828,11 @@
         "action": {
           "const": "expectToolTip"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2661,6 +2877,11 @@
         "action": {
           "const": "waitFor"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2701,6 +2922,11 @@
       "properties": {
         "action": {
           "const": "waitForTransient"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2761,6 +2987,11 @@
         "action": {
           "const": "waitForStable"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2820,6 +3051,11 @@
       "properties": {
         "action": {
           "const": "expectNoBindingErrors"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       }
     },
@@ -2832,6 +3068,11 @@
       "properties": {
         "action": {
           "const": "highlight"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2884,6 +3125,11 @@
       "properties": {
         "action": {
           "const": "clearHighlight"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       }
     },
@@ -2897,6 +3143,11 @@
       "properties": {
         "action": {
           "const": "dropFiles"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -2947,6 +3198,11 @@
         "action": {
           "const": "expectGone"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2988,6 +3244,11 @@
       "properties": {
         "action": {
           "const": "expectCount"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -3034,6 +3295,11 @@
       "properties": {
         "action": {
           "const": "getCellText"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -3117,6 +3383,11 @@
       "properties": {
         "action": {
           "const": "setCellValue"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -3206,6 +3477,11 @@
         "action": {
           "const": "selectCell"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3289,6 +3565,11 @@
         "action": {
           "const": "selectRow"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3338,6 +3619,11 @@
         "action": {
           "const": "clickColumnHeader"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3383,6 +3669,11 @@
         "action": {
           "const": "addRow"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3423,6 +3714,11 @@
       "properties": {
         "action": {
           "const": "deleteSelectedRows"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -3466,6 +3762,11 @@
       "properties": {
         "action": {
           "const": "expectCellText"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",
@@ -3550,6 +3851,11 @@
       "properties": {
         "action": {
           "const": "listWindows"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       }
     },
@@ -3563,6 +3869,11 @@
       "properties": {
         "action": {
           "const": "switchWindow"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "windowId": {
           "type": "integer"
@@ -3580,6 +3891,11 @@
       "properties": {
         "action": {
           "const": "resizeWindow"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "windowId": {
           "type": "integer"
@@ -3606,6 +3922,11 @@
         "action": {
           "const": "moveWindow"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "windowId": {
           "type": "integer"
         },
@@ -3627,6 +3948,11 @@
       "properties": {
         "action": {
           "const": "setWindowState"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "windowId": {
           "type": "integer"
@@ -3650,6 +3976,11 @@
       "properties": {
         "action": {
           "const": "waitForWindow"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "title": {
           "type": "string",
@@ -3686,6 +4017,11 @@
         "action": {
           "const": "waitForWindowClosed"
         },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
         "title": {
           "type": "string",
           "minLength": 1
@@ -3717,6 +4053,11 @@
       "properties": {
         "action": {
           "const": "armOpenFile"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "path": {
           "type": "string",
@@ -3763,6 +4104,11 @@
       "properties": {
         "action": {
           "const": "armOpenFileCancel"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       }
     },
@@ -3776,6 +4122,11 @@
       "properties": {
         "action": {
           "const": "armSaveFile"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "path": {
           "type": "string",
@@ -3792,6 +4143,11 @@
       "properties": {
         "action": {
           "const": "armSaveFileCancel"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       }
     },
@@ -3805,6 +4161,11 @@
       "properties": {
         "action": {
           "const": "armOpenFolder"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "path": {
           "type": "string",
@@ -3821,6 +4182,11 @@
       "properties": {
         "action": {
           "const": "armOpenFolderCancel"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         }
       }
     },
@@ -3834,6 +4200,11 @@
       "properties": {
         "action": {
           "const": "armMessageBox"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "result": {
           "type": "string",
@@ -3856,6 +4227,11 @@
       "properties": {
         "action": {
           "const": "invokeOpeningWindow"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
         },
         "automationId": {
           "type": "string",

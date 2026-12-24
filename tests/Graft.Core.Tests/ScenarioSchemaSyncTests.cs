@@ -212,6 +212,46 @@ public sealed class ScenarioSchemaSyncTests
     }
 
     /// <summary>
+    /// Root and every step definition in docs/scenario.schema.json allow an optional non-whitespace description string.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Inspect root.properties.description and every $defs step action's properties.description
+    /// - Confirm description is not listed in required
+    ///
+    /// Expected:
+    /// - Every entry defines description as an optional string with minLength 1 and pattern "\S"
+    /// </remarks>
+    [Fact]
+    public void Schema_DeclaresOptionalNonWhitespaceDescriptionOnRootAndEveryStep()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        AssertOptionalNonWhitespaceDescription(schema.RootElement, "root");
+
+        var defs = schema.RootElement.GetProperty("$defs");
+        foreach (var action in ActionConstants(defs))
+        {
+            AssertOptionalNonWhitespaceDescription(defs.GetProperty(action), action);
+        }
+
+        static void AssertOptionalNonWhitespaceDescription(JsonElement obj, string context)
+        {
+            if (obj.TryGetProperty("required", out var required))
+            {
+                Assert.DoesNotContain("description", required.EnumerateArray().Select(e => e.GetString()));
+            }
+
+            Assert.True(obj.GetProperty("properties").TryGetProperty("description", out var desc), $"{context} is missing 'description'.");
+            Assert.Equal("string", desc.GetProperty("type").GetString());
+            Assert.Equal(1, desc.GetProperty("minLength").GetInt32());
+            Assert.Equal(@"\S", desc.GetProperty("pattern").GetString());
+        }
+    }
+
+    /// <summary>
     /// ScenarioJson rejects unknown properties on both root and step objects.
     /// </summary>
     /// <remarks>

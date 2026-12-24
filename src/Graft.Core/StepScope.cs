@@ -3,7 +3,7 @@ using Graft.Core.Diagnostics;
 namespace Graft.Core;
 
 /// <summary>
-/// Represents an active logical test step started by <see cref="GraftSession.BeginStep"/>.
+/// Represents an active logical test step started by <see cref="GraftSession.BeginStep(string)"/> or <see cref="GraftSession.BeginStep(string, string?)"/>.
 /// </summary>
 /// <remarks>
 /// Call <see cref="MarkFailed"/> when a non-<see cref="GraftException"/> (such as an assertion failure)
