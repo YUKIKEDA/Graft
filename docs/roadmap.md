@@ -12,7 +12,6 @@ A title on this page is not permission to start coding. Open an Issue first. See
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | [#103](https://github.com/YUKIKEDA/Graft/issues/103) | Codegen / recorder (X03)                                                                                   |
 | [#93](https://github.com/YUKIKEDA/Graft/issues/93)   | WebView2 / `HwndHost` content is outside the visual tree. CDP is deferred. The limit is already documented |
-| [#116](https://github.com/YUKIKEDA/Graft/issues/116) | Paste through the clipboard (V06)                                                                          |
 | [#117](https://github.com/YUKIKEDA/Graft/issues/117) | Wait for a toast or other transient notification to appear and disappear (W12)                             |
 | [#118](https://github.com/YUKIKEDA/Graft/issues/118) | Inspector / Spy-style capture of ids (F08)                                                                 |
 | [#119](https://github.com/YUKIKEDA/Graft/issues/119) | Screenshot expect / diff (P03)                                                                             |

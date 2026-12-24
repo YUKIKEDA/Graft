@@ -254,6 +254,8 @@ For smooth cursor trajectories, dwell presses, or stepped scrolling without bloc
 
 To test WPF `AllowDrop="True"` targets receiving `DataFormats.FileDrop` without driving Windows Explorer, call `DropFilesAsync(paths)` (Scenario `dropFiles`, MCP `graft_drop_files` with `McpPathPolicy` confinement).
 
+To paste text in-process via the clipboard without `SendInput` or foreground window focus, call `PasteAsync(text, options?)` (Scenario `paste`, MCP `graft_paste`). The previous clipboard contents are restored by default (`PasteOptions.RestoreClipboard = true`), and `PasswordBox` targets or `Redact = true` mask the pasted text in logs, timelines, failure reports, and MCP output.
+
 ### Action timeline (optional)
 
 ```csharp

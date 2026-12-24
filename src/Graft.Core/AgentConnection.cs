@@ -956,6 +956,38 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>paste</c> to paste text into an element via the clipboard without SendInput.
+    /// </summary>
+    /// <param name="target">Target selector.</param>
+    /// <param name="text">Text to paste.</param>
+    /// <param name="restoreClipboard">When <see langword="true"/>, restores the previous clipboard contents after pasting.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when paste succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task PasteAsync(SelectorQuery target, string text, bool restoreClipboard = true, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.Paste,
+                    Params = JsonMessageCodec.SerializeParams(
+                        ApplyTarget(new PasteParams { Text = text, RestoreClipboard = restoreClipboard }, target)
+                    ),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "paste failed.");
+    }
+
+    /// <summary>
     /// Calls <c>pressKeys</c> for one keyboard chord on an element.
     /// </summary>
     /// <param name="target">Target automation id.</param>

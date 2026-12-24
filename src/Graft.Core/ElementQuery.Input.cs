@@ -86,6 +86,17 @@ public sealed partial class ElementQuery
         TypeHumanWithRedactionInfoAsync(text, delay, redact, cancellationToken);
 
     /// <summary>
+    /// Waits until the element is present and actionable, then pastes <paramref name="text"/> via the clipboard without SendInput.
+    /// </summary>
+    /// <param name="text">Text to place on the clipboard and paste.</param>
+    /// <param name="options">Optional clipboard-restore and redaction settings.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when paste succeeds.</returns>
+    /// <exception cref="GraftException">Wait, resolve, or paste failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task PasteAsync(string text, PasteOptions? options = null, CancellationToken cancellationToken = default) =>
+        PasteWithRedactionInfoAsync(text, options, cancellationToken);
+
+    /// <summary>
     /// Waits until the element is present and actionable, then presses one keyboard chord.
     /// </summary>
     /// <param name="keys">Chord DSL (e.g. <c>Control+A</c>, <c>Delete</c>). One call = one chord.</param>
@@ -257,6 +268,21 @@ public sealed partial class ElementQuery
             text,
             redact,
             (id, displayed) => $"{id}={displayed};delayMs={delayMs}",
+            cancellationToken
+        );
+    }
+
+    internal Task<bool> PasteWithRedactionInfoAsync(string text, PasteOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var restoreClipboard = options?.RestoreClipboard ?? true;
+        var redact = options?.Redact ?? false;
+        return RunTextInputAsync(
+            FailureSteps.Paste,
+            id => _session.Connection.PasteAsync(id, text, restoreClipboard, cancellationToken),
+            text,
+            redact,
+            (id, displayed) => restoreClipboard ? $"{id}={displayed}" : $"{id}={displayed};restoreClipboard=false",
             cancellationToken
         );
     }

@@ -113,6 +113,65 @@ public sealed class McpSecretRedactionTests
     }
 
     /// <summary>
+    /// graft_paste is registered with the expected MCP tool name and honors mandatory PasswordBox redaction and explicit redact/restoreClipboard options.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GraftSessionHub populated with a session backed by a fake agent exposing PwdBox (PasswordBox) and ApiKeyBox (TextBox)
+    ///
+    /// Steps:
+    /// - Verify the McpServerTool attribute name on GraftAtomicTools.Paste is "graft_paste"
+    /// - Call Paste on PwdBox with redact=false
+    /// - Call Paste on ApiKeyBox with redact=true
+    /// - Call Paste on ApiKeyBox with redact=false and restoreClipboard=false
+    ///
+    /// Expected:
+    /// - PasswordBox and redact=true outputs mask the text with "[redacted]"
+    /// - Non-redacted output echoes the text and restoreClipboard=false
+    /// - Wire payloads receive plaintext for all three calls
+    /// </remarks>
+    [Fact]
+    public async Task PasteTool_RegistrationInvocationAndRedaction_BehaveAsDesigned()
+    {
+        var method = typeof(GraftAtomicTools).GetMethod(nameof(GraftAtomicTools.Paste));
+        Assert.NotNull(method);
+        var attr = method.GetCustomAttribute<ModelContextProtocol.Server.McpServerToolAttribute>();
+        Assert.NotNull(attr);
+        Assert.Equal("graft_paste", attr.Name);
+
+        const string pwdSecret = "mcp-paste-pwd!";
+        const string boxSecret = "mcp-paste-token!";
+        const string visible = "mcp-paste-visible";
+        var pipeName = "graft-mcp-paste-" + Guid.NewGuid().ToString("N");
+        var receivedValues = new List<string>();
+        var server = RunFakeAgentAsync(pipeName, receivedValues);
+
+        await using var hub = new GraftSessionHub();
+        var session = await CreateSessionAsync(pipeName);
+        hub.SetSession(session);
+        var tools = new GraftAtomicTools(hub);
+
+        try
+        {
+            AssertRedacted(await tools.Paste(pwdSecret, automationId: "PwdBox"), "text", pwdSecret);
+            AssertRedacted(await tools.Paste(boxSecret, automationId: "ApiKeyBox", redact: true), "text", boxSecret);
+
+            var plainResult = await tools.Paste(visible, automationId: "ApiKeyBox", restoreClipboard: false, redact: false);
+            Assert.False(plainResult.IsError, GetText(plainResult));
+            using var doc = JsonDocument.Parse(GetText(plainResult));
+            Assert.Equal(visible, doc.RootElement.GetProperty("text").GetString());
+            Assert.False(doc.RootElement.GetProperty("restoreClipboard").GetBoolean());
+
+            Assert.Equal([pwdSecret, boxSecret, visible], receivedValues);
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
     /// graft_set_cell_value masks its response when redact=true and echoes plaintext when redact=false while sending plaintext over IPC.
     /// </summary>
     /// <remarks>
@@ -440,6 +499,7 @@ public sealed class McpSecretRedactionTests
 
                     case ProtocolMethods.SendKeys:
                     case ProtocolMethods.TypeHuman:
+                    case ProtocolMethods.Paste:
                         receivedValues.Add(request.Params!.Value.GetProperty("text").GetString()!);
                         await WriteOkAsync(server, request.Id, new { });
                         break;

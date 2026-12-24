@@ -318,6 +318,18 @@ public static class ScenarioRunner
                     await session!.GetBy(pressKeys.Target).PressAsync(pressKeys.Keys, cancellationToken).ConfigureAwait(false);
                     break;
 
+                case PasteOperation paste:
+                    EnsureSession(session);
+                    await session!
+                        .GetBy(paste.Target)
+                        .PasteAsync(
+                            paste.Text,
+                            new PasteOptions { RestoreClipboard = paste.RestoreClipboard, Redact = paste.Redact },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                    break;
+
                 case ScreenshotOperation screenshot:
                     EnsureSession(session);
                     var needsAnnotationWriter =

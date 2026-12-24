@@ -453,6 +453,30 @@ public sealed class SecretRedactionTests
                         await WriteOkAsync(server, request.Id, new { });
                         break;
 
+                    case ProtocolMethods.Paste:
+                        var pasteText = request.Params!.Value.GetProperty("text").GetString()!;
+                        receivedValues.Add(pasteText);
+                        if (failNextSetValue())
+                        {
+                            var errorMessage = echoValueInError ? $"Simulated failure (got '{pasteText}')." : "Simulated paste failure.";
+                            await JsonMessageCodec.WriteResponseAsync(
+                                server,
+                                new ResponseMessage
+                                {
+                                    V = ProtocolVersion.Current,
+                                    Id = request.Id,
+                                    Ok = false,
+                                    Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = errorMessage },
+                                }
+                            );
+                        }
+                        else
+                        {
+                            await WriteOkAsync(server, request.Id, new { });
+                        }
+
+                        break;
+
                     case ProtocolMethods.Screenshot:
                         await WriteOkAsync(
                             server,

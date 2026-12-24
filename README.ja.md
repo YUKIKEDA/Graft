@@ -254,6 +254,8 @@ UI スレッドを止めずに滑らかなカーソル移動・長押しクリ�
 
 Windows Explorer を操作せずに WPF の `AllowDrop="True"` ターゲット（`DataFormats.FileDrop`）をテストしたいときは、`DropFilesAsync(paths)`（Scenario `dropFiles`、MCP `graft_drop_files` — `McpPathPolicy` によるパス制限あり）を使います。
 
+`SendInput` やフォアグラウンドフォーカスを使わずにクリップボード経由で in-process 貼り付けを行うには、`PasteAsync(text, options?)`（Scenario `paste`、MCP `graft_paste`）を使います。既定では貼り付け後に元のクリップボード内容を復元し（`PasteOptions.RestoreClipboard = true`）、`PasswordBox` 対象または `Redact = true` のときはログ・タイムライン・失敗レポート・MCP 出力から貼り付けテキストをマスクします。
+
 ### 操作タイムライン（任意）
 
 ```csharp

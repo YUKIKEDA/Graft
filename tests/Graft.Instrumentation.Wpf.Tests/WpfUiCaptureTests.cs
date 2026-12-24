@@ -381,6 +381,7 @@ public sealed class WpfUiCaptureTests
             // WPF allows one Application per AppDomain, so control-action, value-setter, menu/tree-selector, walker, and DataGrid/ListView/ComboBox checks share this window.
             WpfControlActionsTests.Exercise(window);
             WpfElementValueSetterTests.Exercise(window);
+            WpfElementPasterTests.Exercise(window);
             WpfMenuAndTreeSelectorTests.Exercise(window);
             WpfVisualTreeWalkerTests.Exercise(window);
             WpfDataGridListViewComboBoxTests.Exercise(window);

@@ -290,6 +290,18 @@ public sealed partial class AgentConnection
         PressKeysAsync(ByAutomationId(automationId), keys, cancellationToken);
 
     /// <summary>
+    /// Calls <c>paste</c> for the element with the given automation id.
+    /// </summary>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="text">Text to paste.</param>
+    /// <param name="restoreClipboard">When <see langword="true"/>, restores the previous clipboard contents after pasting.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when paste succeeds.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public Task PasteAsync(string automationId, string text, bool restoreClipboard = true, CancellationToken cancellationToken = default) =>
+        PasteAsync(ByAutomationId(automationId), text, restoreClipboard, cancellationToken);
+
+    /// <summary>
     /// Calls <c>scrollIntoView</c> for the element with the given automation id.
     /// </summary>
     /// <param name="automationId">Target element or list automation id.</param>

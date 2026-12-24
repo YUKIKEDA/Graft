@@ -77,6 +77,9 @@ public static class FailureSteps
     /// <summary>pressKeys action failed.</summary>
     public const string PressKeys = ProtocolMethods.PressKeys;
 
+    /// <summary>paste action failed.</summary>
+    public const string Paste = ProtocolMethods.Paste;
+
     /// <summary>screenshot action failed.</summary>
     public const string Screenshot = ProtocolMethods.Screenshot;
 

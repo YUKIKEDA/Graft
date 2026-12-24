@@ -1,0 +1,248 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using Graft.Instrumentation.Actions;
+using Graft.Instrumentation.Elements;
+using Graft.Protocol;
+
+namespace Graft.Instrumentation.Wpf;
+
+/// <summary>
+/// Pastes text into a WPF element on the UI thread via the clipboard without <c>SendInput</c>.
+/// </summary>
+internal sealed class WpfElementPaster : IElementPaster
+{
+    private const int MaxClipboardAttempts = 10;
+    private const int ClipboardRetryDelayMs = 15;
+
+    private readonly IElementResolver _resolver;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WpfElementPaster"/> class.
+    /// </summary>
+    /// <param name="resolver">Element resolver from the agent backend.</param>
+    public WpfElementPaster(IElementResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        _resolver = resolver;
+    }
+
+    /// <inheritdoc />
+    public void Paste(ElementSelector selector, string text, bool restoreClipboard = true)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(text);
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "WPF Application.Current is not available; cannot paste.");
+        }
+
+        if (dispatcher.CheckAccess())
+        {
+            PasteOnUiThread(selector, text, restoreClipboard);
+            return;
+        }
+
+        dispatcher.InvokeWithTimeout(() => PasteOnUiThread(selector, text, restoreClipboard));
+    }
+
+    private void PasteOnUiThread(ElementSelector selector, string text, bool restoreClipboard)
+    {
+        var (element, automationId) = WpfElementResolve.ResolveActionable(_resolver, selector);
+
+        if (element is TextBoxBase { IsReadOnly: true } || element is ComboBox { IsEditable: true, IsReadOnly: true })
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Element '{automationId}' is read-only and cannot accept paste.");
+        }
+
+        var pasteTarget = ResolvePasteTarget(element);
+
+        DataObject? snapshot = null;
+        var capturedSnapshot = false;
+        if (restoreClipboard)
+        {
+            capturedSnapshot = TrySnapshotClipboard(out snapshot);
+        }
+
+        var clipboardModified = false;
+        try
+        {
+            SetClipboardTextWithRetry(text, automationId);
+            clipboardModified = true;
+
+            _ = pasteTarget.Focus();
+            _ = Keyboard.Focus(pasteTarget);
+
+            if (ApplicationCommands.Paste.CanExecute(null, pasteTarget))
+            {
+                ApplicationCommands.Paste.Execute(null, pasteTarget);
+            }
+            else if (pasteTarget is TextBoxBase textBoxBase)
+            {
+                textBoxBase.Paste();
+            }
+            else if (pasteTarget is PasswordBox passwordBox)
+            {
+                passwordBox.Paste();
+            }
+            else
+            {
+                throw new ElementActionException(
+                    GraftErrorCodes.ActionFailed,
+                    $"Element '{automationId}' ({element.GetType().Name}) is not editable and does not handle ApplicationCommands.Paste."
+                );
+            }
+
+            if (pasteTarget is TextBox textBox)
+            {
+                textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            }
+
+            if (element is ComboBox { IsEditable: true } comboBox)
+            {
+                comboBox.GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
+            }
+
+            WpfDispatch.Idle(pasteTarget);
+        }
+        finally
+        {
+            if (restoreClipboard && clipboardModified)
+            {
+                TryRestoreClipboard(snapshot, capturedSnapshot);
+            }
+        }
+    }
+
+    private static FrameworkElement ResolvePasteTarget(FrameworkElement element)
+    {
+        if (
+            element is ComboBox { IsEditable: true } comboBox
+            && comboBox.Template?.FindName("PART_EditableTextBox", comboBox) is TextBox editableTextBox
+        )
+        {
+            return editableTextBox;
+        }
+
+        return element;
+    }
+
+    private static bool TrySnapshotClipboard(out DataObject? snapshot)
+    {
+        snapshot = null;
+        try
+        {
+            snapshot = RetryClipboard(() =>
+            {
+                var current = Clipboard.GetDataObject();
+                if (current is null)
+                {
+                    return null;
+                }
+
+                var formats = current.GetFormats(autoConvert: false);
+                if (formats is null || formats.Length == 0)
+                {
+                    return null;
+                }
+
+                var copy = new DataObject();
+                var copiedAny = false;
+                foreach (var format in formats)
+                {
+                    if (string.IsNullOrEmpty(format))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var data = current.GetData(format, autoConvert: false);
+                        if (data is not null)
+                        {
+                            copy.SetData(format, data, autoConvert: false);
+                            copiedAny = true;
+                        }
+                    }
+                    catch
+                    {
+                        // Best-effort snapshot: skip delayed-rendering or non-serializable formats.
+                    }
+                }
+
+                return copiedAny ? copy : null;
+            });
+            return true;
+        }
+        catch
+        {
+            // Best-effort snapshot: proceed with paste even if reading prior clipboard contents fails.
+            return false;
+        }
+    }
+
+    private static void SetClipboardTextWithRetry(string text, string automationId)
+    {
+        try
+        {
+            _ = RetryClipboard(() =>
+            {
+                Clipboard.SetText(text);
+                return true;
+            });
+        }
+        catch (Exception ex) when (ex is COMException or ExternalException)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"paste for '{automationId}' could not write to the Windows clipboard after {MaxClipboardAttempts} attempts: {ex.Message}"
+            );
+        }
+    }
+
+    private static void TryRestoreClipboard(DataObject? snapshot, bool capturedSnapshot)
+    {
+        try
+        {
+            if (snapshot is not null)
+            {
+                _ = RetryClipboard(() =>
+                {
+                    Clipboard.SetDataObject(snapshot, copy: true);
+                    return true;
+                });
+            }
+            else if (capturedSnapshot)
+            {
+                _ = RetryClipboard(() =>
+                {
+                    Clipboard.Clear();
+                    return true;
+                });
+            }
+        }
+        catch
+        {
+            // Best-effort restore: never mask the paste outcome if the clipboard is locked during restore.
+        }
+    }
+
+    private static T RetryClipboard<T>(Func<T> operation)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return operation();
+            }
+            catch (Exception ex) when ((ex is COMException or ExternalException) && attempt < MaxClipboardAttempts)
+            {
+                Thread.Sleep(ClipboardRetryDelayMs);
+            }
+        }
+    }
+}

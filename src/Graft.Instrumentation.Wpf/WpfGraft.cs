@@ -50,6 +50,7 @@ public static class WpfGraft
                     ElementValueSetter = new WpfElementValueSetter(resolver),
                     ElementToggler = new WpfElementToggler(resolver),
                     ElementKeySender = new WpfElementKeySender(resolver),
+                    ElementPaster = new WpfElementPaster(resolver),
                     ElementScroller = new WpfElementScroller(resolver),
                     ElementChooser = new WpfElementChooser(resolver),
                     MenuSelector = new WpfMenuSelector(resolver),

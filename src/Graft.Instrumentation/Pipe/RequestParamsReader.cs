@@ -413,6 +413,13 @@ internal static class RequestParamsReader
         return (ToSelector(parsed.Value), keys);
     }
 
+    public static (ElementSelector Selector, string Text, bool RestoreClipboard) ReadPaste(JsonElement? paramsElement)
+    {
+        var parsed = Read<PasteParams>(paramsElement);
+        var text = RequireString(parsed.Value.Text, "text", allowEmpty: true);
+        return (ToSelector(parsed.Value), text, parsed.Value.RestoreClipboard);
+    }
+
     public static (ElementSelector Selector, int? Index) ReadScrollIntoView(JsonElement? paramsElement)
     {
         var parsed = Read<ScrollIntoViewParams>(paramsElement);

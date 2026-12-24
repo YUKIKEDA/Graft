@@ -89,6 +89,9 @@
           "$ref": "#/$defs/pressKeys"
         },
         {
+          "$ref": "#/$defs/paste"
+        },
+        {
           "$ref": "#/$defs/screenshot"
         },
         {
@@ -1191,6 +1194,57 @@
         },
         "text": {
           "type": "string"
+        },
+        "redact": {
+          "type": "boolean"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "automationId"
+          ],
+          "not": {
+            "required": [
+              "target"
+            ]
+          }
+        },
+        {
+          "required": [
+            "target"
+          ],
+          "not": {
+            "required": [
+              "automationId"
+            ]
+          }
+        }
+      ]
+    },
+    "paste": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "text"
+      ],
+      "properties": {
+        "action": {
+          "const": "paste"
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string"
+        },
+        "restoreClipboard": {
+          "type": "boolean"
         },
         "redact": {
           "type": "boolean"

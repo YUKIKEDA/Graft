@@ -43,6 +43,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.SendKeys] = typeof(SendKeysParams),
             [ProtocolMethods.TypeHuman] = typeof(TypeHumanParams),
             [ProtocolMethods.PressKeys] = typeof(PressKeysParams),
+            [ProtocolMethods.Paste] = typeof(PasteParams),
             [ProtocolMethods.ScrollIntoView] = typeof(ScrollIntoViewParams),
             [ProtocolMethods.Select] = typeof(SelectParams),
             [ProtocolMethods.SelectMany] = typeof(SelectManyParams),

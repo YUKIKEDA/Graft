@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
+using Graft.Core;
 using Graft.Core.Diagnostics;
 using Graft.Core.Selectors;
 using ModelContextProtocol.Protocol;
@@ -133,6 +134,43 @@ public sealed partial class GraftAtomicTools
                 return ToolResults.Ok(McpSelectors.ApplyTarget(new JsonObject { ["keys"] = keys }, selector));
             },
             cancellationToken
+        );
+
+    /// <summary>
+    /// Pastes text into an element via the clipboard without SendInput.
+    /// </summary>
+    /// <param name="text">Text to paste.</param>
+    /// <param name="automationId">Target automation id.</param>
+    /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
+    /// <param name="restoreClipboard">When <see langword="true"/>, restores the previous clipboard contents after pasting.</param>
+    /// <param name="redact">When <see langword="true"/>, masks the text in logs, timelines, failure reports, and tool output.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_paste")]
+    [Description("Paste text into an element via the clipboard (no SendInput) by automationId or target selector in the open session.")]
+    public partial Task<CallToolResult> Paste(
+        [Description("Text to paste.")] string text,
+        [Description("Target automation id. Omit when target is set.")] string? automationId = null,
+        [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
+        [Description("Restore the previous clipboard contents after pasting (default true).")] bool restoreClipboard = true,
+        [Description("Mask the text in logs, timelines, failure reports, and tool output. PasswordBox is always redacted.")] bool redact = false,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var selector = McpSelectors.Require(automationId, target);
+                var query = session.GetBy(selector);
+                var wasRedacted = await query
+                    .PasteWithRedactionInfoAsync(text, new PasteOptions { RestoreClipboard = restoreClipboard, Redact = redact }, cancellationToken)
+                    .ConfigureAwait(false);
+                var displayed = wasRedacted ? OperationLog.RedactedValue : text;
+                return ToolResults.Ok(
+                    McpSelectors.ApplyTarget(new JsonObject { ["text"] = displayed, ["restoreClipboard"] = restoreClipboard }, selector)
+                );
+            },
+            cancellationToken,
+            secretToScrub: redact ? text : null
         );
 
     /// <summary>

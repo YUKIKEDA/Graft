@@ -29,6 +29,7 @@ internal static class RecordingServices
                 ElementValueSetter = new FakeElementValueSetter(),
                 ElementToggler = new TogglerFake(),
                 ElementKeySender = new KeySenderFake(),
+                ElementPaster = new PasterFake(),
                 ElementScroller = new ScrollerFake(),
                 ElementChooser = new ChooserFake(),
                 MenuSelector = new MenuFake(),
@@ -90,6 +91,11 @@ internal static class RecordingServices
         public void TypeHuman(ElementSelector selector, string text, TimeSpan delay) { }
 
         public void PressKeys(ElementSelector selector, string keys) { }
+    }
+
+    private sealed class PasterFake : IElementPaster
+    {
+        public void Paste(ElementSelector selector, string text, bool restoreClipboard = true) { }
     }
 
     private sealed class ScrollerFake : IElementScroller
