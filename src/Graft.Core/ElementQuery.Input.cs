@@ -303,6 +303,11 @@ public sealed partial class ElementQuery
 
         var (target, node) = await RequireTargetNodeAsync(cancellationToken).ConfigureAwait(false);
         var shouldRedact = redact || string.Equals(node.ControlType, "PasswordBox", StringComparison.Ordinal);
+        if (shouldRedact)
+        {
+            Scenario.ScenarioExecutionScope.Current?.RecordRedactedSecret(input);
+        }
+
         var recorded = shouldRedact ? OperationLog.RedactedValue : input;
         var label = DescribeQuery(target);
         try

@@ -231,6 +231,11 @@ public sealed partial class ElementQuery
     private Task SetCellValueCoreAsync(int row, int? column, string? columnKey, string value, bool redact, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (redact)
+        {
+            Scenario.ScenarioExecutionScope.Current?.RecordRedactedSecret(value);
+        }
+
         var recorded = redact ? OperationLog.RedactedValue : value;
         return RunActionAsync(
             FailureSteps.SetCellValue,

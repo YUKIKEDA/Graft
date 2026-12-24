@@ -305,47 +305,8 @@ public sealed partial class GraftAtomicTools
         }
     }
 
-    internal static Graft.Core.Diagnostics.FailureReport? ScrubReport(Graft.Core.Diagnostics.FailureReport? report, string secret)
-    {
-        if (report is null || string.IsNullOrEmpty(secret))
-        {
-            return report;
-        }
-
-        var expected = report.Expected is null ? null : ElementQuery.ScrubSecret(report.Expected, secret);
-        var actual = report.Actual is null ? null : ElementQuery.ScrubSecret(report.Actual, secret);
-        var recent = report
-            .RecentOperations?.Select(entry =>
-                entry.Detail is null
-                    ? entry
-                    : new Graft.Core.Diagnostics.OperationLogEntry
-                    {
-                        At = entry.At,
-                        Action = entry.Action,
-                        Detail = ElementQuery.ScrubSecret(entry.Detail, secret),
-                    }
-            )
-            .ToArray();
-        var failures = report.Failures?.Select(f => ScrubReport(f, secret)!).ToArray();
-
-        return new Graft.Core.Diagnostics.FailureReport
-        {
-            Step = report.Step,
-            StepPath = report.StepPath,
-            StepDescription = report.StepDescription,
-            Expected = expected,
-            Actual = actual,
-            TimedOut = report.TimedOut,
-            Selector = report.Selector,
-            RecentOperations = recent,
-            Tree = null,
-            ScreenshotPath = null,
-            HealingCandidates = null,
-            TreeDiff = null,
-            AppDiagnostics = null,
-            Failures = failures,
-        };
-    }
+    internal static Graft.Core.Diagnostics.FailureReport? ScrubReport(Graft.Core.Diagnostics.FailureReport? report, string secret) =>
+        FailureReportFactory.Scrub(report, secret);
 
     private Task<CallToolResult> WithSessionAsync(
         Func<GraftSession, Task<CallToolResult>> action,
