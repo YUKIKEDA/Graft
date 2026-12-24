@@ -123,6 +123,8 @@ public sealed class SessionScreenshotAnnotatorTests
         [
             Selector.ByAutomationId("Item").Filter(hasText: "Save"),
             Selector.ByControlType("Row").Filter(has: Selector.ByName("Edit")),
+            new Selector { AutomationId = "Row", Child = Selector.ByName("Edit") },
+            new Selector { AutomationId = "Row", Descendant = Selector.ByName("Edit") },
             new Selector(),
             new Selector { Nth = 0 },
         ];

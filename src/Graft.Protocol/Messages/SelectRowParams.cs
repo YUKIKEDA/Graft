@@ -14,8 +14,14 @@ public sealed class SelectRowParams : ElementTargetParams
     public string? ColumnKey { get; init; }
 
     /// <summary>
-    /// Gets the exact cell display text.
+    /// Gets the cell display text to match.
     /// </summary>
     [JsonPropertyName("value")]
     public string? Value { get; init; }
+
+    /// <summary>
+    /// Gets the optional match mode (<see cref="DataGridRowMatchModes.Exact"/> default, or <see cref="DataGridRowMatchModes.Contains"/>).
+    /// </summary>
+    [JsonPropertyName("match")]
+    public string? Match { get; init; }
 }

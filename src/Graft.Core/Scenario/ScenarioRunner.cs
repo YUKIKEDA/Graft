@@ -946,27 +946,66 @@ public static class ScenarioRunner
 
             case GetCellTextOperation getCellText:
                 EnsureSession(session);
-                _ = getCellText.ColumnKey is null
-                    ? await GetTargetQuery(session!, getCellText.Target, getCellText)
-                        .GetCellTextAsync(getCellText.Row, getCellText.Column!.Value, cancellationToken)
-                        .ConfigureAwait(false)
-                    : await GetTargetQuery(session!, getCellText.Target, getCellText)
-                        .GetCellTextAsync(getCellText.Row, getCellText.ColumnKey, cancellationToken)
-                        .ConfigureAwait(false);
+                _ = getCellText.RowWhere is { } getRowWhere
+                    ? (
+                        getCellText.ColumnKey is null
+                            ? await GetTargetQuery(session!, getCellText.Target, getCellText)
+                                .GetCellTextAsync(getRowWhere, getCellText.Column!.Value, cancellationToken)
+                                .ConfigureAwait(false)
+                            : await GetTargetQuery(session!, getCellText.Target, getCellText)
+                                .GetCellTextAsync(getRowWhere, getCellText.ColumnKey, cancellationToken)
+                                .ConfigureAwait(false)
+                    )
+                    : (
+                        getCellText.ColumnKey is null
+                            ? await GetTargetQuery(session!, getCellText.Target, getCellText)
+                                .GetCellTextAsync(getCellText.Row!.Value, getCellText.Column!.Value, cancellationToken)
+                                .ConfigureAwait(false)
+                            : await GetTargetQuery(session!, getCellText.Target, getCellText)
+                                .GetCellTextAsync(getCellText.Row!.Value, getCellText.ColumnKey, cancellationToken)
+                                .ConfigureAwait(false)
+                    );
                 break;
 
             case SetCellValueOperation setCellValue:
                 EnsureSession(session);
-                if (setCellValue.ColumnKey is null)
+                if (setCellValue.RowWhere is { } setRowWhere)
+                {
+                    if (setCellValue.ColumnKey is null)
+                    {
+                        await GetTargetQuery(session!, setCellValue.Target, setCellValue)
+                            .SetCellValueAsync(setRowWhere, setCellValue.Column!.Value, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await GetTargetQuery(session!, setCellValue.Target, setCellValue)
+                            .SetCellValueAsync(setRowWhere, setCellValue.ColumnKey, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else if (setCellValue.ColumnKey is null)
                 {
                     await GetTargetQuery(session!, setCellValue.Target, setCellValue)
-                        .SetCellValueAsync(setCellValue.Row, setCellValue.Column!.Value, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                        .SetCellValueAsync(
+                            setCellValue.Row!.Value,
+                            setCellValue.Column!.Value,
+                            setCellValue.Value,
+                            setCellValue.Redact,
+                            cancellationToken
+                        )
                         .ConfigureAwait(false);
                 }
                 else
                 {
                     await GetTargetQuery(session!, setCellValue.Target, setCellValue)
-                        .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                        .SetCellValueAsync(
+                            setCellValue.Row!.Value,
+                            setCellValue.ColumnKey,
+                            setCellValue.Value,
+                            setCellValue.Redact,
+                            cancellationToken
+                        )
                         .ConfigureAwait(false);
                 }
 
@@ -974,16 +1013,31 @@ public static class ScenarioRunner
 
             case SelectCellOperation selectCell:
                 EnsureSession(session);
-                if (selectCell.ColumnKey is null)
+                if (selectCell.RowWhere is { } selectRowWhere)
+                {
+                    if (selectCell.ColumnKey is null)
+                    {
+                        await GetTargetQuery(session!, selectCell.Target, selectCell)
+                            .SelectCellAsync(selectRowWhere, selectCell.Column!.Value, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await GetTargetQuery(session!, selectCell.Target, selectCell)
+                            .SelectCellAsync(selectRowWhere, selectCell.ColumnKey, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else if (selectCell.ColumnKey is null)
                 {
                     await GetTargetQuery(session!, selectCell.Target, selectCell)
-                        .SelectCellAsync(selectCell.Row, selectCell.Column!.Value, cancellationToken)
+                        .SelectCellAsync(selectCell.Row!.Value, selectCell.Column!.Value, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 else
                 {
                     await GetTargetQuery(session!, selectCell.Target, selectCell)
-                        .SelectCellAsync(selectCell.Row, selectCell.ColumnKey, cancellationToken)
+                        .SelectCellAsync(selectCell.Row!.Value, selectCell.ColumnKey, cancellationToken)
                         .ConfigureAwait(false);
                 }
 
@@ -992,7 +1046,7 @@ public static class ScenarioRunner
             case SelectRowOperation selectRow:
                 EnsureSession(session);
                 await GetTargetQuery(session!, selectRow.Target, selectRow)
-                    .SelectRowAsync(selectRow.ColumnKey, selectRow.Value, cancellationToken)
+                    .SelectRowAsync(selectRow.ColumnKey, selectRow.Value, selectRow.Match, cancellationToken)
                     .ConfigureAwait(false);
                 break;
 
@@ -1017,16 +1071,31 @@ public static class ScenarioRunner
 
             case ExpectCellTextOperation expectCellText:
                 EnsureSession(session);
-                if (expectCellText.ColumnKey is null)
+                if (expectCellText.RowWhere is { } expectRowWhere)
+                {
+                    if (expectCellText.ColumnKey is null)
+                    {
+                        await GetTargetQuery(session!, expectCellText.Target, expectCellText)
+                            .ExpectCellTextAsync(expectRowWhere, expectCellText.Column!.Value, expectCellText.Text, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await GetTargetQuery(session!, expectCellText.Target, expectCellText)
+                            .ExpectCellTextAsync(expectRowWhere, expectCellText.ColumnKey, expectCellText.Text, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else if (expectCellText.ColumnKey is null)
                 {
                     await GetTargetQuery(session!, expectCellText.Target, expectCellText)
-                        .ExpectCellTextAsync(expectCellText.Row, expectCellText.Column!.Value, expectCellText.Text, cancellationToken)
+                        .ExpectCellTextAsync(expectCellText.Row!.Value, expectCellText.Column!.Value, expectCellText.Text, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 else
                 {
                     await GetTargetQuery(session!, expectCellText.Target, expectCellText)
-                        .ExpectCellTextAsync(expectCellText.Row, expectCellText.ColumnKey, expectCellText.Text, cancellationToken)
+                        .ExpectCellTextAsync(expectCellText.Row!.Value, expectCellText.ColumnKey, expectCellText.Text, cancellationToken)
                         .ConfigureAwait(false);
                 }
 
@@ -1343,17 +1412,53 @@ public static class ScenarioRunner
                 case SelectOperation select when select.Key is null && select.Index is null:
                     throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] select requires either 'key' or 'index'.");
 
-                case GetCellTextOperation getCellText when getCellText.ColumnKey is null && getCellText.Column is null:
-                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] getCellText requires either 'columnKey' or 'column'.");
+                case GetCellTextOperation getCellText:
+                    ValidateCellOperation(
+                        i,
+                        ScenarioActions.GetCellText,
+                        getCellText.Row,
+                        getCellText.RowWhere,
+                        getCellText.Column,
+                        getCellText.ColumnKey
+                    );
+                    break;
 
-                case SetCellValueOperation setCellValue when setCellValue.ColumnKey is null && setCellValue.Column is null:
-                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] setCellValue requires either 'columnKey' or 'column'.");
+                case SetCellValueOperation setCellValue:
+                    ValidateCellOperation(
+                        i,
+                        ScenarioActions.SetCellValue,
+                        setCellValue.Row,
+                        setCellValue.RowWhere,
+                        setCellValue.Column,
+                        setCellValue.ColumnKey
+                    );
+                    break;
 
-                case SelectCellOperation selectCell when selectCell.ColumnKey is null && selectCell.Column is null:
-                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] selectCell requires either 'columnKey' or 'column'.");
+                case SelectCellOperation selectCell:
+                    ValidateCellOperation(
+                        i,
+                        ScenarioActions.SelectCell,
+                        selectCell.Row,
+                        selectCell.RowWhere,
+                        selectCell.Column,
+                        selectCell.ColumnKey
+                    );
+                    break;
 
-                case ExpectCellTextOperation expectCellText when expectCellText.ColumnKey is null && expectCellText.Column is null:
-                    throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}] expectCellText requires either 'columnKey' or 'column'.");
+                case SelectRowOperation selectRow:
+                    ValidateRowCondition(i, ScenarioActions.SelectRow, selectRow.ColumnKey, selectRow.Value, selectRow.Match);
+                    break;
+
+                case ExpectCellTextOperation expectCellText:
+                    ValidateCellOperation(
+                        i,
+                        ScenarioActions.ExpectCellText,
+                        expectCellText.Row,
+                        expectCellText.RowWhere,
+                        expectCellText.Column,
+                        expectCellText.ColumnKey
+                    );
+                    break;
 
                 case ClickHumanOperation clickHuman when clickHuman.Button is not null && !MouseButtons.IsValid(clickHuman.Button):
                     throw new GraftException(
@@ -1410,6 +1515,77 @@ public static class ScenarioRunner
 
                     break;
             }
+        }
+    }
+
+    private static void ValidateCellOperation(int stepIndex, string action, int? row, DataGridRowCondition? rowWhere, int? column, string? columnKey)
+    {
+        var hasRow = row is not null;
+        var hasRowWhere = rowWhere is not null;
+        if (hasRow == hasRowWhere)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action} requires exactly one of 'row' or 'rowWhere'.");
+        }
+
+        if (row is < 0)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action}.row must be a non-negative integer.");
+        }
+
+        if (rowWhere is not null)
+        {
+            ValidateRowCondition(stepIndex, $"{action}.rowWhere", rowWhere.ColumnKey, rowWhere.Value, rowWhere.Match);
+        }
+
+        var hasColumn = column is not null;
+        var hasColumnKey = columnKey is not null;
+        if (!hasColumn && !hasColumnKey)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action} requires either 'columnKey' or 'column'.");
+        }
+
+        if (hasColumn && hasColumnKey)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action} cannot set both 'column' and 'columnKey'.");
+        }
+
+        if (column is < 0)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action}.column must be a non-negative integer.");
+        }
+
+        if (hasColumnKey && string.IsNullOrWhiteSpace(columnKey))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {action}.columnKey must be a non-empty string.");
+        }
+    }
+
+    private static void ValidateRowCondition(int stepIndex, string context, string? columnKey, string? value, string? match)
+    {
+        if (string.IsNullOrWhiteSpace(columnKey))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {context}.columnKey must be a non-empty string.");
+        }
+
+        if (value is null)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{stepIndex}] {context}.value is required.");
+        }
+
+        if (!DataGridRowMatchModes.IsValid(match))
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"steps[{stepIndex}] {context}.match must be '{DataGridRowMatchModes.Exact}' or '{DataGridRowMatchModes.Contains}'."
+            );
+        }
+
+        if (string.Equals(match, DataGridRowMatchModes.Contains, StringComparison.Ordinal) && value.Length == 0)
+        {
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"steps[{stepIndex}] {context}.value must be non-empty when match is '{DataGridRowMatchModes.Contains}'."
+            );
         }
     }
 

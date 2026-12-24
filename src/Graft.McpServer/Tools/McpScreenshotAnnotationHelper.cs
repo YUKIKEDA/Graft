@@ -217,8 +217,7 @@ internal static class McpScreenshotAnnotationHelper
 
         if (hasTarget)
         {
-            var resolved = McpSelectors.RequireSide(null, target, idName, targetName);
-            ValidateWireSelector(resolved, $"annotations[{index}].{targetName}");
+            var resolved = McpSelectors.RequireWireSide(null, target, idName, targetName);
             return (resolved, null, null);
         }
 
@@ -238,8 +237,7 @@ internal static class McpScreenshotAnnotationHelper
                     throw new GraftException(GraftErrorCodes.SelectorInvalid, $"annotations[{index}].{targetsName}[{i}] must not be null.");
                 }
 
-                var resolved = McpSelectors.RequireSide(null, item, idName, $"{targetsName}[{i}]");
-                ValidateWireSelector(resolved, $"annotations[{index}].{targetsName}[{i}]");
+                var resolved = McpSelectors.RequireWireSide(null, item, idName, $"{targetsName}[{i}]");
                 validated[i] = resolved;
             }
 
@@ -256,17 +254,5 @@ internal static class McpScreenshotAnnotationHelper
         }
 
         return (null, null, pixelRect);
-    }
-
-    private static void ValidateWireSelector(Selector selector, string context)
-    {
-        try
-        {
-            ScreenshotTargetRegistry.Validate(selector, context);
-        }
-        catch (ArgumentException ex)
-        {
-            throw new GraftException(GraftErrorCodes.ActionFailed, $"{context}: {ex.Message}", ex);
-        }
     }
 }

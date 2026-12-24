@@ -39,14 +39,31 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
     }
 
     /// <inheritdoc />
-    public void SelectRow(ElementSelector selector, string columnKey, string value)
+    public void SelectCell(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        InvokeOnUi(() =>
+        {
+            SelectCellByConditionOnUiThread(selector, rowWhere, column, columnKey);
+            return 0;
+        });
+    }
+
+    /// <inheritdoc />
+    public void SelectRow(ElementSelector selector, string columnKey, string value) =>
+        SelectRow(selector, columnKey, value, DataGridRowMatchModes.Exact);
+
+    /// <inheritdoc />
+    public void SelectRow(ElementSelector selector, string columnKey, string value, string matchMode)
     {
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentException.ThrowIfNullOrWhiteSpace(columnKey);
         ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(matchMode);
         InvokeOnUi(() =>
         {
-            SelectRowOnUiThread(selector, columnKey, value);
+            SelectRowOnUiThread(selector, columnKey, value, matchMode);
             return 0;
         });
     }
@@ -87,6 +104,22 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
 
     private void SelectCellOnUiThread(ElementSelector selector, int row, int? column, string? columnKey)
     {
+        var dataGrid = ResolveActionableCellSelectionDataGrid(selector);
+        var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
+        WpfDataGridCells.EnsureRowIndex(dataGrid, row);
+        SelectCellAtRowOnUiThread(dataGrid, row, columnIndex);
+    }
+
+    private void SelectCellByConditionOnUiThread(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey)
+    {
+        var dataGrid = ResolveActionableCellSelectionDataGrid(selector);
+        var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
+        var row = WpfDataGridCells.ResolveRowByCondition(dataGrid, rowWhere.ColumnKey, rowWhere.Value, rowWhere.MatchMode);
+        SelectCellAtRowOnUiThread(dataGrid, row, columnIndex);
+    }
+
+    private DataGrid ResolveActionableCellSelectionDataGrid(ElementSelector selector)
+    {
         var dataGrid = ResolveActionableDataGrid(selector);
         if (dataGrid.SelectionUnit is not (DataGridSelectionUnit.Cell or DataGridSelectionUnit.CellOrRowHeader))
         {
@@ -96,8 +129,11 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             );
         }
 
-        var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
-        WpfDataGridCells.EnsureRowIndex(dataGrid, row);
+        return dataGrid;
+    }
+
+    private static void SelectCellAtRowOnUiThread(DataGrid dataGrid, int row, int columnIndex)
+    {
         var dataColumn = dataGrid.Columns[columnIndex];
         _ = WpfElementScroller.ScrollListItem(dataGrid, row);
         var item = dataGrid.Items[row]!;
@@ -112,7 +148,7 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
         WpfDispatch.Idle(dataGrid);
     }
 
-    private void SelectRowOnUiThread(ElementSelector selector, string columnKey, string value)
+    private void SelectRowOnUiThread(ElementSelector selector, string columnKey, string value, string matchMode)
     {
         var dataGrid = ResolveActionableDataGrid(selector);
         if (dataGrid.SelectionUnit == DataGridSelectionUnit.Cell)
@@ -123,50 +159,7 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
             );
         }
 
-        var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column: null, columnKey);
-        var dataColumn = dataGrid.Columns[columnIndex];
-        var matches = new List<int>();
-
-        for (var row = 0; row < dataGrid.Items.Count; row++)
-        {
-            if (ReferenceEquals(dataGrid.Items[row], CollectionView.NewItemPlaceholder))
-            {
-                continue;
-            }
-
-            _ = WpfElementScroller.ScrollListItem(dataGrid, row);
-            dataGrid.ScrollIntoView(dataGrid.Items[row], dataColumn);
-            dataGrid.UpdateLayout();
-            WpfDispatch.Idle(dataGrid);
-
-            var rowContainer = WpfDataGridCells.RequireRow(dataGrid, row);
-            var content = dataColumn.GetCellContent(rowContainer);
-            if (content is null)
-            {
-                continue;
-            }
-
-            var text = ReadCellDisplayText(dataColumn, content);
-            if (string.Equals(text, value, StringComparison.Ordinal))
-            {
-                matches.Add(row);
-            }
-        }
-
-        if (matches.Count == 0)
-        {
-            throw new ElementActionException(GraftErrorCodes.ElementNotFound, $"No DataGrid row matched columnKey '{columnKey}' value '{value}'.");
-        }
-
-        if (matches.Count > 1)
-        {
-            throw new ElementActionException(
-                GraftErrorCodes.ElementAmbiguous,
-                $"Multiple DataGrid rows matched columnKey '{columnKey}' value '{value}' ({matches.Count})."
-            );
-        }
-
-        var matchRow = matches[0];
+        var matchRow = WpfDataGridCells.ResolveRowByCondition(dataGrid, columnKey, value, matchMode);
         _ = WpfElementScroller.ScrollListItem(dataGrid, matchRow);
         var matchItem = dataGrid.Items[matchRow]!;
         dataGrid.ScrollIntoView(matchItem);
@@ -432,16 +425,6 @@ internal sealed class WpfDataGridOperator : IDataGridOperator
         WpfElementResolve.RequireActionable(dataGrid, selector.AutomationId ?? string.Empty, "DataGrid");
         return dataGrid;
     }
-
-    private static string ReadCellDisplayText(DataGridColumn column, FrameworkElement content) =>
-        column switch
-        {
-            DataGridCheckBoxColumn => WpfDataGridCells.ReadCheckBoxText(content),
-            DataGridComboBoxColumn => WpfDataGridCells.ReadComboBoxText(content),
-            DataGridHyperlinkColumn => WpfDataGridCells.ReadHyperlinkText(content),
-            DataGridTemplateColumn => WpfDataGridCells.ReadTemplateText(content),
-            _ => WpfDataGridCells.ReadDisplayText(content),
-        };
 
     private static T InvokeOnUi<T>(Func<T> action) =>
         WpfDispatch.InvokeOnUi(action, "WPF Application.Current is not available; cannot operate DataGrid.");

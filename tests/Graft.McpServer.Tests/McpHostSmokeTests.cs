@@ -50,6 +50,24 @@ public sealed class McpHostSmokeTests
         Assert.Contains(tools, t => t.Name == "graft_get_diagnostics");
         Assert.Contains(tools, t => t.Name == "graft_set_fixed_time");
         Assert.Contains(tools, t => t.Name == "graft_advance_time");
+        Assert.Contains(tools, t => t.Name == "graft_get_cell_text");
+        Assert.Contains(tools, t => t.Name == "graft_set_cell_value");
+        Assert.Contains(tools, t => t.Name == "graft_select_cell");
+        Assert.Contains(tools, t => t.Name == "graft_select_row");
+        Assert.Contains(tools, t => t.Name == "graft_expect_cell_text");
+
+        var invokeTool = tools.Single(t => t.Name == "graft_invoke");
+        var invokeSchemaText = invokeTool.JsonSchema.GetRawText();
+        Assert.Contains("\"hasText\"", invokeSchemaText, StringComparison.Ordinal);
+        Assert.Contains("\"descendant\"", invokeSchemaText, StringComparison.Ordinal);
+
+        var getCellTool = tools.Single(t => t.Name == "graft_get_cell_text");
+        var getCellSchemaText = getCellTool.JsonSchema.GetRawText();
+        Assert.Contains("\"rowWhere\"", getCellSchemaText, StringComparison.Ordinal);
+
+        var selectRowTool = tools.Single(t => t.Name == "graft_select_row");
+        var selectRowSchemaText = selectRowTool.JsonSchema.GetRawText();
+        Assert.Contains("\"match\"", selectRowSchemaText, StringComparison.Ordinal);
 
         var result = await client.CallToolAsync("graft_ping", new Dictionary<string, object?>(), cancellationToken: CancellationToken.None);
 

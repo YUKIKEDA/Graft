@@ -492,25 +492,30 @@ internal static class RequestParamsReader
         return (ToSelector(parsed.Value), path);
     }
 
-    public static (ElementSelector Selector, int Row, int? Column, string? ColumnKey) ReadCell(JsonElement? paramsElement)
+    public static (ElementSelector Selector, int? Row, DataGridRowCondition? RowWhere, int? Column, string? ColumnKey) ReadCell(
+        JsonElement? paramsElement
+    )
     {
-        var (selector, row, column, columnKey, _) = ReadCellCore(paramsElement);
-        return (selector, row, column, columnKey);
+        var (selector, row, rowWhere, column, columnKey, _) = ReadCellCore(paramsElement);
+        return (selector, row, rowWhere, column, columnKey);
     }
 
-    public static (ElementSelector Selector, int Row, int? Column, string? ColumnKey, string Value) ReadSetCellValue(JsonElement? paramsElement)
+    public static (ElementSelector Selector, int? Row, DataGridRowCondition? RowWhere, int? Column, string? ColumnKey, string Value) ReadSetCellValue(
+        JsonElement? paramsElement
+    )
     {
-        var (selector, row, column, columnKey, cellParams) = ReadCellCore(paramsElement);
+        var (selector, row, rowWhere, column, columnKey, cellParams) = ReadCellCore(paramsElement);
         var value = RequireString(cellParams.Value, "value", allowEmpty: true);
-        return (selector, row, column, columnKey, value);
+        return (selector, row, rowWhere, column, columnKey, value);
     }
 
-    public static (ElementSelector Selector, string ColumnKey, string Value) ReadSelectRow(JsonElement? paramsElement)
+    public static (ElementSelector Selector, string ColumnKey, string Value, string MatchMode) ReadSelectRow(JsonElement? paramsElement)
     {
         var parsed = Read<SelectRowParams>(paramsElement);
         var columnKey = RequireString(parsed.Value.ColumnKey, "columnKey", allowEmpty: false);
         var value = RequireString(parsed.Value.Value, "value", allowEmpty: true);
-        return (ToSelector(parsed.Value), columnKey, value);
+        var matchMode = ReadRowMatchMode(parsed.Value.Match, value, "params.match", "params.value");
+        return (ToSelector(parsed.Value), columnKey, value, matchMode);
     }
 
     public static (ElementSelector Selector, string ColumnKey) ReadColumnKey(JsonElement? paramsElement)
@@ -678,17 +683,43 @@ internal static class RequestParamsReader
         return TimeSpan.FromMilliseconds(deltaMs);
     }
 
-    private static (ElementSelector Selector, int Row, int? Column, string? ColumnKey, CellParams Raw) ReadCellCore(JsonElement? paramsElement)
+    private static (ElementSelector Selector, int? Row, DataGridRowCondition? RowWhere, int? Column, string? ColumnKey, CellParams Raw) ReadCellCore(
+        JsonElement? paramsElement
+    )
     {
         var parsed = Read<CellParams>(paramsElement);
         if (!parsed.HadObject)
         {
-            throw new InvalidParamsException("params.row and exactly one of params.column or params.columnKey are required.");
+            throw new InvalidParamsException(
+                "Exactly one of params.row or params.rowWhere and exactly one of params.column or params.columnKey are required."
+            );
         }
 
-        if (parsed.Value.Row is not int row || row < 0)
+        var hasRow = parsed.Value.Row is not null;
+        var hasRowWhere = parsed.Value.RowWhere is not null;
+        if (hasRow == hasRowWhere)
         {
-            throw new InvalidParamsException("params.row must be a non-negative integer.");
+            throw new InvalidParamsException("Exactly one of params.row or params.rowWhere is required.");
+        }
+
+        int? row = null;
+        DataGridRowCondition? rowWhere = null;
+        if (hasRow)
+        {
+            if (parsed.Value.Row < 0)
+            {
+                throw new InvalidParamsException("params.row must be a non-negative integer.");
+            }
+
+            row = parsed.Value.Row;
+        }
+        else
+        {
+            var rawRowWhere = parsed.Value.RowWhere!;
+            var whereColumnKey = RequireString(rawRowWhere.ColumnKey, "rowWhere.columnKey", allowEmpty: false);
+            var whereValue = RequireString(rawRowWhere.Value, "rowWhere.value", allowEmpty: true);
+            var whereMatch = ReadRowMatchMode(rawRowWhere.Match, whereValue, "params.rowWhere.match", "params.rowWhere.value");
+            rowWhere = new DataGridRowCondition(whereColumnKey, whereValue, whereMatch);
         }
 
         var hasColumn = parsed.Value.Column is not null;
@@ -705,7 +736,7 @@ internal static class RequestParamsReader
                 throw new InvalidParamsException("params.column must be a non-negative integer.");
             }
 
-            return (ToSelector(parsed.Value), row, parsed.Value.Column, null, parsed.Value);
+            return (ToSelector(parsed.Value), row, rowWhere, parsed.Value.Column, null, parsed.Value);
         }
 
         if (string.IsNullOrWhiteSpace(parsed.Value.ColumnKey))
@@ -713,7 +744,23 @@ internal static class RequestParamsReader
             throw new InvalidParamsException("params.columnKey must be a non-empty string.");
         }
 
-        return (ToSelector(parsed.Value), row, null, parsed.Value.ColumnKey, parsed.Value);
+        return (ToSelector(parsed.Value), row, rowWhere, null, parsed.Value.ColumnKey, parsed.Value);
+    }
+
+    private static string ReadRowMatchMode(string? rawMatch, string value, string matchField, string valueField)
+    {
+        var matchMode = rawMatch ?? DataGridRowMatchModes.Exact;
+        if (!DataGridRowMatchModes.IsValid(matchMode))
+        {
+            throw new InvalidParamsException($"{matchField} must be '{DataGridRowMatchModes.Exact}' or '{DataGridRowMatchModes.Contains}'.");
+        }
+
+        if (string.Equals(matchMode, DataGridRowMatchModes.Contains, StringComparison.Ordinal) && value.Length == 0)
+        {
+            throw new InvalidParamsException($"{valueField} must be non-empty when {matchField} is '{DataGridRowMatchModes.Contains}'.");
+        }
+
+        return matchMode;
     }
 
     private static ElementSelector? ReadOptionalDragDestination(SelectorQuery toQuery, int? toRuntimeId)
