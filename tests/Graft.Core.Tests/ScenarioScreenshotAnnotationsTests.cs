@@ -485,6 +485,252 @@ public sealed class ScenarioScreenshotAnnotationsTests
     }
 
     /// <summary>
+    /// ScenarioJson parses screenshot theme, string badge labels, calloutStyle variants, and per-annotation style overrides including shorthand padding and numeric fontWeight.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid v:1 Scenario JSON screenshot step specifying theme, all four calloutStyle variants, string badge label "7-1", uniform and 4-side padding, and numeric/string font weights
+    ///
+    /// Steps:
+    /// - Parse with ScenarioJson.Parse and inspect ScreenshotOperation.Theme and ScreenshotOperation.Annotations
+    ///
+    /// Expected:
+    /// - Theme fields, calloutStyle, badge label "7-1", normalized fontWeight strings, and both padding forms are populated accurately
+    /// </remarks>
+    [Fact]
+    public void Parse_ScreenshotThemeCalloutVariantsStringBadgeAndStyles_CompilesAllFields()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                {
+                  "action": "screenshot",
+                  "path": "out/styled.svg",
+                  "format": "svg",
+                  "theme": {
+                    "accentColor": "#E11D48",
+                    "strokeWidth": 3.5,
+                    "fontFamily": "Noto Sans JP",
+                    "badgeRadius": 16,
+                    "cornerRadius": 8,
+                    "highlightFillColor": "rgba(225, 29, 72, 0.15)",
+                    "calloutStyle": "speech",
+                    "calloutBorderColor": "#1E293B",
+                    "calloutFontSize": 15,
+                    "calloutFontWeight": 600,
+                    "calloutPadding": { "top": 6, "right": 12, "bottom": 6, "left": 12 },
+                    "badgeFillColor": "#0F172A",
+                    "badgeBorderColor": "#F8FAFC",
+                    "badgeFontSize": 14,
+                    "badgeFontWeight": "bold",
+                    "arrowFontSize": 12,
+                    "arrowFontWeight": "500"
+                  },
+                  "annotations": [
+                    {
+                      "type": "highlight",
+                      "automationId": "SaveButton",
+                      "style": { "borderColor": "#16A34A", "fillColor": "#16A34A33", "strokeWidth": 4, "cornerRadius": 10 }
+                    },
+                    {
+                      "type": "badge",
+                      "automationId": "SaveButton",
+                      "label": "7-1",
+                      "style": { "fillColor": "#7C3AED", "textColor": "#FFFFFF", "padding": 10, "fontWeight": 800 }
+                    },
+                    {
+                      "type": "callout",
+                      "automationId": "SaveButton",
+                      "label": "Save changes",
+                      "placement": "top",
+                      "calloutStyle": "tag",
+                      "style": { "textColor": "#111827", "fontSize": 16, "fontWeight": "bold", "padding": { "top": 4, "left": 8 } }
+                    },
+                    {
+                      "type": "callout",
+                      "automationId": "SaveButton",
+                      "label": "Plain note",
+                      "calloutStyle": "plain"
+                    },
+                    {
+                      "type": "arrow",
+                      "fromAutomationId": "InputBox",
+                      "toAutomationId": "SaveButton",
+                      "label": "Next",
+                      "style": { "borderColor": "#D97706", "textColor": "#92400E", "fontSize": 14, "fontWeight": "normal" }
+                    },
+                    {
+                      "type": "redact",
+                      "automationId": "SecretBox",
+                      "mode": "Solid",
+                      "style": { "fillColor": "#000000" }
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var op = Assert.IsType<ScreenshotOperation>(scenario.Operations[0]);
+
+        Assert.NotNull(op.Theme);
+        Assert.Equal("#E11D48", op.Theme.AccentColor);
+        Assert.Equal("rgba(225, 29, 72, 0.15)", op.Theme.HighlightFillColor);
+        Assert.Equal("speech", op.Theme.CalloutStyle);
+        Assert.Equal("600", op.Theme.CalloutFontWeight);
+        Assert.Equal(new ScreenshotPaddingSpec(6, 12, 6, 12), op.Theme.CalloutPadding);
+        Assert.Equal("bold", op.Theme.BadgeFontWeight);
+        Assert.Equal("500", op.Theme.ArrowFontWeight);
+
+        Assert.NotNull(op.Annotations);
+        Assert.Equal(6, op.Annotations.Count);
+        Assert.Equal("#16A34A33", op.Annotations[0].Style?.FillColor);
+        Assert.Equal(10, op.Annotations[0].Style?.CornerRadius);
+
+        Assert.Null(op.Annotations[1].Step);
+        Assert.Equal("7-1", op.Annotations[1].Label);
+        Assert.Equal(ScreenshotPaddingSpec.Uniform(10), op.Annotations[1].Style?.Padding);
+        Assert.Equal("800", op.Annotations[1].Style?.FontWeight);
+
+        Assert.Equal("tag", op.Annotations[2].CalloutStyle);
+        Assert.Equal(new ScreenshotPaddingSpec(4, 0, 0, 8), op.Annotations[2].Style?.Padding);
+        Assert.Equal("plain", op.Annotations[3].CalloutStyle);
+        Assert.Equal("#D97706", op.Annotations[4].Style?.BorderColor);
+        Assert.Equal("#000000", op.Annotations[5].Style?.FillColor);
+    }
+
+    /// <summary>
+    /// ScenarioJson rejects invalid badge step/label combinations, unknown calloutStyle values, invalid CSS colors, invalid font weights, and negative or unknown padding fields.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Theory payloads exercising every invalid badge, calloutStyle, theme, and style validation branch
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse on each invalid JSON payload
+    ///
+    /// Expected:
+    /// - Every payload throws GraftException with code action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "badge", "automationId": "A", "step": 1, "label": "1-a" } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "badge", "automationId": "A" } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "badge", "automationId": "A", "label": "   " } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "badge", "automationId": "A", "label": "7\u0007-1" } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "callout", "automationId": "A", "label": "Hi", "calloutStyle": "bubble" } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "highlight", "automationId": "A", "calloutStyle": "speech" } ] } ] }"""
+    )]
+    [InlineData("""{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "accentColor": "red" } } ] }""")]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "calloutFontWeight": "heavy" } } ] }"""
+    )]
+    [InlineData("""{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "calloutFontWeight": 99 } } ] }""")]
+    [InlineData("""{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "calloutFontWeight": 901 } } ] }""")]
+    [InlineData("""{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "calloutPadding": -2 } } ] }""")]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "calloutPadding": { "top": 4, "extra": 1 } } } ] }"""
+    )]
+    [InlineData("""{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "theme": { "unknownToken": 1 } } ] }""")]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "highlight", "automationId": "A", "style": { "borderColor": "#12345" } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "highlight", "automationId": "A", "style": { "strokeWidth": 0 } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "highlight", "automationId": "A", "style": { "cornerRadius": -1 } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "callout", "automationId": "A", "label": "Hi", "style": { "fontSize": -4 } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "callout", "automationId": "A", "label": "Hi", "style": { "fontWeight": 650.5 } } ] } ] }"""
+    )]
+    public void Parse_InvalidThemeStyleBadgeOrCalloutStyle_ThrowsGraftException(string json)
+    {
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// ScenarioRunner validates programmatic ScreenshotOperation theme, badge exclusivity, calloutStyle, and per-annotation style before launching the app.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Programmatic ScenarioDocument instances containing an invalid theme color, dual badge step+label, invalid calloutStyle, and invalid style fontWeight
+    ///
+    /// Steps:
+    /// - Execute ScenarioRunner.RunAsync with a launcher delegate that fails if invoked
+    ///
+    /// Expected:
+    /// - Every invalid scenario throws GraftException with code action.failed without invoking the launcher
+    /// </remarks>
+    [Fact]
+    public async Task RunAsync_ProgrammaticInvalidThemeOrAnnotationStyle_ThrowsBeforeLaunch()
+    {
+        ScreenshotOperation[] invalidOps =
+        [
+            new ScreenshotOperation("out.svg", Format: ScreenshotOutputFormat.Svg)
+            {
+                Theme = new ScreenshotThemeSpec { AccentColor = "not-a-color" },
+            },
+            new ScreenshotOperation(
+                "out.svg",
+                Format: ScreenshotOutputFormat.Svg,
+                Annotations: [new ScreenshotAnnotationSpec("badge", Target: Selector.ByAutomationId("Btn"), Label: "1-a", Step: 1)]
+            ),
+            new ScreenshotOperation(
+                "out.svg",
+                Format: ScreenshotOutputFormat.Svg,
+                Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("Btn")) { CalloutStyle = "speech" }]
+            ),
+            new ScreenshotOperation(
+                "out.svg",
+                Format: ScreenshotOutputFormat.Svg,
+                Annotations:
+                [
+                    new ScreenshotAnnotationSpec("callout", Target: Selector.ByAutomationId("Btn"), Label: "Save")
+                    {
+                        Style = new ScreenshotAnnotationStyleSpec { FontWeight = "999" },
+                    },
+                ]
+            ),
+        ];
+
+        foreach (var badOp in invalidOps)
+        {
+            var launched = false;
+            var scenario = new ScenarioDocument { Version = ScenarioDocument.CurrentVersion, Operations = [new LaunchOperation("App.exe"), badOp] };
+            var ex = await Assert.ThrowsAsync<GraftException>(() =>
+                ScenarioRunner.RunAsync(
+                    scenario,
+                    options: null,
+                    (_, _) =>
+                    {
+                        launched = true;
+                        throw new InvalidOperationException("Launcher should not be called.");
+                    }
+                )
+            );
+            Assert.False(launched);
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
+    /// <summary>
     /// BuildScreenshotCaptureOptions defaults IncludeObstacles to true when callout or badge exists, false otherwise, honors explicit autoObstacles overrides, and registers avoid selectors.
     /// </summary>
     /// <remarks>
@@ -653,6 +899,27 @@ public sealed class ScenarioScreenshotAnnotationsTests
         Assert.Equal(14, obstacle.Y);
         Assert.Equal(60, obstacle.Width);
         Assert.Equal(24, obstacle.Height);
+    }
+
+    /// <summary>
+    /// Graft.Core remains completely free of SkiaSharp and Graft.Docs assembly dependencies.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Loaded Graft.Core assembly
+    ///
+    /// Steps:
+    /// - Inspect Assembly.GetReferencedAssemblies on typeof(ScreenshotOperation).Assembly
+    ///
+    /// Expected:
+    /// - Neither SkiaSharp nor Graft.Docs appears in referenced assemblies
+    /// </remarks>
+    [Fact]
+    public void GraftCore_HasNoSkiaSharpOrGraftDocsDependency()
+    {
+        var refs = typeof(ScreenshotOperation).Assembly.GetReferencedAssemblies();
+        Assert.DoesNotContain(refs, r => r.Name is not null && r.Name.Contains("SkiaSharp", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(refs, r => r.Name is not null && r.Name.Contains("Graft.Docs", StringComparison.OrdinalIgnoreCase));
     }
 
     private static async Task RunFakeScreenshotAgentAsync(string pipeName, byte[] pngBytes, List<string> receivedTargetIds)

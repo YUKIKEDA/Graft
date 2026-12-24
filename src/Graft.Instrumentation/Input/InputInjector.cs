@@ -82,12 +82,28 @@ public static class InputInjector
     /// <param name="fromScreenY">Start screen Y.</param>
     /// <param name="toScreenX">End screen X.</param>
     /// <param name="toScreenY">End screen Y.</param>
-    public static void Drag(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY)
+    public static void Drag(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY) =>
+        Drag(fromScreenX, fromScreenY, toScreenX, toScreenY, MouseButtons.Left, modifiers: null);
+
+    /// <summary>
+    /// Drags with <paramref name="button"/> and optional <paramref name="modifiers"/> from one screen point to another.
+    /// </summary>
+    /// <param name="fromScreenX">Start screen X.</param>
+    /// <param name="fromScreenY">Start screen Y.</param>
+    /// <param name="toScreenX">End screen X.</param>
+    /// <param name="toScreenY">End screen Y.</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/>, <see cref="MouseButtons.Right"/>, or <see cref="MouseButtons.Middle"/>).</param>
+    /// <param name="modifiers">Optional modifier keys held during the drag (<c>Control</c>/<c>Ctrl</c>, <c>Shift</c>, or <c>Alt</c>).</param>
+    public static void Drag(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY, string button, IReadOnlyList<string>? modifiers = null)
     {
+        ValidateButton(button);
+        var normalizedModifiers = ValidateModifiers(modifiers);
+        var shutdownToken = Agent.ShutdownToken;
+        ThrowIfShuttingDown(shutdownToken);
         MoveTo(fromScreenX, fromScreenY);
         var (fromAbsX, fromAbsY) = ToAbsolute(fromScreenX, fromScreenY);
         var (toAbsX, toAbsY) = ToAbsolute(toScreenX, toScreenY);
-        DragCore(fromAbsX, fromAbsY, toAbsX, toAbsY, Send, Thread.Sleep);
+        DragCore(fromAbsX, fromAbsY, toAbsX, toAbsY, Send, ms => SleepWithCancellation(ms, shutdownToken), button, normalizedModifiers);
     }
 
     /// <summary>
@@ -155,7 +171,7 @@ public static class InputInjector
     /// <param name="toScreenX">Target screen X in pixels.</param>
     /// <param name="toScreenY">Target screen Y in pixels.</param>
     /// <param name="motion">Motion timing, easing, and curvature.</param>
-    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/> or <see cref="MouseButtons.Right"/>).</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/>, <see cref="MouseButtons.Right"/>, or <see cref="MouseButtons.Middle"/>).</param>
     /// <param name="pressMs">Button press dwell duration in milliseconds.</param>
     public static void ClickHuman(int toScreenX, int toScreenY, HumanMouseMotion motion, string button, int pressMs)
     {
@@ -218,12 +234,38 @@ public static class InputInjector
         HumanMouseMotion motion,
         int moveDurationMs,
         int holdMs
+    ) => DragHuman(fromScreenX, fromScreenY, toScreenX, toScreenY, motion, moveDurationMs, holdMs, MouseButtons.Left, modifiers: null);
+
+    /// <summary>
+    /// Moves to the source point, presses optional modifiers and <paramref name="button"/>, drags along an eased trajectory, and releases at the target.
+    /// </summary>
+    /// <param name="fromScreenX">Start screen X in pixels.</param>
+    /// <param name="fromScreenY">Start screen Y in pixels.</param>
+    /// <param name="toScreenX">End screen X in pixels.</param>
+    /// <param name="toScreenY">End screen Y in pixels.</param>
+    /// <param name="motion">Drag trajectory timing, easing, and curvature.</param>
+    /// <param name="moveDurationMs">Duration in milliseconds to move to the start point before pressing.</param>
+    /// <param name="holdMs">Dwell duration in milliseconds after pressing and before releasing.</param>
+    /// <param name="button">Mouse button (<see cref="MouseButtons.Left"/>, <see cref="MouseButtons.Right"/>, or <see cref="MouseButtons.Middle"/>).</param>
+    /// <param name="modifiers">Optional modifier keys held during the drag (<c>Control</c>/<c>Ctrl</c>, <c>Shift</c>, or <c>Alt</c>).</param>
+    public static void DragHuman(
+        int fromScreenX,
+        int fromScreenY,
+        int toScreenX,
+        int toScreenY,
+        HumanMouseMotion motion,
+        int moveDurationMs,
+        int holdMs,
+        string button,
+        IReadOnlyList<string>? modifiers = null
     )
     {
         ArgumentNullException.ThrowIfNull(motion);
         ValidateMotion(motion);
         ValidateDuration(moveDurationMs, "moveDurationMs");
         ValidateDuration(holdMs, "holdMs");
+        ValidateButton(button);
+        var normalizedModifiers = ValidateModifiers(modifiers);
         var shutdownToken = Agent.ShutdownToken;
         ThrowIfShuttingDown(shutdownToken);
         var (cursorX, cursorY) = GetCursorPosition();
@@ -239,7 +281,9 @@ public static class InputInjector
             holdMs,
             ToAbsolute,
             Send,
-            ms => SleepWithCancellation(ms, shutdownToken)
+            ms => SleepWithCancellation(ms, shutdownToken),
+            button,
+            normalizedModifiers
         );
     }
 
@@ -478,40 +522,55 @@ public static class InputInjector
     }
 
     /// <summary>
-    /// Sends the drag mouse sequence and releases the left button in a best-effort <see langword="finally"/> block if it was pressed.
+    /// Sends the drag mouse and modifier sequence, guaranteeing best-effort button release and reverse-order modifier release in <see langword="finally"/>.
     /// </summary>
-    internal static void DragCore(int fromAbsX, int fromAbsY, int toAbsX, int toAbsY, Action<NativeMethods.INPUT[]> send, Action<int> sleep)
+    internal static void DragCore(
+        int fromAbsX,
+        int fromAbsY,
+        int toAbsX,
+        int toAbsY,
+        Action<NativeMethods.INPUT[]> send,
+        Action<int> sleep,
+        string button = MouseButtons.Left,
+        IReadOnlyList<string>? modifiers = null,
+        Func<uint, uint>? mapScanCode = null
+    )
     {
         const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
-        var leftDownSent = false;
+        var (downFlag, upFlag) = ResolveButtonFlags(button);
+        var modVks = KeyChordVirtualKeys.ResolveModifiers(ValidateModifiers(modifiers));
+        var buttonDownSent = false;
+        var pressedModCount = 0;
         var currentAbsX = fromAbsX;
         var currentAbsY = fromAbsY;
 
-        send([CreateMouse(fromAbsX, fromAbsY, moveAbsolute | NativeMethods.MouseEventFLeftDown)]);
-        leftDownSent = true;
         try
         {
+            for (var i = 0; i < modVks.Length; i++)
+            {
+                send([CreateVk(modVks[i], keyUp: false, extended: false, mapScanCode)]);
+                pressedModCount++;
+            }
+
+            send([CreateMouse(fromAbsX, fromAbsY, moveAbsolute | downFlag)]);
+            buttonDownSent = true;
             sleep(30);
             send([CreateMouse(toAbsX, toAbsY, moveAbsolute)]);
             currentAbsX = toAbsX;
             currentAbsY = toAbsY;
             sleep(30);
-            send([CreateMouse(toAbsX, toAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
-            leftDownSent = false;
+            send([CreateMouse(toAbsX, toAbsY, moveAbsolute | upFlag)]);
+            buttonDownSent = false;
+
+            for (var i = pressedModCount - 1; i >= 0; i--)
+            {
+                send([CreateVk(modVks[i], keyUp: true, extended: false, mapScanCode)]);
+                pressedModCount--;
+            }
         }
         finally
         {
-            if (leftDownSent)
-            {
-                try
-                {
-                    send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
-                }
-                catch
-                {
-                    // Best-effort release so the original exception is never masked.
-                }
-            }
+            ReleaseDragCleanup(currentAbsX, currentAbsY, upFlag, buttonDownSent, modVks, pressedModCount, send, mapScanCode);
         }
     }
 
@@ -773,7 +832,8 @@ public static class InputInjector
     }
 
     /// <summary>
-    /// Moves to the drag start, presses left down, drags along the eased trajectory, and releases left up in a best-effort <see langword="finally"/> block.
+    /// Moves to the drag start, presses optional modifiers and the configured button, drags along the eased trajectory,
+    /// and guarantees best-effort button and reverse-order modifier release in <see langword="finally"/>.
     /// </summary>
     internal static void DragHumanCore(
         int cursorX,
@@ -787,22 +847,35 @@ public static class InputInjector
         int holdMs,
         Func<int, int, (int AbsX, int AbsY)> toAbsolute,
         Action<NativeMethods.INPUT[]> send,
-        Action<int> sleep
+        Action<int> sleep,
+        string button = MouseButtons.Left,
+        IReadOnlyList<string>? modifiers = null,
+        Func<uint, uint>? mapScanCode = null
     )
     {
         const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
         ValidateMotion(motion);
         ValidateDuration(moveDurationMs, "moveDurationMs");
         ValidateDuration(holdMs, "holdMs");
+        var (downFlag, upFlag) = ResolveButtonFlags(button);
+        var modVks = KeyChordVirtualKeys.ResolveModifiers(ValidateModifiers(modifiers));
 
         var startMotion = new HumanMouseMotion(moveDurationMs, Easing: motion.Easing, Curvature: motion.Curvature);
         var (currentAbsX, currentAbsY) = MoveHumanCore(cursorX, cursorY, fromX, fromY, startMotion, toAbsolute, send, sleep);
-        var leftDownSent = false;
+        var buttonDownSent = false;
+        var pressedModCount = 0;
 
-        send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftDown)]);
-        leftDownSent = true;
         try
         {
+            for (var i = 0; i < modVks.Length; i++)
+            {
+                send([CreateVk(modVks[i], keyUp: false, extended: false, mapScanCode)]);
+                pressedModCount++;
+            }
+
+            send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | downFlag)]);
+            buttonDownSent = true;
+
             if (holdMs > 0)
             {
                 sleep(holdMs);
@@ -834,22 +907,18 @@ public static class InputInjector
                 sleep(holdMs);
             }
 
-            send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
-            leftDownSent = false;
+            send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | upFlag)]);
+            buttonDownSent = false;
+
+            for (var i = pressedModCount - 1; i >= 0; i--)
+            {
+                send([CreateVk(modVks[i], keyUp: true, extended: false, mapScanCode)]);
+                pressedModCount--;
+            }
         }
         finally
         {
-            if (leftDownSent)
-            {
-                try
-                {
-                    send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | NativeMethods.MouseEventFLeftUp)]);
-                }
-                catch
-                {
-                    // Best-effort release so the original exception is never masked.
-                }
-            }
+            ReleaseDragCleanup(currentAbsX, currentAbsY, upFlag, buttonDownSent, modVks, pressedModCount, send, mapScanCode);
         }
     }
 
@@ -909,6 +978,56 @@ public static class InputInjector
     }
 
     internal static void ValidateButton(string button) => _ = ResolveButtonFlags(button);
+
+    internal static IReadOnlyList<string> ValidateModifiers(IReadOnlyList<string>? modifiers)
+    {
+        try
+        {
+            return KeyChordParser.NormalizeModifiers(modifiers);
+        }
+        catch (ArgumentException ex)
+        {
+            throw CreateFailed(ex.Message);
+        }
+    }
+
+    internal static IReadOnlyList<string> ValidateDragActionOptions(DragActionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ValidateButton(options.Button);
+        var normalizedModifiers = ValidateModifiers(options.Modifiers);
+        ValidateDragPoint(options.FromPoint, "from");
+        ValidateDragPoint(options.ToPoint, "to");
+        return normalizedModifiers;
+    }
+
+    internal static void ValidateDragPoint(DragPointSpec? point, string side)
+    {
+        if (point is null)
+        {
+            return;
+        }
+
+        if (!DragPointOrigins.IsValid(point.Origin))
+        {
+            throw CreateFailed(
+                $"Unsupported drag origin '{point.Origin}'. Expected '{DragPointOrigins.Center}', '{DragPointOrigins.TopLeft}', or '{DragPointOrigins.Ratio}'."
+            );
+        }
+
+        ValidateFinite(point.X, $"{side}OffsetX");
+        ValidateFinite(point.Y, $"{side}OffsetY");
+
+        if (string.Equals(point.Origin, DragPointOrigins.TopLeft, StringComparison.Ordinal) && (point.X < 0.0 || point.Y < 0.0))
+        {
+            throw CreateFailed($"{side}OffsetX and {side}OffsetY must be zero or positive when origin is '{DragPointOrigins.TopLeft}'.");
+        }
+
+        if (string.Equals(point.Origin, DragPointOrigins.Ratio, StringComparison.Ordinal) && (point.X is < 0.0 or > 1.0 || point.Y is < 0.0 or > 1.0))
+        {
+            throw CreateFailed($"{side}OffsetX and {side}OffsetY must be between 0.0 and 1.0 when origin is '{DragPointOrigins.Ratio}'.");
+        }
+    }
 
     internal static void ValidateDuration(int value, string name)
     {
@@ -1139,8 +1258,48 @@ public static class InputInjector
         {
             MouseButtons.Left => (NativeMethods.MouseEventFLeftDown, NativeMethods.MouseEventFLeftUp),
             MouseButtons.Right => (NativeMethods.MouseEventFRightDown, NativeMethods.MouseEventFRightUp),
-            _ => throw CreateFailed($"Unsupported button '{button}'. Expected '{MouseButtons.Left}' or '{MouseButtons.Right}'."),
+            MouseButtons.Middle => (NativeMethods.MouseEventFMiddleDown, NativeMethods.MouseEventFMiddleUp),
+            _ => throw CreateFailed(
+                $"Unsupported button '{button}'. Expected '{MouseButtons.Left}', '{MouseButtons.Right}', or '{MouseButtons.Middle}'."
+            ),
         };
+
+    private static void ReleaseDragCleanup(
+        int currentAbsX,
+        int currentAbsY,
+        uint upFlag,
+        bool buttonDownSent,
+        byte[] modVks,
+        int pressedModCount,
+        Action<NativeMethods.INPUT[]> send,
+        Func<uint, uint>? mapScanCode
+    )
+    {
+        const uint moveAbsolute = NativeMethods.MouseEventFMove | NativeMethods.MouseEventFAbsolute | NativeMethods.MouseEventFVirtualDesk;
+        if (buttonDownSent)
+        {
+            try
+            {
+                send([CreateMouse(currentAbsX, currentAbsY, moveAbsolute | upFlag)]);
+            }
+            catch
+            {
+                // Best-effort release so the original exception is never masked.
+            }
+        }
+
+        for (var i = pressedModCount - 1; i >= 0; i--)
+        {
+            try
+            {
+                send([CreateVk(modVks[i], keyUp: true, extended: false, mapScanCode)]);
+            }
+            catch
+            {
+                // Best-effort release so the original exception is never masked.
+            }
+        }
+    }
 
     private static void PressAndRelease(
         int absX,

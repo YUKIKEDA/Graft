@@ -668,6 +668,42 @@
         },
         "to": {
           "$ref": "#/$defs/target"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "center",
+            "topLeft",
+            "ratio"
+          ]
+        },
+        "fromOffsetX": {
+          "type": "number"
+        },
+        "fromOffsetY": {
+          "type": "number"
+        },
+        "toOffsetX": {
+          "type": "number"
+        },
+        "toOffsetY": {
+          "type": "number"
         }
       },
       "allOf": [
@@ -696,28 +732,12 @@
           ]
         },
         {
-          "oneOf": [
-            {
-              "required": [
-                "toAutomationId"
-              ],
-              "not": {
-                "required": [
-                  "to"
-                ]
-              }
-            },
-            {
-              "required": [
-                "to"
-              ],
-              "not": {
-                "required": [
-                  "toAutomationId"
-                ]
-              }
-            }
-          ]
+          "not": {
+            "required": [
+              "toAutomationId",
+              "to"
+            ]
+          }
         }
       ]
     },
@@ -967,7 +987,8 @@
           "type": "string",
           "enum": [
             "left",
-            "right"
+            "right",
+            "middle"
           ]
         },
         "pressMs": {
@@ -1142,6 +1163,42 @@
         },
         "curvature": {
           "type": "number"
+        },
+        "button": {
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "modifiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "center",
+            "topLeft",
+            "ratio"
+          ]
+        },
+        "fromOffsetX": {
+          "type": "number"
+        },
+        "fromOffsetY": {
+          "type": "number"
+        },
+        "toOffsetX": {
+          "type": "number"
+        },
+        "toOffsetY": {
+          "type": "number"
         }
       },
       "allOf": [
@@ -1170,28 +1227,12 @@
           ]
         },
         {
-          "oneOf": [
-            {
-              "required": [
-                "toAutomationId"
-              ],
-              "not": {
-                "required": [
-                  "to"
-                ]
-              }
-            },
-            {
-              "required": [
-                "to"
-              ],
-              "not": {
-                "required": [
-                  "toAutomationId"
-                ]
-              }
-            }
-          ]
+          "not": {
+            "required": [
+              "toAutomationId",
+              "to"
+            ]
+          }
         }
       ]
     },
@@ -1688,6 +1729,9 @@
             "$ref": "#/$defs/screenshotAvoid"
           }
         },
+        "theme": {
+          "$ref": "#/$defs/screenshotTheme"
+        },
         "annotations": {
           "type": "array",
           "items": {
@@ -1832,6 +1876,9 @@
             },
             "spotlight": {
               "type": "boolean"
+            },
+            "style": {
+              "$ref": "#/$defs/screenshotAnnotationStyle"
             }
           },
           "oneOf": [
@@ -1888,52 +1935,12 @@
                 "left",
                 "right"
               ]
-            }
-          },
-          "oneOf": [
-            {
-              "required": [
-                "automationId"
-              ],
-              "not": {
-                "required": [
-                  "target"
-                ]
-              }
             },
-            {
-              "required": [
-                "target"
-              ],
-              "not": {
-                "required": [
-                  "automationId"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "type",
-            "step"
-          ],
-          "properties": {
-            "type": {
-              "const": "badge"
+            "calloutStyle": {
+              "$ref": "#/$defs/calloutStyle"
             },
-            "automationId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "target": {
-              "$ref": "#/$defs/target"
-            },
-            "step": {
-              "type": "integer",
-              "minimum": 1
+            "style": {
+              "$ref": "#/$defs/screenshotAnnotationStyle"
             }
           },
           "oneOf": [
@@ -1967,6 +1974,87 @@
           ],
           "properties": {
             "type": {
+              "const": "badge"
+            },
+            "automationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "style": {
+              "$ref": "#/$defs/screenshotAnnotationStyle"
+            }
+          },
+          "allOf": [
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "automationId"
+                  ],
+                  "not": {
+                    "required": [
+                      "target"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "target"
+                  ],
+                  "not": {
+                    "required": [
+                      "automationId"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "required": [
+                    "step"
+                  ],
+                  "not": {
+                    "required": [
+                      "label"
+                    ]
+                  }
+                },
+                {
+                  "required": [
+                    "label"
+                  ],
+                  "not": {
+                    "required": [
+                      "step"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
               "const": "arrow"
             },
             "fromAutomationId": {
@@ -1985,6 +2073,9 @@
             },
             "label": {
               "type": "string"
+            },
+            "style": {
+              "$ref": "#/$defs/screenshotAnnotationStyle"
             }
           },
           "allOf": [
@@ -2062,6 +2153,9 @@
                 "Blur",
                 "Pixelate"
               ]
+            },
+            "style": {
+              "$ref": "#/$defs/screenshotAnnotationStyle"
             }
           },
           "oneOf": [
@@ -2088,6 +2182,204 @@
           ]
         }
       ]
+    },
+    "calloutStyle": {
+      "type": "string",
+      "enum": [
+        "leader",
+        "speech",
+        "tag",
+        "plain"
+      ]
+    },
+    "fontWeight": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 900
+        },
+        {
+          "type": "string",
+          "enum": [
+            "normal",
+            "bold"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^([1-8][0-9]{2}|900)$"
+        }
+      ]
+    },
+    "annotationPadding": {
+      "oneOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "top": {
+              "type": "number",
+              "minimum": 0
+            },
+            "right": {
+              "type": "number",
+              "minimum": 0
+            },
+            "bottom": {
+              "type": "number",
+              "minimum": 0
+            },
+            "left": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      ]
+    },
+    "screenshotAnnotationStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "borderColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fillColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "textColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "fontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fontWeight": {
+          "$ref": "#/$defs/fontWeight"
+        },
+        "padding": {
+          "$ref": "#/$defs/annotationPadding"
+        },
+        "cornerRadius": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "screenshotTheme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accentColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "strokeWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fontFamily": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "badgeRadius": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "cornerRadius": {
+          "type": "number",
+          "minimum": 0
+        },
+        "spotlightColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "badgeTextColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "calloutBackgroundColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "calloutTextColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "redactColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "highlightFillColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "calloutStyle": {
+          "$ref": "#/$defs/calloutStyle"
+        },
+        "calloutBorderColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "calloutFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "calloutFontWeight": {
+          "$ref": "#/$defs/fontWeight"
+        },
+        "calloutPadding": {
+          "$ref": "#/$defs/annotationPadding"
+        },
+        "badgeFillColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "badgeBorderColor": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "badgeFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "badgeFontWeight": {
+          "$ref": "#/$defs/fontWeight"
+        },
+        "arrowFontSize": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "arrowFontWeight": {
+          "$ref": "#/$defs/fontWeight"
+        }
+      }
     },
     "scrollIntoView": {
       "type": "object",

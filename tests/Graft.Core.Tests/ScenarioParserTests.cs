@@ -1059,9 +1059,11 @@ public sealed class ScenarioParserTests
         var scenario = ScenarioJson.Parse(json);
         var first = Assert.IsType<DragOperation>(scenario.Operations[0]);
         Assert.Equal("Source", first.Target.AutomationId);
+        Assert.NotNull(first.To);
         Assert.Equal("Drop", first.To.Name);
         var second = Assert.IsType<DragOperation>(scenario.Operations[1]);
         Assert.Equal("Source", second.Target.Name);
+        Assert.NotNull(second.To);
         Assert.Equal("DropTarget", second.To.AutomationId);
     }
 
@@ -1307,6 +1309,7 @@ public sealed class ScenarioParserTests
 
         var drag = Assert.IsType<DragHumanOperation>(scenario.Operations[4]);
         Assert.Equal("Src", drag.Target.AutomationId);
+        Assert.NotNull(drag.To);
         Assert.Equal("Dst", drag.To.AutomationId);
         Assert.Equal(100, drag.MoveDurationMs);
         Assert.Equal(25, drag.HoldMs);
@@ -1338,13 +1341,27 @@ public sealed class ScenarioParserTests
     [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "curvature": "nan" }""")]
     [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "offsetX": 1e309 }""")]
     [InlineData("""{ "action": "moveHuman", "automationId": "A", "durationMs": 10, "offsetY": 1e309 }""")]
-    [InlineData("""{ "action": "clickHuman", "automationId": "A", "durationMs": 10, "button": "middle" }""")]
+    [InlineData("""{ "action": "clickHuman", "automationId": "A", "durationMs": 10, "button": "xbutton1" }""")]
     [InlineData("""{ "action": "clickHuman", "automationId": "A", "durationMs": 10, "pressMs": -5 }""")]
     [InlineData("""{ "action": "doubleClickHuman", "automationId": "A", "durationMs": 10, "intervalMs": -1 }""")]
     [InlineData("""{ "action": "doubleClickHuman", "automationId": "A", "durationMs": 10, "pressMs": -1 }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "button": "xbutton1" }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "origin": "bottomRight" }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "modifiers": "Control" }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "modifiers": [123] }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "modifiers": ["Win"] }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "modifiers": ["Ctrl", "Control"] }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "origin": "topLeft", "fromOffsetX": 10 }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "origin": "topLeft", "fromOffsetX": -1, "fromOffsetY": 5 }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "origin": "ratio", "toOffsetY": 0.5 }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "origin": "ratio", "fromOffsetX": 1.1, "fromOffsetY": 0.5 }""")]
+    [InlineData("""{ "action": "drag", "automationId": "A", "fromOffsetX": 1e309 }""")]
     [InlineData("""{ "action": "dragHuman", "automationId": "A", "toAutomationId": "B", "durationMs": -1 }""")]
     [InlineData("""{ "action": "dragHuman", "automationId": "A", "toAutomationId": "B", "durationMs": 10, "moveDurationMs": -1 }""")]
     [InlineData("""{ "action": "dragHuman", "automationId": "A", "toAutomationId": "B", "durationMs": 10, "holdMs": -1 }""")]
+    [InlineData("""{ "action": "dragHuman", "automationId": "A", "durationMs": 10, "button": "xbutton1" }""")]
+    [InlineData("""{ "action": "dragHuman", "automationId": "A", "durationMs": 10, "origin": "ratio", "fromOffsetX": -0.1, "fromOffsetY": 0.5 }""")]
+    [InlineData("""{ "action": "dragHuman", "automationId": "A", "durationMs": 10, "modifiers": ["Shift", "shift"] }""")]
     [InlineData("""{ "action": "wheelHuman", "automationId": "A", "delta": 120, "steps": 0, "intervalMs": 10 }""")]
     [InlineData("""{ "action": "wheelHuman", "automationId": "A", "delta": 120, "steps": 2, "intervalMs": -1 }""")]
     [InlineData("""{ "action": "wheelHuman", "automationId": "A", "delta": 120, "steps": 2, "intervalMs": 10, "moveDurationMs": -1 }""")]
@@ -1353,6 +1370,84 @@ public sealed class ScenarioParserTests
         var json = $$"""{ "v": 1, "steps": [ { "action": "launch", "appPath": "App.csproj" }, {{stepJson}} ] }""";
         var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
         Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// ScenarioJson compiles same-element drag, extended drag/dragHuman options, and middle-button clickHuman.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid Scenario JSON with same-element ratio drag (middle button + Ctrl/Alt), same-element topLeft dragHuman (right button + Shift), and middle-button clickHuman
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse
+    ///
+    /// Expected:
+    /// - Same-element DragOperation has To == null, normalized modifiers ["Control", "Alt"], button "middle", origin "ratio", and coordinates
+    /// - DragHumanOperation has To == null, button "right", modifiers ["Shift"], origin "topLeft", and coordinates
+    /// - ClickHumanOperation preserves button "middle"
+    /// </remarks>
+    [Fact]
+    public void Parse_ExtendedDragAndMiddleClickHuman_Compile()
+    {
+        const string json = """
+            {
+              "v": 1,
+              "steps": [
+                {
+                  "action": "drag",
+                  "automationId": "Canvas",
+                  "button": "middle",
+                  "modifiers": ["Ctrl", "alt"],
+                  "origin": "ratio",
+                  "fromOffsetX": 0.1,
+                  "fromOffsetY": 0.2,
+                  "toOffsetX": 0.9,
+                  "toOffsetY": 0.8
+                },
+                {
+                  "action": "dragHuman",
+                  "automationId": "Canvas",
+                  "durationMs": 150,
+                  "button": "right",
+                  "modifiers": ["Shift"],
+                  "origin": "topLeft",
+                  "fromOffsetX": 10,
+                  "fromOffsetY": 20,
+                  "toOffsetX": 110,
+                  "toOffsetY": 80
+                },
+                {
+                  "action": "clickHuman",
+                  "automationId": "Tab",
+                  "durationMs": 40,
+                  "button": "middle"
+                }
+              ]
+            }
+            """;
+
+        var scenario = ScenarioJson.Parse(json);
+        var drag = Assert.IsType<DragOperation>(scenario.Operations[0]);
+        Assert.Equal("Canvas", drag.Target.AutomationId);
+        Assert.Null(drag.To);
+        Assert.Equal(MouseButtons.Middle, drag.Button);
+        Assert.Equal(["Control", "Alt"], drag.Modifiers);
+        Assert.Equal(DragPointOrigins.Ratio, drag.Origin);
+        Assert.Equal(0.1, drag.FromOffsetX);
+        Assert.Equal(0.8, drag.ToOffsetY);
+
+        var dragHuman = Assert.IsType<DragHumanOperation>(scenario.Operations[1]);
+        Assert.Equal("Canvas", dragHuman.Target.AutomationId);
+        Assert.Null(dragHuman.To);
+        Assert.Equal(MouseButtons.Right, dragHuman.Button);
+        Assert.Equal(["Shift"], dragHuman.Modifiers);
+        Assert.Equal(DragPointOrigins.TopLeft, dragHuman.Origin);
+        Assert.Equal(10, dragHuman.FromOffsetX);
+        Assert.Equal(80, dragHuman.ToOffsetY);
+
+        var click = Assert.IsType<ClickHumanOperation>(scenario.Operations[2]);
+        Assert.Equal(MouseButtons.Middle, click.Button);
     }
 
     /// <summary>

@@ -39,4 +39,9 @@ public sealed record ScreenshotOperation(
     /// Gets optional explicit element selectors or pixel-space rectangles to avoid during annotation auto-layout.
     /// </summary>
     public IReadOnlyList<ScreenshotAvoidSpec>? Avoid { get; init; }
+
+    /// <summary>
+    /// Gets optional visual theme overrides for SVG, baked PNG, and sidecar outputs.
+    /// </summary>
+    public ScreenshotThemeSpec? Theme { get; init; }
 }

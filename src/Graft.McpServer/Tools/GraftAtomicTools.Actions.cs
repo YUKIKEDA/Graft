@@ -117,32 +117,77 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
-    /// Drags from one element to another by automation id.
+    /// Drags from one element to another, or within the same element when destination is omitted.
     /// </summary>
     /// <param name="automationId">Source automation id.</param>
     /// <param name="target">Public selector. Omit when <paramref name="automationId"/> is set.</param>
-    /// <param name="toAutomationId">Target automation id.</param>
-    /// <param name="to">Destination selector. Omit when <paramref name="toAutomationId"/> is set.</param>
+    /// <param name="toAutomationId">Optional destination automation id. Omit when <paramref name="to"/> is set or for same-element drag.</param>
+    /// <param name="to">Optional destination selector. Omit when <paramref name="toAutomationId"/> is set or for same-element drag.</param>
+    /// <param name="button">Mouse button (<c>left</c> default, <c>right</c>, or <c>middle</c>).</param>
+    /// <param name="modifiers">Optional modifier keys held during drag (<c>Control</c>/<c>Ctrl</c>, <c>Shift</c>, or <c>Alt</c>).</param>
+    /// <param name="origin">Coordinate origin (<c>center</c> default, <c>topLeft</c>, or <c>ratio</c>).</param>
+    /// <param name="fromOffsetX">Optional start horizontal coordinate or DIP offset.</param>
+    /// <param name="fromOffsetY">Optional start vertical coordinate or DIP offset.</param>
+    /// <param name="toOffsetX">Optional destination horizontal coordinate or DIP offset.</param>
+    /// <param name="toOffsetY">Optional destination vertical coordinate or DIP offset.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result.</returns>
     [McpServerTool(Name = "graft_drag")]
-    [Description("drag from automationId or target selector to toAutomationId or to selector in the open session.")]
+    [Description(
+        "drag from automationId or target selector to optional toAutomationId or to selector (same-element drag when destination is omitted) in the open session."
+    )]
     public partial Task<CallToolResult> Drag(
         [Description("Target automation id. Omit when target is set.")] string? automationId = null,
         [Description("Public selector. Omit when automationId is set.")] Selector? target = null,
-        [Description("Destination automation id. Omit when to is set.")] string? toAutomationId = null,
-        [Description("Destination selector. Omit when toAutomationId is set.")] Selector? to = null,
+        [Description("Optional destination automation id. Omit when to is set or for same-element drag.")] string? toAutomationId = null,
+        [Description("Optional destination selector. Omit when toAutomationId is set or for same-element drag.")] Selector? to = null,
+        [Description("Mouse button: 'left' (default), 'right', or 'middle'.")] string button = "left",
+        [Description("Optional modifier keys held during drag ('Control'/'Ctrl', 'Shift', 'Alt').")] string[]? modifiers = null,
+        [Description("Coordinate origin: 'center' (default), 'topLeft', or 'ratio'.")] string origin = "center",
+        [Description("Optional start horizontal coordinate or DIP offset.")] double? fromOffsetX = null,
+        [Description("Optional start vertical coordinate or DIP offset.")] double? fromOffsetY = null,
+        [Description("Optional destination horizontal coordinate or DIP offset.")] double? toOffsetX = null,
+        [Description("Optional destination vertical coordinate or DIP offset.")] double? toOffsetY = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
             async session =>
             {
                 var source = McpSelectors.Require(automationId, target);
-                var destination = McpSelectors.RequireSide(toAutomationId, to, "toAutomationId", "to");
-                await session.GetBy(source).DragAsync(destination, cancellationToken).ConfigureAwait(false);
-                var payload = new JsonObject();
+                var destination = McpSelectors.OptionalSide(toAutomationId, to, "toAutomationId", "to");
+                var dragOptions = new DragOptions
+                {
+                    Button = button,
+                    Modifiers = modifiers,
+                    Origin = origin,
+                    FromOffsetX = fromOffsetX,
+                    FromOffsetY = fromOffsetY,
+                    ToOffsetX = toOffsetX,
+                    ToOffsetY = toOffsetY,
+                };
+                var query = session.GetBy(source);
+                if (destination is null)
+                {
+                    await query.DragAsync(dragOptions, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await query.DragAsync(destination, dragOptions, cancellationToken).ConfigureAwait(false);
+                }
+
+                var payload = new JsonObject { ["button"] = button, ["origin"] = origin };
+                var normalizedModifiers = KeyChordParser.NormalizeModifiers(modifiers);
+                if (normalizedModifiers.Count > 0)
+                {
+                    payload["modifiers"] = new JsonArray(normalizedModifiers.Select(m => (JsonNode)m).ToArray());
+                }
+
                 McpSelectors.ApplyTarget(payload, source);
-                McpSelectors.ApplyTarget(payload, destination, "toAutomationId", "to");
+                if (destination is not null)
+                {
+                    McpSelectors.ApplyTarget(payload, destination, "toAutomationId", "to");
+                }
+
                 return ToolResults.Ok(payload);
             },
             cancellationToken
@@ -334,6 +379,7 @@ public sealed partial class GraftAtomicTools
     /// <param name="layoutMode">Optional annotation auto-layout mode (<c>strict</c> default, or <c>bestEffort</c>).</param>
     /// <param name="autoObstacles">Optional override for automatic same-frame leaf UI obstacle capture (defaults to <see langword="true"/> when callouts or badges exist).</param>
     /// <param name="avoid">Optional extra element selectors or pixel-space rectangles to avoid during annotation auto-layout.</param>
+    /// <param name="theme">Optional visual theme overrides for SVG, baked PNG, and sidecar outputs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result with pixel dimensions, DPI, bounds, and written paths.</returns>
     [McpServerTool(Name = "graft_screenshot")]
@@ -354,6 +400,7 @@ public sealed partial class GraftAtomicTools
         [Description("Optional annotation auto-layout mode: strict (default) or bestEffort.")] string? layoutMode = null,
         [Description("Override automatic leaf UI obstacle capture (default true for callouts/badges).")] bool? autoObstacles = null,
         [Description("Extra selector targets or pixel rects ({x, y, width, height}) to avoid.")] McpScreenshotAvoid[]? avoid = null,
+        [Description("Optional visual theme overrides for SVG, baked PNG, and sidecar outputs.")] ScreenshotThemeSpec? theme = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(
@@ -385,7 +432,8 @@ public sealed partial class GraftAtomicTools
                     dpi,
                     layoutMode,
                     autoObstacles,
-                    avoid
+                    avoid,
+                    theme
                 );
                 var hasOptions =
                     captureOptions.PaddingPx is not null

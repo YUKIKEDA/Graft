@@ -1,4 +1,3 @@
-using System.Globalization;
 using Graft.Docs;
 using SkiaSharp;
 
@@ -7,7 +6,7 @@ namespace Graft.Docs.Skia;
 /// <summary>
 /// Renders <see cref="AnnotatedScreenshot"/> documents into self-contained baked PNG images using SkiaSharp,
 /// including destructive pixel-level redaction (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>,
-/// and <see cref="RedactionMode.Pixelate"/>) and CJK/Unicode font fallback.
+/// and <see cref="RedactionMode.Pixelate"/>), badge pills, callout style variants, rich styling, and CJK/Unicode font fallback.
 /// </summary>
 public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
 {
@@ -20,7 +19,8 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         ArgumentNullException.ThrowIfNull(document);
 
         var theme = document.Theme;
-        SvgRenderer.ValidateTheme(theme);
+        AnnotationStyleResolver.ValidateTheme(theme);
+        AnnotationStyleResolver.ValidateDocumentAnnotations(document);
 
         var pngBytes = document.Screenshot.PngBytes;
         if (pngBytes is null || pngBytes.Length == 0)
@@ -54,7 +54,6 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
 
         // Apply redactions destructively directly to workingBitmap pixels before drawing any overlays.
-        var redactColor = ParseColor(theme.RedactColor, new SKColor(15, 23, 42, 255), nameof(AnnotationTheme.RedactColor));
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.RedactType, StringComparison.Ordinal)))
         {
             var bounds = document.GetBounds(annotation.TargetId!);
@@ -64,6 +63,8 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                 continue;
             }
 
+            var redactStyle = AnnotationStyleResolver.ResolveRedact(theme, annotation.Style);
+            var redactColor = ToSkColor(redactStyle.FillColor);
             switch (annotation.Mode ?? RedactionMode.Solid)
             {
                 case RedactionMode.Solid:
@@ -83,36 +84,19 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         canvas.Clear(SKColors.Transparent);
         canvas.DrawBitmap(workingBitmap, 0, 0);
 
-        var accent = ParseColor(theme.AccentColor, new SKColor(37, 99, 235, 255), nameof(AnnotationTheme.AccentColor));
-        var cornerRadius = (float)(theme.CornerRadius ?? 6.0);
-        var strokeWidth = (float)Math.Max(1.0, theme.StrokeWidth);
-
-        DrawSpotlightMask(canvas, document, width, height, cornerRadius);
-        DrawHighlights(canvas, document, width, height, accent, cornerRadius, strokeWidth);
-        DrawArrows(canvas, document, accent, strokeWidth, theme.FontFamily);
-        DrawCallouts(canvas, document, layoutPlan, accent, cornerRadius, strokeWidth, theme);
-        DrawBadges(canvas, document, layoutPlan, accent, theme);
+        DrawSpotlightMask(canvas, document, width, height, theme);
+        DrawHighlights(canvas, document, width, height, theme);
+        DrawArrows(canvas, document, theme);
+        DrawCallouts(canvas, document, layoutPlan, theme);
+        DrawBadges(canvas, document, layoutPlan, theme);
 
         using var snapshot = surface.Snapshot();
         using var encoded = snapshot.Encode(SKEncodedImageFormat.Png, 100);
         return encoded.ToArray();
     }
 
-    internal static SKColor ParseColor(string? value, SKColor fallback, string paramName = "color")
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return fallback;
-        }
-
-        var trimmed = value.Trim();
-        if (SvgRenderer.TryParseColorBytes(trimmed, paramName, out var r, out var g, out var b, out var a))
-        {
-            return new SKColor(r, g, b, a);
-        }
-
-        return SKColor.TryParse(trimmed, out var parsed) ? parsed : fallback;
-    }
+    private static SKColor ToSkColor(ParsedAnnotationColor color) =>
+        color.IsNone ? SKColors.Transparent : new SKColor(color.R, color.G, color.B, color.A);
 
     private static SKRectI ClampRect(SidecarBounds bounds, int width, int height)
     {
@@ -256,14 +240,19 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         }
     }
 
-    private static void DrawSpotlightMask(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, float cornerRadius)
+    private static void DrawSpotlightMask(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, AnnotationTheme theme)
     {
         var spotlightTargets = document
             .Annotations.Where(a =>
                 string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight && a.TargetId is not null
             )
-            .Select(a => ClampRect(document.GetBounds(a.TargetId!), width, height))
-            .Where(rect => !rect.IsEmpty)
+            .Select(a =>
+                (
+                    Rect: ClampRect(document.GetBounds(a.TargetId!), width, height),
+                    CornerRadius: (float)AnnotationStyleResolver.ResolveHighlight(theme, a.Style).CornerRadius
+                )
+            )
+            .Where(item => !item.Rect.IsEmpty)
             .ToList();
 
         if (spotlightTargets.Count == 0)
@@ -271,14 +260,21 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             return;
         }
 
-        var dimColor = ParseColor(document.Theme.SpotlightColor, new SKColor(15, 23, 42, 115), nameof(AnnotationTheme.SpotlightColor));
+        var dimColor = ToSkColor(
+            AnnotationColorParser.Parse(theme.SpotlightColor ?? AnnotationStyleResolver.DefaultSpotlightColor, nameof(AnnotationTheme.SpotlightColor))
+        );
+        if (dimColor.Alpha == 0)
+        {
+            return;
+        }
+
         using var layerPaint = new SKPaint();
         using var dimPaint = new SKPaint { Color = dimColor, Style = SKPaintStyle.Fill };
         canvas.SaveLayer(layerPaint);
         canvas.DrawRect(0, 0, width, height, dimPaint);
 
         using var clearPaint = new SKPaint { BlendMode = SKBlendMode.Clear, IsAntialias = true };
-        foreach (var target in spotlightTargets)
+        foreach (var (target, cornerRadius) in spotlightTargets)
         {
             canvas.DrawRoundRect(new SKRect(target.Left, target.Top, target.Right, target.Bottom), cornerRadius, cornerRadius, clearPaint);
         }
@@ -286,25 +282,9 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         canvas.Restore();
     }
 
-    private static void DrawHighlights(
-        SKCanvas canvas,
-        AnnotatedScreenshot document,
-        int width,
-        int height,
-        SKColor accent,
-        float cornerRadius,
-        float strokeWidth
-    )
+    private static void DrawHighlights(SKCanvas canvas, AnnotatedScreenshot document, int width, int height, AnnotationTheme theme)
     {
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 4, 4, new SKColor(0, 0, 0, 64));
-        using var paint = new SKPaint
-        {
-            Color = accent,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = strokeWidth,
-            IsAntialias = true,
-            ImageFilter = shadow,
-        };
 
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal)))
         {
@@ -314,27 +294,40 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                 continue;
             }
 
-            canvas.DrawRoundRect(new SKRect(rect.Left, rect.Top, rect.Right, rect.Bottom), cornerRadius, cornerRadius, paint);
+            var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
+            var skRect = new SKRect(rect.Left, rect.Top, rect.Right, rect.Bottom);
+            var cornerRadius = (float)hlStyle.CornerRadius;
+
+            var fillColor = ToSkColor(hlStyle.FillColor);
+            if (fillColor.Alpha > 0)
+            {
+                using var fillPaint = new SKPaint
+                {
+                    Color = fillColor,
+                    Style = SKPaintStyle.Fill,
+                    IsAntialias = true,
+                };
+                canvas.DrawRoundRect(skRect, cornerRadius, cornerRadius, fillPaint);
+            }
+
+            var borderColor = ToSkColor(hlStyle.BorderColor);
+            if (borderColor.Alpha > 0)
+            {
+                using var strokePaint = new SKPaint
+                {
+                    Color = borderColor,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = (float)hlStyle.StrokeWidth,
+                    IsAntialias = true,
+                    ImageFilter = shadow,
+                };
+                canvas.DrawRoundRect(skRect, cornerRadius, cornerRadius, strokePaint);
+            }
         }
     }
 
-    private static void DrawArrows(SKCanvas canvas, AnnotatedScreenshot document, SKColor accent, float strokeWidth, string fontFamily)
+    private static void DrawArrows(SKCanvas canvas, AnnotatedScreenshot document, AnnotationTheme theme)
     {
-        using var linePaint = new SKPaint
-        {
-            Color = accent,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = strokeWidth,
-            IsAntialias = true,
-            StrokeCap = SKStrokeCap.Round,
-        };
-        using var headPaint = new SKPaint
-        {
-            Color = accent,
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true,
-        };
-
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal)))
         {
             var from = document.GetBounds(annotation.FromTargetId!);
@@ -344,67 +337,71 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             var x2 = to.X + (to.Width / 2f);
             var y2 = to.Y + (to.Height / 2f);
 
-            canvas.DrawLine(x1, y1, x2, y2, linePaint);
+            var arrowStyle = AnnotationStyleResolver.ResolveArrow(theme, annotation.Style);
+            var borderColor = ToSkColor(arrowStyle.BorderColor);
+            var strokeWidth = (float)arrowStyle.StrokeWidth;
 
-            var angle = MathF.Atan2(y2 - y1, x2 - x1);
-            var headLength = MathF.Max(10f, strokeWidth * 3.5f);
-            var headWidth = headLength * 0.55f;
+            if (borderColor.Alpha > 0)
+            {
+                using var linePaint = new SKPaint
+                {
+                    Color = borderColor,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = strokeWidth,
+                    IsAntialias = true,
+                    StrokeCap = SKStrokeCap.Round,
+                };
+                using var headPaint = new SKPaint
+                {
+                    Color = borderColor,
+                    Style = SKPaintStyle.Fill,
+                    IsAntialias = true,
+                };
 
-            using var path = new SKPath();
-            path.MoveTo(x2, y2);
-            path.LineTo(
-                x2 - (headLength * MathF.Cos(angle)) + (headWidth * MathF.Sin(angle)),
-                y2 - (headLength * MathF.Sin(angle)) - (headWidth * MathF.Cos(angle))
-            );
-            path.LineTo(
-                x2 - (headLength * MathF.Cos(angle)) - (headWidth * MathF.Sin(angle)),
-                y2 - (headLength * MathF.Sin(angle)) + (headWidth * MathF.Cos(angle))
-            );
-            path.Close();
-            canvas.DrawPath(path, headPaint);
+                canvas.DrawLine(x1, y1, x2, y2, linePaint);
+
+                var angle = MathF.Atan2(y2 - y1, x2 - x1);
+                var headLength = MathF.Max(10f, strokeWidth * 3.5f);
+                var headWidth = headLength * 0.55f;
+
+                using var path = new SKPath();
+                path.MoveTo(x2, y2);
+                path.LineTo(
+                    x2 - (headLength * MathF.Cos(angle)) + (headWidth * MathF.Sin(angle)),
+                    y2 - (headLength * MathF.Sin(angle)) - (headWidth * MathF.Cos(angle))
+                );
+                path.LineTo(
+                    x2 - (headLength * MathF.Cos(angle)) - (headWidth * MathF.Sin(angle)),
+                    y2 - (headLength * MathF.Sin(angle)) + (headWidth * MathF.Cos(angle))
+                );
+                path.Close();
+                canvas.DrawPath(path, headPaint);
+            }
 
             if (!string.IsNullOrWhiteSpace(annotation.Label))
             {
-                DrawTextWithFallback(canvas, annotation.Label, (x1 + x2) / 2f, ((y1 + y2) / 2f) - 6f, 13f, accent, fontFamily, center: true);
+                var textColor = ToSkColor(arrowStyle.TextColor);
+                if (textColor.Alpha > 0)
+                {
+                    DrawTextWithFallback(
+                        canvas,
+                        annotation.Label,
+                        (x1 + x2) / 2f,
+                        ((y1 + y2) / 2f) - 6f,
+                        (float)arrowStyle.FontSize,
+                        arrowStyle.NumericFontWeight,
+                        textColor,
+                        theme.FontFamily,
+                        center: true
+                    );
+                }
             }
         }
     }
 
-    private static void DrawCallouts(
-        SKCanvas canvas,
-        AnnotatedScreenshot document,
-        AnnotationLayoutPlan layoutPlan,
-        SKColor accent,
-        float cornerRadius,
-        float strokeWidth,
-        AnnotationTheme theme
-    )
+    private static void DrawCallouts(SKCanvas canvas, AnnotatedScreenshot document, AnnotationLayoutPlan layoutPlan, AnnotationTheme theme)
     {
-        var bg = ParseColor(theme.CalloutBackgroundColor, SKColors.White, nameof(AnnotationTheme.CalloutBackgroundColor));
-        var fg = ParseColor(theme.CalloutTextColor, new SKColor(15, 23, 42, 255), nameof(AnnotationTheme.CalloutTextColor));
-
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 5, 5, new SKColor(0, 0, 0, 72));
-        using var fillPaint = new SKPaint
-        {
-            Color = bg,
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true,
-            ImageFilter = shadow,
-        };
-        using var borderPaint = new SKPaint
-        {
-            Color = accent,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = MathF.Max(1.5f, strokeWidth - 1f),
-            IsAntialias = true,
-        };
-        using var leaderPaint = new SKPaint
-        {
-            Color = accent,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = MathF.Max(1.5f, strokeWidth - 1f),
-            IsAntialias = true,
-        };
 
         for (var i = 0; i < document.Annotations.Count; i++)
         {
@@ -415,52 +412,102 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             }
 
             var label = SvgRenderer.SanitizeXmlText(annotation.Label ?? string.Empty);
+            var calloutStyle = AnnotationStyleResolver.ResolveCallout(theme, annotation);
             var layout = layoutPlan.Callouts[i];
 
-            var bubbleRect = new SKRect((float)layout.Bubble.X, (float)layout.Bubble.Y, (float)layout.Bubble.Right, (float)layout.Bubble.Bottom);
+            var fillColor = ToSkColor(calloutStyle.FillColor);
+            var borderColor = ToSkColor(calloutStyle.BorderColor);
+            var textColor = ToSkColor(calloutStyle.TextColor);
+            var strokeWidth = (float)calloutStyle.StrokeWidth;
+            var cornerRadius = (float)calloutStyle.CornerRadius;
 
-            canvas.DrawLine((float)layout.AnchorX, (float)layout.AnchorY, (float)layout.Bubble.CenterX, (float)layout.Bubble.CenterY, leaderPaint);
-            canvas.DrawRoundRect(bubbleRect, cornerRadius, cornerRadius, fillPaint);
-            canvas.DrawRoundRect(bubbleRect, cornerRadius, cornerRadius, borderPaint);
+            using var fillPaint = new SKPaint
+            {
+                Color = fillColor,
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true,
+                ImageFilter = shadow,
+            };
+            using var borderPaint = new SKPaint
+            {
+                Color = borderColor,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = strokeWidth,
+                StrokeJoin = SKStrokeJoin.Round,
+                IsAntialias = true,
+            };
 
-            DrawTextWithFallback(
-                canvas,
-                label,
-                (float)layout.Bubble.CenterX,
-                (float)layout.Bubble.CenterY + 5f,
-                14f,
-                fg,
-                theme.FontFamily,
-                center: true
-            );
+            if (calloutStyle.CalloutStyle == CalloutStyle.Leader && borderColor.Alpha > 0)
+            {
+                canvas.DrawLine(
+                    (float)layout.AnchorX,
+                    (float)layout.AnchorY,
+                    (float)layout.Bubble.CenterX,
+                    (float)layout.Bubble.CenterY,
+                    borderPaint
+                );
+            }
+
+            if (calloutStyle.CalloutStyle is CalloutStyle.Speech or CalloutStyle.Tag)
+            {
+                var contour = CalloutPathGeometry.BuildContour(layout, calloutStyle.CalloutStyle, calloutStyle.CornerRadius);
+                using var path = BuildSkPath(contour);
+                if (fillColor.Alpha > 0)
+                {
+                    canvas.DrawPath(path, fillPaint);
+                }
+
+                if (borderColor.Alpha > 0)
+                {
+                    canvas.DrawPath(path, borderPaint);
+                }
+            }
+            else
+            {
+                var bubbleRect = new SKRect((float)layout.Bubble.X, (float)layout.Bubble.Y, (float)layout.Bubble.Right, (float)layout.Bubble.Bottom);
+                if (fillColor.Alpha > 0)
+                {
+                    canvas.DrawRoundRect(bubbleRect, cornerRadius, cornerRadius, fillPaint);
+                }
+
+                if (borderColor.Alpha > 0)
+                {
+                    canvas.DrawRoundRect(bubbleRect, cornerRadius, cornerRadius, borderPaint);
+                }
+            }
+
+            if (textColor.Alpha > 0)
+            {
+                var textCenterX = Math.Clamp(
+                    layout.Bubble.CenterX + ((calloutStyle.Padding.Left - calloutStyle.Padding.Right) / 2.0),
+                    layout.Bubble.X,
+                    layout.Bubble.Right
+                );
+                var contentCenterY = Math.Clamp(
+                    layout.Bubble.CenterY + ((calloutStyle.Padding.Top - calloutStyle.Padding.Bottom) / 2.0),
+                    layout.Bubble.Y,
+                    layout.Bubble.Bottom
+                );
+                var baselineY = contentCenterY + (calloutStyle.FontSize * 0.35);
+
+                DrawTextWithFallback(
+                    canvas,
+                    label,
+                    (float)textCenterX,
+                    (float)baselineY,
+                    (float)calloutStyle.FontSize,
+                    calloutStyle.NumericFontWeight,
+                    textColor,
+                    theme.FontFamily,
+                    center: true
+                );
+            }
         }
     }
 
-    private static void DrawBadges(
-        SKCanvas canvas,
-        AnnotatedScreenshot document,
-        AnnotationLayoutPlan layoutPlan,
-        SKColor accent,
-        AnnotationTheme theme
-    )
+    private static void DrawBadges(SKCanvas canvas, AnnotatedScreenshot document, AnnotationLayoutPlan layoutPlan, AnnotationTheme theme)
     {
-        var badgeText = ParseColor(theme.BadgeTextColor, SKColors.White, nameof(AnnotationTheme.BadgeTextColor));
-
         using var shadow = SKImageFilter.CreateDropShadow(0, 2, 4, 4, new SKColor(0, 0, 0, 80));
-        using var fillPaint = new SKPaint
-        {
-            Color = accent,
-            Style = SKPaintStyle.Fill,
-            IsAntialias = true,
-            ImageFilter = shadow,
-        };
-        using var ringPaint = new SKPaint
-        {
-            Color = badgeText,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = 2f,
-            IsAntialias = true,
-        };
 
         for (var i = 0; i < document.Annotations.Count; i++)
         {
@@ -470,16 +517,105 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                 continue;
             }
 
-            var badge = layoutPlan.Badges[i];
-            var cx = (float)badge.CenterX;
-            var cy = (float)badge.CenterY;
-            var radius = (float)badge.Radius;
+            var text = AnnotationStyleResolver.ResolveBadgeText(annotation);
+            var badgeStyle = AnnotationStyleResolver.ResolveBadge(theme, annotation.Style);
+            var badgeLayout = layoutPlan.Badges[i];
 
-            canvas.DrawCircle(cx, cy, radius, fillPaint);
-            canvas.DrawCircle(cx, cy, radius, ringPaint);
-            var text = (annotation.Step ?? 1).ToString(CultureInfo.InvariantCulture);
-            DrawTextWithFallback(canvas, text, cx, cy + (radius * 0.35f), Math.Max(11f, radius * 1.05f), badgeText, theme.FontFamily, center: true);
+            var fillColor = ToSkColor(badgeStyle.FillColor);
+            var borderColor = ToSkColor(badgeStyle.BorderColor);
+            var textColor = ToSkColor(badgeStyle.TextColor);
+            var radius = (float)badgeLayout.Radius;
+
+            using var fillPaint = new SKPaint
+            {
+                Color = fillColor,
+                Style = SKPaintStyle.Fill,
+                IsAntialias = true,
+                ImageFilter = shadow,
+            };
+            using var ringPaint = new SKPaint
+            {
+                Color = borderColor,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = (float)badgeStyle.StrokeWidth,
+                IsAntialias = true,
+            };
+
+            if (badgeLayout.IsPill)
+            {
+                var pillRect = new SKRect(
+                    (float)badgeLayout.Bounds.X,
+                    (float)badgeLayout.Bounds.Y,
+                    (float)badgeLayout.Bounds.Right,
+                    (float)badgeLayout.Bounds.Bottom
+                );
+                if (fillColor.Alpha > 0)
+                {
+                    canvas.DrawRoundRect(pillRect, radius, radius, fillPaint);
+                }
+
+                if (borderColor.Alpha > 0)
+                {
+                    canvas.DrawRoundRect(pillRect, radius, radius, ringPaint);
+                }
+            }
+            else
+            {
+                var cx = (float)badgeLayout.CenterX;
+                var cy = (float)badgeLayout.CenterY;
+                if (fillColor.Alpha > 0)
+                {
+                    canvas.DrawCircle(cx, cy, radius, fillPaint);
+                }
+
+                if (borderColor.Alpha > 0)
+                {
+                    canvas.DrawCircle(cx, cy, radius, ringPaint);
+                }
+            }
+
+            if (textColor.Alpha > 0)
+            {
+                DrawTextWithFallback(
+                    canvas,
+                    text,
+                    (float)badgeLayout.TextCenterX,
+                    (float)(badgeLayout.CenterY + (badgeStyle.FontSize * 0.35)),
+                    (float)badgeStyle.FontSize,
+                    badgeStyle.NumericFontWeight,
+                    textColor,
+                    theme.FontFamily,
+                    center: true
+                );
+            }
         }
+    }
+
+    private static SKPath BuildSkPath(IReadOnlyList<CalloutPathCommand> commands)
+    {
+        var path = new SKPath();
+        for (var i = 0; i < commands.Count; i++)
+        {
+            var cmd = commands[i];
+            switch (cmd.Kind)
+            {
+                case CalloutPathCommandKind.MoveTo:
+                    path.MoveTo((float)cmd.X, (float)cmd.Y);
+                    break;
+                case CalloutPathCommandKind.LineTo:
+                    path.LineTo((float)cmd.X, (float)cmd.Y);
+                    break;
+                case CalloutPathCommandKind.CornerArcTo:
+                    var r = (float)cmd.Radius;
+                    path.ArcTo(r, r, 0f, SKPathArcSize.Small, SKPathDirection.Clockwise, (float)cmd.X, (float)cmd.Y);
+                    break;
+                case CalloutPathCommandKind.Close:
+                    path.Close();
+                    break;
+            }
+        }
+
+        return path;
     }
 
     private static void DrawTextWithFallback(
@@ -488,6 +624,7 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
         float x,
         float baselineY,
         float fontSize,
+        int numericFontWeight,
         SKColor color,
         string fontFamily,
         bool center
@@ -498,22 +635,24 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             return;
         }
 
-        using var baseTypeface = SKTypeface.FromFamilyName(fontFamily) ?? SKTypeface.Default;
+        var fontStyle = new SKFontStyle(numericFontWeight, (int)SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+        var matchedBase = SKTypeface.FromFamilyName(fontFamily, fontStyle);
+        var baseTypeface = matchedBase ?? SKTypeface.Default;
         using var paint = new SKPaint { Color = color, IsAntialias = true };
 
-        var runs = SplitByTypeface(text, baseTypeface);
+        var runs = SplitByTypeface(text, fontFamily, baseTypeface, fontStyle);
         var totalWidth = 0f;
         var measured = new List<(string Text, SKFont Font, float Width)>(runs.Count);
-        foreach (var (runText, typeface) in runs)
-        {
-            var font = new SKFont(typeface, fontSize);
-            var w = font.MeasureText(runText);
-            measured.Add((runText, font, w));
-            totalWidth += w;
-        }
-
         try
         {
+            foreach (var (runText, typeface) in runs)
+            {
+                var font = new SKFont(typeface, fontSize);
+                var w = font.MeasureText(runText);
+                measured.Add((runText, font, w));
+                totalWidth += w;
+            }
+
             var cursorX = center ? x - (totalWidth / 2f) : x;
             foreach (var (runText, font, w) in measured)
             {
@@ -535,10 +674,17 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
                     typeface.Dispose();
                 }
             }
+
+            matchedBase?.Dispose();
         }
     }
 
-    private static List<(string Text, SKTypeface Typeface)> SplitByTypeface(string text, SKTypeface baseTypeface)
+    private static List<(string Text, SKTypeface Typeface)> SplitByTypeface(
+        string text,
+        string fontFamily,
+        SKTypeface baseTypeface,
+        SKFontStyle fontStyle
+    )
     {
         var runs = new List<(string Text, SKTypeface Typeface)>();
         var currentStart = 0;
@@ -556,14 +702,14 @@ public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
             }
             else
             {
-                chosen = SKFontManager.Default.MatchCharacter(rune.Value) ?? baseTypeface;
+                chosen = SKFontManager.Default.MatchCharacter(fontFamily, fontStyle, null, rune.Value) ?? baseTypeface;
             }
 
             if (currentTypeface is null)
             {
                 currentTypeface = chosen;
             }
-            else if (chosen.FamilyName != currentTypeface.FamilyName)
+            else if (chosen.FamilyName != currentTypeface.FamilyName || chosen.FontWeight != currentTypeface.FontWeight)
             {
                 runs.Add((text[currentStart..i], currentTypeface));
                 currentStart = i;

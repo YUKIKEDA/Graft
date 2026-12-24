@@ -59,13 +59,24 @@ public readonly record struct PixelRect(double X, double Y, double Width, double
 public readonly record struct ResolvedCalloutLayout(PixelRect Bubble, double AnchorX, double AnchorY, CalloutPlacement Side);
 
 /// <summary>
-/// Computed placement geometry for a numbered step badge.
+/// Computed placement geometry for a circle or horizontal pill badge.
 /// </summary>
 /// <param name="Bounds">Badge bounding box in image pixels.</param>
 /// <param name="CenterX">Badge center X coordinate in image pixels.</param>
 /// <param name="CenterY">Badge center Y coordinate in image pixels.</param>
-/// <param name="Radius">Badge circle radius in image pixels.</param>
-public readonly record struct ResolvedBadgeLayout(PixelRect Bounds, double CenterX, double CenterY, double Radius);
+/// <param name="Radius">Badge circle radius or pill corner radius in image pixels.</param>
+public readonly record struct ResolvedBadgeLayout(PixelRect Bounds, double CenterX, double CenterY, double Radius)
+{
+    /// <summary>
+    /// Gets a value indicating whether the badge expands into a horizontal rounded pill rather than a circle.
+    /// </summary>
+    public bool IsPill { get; init; }
+
+    /// <summary>
+    /// Gets the horizontal text anchor X coordinate inside the badge (accounts for asymmetric horizontal padding).
+    /// </summary>
+    public double TextCenterX { get; init; } = CenterX;
+}
 
 /// <summary>
 /// Deterministic layout engine that places badges and callout bubbles without overlapping obstacles or clipping outside the image.
@@ -76,14 +87,16 @@ public static class CalloutLayoutEngine
     private const double StrictEdgeMarginPx = 4.0;
     private const double GapPx = 12.0;
     private const double BadgeInitialGapPx = 2.0;
-    private const double BadgeRingStrokeWidth = 2.0;
+    private const double TagGapPx = CalloutPathGeometry.TagPointerHeight;
     private const double MinBubbleWidth = 64.0;
+    private const double MinTagBubbleWidth = 36.0;
     private const double HorizontalPadding = 20.0;
     private const double BubbleHeight = 32.0;
     private const double SlideStridePx = 16.0;
     private const int MaxBlockingObstaclesReported = 16;
 
     private static readonly double[] CalloutGapRings = [12.0, 24.0, 40.0, 64.0, 96.0, 140.0];
+    private static readonly double[] TagCalloutGapRings = [TagGapPx, 12.0, 24.0, 40.0, 64.0, 96.0, 140.0];
     private static readonly double[] BadgeGapRings = [2.0, 8.0, 16.0, 28.0, 44.0];
     private static readonly double[] BadgeSlideOffsets = [12.0, -12.0, 24.0, -24.0, 36.0, -36.0];
     private static readonly CalloutPlacement[] AutoSideOrder =
@@ -107,7 +120,8 @@ public static class CalloutLayoutEngine
             throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "Font size must be finite and positive.");
         }
 
-        var textWidth = EstimateTextWidth(label, fontSize);
+        var safeLabel = label ?? string.Empty;
+        var textWidth = AnnotationTextMetrics.EstimateTextWidth(safeLabel, fontSize);
         var width = Math.Max(MinBubbleWidth, textWidth + HorizontalPadding);
         var height = Math.Max(BubbleHeight, fontSize + 16.0);
         return (width, height);
@@ -146,14 +160,9 @@ public static class CalloutLayoutEngine
 
         var theme = document.Theme;
         SvgRenderer.ValidateTheme(theme);
+        AnnotationStyleResolver.ValidateDocumentAnnotations(document);
 
-        var strokeWidth = theme.StrokeWidth;
-        var borderStroke = Math.Max(1.5, strokeWidth - 1.0);
-        var halfCalloutBorder = borderStroke / 2.0;
-        var badgeRadius = theme.BadgeRadius;
-        var badgeRingHalfStroke = BadgeRingStrokeWidth / 2.0;
-
-        var obstacles = BuildObstacleContext(document, strokeWidth);
+        var obstacles = BuildObstacleContext(document, theme);
         var placedBadges = new Dictionary<int, ResolvedBadgeLayout>();
         var placedCallouts = new Dictionary<int, ResolvedCalloutLayout>();
 
@@ -172,13 +181,25 @@ public static class CalloutLayoutEngine
                 ? highlightedBase
                 : targetRect;
 
-            var badgeLabel = (annotation.Step ?? 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var badgeLabel = AnnotationStyleResolver.ResolveBadgeText(annotation);
+            var badgeStyle = AnnotationStyleResolver.ResolveBadge(theme, annotation.Style);
+            var badgeMetrics = BadgeGeometry.Compute(
+                anchorBase,
+                badgeLabel,
+                theme.BadgeRadius,
+                badgeStyle.FontSize,
+                badgeStyle.NumericFontWeight,
+                badgeStyle.Padding,
+                canvasWidth,
+                canvasHeight
+            );
+            var badgeRingHalfStroke = badgeStyle.StrokeWidth / 2.0;
             var (resolvedBadge, outerFootprint) = PlaceBadgeCore(
                 i,
                 annotation.TargetId,
                 badgeLabel,
                 anchorBase,
-                badgeRadius,
+                badgeMetrics,
                 badgeRingHalfStroke,
                 canvasWidth,
                 canvasHeight,
@@ -205,7 +226,15 @@ public static class CalloutLayoutEngine
                 : targetRect;
 
             var sanitizedLabel = SvgRenderer.SanitizeXmlText(annotation.Label ?? string.Empty);
-            var (bubbleW, bubbleH) = EstimateBubbleSize(sanitizedLabel);
+            var calloutStyle = AnnotationStyleResolver.ResolveCallout(theme, annotation);
+            var (bubbleW, bubbleH) = EstimateBubbleSize(
+                sanitizedLabel,
+                calloutStyle.FontSize,
+                calloutStyle.Padding,
+                calloutStyle.NumericFontWeight,
+                calloutStyle.CalloutStyle
+            );
+            var halfCalloutBorder = calloutStyle.StrokeWidth / 2.0;
             var preferred = annotation.Placement ?? CalloutPlacement.Auto;
             if (!Enum.IsDefined(preferred))
             {
@@ -220,6 +249,7 @@ public static class CalloutLayoutEngine
                 bubbleW,
                 bubbleH,
                 halfCalloutBorder,
+                calloutStyle.CalloutStyle,
                 preferred,
                 canvasWidth,
                 canvasHeight,
@@ -253,47 +283,7 @@ public static class CalloutLayoutEngine
         int imageHeight,
         IReadOnlyList<PixelRect> obstacles,
         IReadOnlyList<PixelRect> existingBubbles
-    )
-    {
-        ValidatePlaceCalloutArgs(target, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
-
-        var (bubbleW, bubbleH) = EstimateBubbleSize(label);
-        bubbleW = Math.Min(bubbleW, Math.Min(imageWidth, Math.Max(1.0, imageWidth - (2 * LegacyMarginPx))));
-        bubbleH = Math.Min(bubbleH, Math.Min(imageHeight, Math.Max(1.0, imageHeight - (2 * LegacyMarginPx))));
-
-        CalloutPlacement[] sides = preferredPlacement == CalloutPlacement.Auto ? AutoSideOrder : [preferredPlacement];
-
-        ResolvedCalloutLayout? best = null;
-        var bestScore = double.PositiveInfinity;
-
-        foreach (var side in sides)
-        {
-            var raw = CandidateBubble(target, bubbleW, bubbleH, side, GapPx);
-            var clipPenalty = ComputeClipPenalty(raw, imageWidth, imageHeight, LegacyMarginPx);
-            var clamped = Clamp(raw, imageWidth, imageHeight, LegacyMarginPx);
-
-            var overlapPenalty = 0.0;
-            foreach (var obstacle in obstacles)
-            {
-                overlapPenalty += clamped.OverlapArea(obstacle) * 2.0;
-            }
-
-            foreach (var bubble in existingBubbles)
-            {
-                overlapPenalty += clamped.OverlapArea(bubble) * 3.0;
-            }
-
-            var score = (clipPenalty * 10.0) + overlapPenalty;
-            if (best is null || score < bestScore)
-            {
-                bestScore = score;
-                var (anchorX, anchorY) = AnchorPoint(target, side);
-                best = new ResolvedCalloutLayout(clamped, anchorX, anchorY, side);
-            }
-        }
-
-        return best!.Value;
-    }
+    ) => PlaceCalloutCore(target, EstimateBubbleSize(label), GapPx, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
 
     /// <summary>
     /// Resolves a callout bubble position around <paramref name="target"/> using the unified multi-candidate layout engine
@@ -359,6 +349,7 @@ public static class CalloutLayoutEngine
             bubbleW: bubbleW,
             bubbleH: bubbleH,
             halfBorder: 0.0,
+            calloutStyle: CalloutStyle.Leader,
             preferredPlacement: preferredPlacement,
             canvasWidth: imageWidth,
             canvasHeight: imageHeight,
@@ -366,6 +357,47 @@ public static class CalloutLayoutEngine
             layoutMode: layoutMode
         );
         return layout;
+    }
+
+    internal static (double Width, double Height) EstimateBubbleSize(
+        string label,
+        double fontSize,
+        AnnotationPadding padding,
+        int numericFontWeight = 400,
+        CalloutStyle calloutStyle = CalloutStyle.Leader
+    )
+    {
+        if (!double.IsFinite(fontSize) || fontSize <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "Font size must be finite and positive.");
+        }
+
+        var safeLabel = label ?? string.Empty;
+        var textWidth = AnnotationTextMetrics.EstimateTextWidth(safeLabel, fontSize, numericFontWeight);
+        var minWidth = calloutStyle == CalloutStyle.Tag ? MinTagBubbleWidth : MinBubbleWidth;
+        var width = Math.Max(minWidth, textWidth + padding.Left + padding.Right);
+        var contentHeight = Math.Max(1.0, (fontSize * 1.15) + padding.Top + padding.Bottom);
+        var height = calloutStyle == CalloutStyle.Tag ? contentHeight : Math.Max(fontSize + padding.Top + padding.Bottom, contentHeight);
+        return (width, height);
+    }
+
+    internal static ResolvedCalloutLayout PlaceCallout(
+        PixelRect target,
+        string label,
+        CalloutPlacement preferredPlacement,
+        int imageWidth,
+        int imageHeight,
+        IReadOnlyList<PixelRect> obstacles,
+        IReadOnlyList<PixelRect> existingBubbles,
+        double fontSize,
+        AnnotationPadding padding,
+        int numericFontWeight,
+        CalloutStyle calloutStyle
+    )
+    {
+        var estimated = EstimateBubbleSize(label, fontSize, padding, numericFontWeight, calloutStyle);
+        var gap = calloutStyle == CalloutStyle.Tag ? TagGapPx : GapPx;
+        return PlaceCalloutCore(target, estimated, gap, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
     }
 
     internal static PixelRect ComputeHighlightOuterFootprint(PixelRect target, double strokeWidth)
@@ -398,20 +430,58 @@ public static class CalloutLayoutEngine
             || DistanceSqPointToSegment(rect.Right, rect.Bottom, x1, y1, x2, y2) <= radiusSq;
     }
 
-    private static double EstimateTextWidth(string? text, double fontSize)
+    private static ResolvedCalloutLayout PlaceCalloutCore(
+        PixelRect target,
+        (double Width, double Height) estimatedSize,
+        double gapPx,
+        CalloutPlacement preferredPlacement,
+        int imageWidth,
+        int imageHeight,
+        IReadOnlyList<PixelRect> obstacles,
+        IReadOnlyList<PixelRect> existingBubbles
+    )
     {
-        var safeLabel = text ?? string.Empty;
-        var units = 0.0;
-        foreach (var ch in safeLabel)
+        ValidatePlaceCalloutArgs(target, preferredPlacement, imageWidth, imageHeight, obstacles, existingBubbles);
+
+        var (bubbleW, bubbleH) = estimatedSize;
+        bubbleW = Math.Min(bubbleW, Math.Min(imageWidth, Math.Max(1.0, imageWidth - (2 * LegacyMarginPx))));
+        bubbleH = Math.Min(bubbleH, Math.Min(imageHeight, Math.Max(1.0, imageHeight - (2 * LegacyMarginPx))));
+
+        CalloutPlacement[] sides = preferredPlacement == CalloutPlacement.Auto ? AutoSideOrder : [preferredPlacement];
+
+        ResolvedCalloutLayout? best = null;
+        var bestScore = double.PositiveInfinity;
+
+        foreach (var side in sides)
         {
-            // Wide CJK / fullwidth characters occupy roughly twice the advance width of Latin glyphs.
-            units += ch > 0x00FF ? 1.0 : 0.58;
+            var raw = CandidateBubble(target, bubbleW, bubbleH, side, gapPx);
+            var clipPenalty = ComputeClipPenalty(raw, imageWidth, imageHeight, LegacyMarginPx);
+            var clamped = Clamp(raw, imageWidth, imageHeight, LegacyMarginPx);
+
+            var overlapPenalty = 0.0;
+            foreach (var obstacle in obstacles)
+            {
+                overlapPenalty += clamped.OverlapArea(obstacle) * 2.0;
+            }
+
+            foreach (var bubble in existingBubbles)
+            {
+                overlapPenalty += clamped.OverlapArea(bubble) * 3.0;
+            }
+
+            var score = (clipPenalty * 10.0) + overlapPenalty;
+            if (best is null || score < bestScore)
+            {
+                bestScore = score;
+                var (anchorX, anchorY) = AnchorPoint(target, side);
+                best = new ResolvedCalloutLayout(clamped, anchorX, anchorY, side);
+            }
         }
 
-        return units * fontSize;
+        return best!.Value;
     }
 
-    private static ObstacleContext BuildObstacleContext(AnnotatedScreenshot document, double strokeWidth)
+    private static ObstacleContext BuildObstacleContext(AnnotatedScreenshot document, AnnotationTheme theme)
     {
         var context = new ObstacleContext();
         var seenLeaf = new HashSet<PixelRect>();
@@ -455,7 +525,8 @@ public static class CalloutLayoutEngine
             {
                 var b = document.GetBounds(annotation.TargetId);
                 var rect = new PixelRect(b.X, b.Y, b.Width, b.Height);
-                var outer = ComputeHighlightOuterFootprint(rect, strokeWidth);
+                var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
+                var outer = ComputeHighlightOuterFootprint(rect, hlStyle.StrokeWidth);
                 if (seenTarget.Add(outer))
                 {
                     context.TargetAndHighlightObstacles.Add(outer);
@@ -478,16 +549,17 @@ public static class CalloutLayoutEngine
                 var y1 = from.Y + (from.Height / 2.0);
                 var x2 = to.X + (to.Width / 2.0);
                 var y2 = to.Y + (to.Height / 2.0);
-                context.ArrowCorridors.Add(new ArrowCorridor(x1, y1, x2, y2, (strokeWidth / 2.0) + 2.0));
+                var arrowStyle = AnnotationStyleResolver.ResolveArrow(theme, annotation.Style);
+                context.ArrowCorridors.Add(new ArrowCorridor(x1, y1, x2, y2, (arrowStyle.StrokeWidth / 2.0) + 2.0));
 
                 if (!string.IsNullOrWhiteSpace(annotation.Label))
                 {
                     var sanitized = SvgRenderer.SanitizeXmlText(annotation.Label);
-                    var labelW = EstimateTextWidth(sanitized, 13.0) + 8.0;
-                    const double labelH = 17.0;
+                    var labelW = AnnotationTextMetrics.EstimateTextWidth(sanitized, arrowStyle.FontSize, arrowStyle.NumericFontWeight) + 8.0;
+                    var labelH = arrowStyle.FontSize + 4.0;
                     var midX = (x1 + x2) / 2.0;
                     var baselineY = ((y1 + y2) / 2.0) - 6.0;
-                    var labelRect = new PixelRect(midX - (labelW / 2.0), baselineY - 13.0, labelW, labelH);
+                    var labelRect = new PixelRect(midX - (labelW / 2.0), baselineY - arrowStyle.FontSize, labelW, labelH);
                     if (seenTarget.Add(labelRect))
                     {
                         context.TargetAndHighlightObstacles.Add(labelRect);
@@ -504,7 +576,7 @@ public static class CalloutLayoutEngine
         string? targetId,
         string label,
         PixelRect anchorBase,
-        double radius,
+        BadgeLayout badgeMetrics,
         double ringHalfStroke,
         int canvasWidth,
         int canvasHeight,
@@ -512,25 +584,28 @@ public static class CalloutLayoutEngine
         AnnotationLayoutMode layoutMode
     )
     {
-        var outerR = radius + ringHalfStroke;
-        var outerSize = 2.0 * outerR;
-        var marginX = EffectiveMargin(canvasWidth, outerSize, StrictEdgeMarginPx);
-        var marginY = EffectiveMargin(canvasHeight, outerSize, StrictEdgeMarginPx);
+        var outerW = badgeMetrics.Width + (2.0 * ringHalfStroke);
+        var outerH = badgeMetrics.Height + (2.0 * ringHalfStroke);
+        var halfOuterW = outerW / 2.0;
+        var halfOuterH = outerH / 2.0;
+        var textOffsetX = badgeMetrics.TextCenterX - badgeMetrics.CenterX;
+        var marginX = EffectiveMargin(canvasWidth, outerW, StrictEdgeMarginPx);
+        var marginY = EffectiveMargin(canvasHeight, outerH, StrictEdgeMarginPx);
 
         var evaluatedForFallback = new List<PixelRect>();
 
         // Tier 1: outside corners around anchorBase with gap = 2px.
-        var tier1 = GenerateBadgeCornerCandidates(anchorBase, outerSize, BadgeInitialGapPx);
+        var tier1 = GenerateBadgeCornerCandidates(anchorBase, outerW, outerH, BadgeInitialGapPx);
         if (TryPickBestBadge(tier1, anchorBase, canvasWidth, canvasHeight, marginX, marginY, obstacles, evaluatedForFallback, out var winner))
         {
-            return ToResolvedBadge(winner, radius, ringHalfStroke);
+            return ToResolvedBadge(winner, badgeMetrics.Radius, badgeMetrics.IsPill, textOffsetX, ringHalfStroke);
         }
 
         // Tier 2: outside edge midpoints with gap = 2px.
-        var tier2 = GenerateBadgeMidpointCandidates(anchorBase, outerSize, BadgeInitialGapPx);
+        var tier2 = GenerateBadgeMidpointCandidates(anchorBase, outerW, outerH, BadgeInitialGapPx);
         if (TryPickBestBadge(tier2, anchorBase, canvasWidth, canvasHeight, marginX, marginY, obstacles, evaluatedForFallback, out winner))
         {
-            return ToResolvedBadge(winner, radius, ringHalfStroke);
+            return ToResolvedBadge(winner, badgeMetrics.Radius, badgeMetrics.IsPill, textOffsetX, ringHalfStroke);
         }
 
         // Tier 3: symmetric edge slide offsets and expanding distance rings (2, 8, 16, 28, 44 px).
@@ -539,44 +614,44 @@ public static class CalloutLayoutEngine
             var ringCandidates = new List<PixelRect>();
             if (gap > BadgeInitialGapPx)
             {
-                ringCandidates.AddRange(GenerateBadgeCornerCandidates(anchorBase, outerSize, gap));
-                ringCandidates.AddRange(GenerateBadgeMidpointCandidates(anchorBase, outerSize, gap));
+                ringCandidates.AddRange(GenerateBadgeCornerCandidates(anchorBase, outerW, outerH, gap));
+                ringCandidates.AddRange(GenerateBadgeMidpointCandidates(anchorBase, outerW, outerH, gap));
             }
 
             foreach (var slide in BadgeSlideOffsets)
             {
-                ringCandidates.Add(new PixelRect(anchorBase.CenterX - outerR + slide, anchorBase.Y - gap - outerSize, outerSize, outerSize));
-                ringCandidates.Add(new PixelRect(anchorBase.X - gap - outerSize, anchorBase.CenterY - outerR + slide, outerSize, outerSize));
-                ringCandidates.Add(new PixelRect(anchorBase.Right + gap, anchorBase.CenterY - outerR + slide, outerSize, outerSize));
-                ringCandidates.Add(new PixelRect(anchorBase.CenterX - outerR + slide, anchorBase.Bottom + gap, outerSize, outerSize));
+                ringCandidates.Add(new PixelRect(anchorBase.CenterX - halfOuterW + slide, anchorBase.Y - gap - outerH, outerW, outerH));
+                ringCandidates.Add(new PixelRect(anchorBase.X - gap - outerW, anchorBase.CenterY - halfOuterH + slide, outerW, outerH));
+                ringCandidates.Add(new PixelRect(anchorBase.Right + gap, anchorBase.CenterY - halfOuterH + slide, outerW, outerH));
+                ringCandidates.Add(new PixelRect(anchorBase.CenterX - halfOuterW + slide, anchorBase.Bottom + gap, outerW, outerH));
             }
 
             // Canvas-margin-aligned slots on the four sides around the target.
-            var maxX = Math.Max(marginX, canvasWidth - marginX - outerSize);
-            var maxY = Math.Max(marginY, canvasHeight - marginY - outerSize);
+            var maxX = Math.Max(marginX, canvasWidth - marginX - outerW);
+            var maxY = Math.Max(marginY, canvasHeight - marginY - outerH);
             var clampedX = Math.Clamp(anchorBase.X, marginX, maxX);
-            var clampedRightX = Math.Clamp(anchorBase.Right - outerSize, marginX, maxX);
+            var clampedRightX = Math.Clamp(anchorBase.Right - outerW, marginX, maxX);
             var clampedY = Math.Clamp(anchorBase.Y, marginY, maxY);
-            var clampedBottomY = Math.Clamp(anchorBase.Bottom - outerSize, marginY, maxY);
-            ringCandidates.Add(new PixelRect(clampedX, anchorBase.Y - gap - outerSize, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(clampedRightX, anchorBase.Y - gap - outerSize, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(clampedX, anchorBase.Bottom + gap, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(clampedRightX, anchorBase.Bottom + gap, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(anchorBase.X - gap - outerSize, clampedY, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(anchorBase.X - gap - outerSize, clampedBottomY, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(anchorBase.Right + gap, clampedY, outerSize, outerSize));
-            ringCandidates.Add(new PixelRect(anchorBase.Right + gap, clampedBottomY, outerSize, outerSize));
+            var clampedBottomY = Math.Clamp(anchorBase.Bottom - outerH, marginY, maxY);
+            ringCandidates.Add(new PixelRect(clampedX, anchorBase.Y - gap - outerH, outerW, outerH));
+            ringCandidates.Add(new PixelRect(clampedRightX, anchorBase.Y - gap - outerH, outerW, outerH));
+            ringCandidates.Add(new PixelRect(clampedX, anchorBase.Bottom + gap, outerW, outerH));
+            ringCandidates.Add(new PixelRect(clampedRightX, anchorBase.Bottom + gap, outerW, outerH));
+            ringCandidates.Add(new PixelRect(anchorBase.X - gap - outerW, clampedY, outerW, outerH));
+            ringCandidates.Add(new PixelRect(anchorBase.X - gap - outerW, clampedBottomY, outerW, outerH));
+            ringCandidates.Add(new PixelRect(anchorBase.Right + gap, clampedY, outerW, outerH));
+            ringCandidates.Add(new PixelRect(anchorBase.Right + gap, clampedBottomY, outerW, outerH));
 
             if (
                 TryPickBestBadge(ringCandidates, anchorBase, canvasWidth, canvasHeight, marginX, marginY, obstacles, evaluatedForFallback, out winner)
             )
             {
-                return ToResolvedBadge(winner, radius, ringHalfStroke);
+                return ToResolvedBadge(winner, badgeMetrics.Radius, badgeMetrics.IsPill, textOffsetX, ringHalfStroke);
             }
         }
 
         // Tier 4: outer canvas perimeter / canvasPadding margin bands at 16px stride.
-        var perimeterCandidates = GeneratePerimeterCandidates(outerSize, outerSize, canvasWidth, canvasHeight, marginX, marginY);
+        var perimeterCandidates = GeneratePerimeterCandidates(outerW, outerH, canvasWidth, canvasHeight, marginX, marginY);
         if (
             TryPickBestBadge(
                 perimeterCandidates,
@@ -591,7 +666,7 @@ public static class CalloutLayoutEngine
             )
         )
         {
-            return ToResolvedBadge(winner, radius, ringHalfStroke);
+            return ToResolvedBadge(winner, badgeMetrics.Radius, badgeMetrics.IsPill, textOffsetX, ringHalfStroke);
         }
 
         if (layoutMode == AnnotationLayoutMode.Strict)
@@ -609,8 +684,8 @@ public static class CalloutLayoutEngine
         }
 
         // BestEffort fallback: choose minimum-penalty clamped badge placement.
-        var fallbackCenter = PickBestEffortRect(evaluatedForFallback, anchorBase, outerSize, outerSize, canvasWidth, canvasHeight, obstacles);
-        return ToResolvedBadge(fallbackCenter, radius, ringHalfStroke);
+        var fallbackCenter = PickBestEffortRect(evaluatedForFallback, anchorBase, outerW, outerH, canvasWidth, canvasHeight, obstacles);
+        return ToResolvedBadge(fallbackCenter, badgeMetrics.Radius, badgeMetrics.IsPill, textOffsetX, ringHalfStroke);
     }
 
     private static (ResolvedCalloutLayout Layout, PixelRect OuterFootprint) PlaceCalloutCore(
@@ -621,6 +696,7 @@ public static class CalloutLayoutEngine
         double bubbleW,
         double bubbleH,
         double halfBorder,
+        CalloutStyle calloutStyle,
         CalloutPlacement preferredPlacement,
         int canvasWidth,
         int canvasHeight,
@@ -633,12 +709,16 @@ public static class CalloutLayoutEngine
         var outerH = bubbleH + borderTwice;
         var marginX = EffectiveMargin(canvasWidth, outerW, StrictEdgeMarginPx);
         var marginY = EffectiveMargin(canvasHeight, outerH, StrictEdgeMarginPx);
+        var isTag = calloutStyle == CalloutStyle.Tag;
+        var gapRings = isTag ? TagCalloutGapRings : CalloutGapRings;
+        var initialGap = isTag ? TagGapPx : GapPx;
+        var tagPointerHeight = isTag ? CalloutPathGeometry.TagPointerHeight : 0.0;
 
         CalloutPlacement[] sides = preferredPlacement == CalloutPlacement.Auto ? AutoSideOrder : [preferredPlacement];
         var evaluatedForFallback = new List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)>();
 
         // Tier 1-N: expanding gap rings across allowed sides with centered, symmetric slide, and margin-aligned slots.
-        foreach (var gap in CalloutGapRings)
+        foreach (var gap in gapRings)
         {
             var ringCandidates = new List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)>();
             foreach (var side in sides)
@@ -646,9 +726,21 @@ public static class CalloutLayoutEngine
                 AddSideCandidatesForRing(ringCandidates, anchorBase, outerW, outerH, side, gap, canvasWidth, canvasHeight, marginX, marginY);
             }
 
-            if (TryPickBestCallout(ringCandidates, canvasWidth, canvasHeight, marginX, marginY, obstacles, evaluatedForFallback, out var winner))
+            if (
+                TryPickBestCallout(
+                    ringCandidates,
+                    canvasWidth,
+                    canvasHeight,
+                    marginX,
+                    marginY,
+                    tagPointerHeight,
+                    obstacles,
+                    evaluatedForFallback,
+                    out var winner
+                )
+            )
             {
-                return ToResolvedCallout(winner, halfBorder);
+                return ToResolvedCallout(winner, halfBorder, tagPointerHeight);
             }
         }
 
@@ -665,15 +757,27 @@ public static class CalloutLayoutEngine
                 marginX,
                 marginY
             );
-            if (TryPickBestCallout(sideBand, canvasWidth, canvasHeight, marginX, marginY, obstacles, evaluatedForFallback, out var sideWinner))
+            if (
+                TryPickBestCallout(
+                    sideBand,
+                    canvasWidth,
+                    canvasHeight,
+                    marginX,
+                    marginY,
+                    tagPointerHeight,
+                    obstacles,
+                    evaluatedForFallback,
+                    out var sideWinner
+                )
+            )
             {
-                return ToResolvedCallout(sideWinner, halfBorder);
+                return ToResolvedCallout(sideWinner, halfBorder, tagPointerHeight);
             }
         }
         else
         {
             // Auto diagonal corner slots across the same gap rings.
-            foreach (var gap in CalloutGapRings)
+            foreach (var gap in gapRings)
             {
                 var diagCandidates = GenerateDiagonalCalloutCandidates(anchorBase, outerW, outerH, gap, canvasWidth, canvasHeight, marginX, marginY);
                 if (
@@ -683,13 +787,14 @@ public static class CalloutLayoutEngine
                         canvasHeight,
                         marginX,
                         marginY,
+                        tagPointerHeight,
                         obstacles,
                         evaluatedForFallback,
                         out var diagWinner
                     )
                 )
                 {
-                    return ToResolvedCallout(diagWinner, halfBorder);
+                    return ToResolvedCallout(diagWinner, halfBorder, tagPointerHeight);
                 }
             }
 
@@ -710,13 +815,14 @@ public static class CalloutLayoutEngine
                     canvasHeight,
                     marginX,
                     marginY,
+                    tagPointerHeight,
                     obstacles,
                     evaluatedForFallback,
                     out var perimWinner
                 )
             )
             {
-                return ToResolvedCallout(perimWinner, halfBorder);
+                return ToResolvedCallout(perimWinner, halfBorder, tagPointerHeight);
             }
         }
 
@@ -725,7 +831,7 @@ public static class CalloutLayoutEngine
             var failedRects = new List<PixelRect>(evaluatedForFallback.Count);
             foreach (var item in evaluatedForFallback)
             {
-                failedRects.Add(item.Outer);
+                failedRects.Add(ExpandForTagPointer(item.Outer, item.Side, tagPointerHeight));
             }
 
             throw CreateLayoutException(
@@ -753,7 +859,7 @@ public static class CalloutLayoutEngine
         {
             foreach (var side in sides)
             {
-                var raw = CandidateBubble(anchorBase, clampedOuterW, clampedOuterH, side, GapPx);
+                var raw = CandidateBubble(anchorBase, clampedOuterW, clampedOuterH, side, initialGap);
                 var (ax, ay) = AnchorPoint(anchorBase, side);
                 evaluatedForFallback.Add((raw, side, ax, ay));
             }
@@ -764,7 +870,8 @@ public static class CalloutLayoutEngine
             var sized = new PixelRect(candidate.Outer.X, candidate.Outer.Y, clampedOuterW, clampedOuterH);
             var clipPenalty = ComputeClipPenalty(sized, canvasWidth, canvasHeight, StrictEdgeMarginPx);
             var clamped = Clamp(sized, canvasWidth, canvasHeight, StrictEdgeMarginPx);
-            var penalty = (clipPenalty * 10.0) + ComputeObstaclePenalty(clamped, obstacles);
+            var collisionRect = ExpandForTagPointer(clamped, candidate.Side, tagPointerHeight);
+            var penalty = (clipPenalty * 10.0) + ComputeObstaclePenalty(collisionRect, obstacles);
             var distSq = DistanceSq(candidate.AnchorX, candidate.AnchorY, clamped.CenterX, clamped.CenterY);
             var score = penalty + (Math.Sqrt(distSq) * 0.01);
             if (best is null || score < bestScore)
@@ -775,16 +882,28 @@ public static class CalloutLayoutEngine
         }
 
         var chosen = best!.Value;
-        var finalBubble = new PixelRect(
-            chosen.Outer.X + halfBorder,
-            chosen.Outer.Y + halfBorder,
-            Math.Max(1.0, chosen.Outer.Width - borderTwice),
-            Math.Max(1.0, chosen.Outer.Height - borderTwice)
-        );
-        return (new ResolvedCalloutLayout(finalBubble, chosen.AnchorX, chosen.AnchorY, chosen.Side), chosen.Outer);
+        return ToResolvedCallout(chosen, halfBorder, tagPointerHeight);
     }
 
-    private static List<PixelRect> GenerateBadgeCornerCandidates(PixelRect anchorBase, double size, double gap)
+    private static PixelRect ExpandForTagPointer(PixelRect rect, CalloutPlacement side, double tagPointerHeight)
+    {
+        if (tagPointerHeight <= 0)
+        {
+            return rect;
+        }
+
+        // Tag pointer extends from the target-facing edge (opposite to bubble placement side).
+        return side switch
+        {
+            CalloutPlacement.Top => new PixelRect(rect.X, rect.Y, rect.Width, rect.Height + tagPointerHeight),
+            CalloutPlacement.Bottom => new PixelRect(rect.X, rect.Y - tagPointerHeight, rect.Width, rect.Height + tagPointerHeight),
+            CalloutPlacement.Left => new PixelRect(rect.X, rect.Y, rect.Width + tagPointerHeight, rect.Height),
+            CalloutPlacement.Right => new PixelRect(rect.X - tagPointerHeight, rect.Y, rect.Width + tagPointerHeight, rect.Height),
+            _ => rect,
+        };
+    }
+
+    private static List<PixelRect> GenerateBadgeCornerCandidates(PixelRect anchorBase, double width, double height, double gap)
     {
         var l = anchorBase.X;
         var r = anchorBase.Right;
@@ -793,30 +912,31 @@ public static class CalloutLayoutEngine
 
         return
         [
-            new PixelRect(l, t - gap - size, size, size),
-            new PixelRect(l - gap - size, t, size, size),
-            new PixelRect(l - gap - size, t - gap - size, size, size),
-            new PixelRect(r - size, t - gap - size, size, size),
-            new PixelRect(r + gap, t, size, size),
-            new PixelRect(r + gap, t - gap - size, size, size),
-            new PixelRect(l, b + gap, size, size),
-            new PixelRect(l - gap - size, b - size, size, size),
-            new PixelRect(l - gap - size, b + gap, size, size),
-            new PixelRect(r - size, b + gap, size, size),
-            new PixelRect(r + gap, b - size, size, size),
-            new PixelRect(r + gap, b + gap, size, size),
+            new PixelRect(l, t - gap - height, width, height),
+            new PixelRect(l - gap - width, t, width, height),
+            new PixelRect(l - gap - width, t - gap - height, width, height),
+            new PixelRect(r - width, t - gap - height, width, height),
+            new PixelRect(r + gap, t, width, height),
+            new PixelRect(r + gap, t - gap - height, width, height),
+            new PixelRect(l, b + gap, width, height),
+            new PixelRect(l - gap - width, b - height, width, height),
+            new PixelRect(l - gap - width, b + gap, width, height),
+            new PixelRect(r - width, b + gap, width, height),
+            new PixelRect(r + gap, b - height, width, height),
+            new PixelRect(r + gap, b + gap, width, height),
         ];
     }
 
-    private static List<PixelRect> GenerateBadgeMidpointCandidates(PixelRect anchorBase, double size, double gap)
+    private static List<PixelRect> GenerateBadgeMidpointCandidates(PixelRect anchorBase, double width, double height, double gap)
     {
-        var half = size / 2.0;
+        var halfW = width / 2.0;
+        var halfH = height / 2.0;
         return
         [
-            new PixelRect(anchorBase.CenterX - half, anchorBase.Y - gap - size, size, size),
-            new PixelRect(anchorBase.X - gap - size, anchorBase.CenterY - half, size, size),
-            new PixelRect(anchorBase.Right + gap, anchorBase.CenterY - half, size, size),
-            new PixelRect(anchorBase.CenterX - half, anchorBase.Bottom + gap, size, size),
+            new PixelRect(anchorBase.CenterX - halfW, anchorBase.Y - gap - height, width, height),
+            new PixelRect(anchorBase.X - gap - width, anchorBase.CenterY - halfH, width, height),
+            new PixelRect(anchorBase.Right + gap, anchorBase.CenterY - halfH, width, height),
+            new PixelRect(anchorBase.CenterX - halfW, anchorBase.Bottom + gap, width, height),
         ];
     }
 
@@ -1079,6 +1199,7 @@ public static class CalloutLayoutEngine
         int canvasHeight,
         double marginX,
         double marginY,
+        double tagPointerHeight,
         ObstacleContext obstacles,
         List<(PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY)> evaluatedForFallback,
         out (PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY) winner
@@ -1093,7 +1214,8 @@ public static class CalloutLayoutEngine
         {
             var candidate = candidates[i];
             evaluatedForFallback.Add(candidate);
-            if (!IsStrictlyValid(candidate.Outer, canvasWidth, canvasHeight, marginX, marginY, obstacles))
+            var collisionRect = ExpandForTagPointer(candidate.Outer, candidate.Side, tagPointerHeight);
+            if (!IsStrictlyValid(collisionRect, canvasWidth, canvasHeight, marginX, marginY, obstacles))
             {
                 continue;
             }
@@ -1324,25 +1446,25 @@ public static class CalloutLayoutEngine
     private static (ResolvedBadgeLayout Layout, PixelRect OuterFootprint) ToResolvedBadge(
         PixelRect outerFootprint,
         double radius,
+        bool isPill,
+        double textOffsetX,
         double ringHalfStroke
     )
     {
         var cx = outerFootprint.CenterX;
         var cy = outerFootprint.CenterY;
-        var effectiveRadius = Math.Min(radius, Math.Max(1.0, (Math.Min(outerFootprint.Width, outerFootprint.Height) / 2.0) - ringHalfStroke));
-        var bounds = new PixelRect(cx - effectiveRadius, cy - effectiveRadius, 2.0 * effectiveRadius, 2.0 * effectiveRadius);
-        var actualOuter = new PixelRect(
-            cx - effectiveRadius - ringHalfStroke,
-            cy - effectiveRadius - ringHalfStroke,
-            2.0 * (effectiveRadius + ringHalfStroke),
-            2.0 * (effectiveRadius + ringHalfStroke)
-        );
-        return (new ResolvedBadgeLayout(bounds, cx, cy, effectiveRadius), actualOuter);
+        var actualW = Math.Max(1.0, outerFootprint.Width - (2.0 * ringHalfStroke));
+        var actualH = Math.Max(1.0, outerFootprint.Height - (2.0 * ringHalfStroke));
+        var effectiveRadius = Math.Min(radius, Math.Max(1.0, Math.Min(actualW, actualH) / 2.0));
+        var bounds = new PixelRect(cx - (actualW / 2.0), cy - (actualH / 2.0), actualW, actualH);
+        var textCenterX = Math.Clamp(cx + textOffsetX, bounds.X, bounds.Right);
+        return (new ResolvedBadgeLayout(bounds, cx, cy, effectiveRadius) { IsPill = isPill, TextCenterX = textCenterX }, outerFootprint);
     }
 
     private static (ResolvedCalloutLayout Layout, PixelRect OuterFootprint) ToResolvedCallout(
         (PixelRect Outer, CalloutPlacement Side, double AnchorX, double AnchorY) chosen,
-        double halfBorder
+        double halfBorder,
+        double tagPointerHeight
     )
     {
         var borderTwice = halfBorder * 2.0;
@@ -1352,7 +1474,8 @@ public static class CalloutLayoutEngine
             Math.Max(1.0, chosen.Outer.Width - borderTwice),
             Math.Max(1.0, chosen.Outer.Height - borderTwice)
         );
-        return (new ResolvedCalloutLayout(bubble, chosen.AnchorX, chosen.AnchorY, chosen.Side), chosen.Outer);
+        var footprint = ExpandForTagPointer(chosen.Outer, chosen.Side, tagPointerHeight);
+        return (new ResolvedCalloutLayout(bubble, chosen.AnchorX, chosen.AnchorY, chosen.Side), footprint);
     }
 
     private static int CountLeaderCrossings(double x1, double y1, double x2, double y2, IReadOnlyList<PixelRect> placedAnnotations)

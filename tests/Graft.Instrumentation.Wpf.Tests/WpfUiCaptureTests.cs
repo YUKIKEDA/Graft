@@ -403,6 +403,7 @@ public sealed class WpfUiCaptureTests
             WpfWindowActivationTests.Exercise(window);
             WpfWindowAndInputHardeningTests.Exercise(window);
             WpfViewportClippingTests.Exercise(window);
+            WpfExtendedDragTests.Exercise(window);
             WpfActionabilityCheckerTests.Exercise(window);
             WpfAppDiagnosticsTests.Exercise(window);
             WpfElementHighlighterTests.Exercise(window);

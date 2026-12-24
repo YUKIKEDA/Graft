@@ -906,6 +906,197 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
     }
 
     /// <summary>
+    /// McpScreenshotAnnotationHelper.Prepare accepts theme overrides, string badge labels, calloutStyle variants, and per-annotation styles, and rejects invalid values with action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - JSON-deserialized ScreenshotThemeSpec and McpScreenshotAnnotation entries exercising shorthand padding, numeric fontWeight, badge label "7-1", and speech calloutStyle
+    /// - Invalid badge, calloutStyle, theme, and style inputs
+    ///
+    /// Steps:
+    /// - Deserialize MCP DTOs via System.Text.Json and call McpScreenshotAnnotationHelper.Prepare
+    /// - Write SVG and sidecar JSON via DocsScenarioAnnotationWriter
+    /// - Call Prepare with each invalid input
+    ///
+    /// Expected:
+    /// - Valid inputs render a pill badge, speech callout path, and custom theme/style in SVG and sidecar JSON
+    /// - Every invalid input throws GraftException with code action.failed
+    /// </remarks>
+    [Fact]
+    public async Task PrepareAndWriteAsync_ThemeBadgeLabelCalloutVariantsAndStyle_SucceedsAndValidates()
+    {
+        var svgPath = Path.Combine(_root, "mcp-styled.svg");
+        var sidecarPath = Path.Combine(_root, "mcp-styled.graft.json");
+
+        var theme = JsonSerializer.Deserialize<ScreenshotThemeSpec>(
+            """
+            {
+              "accentColor": "#0EA5E9",
+              "calloutStyle": "speech",
+              "calloutFontWeight": 600,
+              "calloutPadding": 10
+            }
+            """
+        );
+        var annotations = JsonSerializer.Deserialize<McpScreenshotAnnotation[]>(
+            """
+            [
+              {
+                "type": "badge",
+                "automationId": "SaveButton",
+                "label": "7-1",
+                "style": { "fillColor": "#7C3AED", "fontWeight": 800, "padding": { "left": 12, "right": 12 } }
+              },
+              {
+                "type": "callout",
+                "automationId": "SaveButton",
+                "label": "Save",
+                "placement": "top",
+                "calloutStyle": "tag",
+                "style": { "borderColor": "#DC2626", "fontSize": 15 }
+              }
+            ]
+            """
+        );
+
+        var (_, op, targetIds) = McpScreenshotAnnotationHelper.Prepare(
+            annotations,
+            paddingPx: null,
+            background: "white",
+            ScreenshotOutputFormat.Svg,
+            svgPath,
+            sidecarPath,
+            dpi: null,
+            theme: theme
+        );
+
+        var shot = CreateBoundsScreenshot(("SaveButton", "SaveButton", 180, 120, 100, 36));
+        await new DocsScenarioAnnotationWriter().WriteAsync(shot, op, svgPath, sidecarPath, targetIds, CancellationToken.None);
+
+        XNamespace svgNs = "http://www.w3.org/2000/svg";
+        var svgDoc = XDocument.Parse(await File.ReadAllTextAsync(svgPath));
+        var badgeGroup = svgDoc.Descendants(svgNs + "g").Single(g => g.Attribute("data-graft-annotation")?.Value == "badge");
+        Assert.NotNull(badgeGroup.Element(svgNs + "rect"));
+        Assert.Equal("7-1", badgeGroup.Element(svgNs + "text")?.Value);
+        var tagPath = svgDoc.Descendants(svgNs + "path").Single(e => e.Attribute("data-graft-annotation")?.Value == "callout");
+        Assert.Equal("tag", tagPath.Attribute("data-graft-callout-style")?.Value);
+
+        var sidecar = await SidecarJson.ReadAsync(sidecarPath);
+        Assert.Equal(CalloutStyle.Speech, sidecar.Theme.CalloutStyle);
+        Assert.Equal("600", sidecar.Theme.CalloutFontWeight);
+        Assert.Equal(AnnotationPadding.Uniform(10), sidecar.Theme.CalloutPadding);
+        Assert.Equal("7-1", sidecar.Annotations[0].Label);
+        Assert.Equal("800", sidecar.Annotations[0].Style?.FontWeight);
+        Assert.Equal("tag", sidecar.Annotations[1].CalloutStyle);
+
+        // Invalid badge step+label, neither, invalid calloutStyle, calloutStyle on highlight, invalid color/weight/padding.
+        (McpScreenshotAnnotation[]? Annotations, ScreenshotThemeSpec? Theme)[] invalidCases =
+        [
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "badge",
+                        AutomationId = "SaveButton",
+                        Step = 1,
+                        Label = "1-a",
+                    },
+                ],
+                null
+            ),
+            ([new McpScreenshotAnnotation { Type = "badge", AutomationId = "SaveButton" }], null),
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "badge",
+                        AutomationId = "SaveButton",
+                        Label = "7\0-1",
+                    },
+                ],
+                null
+            ),
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "callout",
+                        AutomationId = "SaveButton",
+                        Label = "Hi",
+                        CalloutStyle = "bubble",
+                    },
+                ],
+                null
+            ),
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "highlight",
+                        AutomationId = "SaveButton",
+                        CalloutStyle = "speech",
+                    },
+                ],
+                null
+            ),
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "highlight",
+                        AutomationId = "SaveButton",
+                        Style = new ScreenshotAnnotationStyleSpec { BorderColor = "red" },
+                    },
+                ],
+                null
+            ),
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "callout",
+                        AutomationId = "SaveButton",
+                        Label = "Hi",
+                        Style = new ScreenshotAnnotationStyleSpec { FontWeight = "999" },
+                    },
+                ],
+                null
+            ),
+            (
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "callout",
+                        AutomationId = "SaveButton",
+                        Label = "Hi",
+                        Style = new ScreenshotAnnotationStyleSpec { Padding = new ScreenshotPaddingSpec(-1, 0, 0, 0) },
+                    },
+                ],
+                null
+            ),
+            (null, new ScreenshotThemeSpec { AccentColor = "not-a-color" }),
+            (null, new ScreenshotThemeSpec { CalloutStyle = "invalid" }),
+        ];
+
+        foreach (var (badAnnotations, badTheme) in invalidCases)
+        {
+            var ex = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare(
+                    badAnnotations,
+                    paddingPx: null,
+                    background: null,
+                    ScreenshotOutputFormat.Svg,
+                    svgPath,
+                    sidecarPath: null,
+                    dpi: null,
+                    theme: badTheme
+                )
+            );
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
+    /// <summary>
     /// graft_screenshot sends includeObstacles=true by default for callouts, fails with action.failed when strict layout collides, and succeeds under bestEffort.
     /// </summary>
     /// <remarks>
@@ -1060,6 +1251,183 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
             await hub.DisposeAsync();
             await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
+    }
+
+    /// <summary>
+    /// graft_screenshot forwards theme, badge label, calloutStyle, and style overrides end-to-end and rejects invalid theme before capture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Open GraftSessionHub backed by a mock named-pipe agent echoing requested bounds
+    ///
+    /// Steps:
+    /// - Call tools.Screenshot with format="svg", sidecarPath, theme, string badge "7-1", and speech callout
+    /// - Call tools.Screenshot with an invalid theme color
+    ///
+    /// Expected:
+    /// - Valid call succeeds and writes SVG containing a pill badge and speech path plus sidecar JSON containing theme and styles
+    /// - Invalid theme call returns IsError=true with action.failed without sending an RPC or writing files
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotTool_ThemeBadgeLabelAndCalloutStyle_ForwardsEndToEnd()
+    {
+        var svgPath = Path.Combine(_root, "mcp-theme-e2e.svg");
+        var sidecarPath = Path.Combine(_root, "mcp-theme-e2e.graft.json");
+        var rejectedPath = Path.Combine(_root, "mcp-theme-rejected.svg");
+        var rpcCount = 0;
+
+        await using var hub = new GraftSessionHub();
+        var pipeName = "graft-mcp-theme-e2e-" + Guid.NewGuid().ToString("N");
+        var serverTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+            try
+            {
+                var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+                await JsonMessageCodec.WriteResponseAsync(
+                    server,
+                    new ResponseMessage
+                    {
+                        V = ProtocolVersion.Current,
+                        Id = handshake.Id,
+                        Ok = true,
+                    }
+                );
+
+                while (true)
+                {
+                    var req = await JsonMessageCodec.ReadRequestAsync(server);
+                    rpcCount++;
+                    var meta = new ScreenshotResult
+                    {
+                        Format = "png",
+                        Width = 400,
+                        Height = 240,
+                        PixelWidth = 400,
+                        PixelHeight = 240,
+                        ByteLength = MinimalPng.Length,
+                        Bounds =
+                        [
+                            new ScreenshotElementBounds
+                            {
+                                Id = "SaveButton",
+                                AutomationId = "SaveButton",
+                                X = 150,
+                                Y = 120,
+                                Width = 100,
+                                Height = 36,
+                            },
+                        ],
+                    };
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = req.Id,
+                            Ok = true,
+                            Result = JsonSerializer.SerializeToElement(meta, JsonMessageCodec.Options),
+                        }
+                    );
+                    await FrameIO.WriteAsync(server, MinimalPng);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or EndOfStreamException or ObjectDisposedException)
+            {
+                // Client disconnected.
+            }
+        });
+
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var sessionCtor = typeof(GraftSession).GetConstructor(
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            [typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)],
+            modifiers: null
+        )!;
+        hub.SetSession((GraftSession)sessionCtor.Invoke([new Process(), connection, null]));
+
+        try
+        {
+            var tools = new GraftAtomicTools(hub);
+            var okResult = await tools.Screenshot(
+                path: svgPath,
+                format: ScreenshotOutputFormat.Svg,
+                sidecarPath: sidecarPath,
+                annotations:
+                [
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "badge",
+                        AutomationId = "SaveButton",
+                        Label = "7-1",
+                    },
+                    new McpScreenshotAnnotation
+                    {
+                        Type = "callout",
+                        AutomationId = "SaveButton",
+                        Label = "Save",
+                        Placement = "top",
+                        CalloutStyle = "speech",
+                        Style = new ScreenshotAnnotationStyleSpec { BorderColor = "#16A34A", FontWeight = "bold" },
+                    },
+                ],
+                theme: new ScreenshotThemeSpec { AccentColor = "#0EA5E9", CalloutStyle = "plain" }
+            );
+            Assert.False(okResult.IsError ?? false);
+
+            var badResult = await tools.Screenshot(
+                path: rejectedPath,
+                format: ScreenshotOutputFormat.Svg,
+                annotations: [new McpScreenshotAnnotation { Type = "highlight", AutomationId = "SaveButton" }],
+                theme: new ScreenshotThemeSpec { AccentColor = "not-a-color" }
+            );
+            Assert.True(badResult.IsError);
+            var badText = string.Join("\n", badResult.Content.OfType<TextContentBlock>().Select(b => b.Text));
+            Assert.Contains(GraftErrorCodes.ActionFailed, badText, StringComparison.Ordinal);
+            Assert.False(File.Exists(rejectedPath));
+            Assert.Equal(1, rpcCount);
+
+            XNamespace svgNs = "http://www.w3.org/2000/svg";
+            var svgDoc = XDocument.Parse(await File.ReadAllTextAsync(svgPath));
+            Assert.Single(svgDoc.Descendants(svgNs + "path"), e => e.Attribute("data-graft-callout-style")?.Value == "speech");
+            var sidecar = await SidecarJson.ReadAsync(sidecarPath);
+            Assert.Equal("#0EA5E9", sidecar.Theme.AccentColor);
+            Assert.Equal("7-1", sidecar.Annotations[0].Label);
+            Assert.Equal("speech", sidecar.Annotations[1].CalloutStyle);
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    /// <summary>
+    /// Graft.McpServer has zero SkiaSharp assembly dependencies.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Loaded Graft.McpServer assembly
+    ///
+    /// Steps:
+    /// - Inspect Assembly.GetReferencedAssemblies on typeof(GraftAtomicTools).Assembly
+    ///
+    /// Expected:
+    /// - No referenced assembly name contains SkiaSharp
+    /// </remarks>
+    [Fact]
+    public void GraftMcpServer_HasNoSkiaSharpDependency()
+    {
+        var refs = typeof(GraftAtomicTools).Assembly.GetReferencedAssemblies();
+        Assert.DoesNotContain(refs, r => r.Name is not null && r.Name.Contains("SkiaSharp", StringComparison.OrdinalIgnoreCase));
     }
 
     private static Screenshot CreateBoundsScreenshot(params (string Id, string? AutomationId, int X, int Y, int Width, int Height)[] bounds) =>

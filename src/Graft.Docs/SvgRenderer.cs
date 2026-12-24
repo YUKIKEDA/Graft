@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -11,24 +10,9 @@ namespace Graft.Docs;
 /// </summary>
 internal static class SvgRenderer
 {
-    private const string DefaultSpotlightColor = "rgba(15, 23, 42, 0.45)";
-    private const string DefaultBadgeTextColor = "#FFFFFF";
-    private const string DefaultCalloutBackgroundColor = "#FFFFFF";
-    private const string DefaultCalloutTextColor = "#0F172A";
-    private const string DefaultRedactColor = "#0F172A";
-
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly XNamespace SvgNs = "http://www.w3.org/2000/svg";
     private static readonly XNamespace XLinkNs = "http://www.w3.org/1999/xlink";
-    private static readonly Regex RgbaRegex = new(
-        @"^\s*rgba\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-    );
-
-    private static readonly Regex RgbRegex = new(
-        @"^\s*rgb\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-    );
 
     public static string Render(AnnotatedScreenshot document, bool embedPng, SvgVersion version)
     {
@@ -48,15 +32,15 @@ internal static class SvgRenderer
 
         var theme = document.Theme;
         ValidateTheme(theme);
+        ValidateTheme(theme);
+        AnnotationStyleResolver.ValidateDocumentAnnotations(document);
         var layoutPlan = CalloutLayoutEngine.ComputeLayout(document);
 
-        var cornerRadius = theme.CornerRadius ?? 6.0;
-        var strokeWidth = theme.StrokeWidth;
-        var spotlightColor = theme.SpotlightColor ?? DefaultSpotlightColor;
-        var badgeTextColor = theme.BadgeTextColor ?? DefaultBadgeTextColor;
-        var calloutBackgroundColor = theme.CalloutBackgroundColor ?? DefaultCalloutBackgroundColor;
-        var calloutTextColor = theme.CalloutTextColor ?? DefaultCalloutTextColor;
-        var redactColor = theme.RedactColor ?? DefaultRedactColor;
+        var accentColor = AnnotationColorParser.Parse(theme.AccentColor, nameof(AnnotationTheme.AccentColor));
+        var spotlightColor = AnnotationColorParser.Parse(
+            theme.SpotlightColor ?? AnnotationStyleResolver.DefaultSpotlightColor,
+            nameof(AnnotationTheme.SpotlightColor)
+        );
 
         var root = new XElement(
             SvgNs + "svg",
@@ -73,16 +57,32 @@ internal static class SvgRenderer
         }
 
         var defs = new XElement(SvgNs + "defs");
-        var hasArrow = document.Annotations.Any(a => string.Equals(a.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal));
-        if (hasArrow)
+        var arrows = document
+            .Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
+            .Select(a => (Annotation: a, Style: AnnotationStyleResolver.ResolveArrow(theme, a.Style)))
+            .ToList();
+
+        var markerIdsByColorKey = new Dictionary<(string Color, double? Opacity), string>();
+        var customMarkerIndex = 1;
+        foreach (var (_, arrowStyle) in arrows)
         {
+            var key = (arrowStyle.BorderColor.SvgColor, arrowStyle.BorderColor.SvgOpacity);
+            if (markerIdsByColorKey.ContainsKey(key))
+            {
+                continue;
+            }
+
+            var isDefaultAccent = key.SvgColor == accentColor.SvgColor && key.SvgOpacity == accentColor.SvgOpacity;
+            var markerId = isDefaultAccent ? "graft-arrow-head" : $"graft-arrow-head-{customMarkerIndex++}";
+            markerIdsByColorKey[key] = markerId;
+
             var arrowPath = new XElement(SvgNs + "path", new XAttribute("d", "M0,0 L0,6 L9,3 z"));
-            ApplyColor(arrowPath, "fill", "fill-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
+            ApplyParsedColor(arrowPath, "fill", "fill-opacity", arrowStyle.BorderColor);
 
             defs.Add(
                 new XElement(
                     SvgNs + "marker",
-                    new XAttribute("id", "graft-arrow-head"),
+                    new XAttribute("id", markerId),
                     new XAttribute("markerWidth", "10"),
                     new XAttribute("markerHeight", "10"),
                     new XAttribute("refX", "8"),
@@ -98,7 +98,7 @@ internal static class SvgRenderer
             .Annotations.Where(a =>
                 string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal) && a.Spotlight && a.TargetId is not null
             )
-            .Select(a => document.GetBounds(a.TargetId!))
+            .Select(a => (Bounds: document.GetBounds(a.TargetId!), Style: AnnotationStyleResolver.ResolveHighlight(theme, a.Style)))
             .ToList();
 
         if (spotlightTargets.Count > 0)
@@ -115,7 +115,7 @@ internal static class SvgRenderer
                     new XAttribute("fill", "#FFFFFF")
                 )
             );
-            foreach (var rect in spotlightTargets)
+            foreach (var (rect, hlStyle) in spotlightTargets)
             {
                 mask.Add(
                     new XElement(
@@ -124,8 +124,8 @@ internal static class SvgRenderer
                         new XAttribute("y", rect.Y),
                         new XAttribute("width", rect.Width),
                         new XAttribute("height", rect.Height),
-                        new XAttribute("rx", Format(cornerRadius)),
-                        new XAttribute("ry", Format(cornerRadius)),
+                        new XAttribute("rx", Format(hlStyle.CornerRadius)),
+                        new XAttribute("ry", Format(hlStyle.CornerRadius)),
                         new XAttribute("fill", "#000000")
                     )
                 );
@@ -163,7 +163,7 @@ internal static class SvgRenderer
                 new XAttribute("height", height),
                 new XAttribute("mask", "url(#graft-spotlight-mask)")
             );
-            ApplyColor(spotlightRect, "fill", "fill-opacity", spotlightColor, nameof(AnnotationTheme.SpotlightColor));
+            ApplyParsedColor(spotlightRect, "fill", "fill-opacity", spotlightColor);
             root.Add(spotlightRect);
         }
 
@@ -171,6 +171,7 @@ internal static class SvgRenderer
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.RedactType, StringComparison.Ordinal)))
         {
             var rect = document.GetBounds(annotation.TargetId!);
+            var redactStyle = AnnotationStyleResolver.ResolveRedact(theme, annotation.Style);
             var redactRect = new XElement(
                 SvgNs + "rect",
                 new XAttribute("data-graft-annotation", "redact"),
@@ -181,13 +182,14 @@ internal static class SvgRenderer
                 new XAttribute("width", rect.Width),
                 new XAttribute("height", rect.Height)
             );
-            ApplyColor(redactRect, "fill", "fill-opacity", redactColor, nameof(AnnotationTheme.RedactColor));
+            ApplyParsedColor(redactRect, "fill", "fill-opacity", redactStyle.FillColor);
             root.Add(redactRect);
         }
 
         foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal)))
         {
             var rect = document.GetBounds(annotation.TargetId!);
+            var hlStyle = AnnotationStyleResolver.ResolveHighlight(theme, annotation.Style);
             var highlightRect = new XElement(
                 SvgNs + "rect",
                 new XAttribute("data-graft-annotation", "highlight"),
@@ -196,16 +198,16 @@ internal static class SvgRenderer
                 new XAttribute("y", rect.Y),
                 new XAttribute("width", rect.Width),
                 new XAttribute("height", rect.Height),
-                new XAttribute("rx", Format(cornerRadius)),
-                new XAttribute("ry", Format(cornerRadius)),
-                new XAttribute("fill", "none"),
-                new XAttribute("stroke-width", Format(strokeWidth))
+                new XAttribute("rx", Format(hlStyle.CornerRadius)),
+                new XAttribute("ry", Format(hlStyle.CornerRadius)),
+                new XAttribute("stroke-width", Format(hlStyle.StrokeWidth))
             );
-            ApplyColor(highlightRect, "stroke", "stroke-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
+            ApplyParsedColor(highlightRect, "fill", "fill-opacity", hlStyle.FillColor);
+            ApplyParsedColor(highlightRect, "stroke", "stroke-opacity", hlStyle.BorderColor);
             root.Add(highlightRect);
         }
 
-        foreach (var annotation in document.Annotations.Where(a => string.Equals(a.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal)))
+        foreach (var (annotation, arrowStyle) in arrows)
         {
             var from = document.GetBounds(annotation.FromTargetId!);
             var to = document.GetBounds(annotation.ToTargetId!);
@@ -213,6 +215,8 @@ internal static class SvgRenderer
             var y1 = from.Y + (from.Height / 2.0);
             var x2 = to.X + (to.Width / 2.0);
             var y2 = to.Y + (to.Height / 2.0);
+            var markerId = markerIdsByColorKey[(arrowStyle.BorderColor.SvgColor, arrowStyle.BorderColor.SvgOpacity)];
+
             var arrowLine = new XElement(
                 SvgNs + "line",
                 new XAttribute("data-graft-annotation", "arrow"),
@@ -220,10 +224,10 @@ internal static class SvgRenderer
                 new XAttribute("y1", Format(y1)),
                 new XAttribute("x2", Format(x2)),
                 new XAttribute("y2", Format(y2)),
-                new XAttribute("stroke-width", Format(strokeWidth)),
-                new XAttribute("marker-end", "url(#graft-arrow-head)")
+                new XAttribute("stroke-width", Format(arrowStyle.StrokeWidth)),
+                new XAttribute("marker-end", $"url(#{markerId})")
             );
-            ApplyColor(arrowLine, "stroke", "stroke-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
+            ApplyParsedColor(arrowLine, "stroke", "stroke-opacity", arrowStyle.BorderColor);
             root.Add(arrowLine);
 
             if (!string.IsNullOrWhiteSpace(annotation.Label))
@@ -234,10 +238,11 @@ internal static class SvgRenderer
                     new XAttribute("y", Format(((y1 + y2) / 2.0) - 6.0)),
                     new XAttribute("text-anchor", "middle"),
                     new XAttribute("font-family", theme.FontFamily),
-                    new XAttribute("font-size", "13"),
+                    new XAttribute("font-size", Format(arrowStyle.FontSize)),
+                    new XAttribute("font-weight", arrowStyle.FontWeight),
                     SanitizeXmlText(annotation.Label)
                 );
-                ApplyColor(arrowText, "fill", "fill-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
+                ApplyParsedColor(arrowText, "fill", "fill-opacity", arrowStyle.TextColor);
                 root.Add(arrowText);
             }
         }
@@ -251,49 +256,84 @@ internal static class SvgRenderer
             }
 
             var sanitizedLabel = SanitizeXmlText(annotation.Label ?? string.Empty);
+            var calloutStyle = AnnotationStyleResolver.ResolveCallout(theme, annotation);
             var layout = layoutPlan.Callouts[i];
 
-            var bubbleCenterX = layout.Bubble.CenterX;
-            var bubbleCenterY = layout.Bubble.CenterY;
+            var styleName = calloutStyle.CalloutStyle.ToString().ToLowerInvariant();
+            if (calloutStyle.CalloutStyle == CalloutStyle.Leader)
+            {
+                var leader = new XElement(
+                    SvgNs + "line",
+                    new XAttribute("data-graft-annotation", "callout-leader"),
+                    new XAttribute("x1", Format(layout.AnchorX)),
+                    new XAttribute("y1", Format(layout.AnchorY)),
+                    new XAttribute("x2", Format(layout.Bubble.CenterX)),
+                    new XAttribute("y2", Format(layout.Bubble.CenterY)),
+                    new XAttribute("stroke-width", Format(calloutStyle.StrokeWidth))
+                );
+                ApplyParsedColor(leader, "stroke", "stroke-opacity", calloutStyle.BorderColor);
+                root.Add(leader);
+            }
 
-            var leader = new XElement(
-                SvgNs + "line",
-                new XAttribute("data-graft-annotation", "callout-leader"),
-                new XAttribute("x1", Format(layout.AnchorX)),
-                new XAttribute("y1", Format(layout.AnchorY)),
-                new XAttribute("x2", Format(bubbleCenterX)),
-                new XAttribute("y2", Format(bubbleCenterY)),
-                new XAttribute("stroke-width", Format(Math.Max(1.5, strokeWidth - 1.0)))
-            );
-            ApplyColor(leader, "stroke", "stroke-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
-            root.Add(leader);
+            if (calloutStyle.CalloutStyle is CalloutStyle.Speech or CalloutStyle.Tag)
+            {
+                var contour = CalloutPathGeometry.BuildContour(layout, calloutStyle.CalloutStyle, calloutStyle.CornerRadius);
+                var calloutPath = new XElement(
+                    SvgNs + "path",
+                    new XAttribute("data-graft-annotation", "callout"),
+                    new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
+                    new XAttribute("data-graft-callout-style", styleName),
+                    new XAttribute("d", CalloutPathGeometry.ToSvgPathData(contour)),
+                    new XAttribute("stroke-width", Format(calloutStyle.StrokeWidth)),
+                    new XAttribute("stroke-linejoin", "round")
+                );
+                ApplyParsedColor(calloutPath, "fill", "fill-opacity", calloutStyle.FillColor);
+                ApplyParsedColor(calloutPath, "stroke", "stroke-opacity", calloutStyle.BorderColor);
+                root.Add(calloutPath);
+            }
+            else
+            {
+                var calloutRect = new XElement(
+                    SvgNs + "rect",
+                    new XAttribute("data-graft-annotation", "callout"),
+                    new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
+                    new XAttribute("data-graft-callout-style", styleName),
+                    new XAttribute("x", Format(layout.Bubble.X)),
+                    new XAttribute("y", Format(layout.Bubble.Y)),
+                    new XAttribute("width", Format(layout.Bubble.Width)),
+                    new XAttribute("height", Format(layout.Bubble.Height)),
+                    new XAttribute("rx", Format(calloutStyle.CornerRadius)),
+                    new XAttribute("ry", Format(calloutStyle.CornerRadius)),
+                    new XAttribute("stroke-width", Format(calloutStyle.StrokeWidth))
+                );
+                ApplyParsedColor(calloutRect, "fill", "fill-opacity", calloutStyle.FillColor);
+                ApplyParsedColor(calloutRect, "stroke", "stroke-opacity", calloutStyle.BorderColor);
+                root.Add(calloutRect);
+            }
 
-            var calloutRect = new XElement(
-                SvgNs + "rect",
-                new XAttribute("data-graft-annotation", "callout"),
-                new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
-                new XAttribute("x", Format(layout.Bubble.X)),
-                new XAttribute("y", Format(layout.Bubble.Y)),
-                new XAttribute("width", Format(layout.Bubble.Width)),
-                new XAttribute("height", Format(layout.Bubble.Height)),
-                new XAttribute("rx", Format(cornerRadius)),
-                new XAttribute("ry", Format(cornerRadius)),
-                new XAttribute("stroke-width", Format(Math.Max(1.5, strokeWidth - 1.0)))
+            var textCenterX = Math.Clamp(
+                layout.Bubble.CenterX + ((calloutStyle.Padding.Left - calloutStyle.Padding.Right) / 2.0),
+                layout.Bubble.X,
+                layout.Bubble.Right
             );
-            ApplyColor(calloutRect, "fill", "fill-opacity", calloutBackgroundColor, nameof(AnnotationTheme.CalloutBackgroundColor));
-            ApplyColor(calloutRect, "stroke", "stroke-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
-            root.Add(calloutRect);
+            var contentCenterY = Math.Clamp(
+                layout.Bubble.CenterY + ((calloutStyle.Padding.Top - calloutStyle.Padding.Bottom) / 2.0),
+                layout.Bubble.Y,
+                layout.Bubble.Bottom
+            );
+            var baselineY = contentCenterY + (calloutStyle.FontSize * 0.35);
 
             var calloutText = new XElement(
                 SvgNs + "text",
-                new XAttribute("x", Format(bubbleCenterX)),
-                new XAttribute("y", Format(bubbleCenterY + 5.0)),
+                new XAttribute("x", Format(textCenterX)),
+                new XAttribute("y", Format(baselineY)),
                 new XAttribute("text-anchor", "middle"),
                 new XAttribute("font-family", theme.FontFamily),
-                new XAttribute("font-size", "14"),
+                new XAttribute("font-size", Format(calloutStyle.FontSize)),
+                new XAttribute("font-weight", calloutStyle.FontWeight),
                 sanitizedLabel
             );
-            ApplyColor(calloutText, "fill", "fill-opacity", calloutTextColor, nameof(AnnotationTheme.CalloutTextColor));
+            ApplyParsedColor(calloutText, "fill", "fill-opacity", calloutStyle.TextColor);
             root.Add(calloutText);
         }
 
@@ -305,38 +345,56 @@ internal static class SvgRenderer
                 continue;
             }
 
-            var badge = layoutPlan.Badges[i];
-            var radius = badge.Radius;
-            var cx = badge.CenterX;
-            var cy = badge.CenterY;
-            var circle = new XElement(
-                SvgNs + "circle",
-                new XAttribute("cx", Format(cx)),
-                new XAttribute("cy", Format(cy)),
-                new XAttribute("r", Format(radius)),
-                new XAttribute("stroke-width", "2")
-            );
-            ApplyColor(circle, "fill", "fill-opacity", theme.AccentColor, nameof(AnnotationTheme.AccentColor));
-            ApplyColor(circle, "stroke", "stroke-opacity", badgeTextColor, nameof(AnnotationTheme.BadgeTextColor));
+            var badgeTextValue = AnnotationStyleResolver.ResolveBadgeText(annotation);
+            var badgeStyle = AnnotationStyleResolver.ResolveBadge(theme, annotation.Style);
+            var badgeLayout = layoutPlan.Badges[i];
+
+            XElement shape;
+            if (badgeLayout.IsPill)
+            {
+                shape = new XElement(
+                    SvgNs + "rect",
+                    new XAttribute("x", Format(badgeLayout.Bounds.X)),
+                    new XAttribute("y", Format(badgeLayout.Bounds.Y)),
+                    new XAttribute("width", Format(badgeLayout.Bounds.Width)),
+                    new XAttribute("height", Format(badgeLayout.Bounds.Height)),
+                    new XAttribute("rx", Format(badgeLayout.Radius)),
+                    new XAttribute("ry", Format(badgeLayout.Radius)),
+                    new XAttribute("stroke-width", Format(badgeStyle.StrokeWidth))
+                );
+            }
+            else
+            {
+                shape = new XElement(
+                    SvgNs + "circle",
+                    new XAttribute("cx", Format(badgeLayout.CenterX)),
+                    new XAttribute("cy", Format(badgeLayout.CenterY)),
+                    new XAttribute("r", Format(badgeLayout.Radius)),
+                    new XAttribute("stroke-width", Format(badgeStyle.StrokeWidth))
+                );
+            }
+
+            ApplyParsedColor(shape, "fill", "fill-opacity", badgeStyle.FillColor);
+            ApplyParsedColor(shape, "stroke", "stroke-opacity", badgeStyle.BorderColor);
 
             var badgeText = new XElement(
                 SvgNs + "text",
-                new XAttribute("x", Format(cx)),
-                new XAttribute("y", Format(cy + 5.0)),
+                new XAttribute("x", Format(badgeLayout.TextCenterX)),
+                new XAttribute("y", Format(badgeLayout.CenterY + (badgeStyle.FontSize * 0.35))),
                 new XAttribute("text-anchor", "middle"),
                 new XAttribute("font-family", theme.FontFamily),
-                new XAttribute("font-size", Format(Math.Max(11.0, radius * 1.05))),
-                new XAttribute("font-weight", "bold"),
-                (annotation.Step ?? 1).ToString(CultureInfo.InvariantCulture)
+                new XAttribute("font-size", Format(badgeStyle.FontSize)),
+                new XAttribute("font-weight", badgeStyle.FontWeight),
+                SanitizeXmlText(badgeTextValue)
             );
-            ApplyColor(badgeText, "fill", "fill-opacity", badgeTextColor, nameof(AnnotationTheme.BadgeTextColor));
+            ApplyParsedColor(badgeText, "fill", "fill-opacity", badgeStyle.TextColor);
 
             root.Add(
                 new XElement(
                     SvgNs + "g",
                     new XAttribute("data-graft-annotation", "badge"),
                     new XAttribute("data-graft-target", SanitizeXmlText(annotation.TargetId!)),
-                    circle,
+                    shape,
                     badgeText
                 )
             );
@@ -346,128 +404,7 @@ internal static class SvgRenderer
         return SerializeUtf8(doc);
     }
 
-    internal static void ValidateTheme(AnnotationTheme theme)
-    {
-        ArgumentNullException.ThrowIfNull(theme);
-        ValidateRequiredThemeText(theme.AccentColor, nameof(AnnotationTheme.AccentColor));
-        ValidateRequiredThemeText(theme.FontFamily, nameof(AnnotationTheme.FontFamily));
-
-        if (!double.IsFinite(theme.StrokeWidth) || theme.StrokeWidth <= 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(AnnotationTheme.StrokeWidth),
-                theme.StrokeWidth,
-                "Theme stroke width must be finite and positive."
-            );
-        }
-
-        if (!double.IsFinite(theme.BadgeRadius) || theme.BadgeRadius <= 0)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(AnnotationTheme.BadgeRadius),
-                theme.BadgeRadius,
-                "Theme badge radius must be finite and positive."
-            );
-        }
-
-        if (theme.CornerRadius is { } cornerRadius && (!double.IsFinite(cornerRadius) || cornerRadius < 0))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(AnnotationTheme.CornerRadius),
-                cornerRadius,
-                "Theme corner radius must be finite and non-negative."
-            );
-        }
-
-        _ = SplitColorAndOpacity(theme.AccentColor, nameof(AnnotationTheme.AccentColor));
-        ValidateOptionalThemeColor(theme.SpotlightColor, nameof(AnnotationTheme.SpotlightColor));
-        ValidateOptionalThemeColor(theme.BadgeTextColor, nameof(AnnotationTheme.BadgeTextColor));
-        ValidateOptionalThemeColor(theme.CalloutBackgroundColor, nameof(AnnotationTheme.CalloutBackgroundColor));
-        ValidateOptionalThemeColor(theme.CalloutTextColor, nameof(AnnotationTheme.CalloutTextColor));
-        ValidateOptionalThemeColor(theme.RedactColor, nameof(AnnotationTheme.RedactColor));
-    }
-
-    internal static bool TryParseColorBytes(string value, string paramName, out byte r, out byte g, out byte b, out byte a)
-    {
-        r = 0;
-        g = 0;
-        b = 0;
-        a = 255;
-
-        var trimmed = value.Trim();
-        if (trimmed.StartsWith("rgba(", StringComparison.OrdinalIgnoreCase))
-        {
-            var match = RgbaRegex.Match(trimmed);
-            if (!match.Success)
-            {
-                throw new ArgumentException($"Theme color '{value}' is not a valid rgba() value.", paramName);
-            }
-
-            r = ParseRgbChannelByte(match.Groups[1].Value, paramName, value);
-            g = ParseRgbChannelByte(match.Groups[2].Value, paramName, value);
-            b = ParseRgbChannelByte(match.Groups[3].Value, paramName, value);
-            var alpha = ParseAlpha(match.Groups[4].Value, paramName, value);
-            a = (byte)Math.Clamp(Math.Round(alpha * 255.0), 0, 255);
-            return true;
-        }
-
-        if (trimmed.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase))
-        {
-            var match = RgbRegex.Match(trimmed);
-            if (!match.Success)
-            {
-                throw new ArgumentException($"Theme color '{value}' is not a valid rgb() value.", paramName);
-            }
-
-            r = ParseRgbChannelByte(match.Groups[1].Value, paramName, value);
-            g = ParseRgbChannelByte(match.Groups[2].Value, paramName, value);
-            b = ParseRgbChannelByte(match.Groups[3].Value, paramName, value);
-            a = 255;
-            return true;
-        }
-
-        if (trimmed.StartsWith('#'))
-        {
-            var hex = trimmed.AsSpan(1);
-            if (hex.Length == 3 && IsHex(hex))
-            {
-                r = (byte)(Uri.FromHex(hex[0]) * 17);
-                g = (byte)(Uri.FromHex(hex[1]) * 17);
-                b = (byte)(Uri.FromHex(hex[2]) * 17);
-                a = 255;
-                return true;
-            }
-
-            if (hex.Length == 4 && IsHex(hex))
-            {
-                r = (byte)(Uri.FromHex(hex[0]) * 17);
-                g = (byte)(Uri.FromHex(hex[1]) * 17);
-                b = (byte)(Uri.FromHex(hex[2]) * 17);
-                a = (byte)(Uri.FromHex(hex[3]) * 17);
-                return true;
-            }
-
-            if (hex.Length == 6 && IsHex(hex))
-            {
-                r = byte.Parse(hex[0..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                g = byte.Parse(hex[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                b = byte.Parse(hex[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                a = 255;
-                return true;
-            }
-
-            if (hex.Length == 8 && IsHex(hex))
-            {
-                r = byte.Parse(hex[0..2], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                g = byte.Parse(hex[2..4], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                b = byte.Parse(hex[4..6], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                a = byte.Parse(hex[6..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                return true;
-            }
-        }
-
-        return false;
-    }
+    internal static void ValidateTheme(AnnotationTheme theme) => AnnotationStyleResolver.ValidateTheme(theme);
 
     internal static string SanitizeXmlText(string value)
     {
@@ -526,167 +463,13 @@ internal static class SvgRenderer
         return Utf8NoBom.GetString(stream.ToArray());
     }
 
-    private static void ValidateRequiredThemeText(string? value, string paramName)
+    private static void ApplyParsedColor(XElement element, string colorAttribute, string opacityAttribute, ParsedAnnotationColor color)
     {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new ArgumentException($"Theme token '{paramName}' must not be null or whitespace.", paramName);
-        }
-
-        if (ContainsControlOrInvalidXmlChar(value))
-        {
-            throw new ArgumentException($"Theme token '{paramName}' contains an invalid control character.", paramName);
-        }
-    }
-
-    private static void ValidateOptionalThemeColor(string? value, string paramName)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        ValidateRequiredThemeText(value, paramName);
-        _ = SplitColorAndOpacity(value, paramName);
-    }
-
-    private static void ApplyColor(XElement element, string colorAttribute, string opacityAttribute, string value, string paramName)
-    {
-        var (color, opacity) = SplitColorAndOpacity(value, paramName);
-        element.SetAttributeValue(colorAttribute, color);
-        if (opacity is { } alpha && alpha < 1.0)
+        element.SetAttributeValue(colorAttribute, color.SvgColor);
+        if (color.SvgOpacity is { } alpha && alpha < 1.0)
         {
             element.SetAttributeValue(opacityAttribute, alpha.ToString("0.###", CultureInfo.InvariantCulture));
         }
-    }
-
-    private static (string Color, double? Opacity) SplitColorAndOpacity(string value, string paramName)
-    {
-        var trimmed = value.Trim();
-
-        if (trimmed.StartsWith("rgba(", StringComparison.OrdinalIgnoreCase))
-        {
-            var match = RgbaRegex.Match(trimmed);
-            if (!match.Success)
-            {
-                throw new ArgumentException($"Theme color '{value}' is not a valid rgba() value.", paramName);
-            }
-
-            var r = ParseRgbChannel(match.Groups[1].Value, paramName, value);
-            var g = ParseRgbChannel(match.Groups[2].Value, paramName, value);
-            var b = ParseRgbChannel(match.Groups[3].Value, paramName, value);
-            var alpha = ParseAlpha(match.Groups[4].Value, paramName, value);
-            return ($"rgb({r}, {g}, {b})", alpha < 1.0 ? alpha : null);
-        }
-
-        if (trimmed.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase))
-        {
-            var match = RgbRegex.Match(trimmed);
-            if (!match.Success)
-            {
-                throw new ArgumentException($"Theme color '{value}' is not a valid rgb() value.", paramName);
-            }
-
-            var r = ParseRgbChannel(match.Groups[1].Value, paramName, value);
-            var g = ParseRgbChannel(match.Groups[2].Value, paramName, value);
-            var b = ParseRgbChannel(match.Groups[3].Value, paramName, value);
-            return ($"rgb({r}, {g}, {b})", null);
-        }
-
-        if (trimmed.StartsWith('#'))
-        {
-            var hex = trimmed.AsSpan(1);
-            if (hex.Length == 8 && IsHex(hex))
-            {
-                var alpha = byte.Parse(hex[6..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
-                return ($"#{hex[..6]}", alpha < 1.0 ? alpha : null);
-            }
-
-            if (hex.Length == 4 && IsHex(hex))
-            {
-                var expanded = $"#{hex[0]}{hex[0]}{hex[1]}{hex[1]}{hex[2]}{hex[2]}";
-                var alphaHex = $"{hex[3]}{hex[3]}";
-                var alpha = byte.Parse(alphaHex, NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255.0;
-                return (expanded, alpha < 1.0 ? alpha : null);
-            }
-        }
-
-        return (trimmed, null);
-    }
-
-    private static byte ParseRgbChannelByte(string token, string paramName, string originalColor)
-    {
-        var (value, isPercent) = ParseRgbChannelValue(token, paramName, originalColor);
-        var scaled = isPercent ? value * 255.0 / 100.0 : value;
-        return (byte)Math.Clamp(Math.Round(scaled), 0, 255);
-    }
-
-    private static string ParseRgbChannel(string token, string paramName, string originalColor)
-    {
-        var (value, isPercent) = ParseRgbChannelValue(token, paramName, originalColor);
-        var formatted = value.ToString("0.###", CultureInfo.InvariantCulture);
-        return isPercent ? $"{formatted}%" : formatted;
-    }
-
-    private static (double Value, bool IsPercent) ParseRgbChannelValue(string token, string paramName, string originalColor)
-    {
-        var trimmed = token.Trim();
-        if (trimmed.EndsWith('%'))
-        {
-            var numberSpan = trimmed.AsSpan(0, trimmed.Length - 1);
-            if (
-                !double.TryParse(numberSpan, NumberStyles.Float, CultureInfo.InvariantCulture, out var pct)
-                || !double.IsFinite(pct)
-                || pct < 0
-                || pct > 100
-            )
-            {
-                throw new ArgumentException($"Theme color '{originalColor}' has an invalid channel value '{trimmed}'.", paramName);
-            }
-
-            return (pct, true);
-        }
-
-        if (
-            !double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var channel)
-            || !double.IsFinite(channel)
-            || channel < 0
-            || channel > 255
-        )
-        {
-            throw new ArgumentException($"Theme color '{originalColor}' has an invalid channel value '{trimmed}'.", paramName);
-        }
-
-        return (channel, false);
-    }
-
-    private static double ParseAlpha(string token, string paramName, string originalColor)
-    {
-        var trimmed = token.Trim();
-        if (
-            !double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var alpha)
-            || !double.IsFinite(alpha)
-            || alpha < 0
-            || alpha > 1
-        )
-        {
-            throw new ArgumentException($"Theme color '{originalColor}' has an invalid alpha value '{trimmed}'.", paramName);
-        }
-
-        return alpha;
-    }
-
-    private static bool IsHex(ReadOnlySpan<char> span)
-    {
-        foreach (var ch in span)
-        {
-            if (!Uri.IsHexDigit(ch))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private static string NormalizeImageHref(string imagePath)
@@ -696,7 +479,7 @@ internal static class SvgRenderer
             throw new ArgumentException("Image path must not be null or whitespace.", nameof(imagePath));
         }
 
-        if (ContainsControlOrInvalidXmlChar(imagePath))
+        if (AnnotationColorParser.ContainsControlOrInvalidXmlChar(imagePath))
         {
             throw new ArgumentException("Image path contains an invalid control character.", nameof(imagePath));
         }
@@ -728,26 +511,6 @@ internal static class SvgRenderer
         }
 
         return string.Join('/', segments);
-    }
-
-    private static bool ContainsControlOrInvalidXmlChar(string value)
-    {
-        for (var i = 0; i < value.Length; i++)
-        {
-            var ch = value[i];
-            if (char.IsSurrogatePair(value, i))
-            {
-                i++;
-                continue;
-            }
-
-            if (ch < 0x20 || ch == 0x7F || !XmlConvert.IsXmlChar(ch))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static string Format(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);

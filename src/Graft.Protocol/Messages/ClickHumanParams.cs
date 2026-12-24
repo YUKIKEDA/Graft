@@ -44,7 +44,7 @@ public sealed class ClickHumanParams : ElementTargetParams
     public double? Curvature { get; set; }
 
     /// <summary>
-    /// Gets or sets the optional mouse button (<c>left</c> default, or <c>right</c>).
+    /// Gets or sets the optional mouse button (<c>left</c> default, <c>right</c>, or <c>middle</c>).
     /// </summary>
     [JsonPropertyName("button")]
     public string? Button { get; set; }

@@ -35,6 +35,29 @@ internal static class McpSelectors
     }
 
     /// <summary>
+    /// Returns the selector from at most one of the named short form or object, or <see langword="null"/> when both are omitted.
+    /// </summary>
+    /// <param name="automationId">Short-form automation id.</param>
+    /// <param name="target">Nested public selector.</param>
+    /// <param name="idName">Short-form argument name.</param>
+    /// <param name="objectName">Object argument name.</param>
+    /// <returns>The selector, or <see langword="null"/> when both arguments are omitted.</returns>
+    public static Selector? OptionalSide(string? automationId, Selector? target, string idName, string objectName)
+    {
+        if (automationId is null && target is null)
+        {
+            return null;
+        }
+
+        if (automationId is not null && string.IsNullOrWhiteSpace(automationId))
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, $"{idName} must be a non-empty string when set.");
+        }
+
+        return RequireSide(automationId, target, idName, objectName);
+    }
+
+    /// <summary>
     /// Returns the selector from exactly one of the named short form or object.
     /// </summary>
     /// <param name="automationId">Short-form automation id.</param>

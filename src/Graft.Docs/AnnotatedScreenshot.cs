@@ -195,9 +195,11 @@ public sealed class AnnotatedScreenshot
                     ToTargetId = a.ToTargetId,
                     Label = a.Label,
                     Placement = a.Placement?.ToString().ToLowerInvariant(),
+                    CalloutStyle = a.CalloutStyle?.ToString().ToLowerInvariant(),
                     Step = a.Step,
                     Spotlight = a.Spotlight ? true : null,
                     Mode = a.Mode?.ToString(),
+                    Style = a.Style,
                 })
                 .ToArray(),
         };
