@@ -1298,7 +1298,7 @@ Graft does not add a fixed `sleep` or `delay` step in Scenario JSON, `Graft.Core
 - Apply the resolved `WaitOptions` to `holder.Session.WaitOptions` right after `LaunchOperation` completes in `ScenarioRunner`.
 - Precedence order (highest to lowest):
   1. Per-step `timeoutMs` (or existing step-specific budgets: `launch.timeoutSeconds`, `waitForTransient.appearTimeoutMs`, `waitForTransient.disappearTimeoutMs`, and `waitForStable.timeoutMs`).
-  2. `ScenarioRunOptions.WaitOptions` when non-null (caller runtime override, matching `ScenarioRunOptions.AppPath` and `ScenarioRunOptions.Environment`).
+  2. `ScenarioRunOptions.WaitOptions` when non-null (caller runtime override, matching `ScenarioRunOptions.AppPath` and `ScenarioRunOptions.Environment`). It replaces Scenario JSON root `waitOptions` as a whole and keeps `WaitOptions`' existing `<= TimeSpan.Zero` fallback semantics (`ResolvedActionTimeout`, `ResolvedExpectTimeout`, `ResolvedPollInterval`), matching `GraftSession.WaitOptions` and `ElementQuery.WithWaitOptions(WaitOptions)`.
   3. Scenario JSON root `waitOptions` (each non-null property overrides the matching `WaitOptions` default; omitted properties fall back to `WaitOptions` defaults).
   4. `WaitOptions` defaults (`ActionTimeout = 5s`, `ExpectTimeout = 10s`, `PollInterval = 100ms`).
 
@@ -1314,14 +1314,14 @@ Graft does not add a fixed `sleep` or `delay` step in Scenario JSON, `Graft.Core
   - `waitForTransient` (uses per-phase `appearTimeoutMs` and `disappearTimeoutMs`).
   - `group` (logical container only; keeps timeout budgets explicit on leaf steps).
   - Non-waiting immediate session actions: `clearHighlight`, `expectNoBindingErrors`, `listWindows`, `switchWindow`, `resizeWindow`, `moveWindow`, `setWindowState`, `activateWindow` (#387), `armOpenFile`, `armOpenFileCancel`, `armSaveFile`, `armSaveFileCancel`, `armOpenFolder`, `armOpenFolderCancel`, `armMessageBox`, `setFixedTime`, and `advanceTime`.
-- Reject `timeoutMs` on excluded steps as an unknown property in `ScenarioJson` (`GraftErrorCodes.ActionFailed`) and `docs/scenario.schema.json`. Validate programmatic `ScenarioDocument` instances in `ScenarioRunner` so non-positive or out-of-range `ScenarioWaitOptions` values and non-positive `TimeoutMs` values throw `GraftException(GraftErrorCodes.ActionFailed, ...)`.
+- Reject `timeoutMs` on excluded steps as an unknown property in `ScenarioJson` (`GraftErrorCodes.ActionFailed`) and `docs/scenario.schema.json`. Validate programmatic `ScenarioDocument` instances in `ScenarioRunner` so any non-null `ScenarioWaitOptions` field that is `<= TimeSpan.Zero` or `> TimeSpan.FromMilliseconds(int.MaxValue)` and any `TimeoutMs <= 0` throw `GraftException(GraftErrorCodes.ActionFailed, ...)`. By contrast, `ScenarioRunOptions.WaitOptions` keeps `WaitOptions`' existing `<= TimeSpan.Zero` fallback semantics (`ResolvedActionTimeout`, `ResolvedExpectTimeout`, `ResolvedPollInterval`) rather than throwing on non-positive `TimeSpan` fields.
 - `McpPathPolicy.CanonicalizeOperations` clones operations with `with`, so `TimeoutMs` is preserved automatically on rewritten steps (`screenshot`, `expectScreenshot`, `dropFiles`).
 
 **Core C# APIs and MCP**
 
 - Add internal `SessionContext.WithWaitOptions(WaitOptions waitOptions)` (`src/Graft.Core/SessionContext.cs`) sharing all session collaborators with the supplied `WaitOptions`.
 - Add two immutable query methods on `ElementQuery` (`src/Graft.Core/ElementQuery.cs`), preserving `_selector` and `_relativeSteps`:
-  - `public ElementQuery WithWaitOptions(WaitOptions waitOptions)`: throws `ArgumentNullException` when `waitOptions` is null; returns a new `ElementQuery` bound to `waitOptions`.
+  - `public ElementQuery WithWaitOptions(WaitOptions waitOptions)`: throws `ArgumentNullException` when `waitOptions` is null; returns a new `ElementQuery` bound to `waitOptions` and keeps `WaitOptions`' existing `<= TimeSpan.Zero` fallback semantics (`ResolvedActionTimeout`, `ResolvedExpectTimeout`, `ResolvedPollInterval`).
   - `public ElementQuery WithTimeout(TimeSpan timeout)`: validates `timeout > TimeSpan.Zero && timeout <= AgentConnection.MaxTimeout` (throwing `ArgumentOutOfRangeException` otherwise); returns a new `ElementQuery` whose `WaitOptions` copies current `PollInterval`, `RequireStable`, `RequireUnoccluded`, `StableFrames`, `StabilitySampleInterval`, and `StabilityTolerance`, and sets both `ActionTimeout = timeout` and `ExpectTimeout = timeout`.
 - Keep existing `GraftSession.WaitForWindowAsync` and `GraftSession.WaitForWindowClosedAsync` signatures unchanged for binary and source compatibility, and add unambiguous timeout overloads with required `TimeSpan timeout` first:
   - `public Task<WindowInfo> WaitForWindowAsync(TimeSpan timeout, string? title = null, string? automationId = null, bool switchTo = true, CancellationToken cancellationToken = default)`
@@ -1395,7 +1395,10 @@ Graft does not add a fixed `sleep` or `delay` step in Scenario JSON, `Graft.Core
   - Preserve all existing `AgentConnection` and `ElementQuery` DataGrid signatures and add additive overloads:
     - `SelectRowAsync(string columnKey, string value, string match, CancellationToken cancellationToken = default)` (and matching `AgentConnection` overloads).
     - `GetCellTextAsync`, `SetCellValueAsync` (with and without `bool redact`), `SelectCellAsync`, and `ExpectCellTextAsync` accepting `DataGridRowCondition rowWhere` plus either `int column` or `string columnKey`.
-  - `ElementQuery.ExpectCellTextAsync` with `rowWhere` keeps polling while the agent returns `GraftErrorCodes.ElementNotFound` (until the row appears or `ExpectTimeout` expires), fails immediately on `GraftErrorCodes.ElementAmbiguous`, and throws `GraftErrorCodes.ExpectFailed` if the row exists and cell text differs at timeout.
+  - `ElementQuery.ExpectCellTextAsync` (`src/Graft.Core/ElementQuery.DataGrid.cs`) with `rowWhere` splits polling errors into retriable and fail-fast categories:
+    - Retriable until `ExpectTimeout` expires (throwing `GraftErrorCodes.ActionTimeout`): `GraftErrorCodes.ElementNotFound`, resetting cached `host = null` on each miss. This covers a host element not yet present or re-rendered, no row yet matching `rowWhere` (`ResolveRowByCondition` returning `0` matches), and a missing `columnKey` or out-of-range `column`. `WpfDataGridCells.ResolveColumnIndex` keeps returning `GraftErrorCodes.ElementNotFound` for backward compatibility and for `AutoGenerateColumns` grids whose columns populate asynchronously, so Core does not string-match wire error messages.
+    - Fail fast immediately (not swallowed by the polling catch clause; attach a `FailureReport` via `CreateFailureAsync` when `ex.Report is null`): `GraftErrorCodes.ActionFailed` from `getCellText` on the `rowWhere` path, plus `GraftErrorCodes.ElementAmbiguous`, `GraftErrorCodes.SelectorInvalid`, and `GraftErrorCodes.ElementNotActionable`. Failing fast on `ActionFailed` covers `ListView` + `rowWhere`, non-`DataGrid` targets, unsupported `DataGridColumn` subtypes, and backends without `rowWhere` support instead of timing out as `GraftErrorCodes.ActionTimeout`. Legacy index-based `ExpectCellTextAsync(int row, ...)` keeps its existing catch behavior.
+    - Mismatch at timeout: if the cell was read and its text still differs when `ExpectTimeout` expires, throw `GraftErrorCodes.ExpectFailed` with expected and actual text.
 - Scenario JSON (`v: 1`) and MCP (`Graft.McpServer`):
   - Add `$defs.rowWhere` in `docs/scenario.schema.json` (`columnKey` required non-empty string, `value` required string, optional `match` enum `["exact", "contains"]`).
   - Extend `selectRow` with optional `match` (`SelectRowOperation` adds `string Match = DataGridRowMatchModes.Exact`).
@@ -1424,7 +1427,7 @@ Graft does not add a fixed `sleep` or `delay` step in Scenario JSON, `Graft.Core
   - `modifiers` (`IReadOnlyList<string>?`): canonical or alias modifier tokens.
   - `origin` (`string?`): `"center"` (default), `"topLeft"`, or `"ratio"`.
   - `fromOffsetX`, `fromOffsetY`, `toOffsetX`, `toOffsetY` (`double?`).
-- Same-element drag on the wire: destination fields (`toAutomationId`, `toName`, `toControlType`, `toNearAutomationId`, `toNth`, `toRuntimeId`) become optional. When all destination fields are omitted, the agent drags from the start point to the end point on the same resolved source element. Setting `toNth` without any other `to*` selector field throws `InvalidParamsException` (`GraftErrorCodes.SelectorInvalid`).
+- Same-element drag on the wire: destination fields (`toAutomationId`, `toName`, `toControlType`, `toNearAutomationId`, `toNth`, `toRuntimeId`) become optional. When all destination fields are omitted, the agent drags from the start point to the end point on the same resolved source element. Setting `toNth` or `toRuntimeId` without any base destination criterion (`toAutomationId`, `toName`, `toControlType`, or `toNearAutomationId`) throws `InvalidParamsException` (`GraftErrorCodes.SelectorInvalid`).
 
 **Coordinate validation and error mapping**
 
@@ -1434,7 +1437,7 @@ Graft does not add a fixed `sleep` or `delay` step in Scenario JSON, `Graft.Core
   - `"topLeft"`: if either `fromOffsetX` or `fromOffsetY` is set, both must be set and `>= 0.0` (same for `toOffsetX` and `toOffsetY`). Omitting both on a side uses that element's default clickable point or visible center.
   - `"ratio"`: if either `fromOffsetX` or `fromOffsetY` is set, both must be set and within `[0.0, 1.0]` inclusive (same for `toOffsetX` and `toOffsetY`). Omitting both on a side uses that element's default clickable point or visible center.
 - Error mapping by layer:
-  - Wire (`RequestParamsReader.ReadDrag` / `ReadDragHuman`): orphan `toNth` throws `InvalidParamsException` (`selector.invalid`); invalid `button`, `modifiers`, `origin`, non-finite/out-of-range coordinates, or partial `topLeft`/`ratio` pairs throw `ElementActionException(GraftErrorCodes.ActionFailed, ...)` (matching `ReadClickAt` and `ReadClickHuman`).
+  - Wire (`RequestParamsReader.ReadDrag` / `ReadDragHuman`): orphan `toNth` or orphan `toRuntimeId` (set without a base destination criterion) throws `InvalidParamsException` (`selector.invalid`); invalid `button`, `modifiers`, `origin`, non-finite/out-of-range coordinates, or partial `topLeft`/`ratio` pairs throw `ElementActionException(GraftErrorCodes.ActionFailed, ...)` (matching `ReadClickAt` and `ReadClickHuman`).
   - Core (`ElementQuery` / `AgentConnection`): `ArgumentException` or `ArgumentOutOfRangeException`.
   - Scenario (`ScenarioJson` / `ScenarioRunner`): `GraftException(GraftErrorCodes.ActionFailed, ...)`.
   - MCP (`graft_drag` / `graft_drag_human` / `graft_click_human`): `ToolResults.Error(GraftErrorCodes.ActionFailed, ...)`.
@@ -1442,17 +1445,17 @@ Graft does not add a fixed `sleep` or `delay` step in Scenario JSON, `Graft.Core
 **Input injection, guaranteed cleanup, and WPF coordinate mapping**
 
 - `NativeMethods` (`src/Graft.Instrumentation/Input/NativeMethods.cs`): add `MouseEventFMiddleDown = 0x0020` and `MouseEventFMiddleUp = 0x0040`.
-- `KeyChordVirtualKeys` (`src/Graft.Instrumentation/Input/KeyChordVirtualKeys.cs`): add `ResolveModifiers(IReadOnlyList<string> modifiers)` mapping `"Control"` to `VkControl`, `"Shift"` to `VkShift`, and `"Alt"` to `VkAlt`.
+- `KeyChordVirtualKeys` (`src/Graft.Instrumentation/Input/KeyChordVirtualKeys.cs`): add `ResolveModifiers(IReadOnlyList<string> modifiers)` mapping `"Control"` to `VkControl`, `"Shift"` to `VkShift`, and `"Alt"` to `VkMenu`.
 - `InputInjector` (`src/Graft.Instrumentation/Input/InputInjector.cs`):
   - Update `ResolveButtonFlags` to support `MouseButtons.Middle`.
-  - Extend `DragCore` and `DragHumanCore` (preserving existing public `Drag` and `DragHuman` signatures as left-button, no-modifier delegates) to execute:
+  - Extend `DragCore` and `DragHumanCore` (preserving existing public `Drag` and `DragHuman` signatures as left-button, no-modifier delegates) so step 1 runs before entering `try`, and steps 2 through 6 execute inside a single `try { ... } finally { ... }` block:
     1. Move cursor to start point (`MoveTo` or start-trajectory `MoveHumanCore`).
-    2. Press modifier virtual keys in order, incrementing `pressedModCount` after each injected key-down event.
+    2. Inside `try`, press modifier virtual keys in order, incrementing `pressedModCount` after each injected key-down event so a `SendInput` failure on a later modifier or on button-down still enters `finally` with the exact count of pressed modifiers.
     3. Press the configured mouse button (`downFlag`), setting `buttonDownSent = true`.
     4. Move to destination (`DragCore` 30 ms dwells or `DragHumanCore` `holdMs` plus eased trajectory).
-    5. Release the mouse button (`upFlag`, setting `buttonDownSent = false`).
-    6. Release modifiers in reverse (LIFO) order (setting `pressedModCount = 0`).
-    7. In `finally`, issue best-effort mouse button up if `buttonDownSent` is still `true`, and then issue best-effort reverse-order modifier key-up events for all `pressedModCount` pressed modifiers. Wrap each cleanup send in its own `try/catch` so cleanup never masks the primary exception or `Agent.ShutdownToken` cancellation.
+    5. Release the mouse button (`upFlag`), setting `buttonDownSent = false`.
+    6. Release modifiers in reverse (LIFO) order, decrementing `pressedModCount` after each injected key-up event (reaching `0` when all succeed).
+    7. In `finally`, issue best-effort mouse button up if `buttonDownSent` is still `true`, and then issue best-effort reverse-order modifier key-up events for the remaining `pressedModCount` pressed modifiers (`i = pressedModCount - 1` down to `0`). Wrap each cleanup send in its own `try/catch` so cleanup never masks the primary exception or `Agent.ShutdownToken` cancellation.
 - `IElementInvoker` (`src/Graft.Instrumentation/Actions/IElementInvoker.cs`):
   - Add `DragPointSpec(double X, double Y, string Origin = DragPointOrigins.Center)` and `DragActionOptions(string Button = MouseButtons.Left, IReadOnlyList<string>? Modifiers = null, DragPointSpec? FromPoint = null, DragPointSpec? ToPoint = null)` (`#if GRAFT_TEST`).
   - Add default interface methods `Drag(ElementSelector from, ElementSelector? to, DragActionOptions options)` and `DragHuman(ElementSelector from, ElementSelector? to, HumanMouseMotion motion, int moveDurationMs, int holdMs, DragActionOptions options)` that delegate plain left element-to-element drags to the existing 2-argument `Drag` / 5-argument `DragHuman` methods and throw `ElementActionException(GraftErrorCodes.ActionFailed, ...)` otherwise. Existing test doubles (`RecordingElementInvoker`, `AsyncOnlyInvoker`, `SyncOnlyInvoker`, `FakeElementInvoker`) keep compiling and passing unchanged.
@@ -1499,7 +1502,7 @@ public sealed record DragOptions
   - `drag` and `dragHuman` make `to` / `toAutomationId` optional (still mutually exclusive when provided; omitting both targets the source element) and add optional `button`, `modifiers`, `origin`, `fromOffsetX`, `fromOffsetY`, `toOffsetX`, and `toOffsetY`.
   - Update `DragOperation` and `DragHumanOperation` backward-compatibly (`Selector? To = null` and defaulted optional properties) and update `ScenarioSchemaSyncTests` to validate `MouseButtons.All` across `clickHuman`, `drag`, and `dragHuman`.
 - MCP (`GraftAtomicTools.Actions.cs` and `GraftAtomicTools.MouseHuman.cs`):
-  - `graft_drag` and `graft_drag_human` make `toAutomationId` / `to` optional (`McpSelectors.OptionalSide`) and expose optional `button`, `modifiers`, `origin`, `fromOffsetX`, `fromOffsetY`, `toOffsetX`, and `toOffsetY`.
+  - `graft_drag` and `graft_drag_human` make `toAutomationId` / `to` optional (adding `McpSelectors.OptionalSide` alongside `McpSelectors.RequireSide`) and expose optional `button`, `modifiers`, `origin`, `fromOffsetX`, `fromOffsetY`, `toOffsetX`, and `toOffsetY`.
   - `graft_click_human` accepts `"middle"` alongside `"left"` and `"right"`.
 
 ### Follow-up implementation issues
