@@ -44,11 +44,13 @@ public static class ScenarioJson
             "configuration",
             "description",
             "environment",
+            "gracefulShutdown",
             "initialWindowHeight",
             "initialWindowWidth",
             "initialWindowX",
             "initialWindowY",
             "noBuild",
+            "shutdownTimeoutSeconds",
             "timeoutSeconds",
             "workingDirectory"
         ),
@@ -599,6 +601,45 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] launch requires both 'initialWindowX' and 'initialWindowY' when setting initial window position.");
         }
 
+        var gracefulShutdown = true;
+        if (step.TryGetProperty("gracefulShutdown", out var gracefulElement))
+        {
+            if (gracefulElement.ValueKind != JsonValueKind.True && gracefulElement.ValueKind != JsonValueKind.False)
+            {
+                throw Invalid($"steps[{index}].gracefulShutdown must be a boolean.");
+            }
+
+            gracefulShutdown = gracefulElement.GetBoolean();
+        }
+
+        TimeSpan? shutdownTimeout = null;
+        if (step.TryGetProperty("shutdownTimeoutSeconds", out var shutdownTimeoutElement))
+        {
+            if (shutdownTimeoutElement.ValueKind != JsonValueKind.Number || !shutdownTimeoutElement.TryGetDouble(out var shutdownSeconds))
+            {
+                throw Invalid($"steps[{index}].shutdownTimeoutSeconds must be a finite non-negative number.");
+            }
+
+            if (!double.IsFinite(shutdownSeconds) || shutdownSeconds < 0)
+            {
+                throw Invalid($"steps[{index}].shutdownTimeoutSeconds must be a finite non-negative number.");
+            }
+
+            try
+            {
+                shutdownTimeout = TimeSpan.FromSeconds(shutdownSeconds);
+            }
+            catch (OverflowException)
+            {
+                throw Invalid($"steps[{index}].shutdownTimeoutSeconds is out of range.");
+            }
+
+            if (shutdownTimeout < TimeSpan.Zero || shutdownTimeout > AgentConnection.MaxTimeout)
+            {
+                throw Invalid($"steps[{index}].shutdownTimeoutSeconds is out of range.");
+            }
+        }
+
         return new LaunchOperation(
             appPath,
             configuration,
@@ -610,7 +651,9 @@ public static class ScenarioJson
             initialWindowHeight,
             initialWindowX,
             initialWindowY,
-            environment
+            environment,
+            gracefulShutdown,
+            shutdownTimeout
         );
     }
 

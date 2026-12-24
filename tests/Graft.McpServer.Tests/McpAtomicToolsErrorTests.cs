@@ -118,32 +118,247 @@ public sealed class McpAtomicToolsErrorTests
     }
 
     /// <summary>
+    /// ResolveShutdownTimeout accepts null, zero, and finite non-negative durations up to MaxLaunchTimeout, and rejects invalid values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Valid cases: null (default 5s), 0, 2.5, and 4294967.294 seconds
+    /// - Invalid cases: -0.1, -5, 4294967.295, 5000000, NaN, PositiveInfinity, NegativeInfinity, double.MaxValue
+    ///
+    /// Steps:
+    /// - Call GraftAtomicTools.ResolveShutdownTimeout for valid and invalid values
+    ///
+    /// Expected:
+    /// - Valid values return LaunchOptions.DefaultShutdownTimeout, TimeSpan.Zero, 2.5s, and MaxLaunchTimeout
+    /// - Each invalid value throws ArgumentOutOfRangeException
+    /// </remarks>
+    [Theory]
+    [InlineData(-0.1)]
+    [InlineData(-5d)]
+    [InlineData(4_294_967.295)]
+    [InlineData(5_000_000d)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.MaxValue)]
+    public void ResolveShutdownTimeout_ValidAndInvalidValues_EnforcesBounds(double seconds)
+    {
+        Assert.Equal(LaunchOptions.DefaultShutdownTimeout, GraftAtomicTools.ResolveShutdownTimeout(null));
+        Assert.Equal(TimeSpan.Zero, GraftAtomicTools.ResolveShutdownTimeout(0));
+        Assert.Equal(TimeSpan.FromSeconds(2.5), GraftAtomicTools.ResolveShutdownTimeout(2.5));
+        Assert.Equal(GraftAtomicTools.MaxLaunchTimeout, GraftAtomicTools.ResolveShutdownTimeout(4_294_967.294));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveShutdownTimeout(seconds));
+    }
+
+    /// <summary>
+    /// graft_launch returns a structured action.failed error when shutdownTimeoutSeconds is negative or out of range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh GraftSessionHub with no active session
+    /// - appPath under Environment.CurrentDirectory (default allowed root)
+    ///
+    /// Steps:
+    /// - Call tools.Launch with shutdownTimeoutSeconds = -1 and shutdownTimeoutSeconds = 5_000_000
+    ///
+    /// Expected:
+    /// - Both return IsError true with ok=false and code=action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(-1d)]
+    [InlineData(5_000_000d)]
+    public async Task Launch_InvalidShutdownTimeout_ReturnsActionFailedError(double shutdownTimeoutSeconds)
+    {
+        await using var hub = new GraftSessionHub();
+        var tools = new GraftAtomicTools(hub);
+        var appPath = Path.Combine(Environment.CurrentDirectory, "missing.exe");
+
+        var result = await tools.Launch(appPath, gracefulShutdown: true, shutdownTimeoutSeconds: shutdownTimeoutSeconds);
+
+        Assert.True(result.IsError);
+        using var doc = JsonDocument.Parse(GetText(result));
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+        Assert.Contains("shutdownTimeoutSeconds", doc.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// ResolveGetTreeLimits applies defaults and enforces hard depth and maxNodes ceilings.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Server ceilings MaxGetTreeDepth=25 and MaxGetTreeMaxNodes=2000
+    /// - Server ceilings MaxGetTreeDepth=50 and MaxGetTreeMaxNodes=4000
     ///
     /// Steps:
     /// - Call ResolveGetTreeLimits with null/null and valid custom limits
-    /// - Call ResolveGetTreeLimits with out-of-range depth (-1, 26) and maxNodes (0, -1, 2001)
+    /// - Call ResolveGetTreeLimits with out-of-range depth (-1, 51) and maxNodes (0, -1, 4001)
     ///
     /// Expected:
-    /// - Null/null returns (25, 2000) and custom values pass through
+    /// - Null/null returns (50, 4000) and custom values pass through
     /// - Out-of-range arguments throw ArgumentOutOfRangeException
     /// </remarks>
     [Fact]
     public void ResolveGetTreeLimits_ValidAndOutOfRange_EnforcesCeilings()
     {
-        Assert.Equal((GraftAtomicTools.MaxGetTreeDepth, GraftAtomicTools.MaxGetTreeMaxNodes), GraftAtomicTools.ResolveGetTreeLimits(null, null));
+        Assert.Equal(50, GraftAtomicTools.MaxGetTreeDepth);
+        Assert.Equal(4000, GraftAtomicTools.MaxGetTreeMaxNodes);
+        Assert.Equal((50, 4000), GraftAtomicTools.ResolveGetTreeLimits(null, null));
         Assert.Equal((0, 1), GraftAtomicTools.ResolveGetTreeLimits(0, 1));
         Assert.Equal((10, 500), GraftAtomicTools.ResolveGetTreeLimits(10, 500));
+        Assert.Equal((50, 4000), GraftAtomicTools.ResolveGetTreeLimits(50, 4000));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(-1, 100));
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(GraftAtomicTools.MaxGetTreeDepth + 1, 100));
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => GraftAtomicTools.ResolveGetTreeLimits(10, GraftAtomicTools.MaxGetTreeMaxNodes + 1));
+    }
+
+    /// <summary>
+    /// graft_get_tree parameter descriptions match the 50-depth and 4000-node MCP ceilings.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - GraftAtomicTools.GetTree method metadata
+    ///
+    /// Steps:
+    /// - Inspect DescriptionAttribute on the depth and maxNodes parameters
+    ///
+    /// Expected:
+    /// - depth description cites 50 (not 25) and maxNodes description cites 4000 (not 2000)
+    /// </remarks>
+    [Fact]
+    public void GetTree_ParameterDescriptions_MatchDefaultCeilings()
+    {
+        var method = typeof(GraftAtomicTools).GetMethod(nameof(GraftAtomicTools.GetTree));
+        Assert.NotNull(method);
+
+        var depthDesc = method.GetParameters().Single(p => p.Name == "depth").GetCustomAttribute<DescriptionAttribute>()?.Description;
+        var maxNodesDesc = method.GetParameters().Single(p => p.Name == "maxNodes").GetCustomAttribute<DescriptionAttribute>()?.Description;
+
+        Assert.NotNull(depthDesc);
+        Assert.Contains("50", depthDesc, StringComparison.Ordinal);
+        Assert.DoesNotContain("25", depthDesc, StringComparison.Ordinal);
+
+        Assert.NotNull(maxNodesDesc);
+        Assert.Contains("4000", maxNodesDesc, StringComparison.Ordinal);
+        Assert.DoesNotContain("2000", maxNodesDesc, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ToolResults.Ok and ToolResults.Error serialize depth-100 trees and failure reports without hitting the default 64 JSON depth cap.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 101-node TreeNode chain (depth 0 to depth 100, exceeding .NET default JSON MaxDepth of 64)
+    /// - A FailureReport carrying that deep tree on Tree and inside soft-assert Failures[0].Tree
+    ///
+    /// Steps:
+    /// - Call ToolResults.Ok with the serialized TreeNode
+    /// - Call ToolResults.Error with the FailureReport
+    /// - Parse both JSON texts with JsonDocumentOptions { MaxDepth = 256 }
+    ///
+    /// Expected:
+    /// - Both calls succeed without JsonException
+    /// - Both outputs preserve the depth-100 leaf AutomationId
+    /// - Error payload omits null optional report fields such as expected
+    /// </remarks>
+    [Fact]
+    public void ToolResults_DeepTreeAndFailureReport_SerializeAtDepth100()
+    {
+        var deepTree = BuildDeepTree(depth: 100);
+        var okResult = ToolResults.Ok(new JsonObject { ["root"] = JsonSerializer.SerializeToNode(deepTree, JsonMessageCodec.Options) });
+        Assert.False(okResult.IsError);
+
+        var docOptions = new JsonDocumentOptions { MaxDepth = 256 };
+        using (var okDoc = JsonDocument.Parse(GetText(okResult), docOptions))
+        {
+            Assert.True(okDoc.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal((100, "Depth100Leaf"), WalkJsonTreeToDeepestLeaf(okDoc.RootElement.GetProperty("root")));
+        }
+
+        var report = new Graft.Core.Diagnostics.FailureReport
+        {
+            Step = Graft.Core.Diagnostics.FailureSteps.SoftAssert,
+            TimedOut = true,
+            Selector = new Graft.Core.Diagnostics.FailureReportSelector { AutomationId = "Depth100Leaf" },
+            Tree = deepTree,
+            Failures =
+            [
+                new Graft.Core.Diagnostics.FailureReport
+                {
+                    Step = Graft.Core.Diagnostics.FailureSteps.ExpectName,
+                    TimedOut = true,
+                    Selector = new Graft.Core.Diagnostics.FailureReportSelector { AutomationId = "Depth100Leaf" },
+                    Tree = deepTree,
+                },
+            ],
+        };
+
+        var errorResult = ToolResults.Error(GraftErrorCodes.ExpectFailed, "deep tree failure", report);
+        Assert.True(errorResult.IsError);
+
+        using var errorDoc = JsonDocument.Parse(GetText(errorResult), docOptions);
+        Assert.False(errorDoc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(GraftErrorCodes.ExpectFailed, errorDoc.RootElement.GetProperty("code").GetString());
+        var reportElement = errorDoc.RootElement.GetProperty("report");
+        Assert.False(reportElement.TryGetProperty("expected", out _));
+        Assert.Equal((100, "Depth100Leaf"), WalkJsonTreeToDeepestLeaf(reportElement.GetProperty("tree")));
+        Assert.Equal((100, "Depth100Leaf"), WalkJsonTreeToDeepestLeaf(reportElement.GetProperty("failures")[0].GetProperty("tree")));
+    }
+
+    /// <summary>
+    /// graft_get_tree requests depth 50 and 4000 nodes by default and returns a depth-50 tree cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake named-pipe agent recording requested getTree params and returning a depth-50 TreeNode chain
+    ///
+    /// Steps:
+    /// - Call GraftAtomicTools.GetTree with omitted depth and maxNodes
+    ///
+    /// Expected:
+    /// - Agent receives depth=50 and maxNodes=4000
+    /// - Call returns IsError=false with depth=50, maxNodes=4000, and the depth-50 leaf node
+    /// </remarks>
+    [Fact]
+    public async Task GetTree_WithDefaultLimits_Requests50And4000AndReturnsDepth50Tree()
+    {
+        var pipeName = "graft-mcp-deeptree-" + Guid.NewGuid().ToString("N");
+        int? seenDepth = null;
+        int? seenMaxNodes = null;
+        var server = RunDeepTreeFakeAgentAsync(
+            pipeName,
+            (d, m) =>
+            {
+                seenDepth = d;
+                seenMaxNodes = m;
+            }
+        );
+
+        await using var hub = new GraftSessionHub();
+        var session = await CreateFakeSessionAsync(pipeName);
+        hub.SetSession(session);
+        var tools = new GraftAtomicTools(hub);
+
+        try
+        {
+            var result = await tools.GetTree();
+            Assert.False(result.IsError, GetText(result));
+            Assert.Equal(50, seenDepth);
+            Assert.Equal(4000, seenMaxNodes);
+
+            using var doc = JsonDocument.Parse(GetText(result), new JsonDocumentOptions { MaxDepth = 256 });
+            Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal(50, doc.RootElement.GetProperty("depth").GetInt32());
+            Assert.Equal(4000, doc.RootElement.GetProperty("maxNodes").GetInt32());
+            Assert.Equal((50, "Depth50Leaf"), WalkJsonTreeToDeepestLeaf(doc.RootElement.GetProperty("root")));
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+        }
     }
 
     /// <summary>
@@ -414,4 +629,98 @@ public sealed class McpAtomicToolsErrorTests
         );
 
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));
+
+    private static TreeNode BuildDeepTree(int depth)
+    {
+        var current = new TreeNode
+        {
+            ControlType = "Button",
+            Name = $"Leaf {depth}",
+            AutomationId = $"Depth{depth}Leaf",
+            Bounds = new ElementBounds(),
+            Children = [],
+        };
+
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            current = new TreeNode
+            {
+                ControlType = level == 0 ? "Window" : "Border",
+                Name = $"Level {level}",
+                AutomationId = $"Level{level}",
+                Bounds = new ElementBounds(),
+                Children = [current],
+            };
+        }
+
+        return current;
+    }
+
+    private static (int Depth, string AutomationId) WalkJsonTreeToDeepestLeaf(JsonElement root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.TryGetProperty("children", out var children) && children.GetArrayLength() > 0)
+        {
+            current = children[0];
+            depth++;
+        }
+
+        return (depth, current.GetProperty("automationId").GetString()!);
+    }
+
+    private static async Task RunDeepTreeFakeAgentAsync(string pipeName, Action<int?, int?> onGetTree)
+    {
+        await using var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+        );
+        await server.WaitForConnectionAsync();
+
+        try
+        {
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            while (true)
+            {
+                var request = await JsonMessageCodec.ReadRequestAsync(server);
+                if (request.Method == ProtocolMethods.GetTree)
+                {
+                    var p = request.Params?.Deserialize<GetTreeParams>(JsonMessageCodec.Options);
+                    onGetTree(p?.Depth, p?.MaxNodes);
+                    var depth = p?.Depth ?? 50;
+                    await WriteOkAsync(server, request.Id, new GetTreeResult { Root = BuildDeepTree(depth), Truncated = false });
+                }
+                else
+                {
+                    await JsonMessageCodec.WriteResponseAsync(
+                        server,
+                        new ResponseMessage
+                        {
+                            V = ProtocolVersion.Current,
+                            Id = request.Id,
+                            Ok = false,
+                            Error = new ErrorObject { Code = GraftErrorCodes.ActionFailed, Message = $"Unexpected method '{request.Method}'." },
+                        }
+                    );
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            return;
+        }
+    }
 }

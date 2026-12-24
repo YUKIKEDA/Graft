@@ -857,6 +857,18 @@ public static class ScenarioRunner
                     }
 
                     _ = LaunchEnvironment.ValidateAndCopy(launch.Environment, $"steps[{i}].environment");
+
+                    if (
+                        launch.ShutdownTimeout is { } shutdownTimeout
+                        && (shutdownTimeout < TimeSpan.Zero || shutdownTimeout > AgentConnection.MaxTimeout)
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] launch.shutdownTimeoutSeconds must be zero or positive and at most 4294967.294 seconds."
+                        );
+                    }
+
                     break;
 
                 case ScreenshotOperation screenshot
@@ -982,6 +994,8 @@ public static class ScenarioRunner
             AppPath = appPath,
             Configuration = LaunchOptions.NormalizeConfiguration(launch.Configuration),
             Timeout = launch.Timeout ?? LaunchOptions.DefaultTimeout,
+            GracefulShutdown = launch.GracefulShutdown,
+            ShutdownTimeout = launch.ShutdownTimeout ?? LaunchOptions.DefaultShutdownTimeout,
             WorkingDirectory = workingDirectory,
             Arguments = launch.Arguments,
             NoBuild = launch.NoBuild,

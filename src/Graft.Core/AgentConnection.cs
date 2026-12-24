@@ -109,12 +109,12 @@ public sealed partial class AgentConnection : IAsyncDisposable
     /// <summary>
     /// Default maximum depth requested by <see cref="GetTreeAsync(CancellationToken)"/>.
     /// </summary>
-    public const int DefaultTreeDepth = 25;
+    public const int DefaultTreeDepth = 50;
 
     /// <summary>
     /// Default maximum node count requested by <see cref="GetTreeAsync(CancellationToken)"/>.
     /// </summary>
-    public const int DefaultTreeMaxNodes = 2000;
+    public const int DefaultTreeMaxNodes = 4000;
 
     /// <summary>
     /// Calls <c>getTree</c> with default depth / maxNodes limits.
@@ -2111,6 +2111,31 @@ public sealed partial class AgentConnection : IAsyncDisposable
             .ConfigureAwait(false);
 
         EnsureOk(response, "resetClock failed.");
+    }
+
+    /// <summary>
+    /// Calls <c>shutdown</c> to request a graceful shutdown of the app under test.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the agent acknowledges the shutdown request.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.Shutdown,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "shutdown failed.");
     }
 
     /// <summary>

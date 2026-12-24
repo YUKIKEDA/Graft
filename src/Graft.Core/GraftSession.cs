@@ -13,12 +13,16 @@ namespace Graft.Core;
 /// A launched application session: pipe connection plus owned child process.
 /// </summary>
 /// <remarks>
-/// Disposing the session closes the pipe and terminates the child process (default lifetime).
+/// Disposing the session requests graceful shutdown when enabled, closes the pipe, and terminates
+/// the child process if it does not exit within the shutdown timeout.
 /// </remarks>
 public sealed class GraftSession : IAsyncDisposable
 {
     private readonly Process _process;
     private readonly AgentConnection _connection;
+    private readonly bool _gracefulShutdown;
+    private readonly TimeSpan _shutdownTimeout;
+    private readonly Action<Process>? _closeMainWindow;
     private readonly OperationLog _operationLog = new();
     private readonly TreeBaseline _treeBaseline = new();
     private readonly StepTracker _stepTracker = new();
@@ -26,15 +30,38 @@ public sealed class GraftSession : IAsyncDisposable
     private readonly FailureReportFactory _reports;
     private int _disposed;
 
+    // Preserve the 3-parameter internal signature reflected by tests; test doubles pair unrelated placeholder processes, so graceful shutdown stays off unless configured via the shutdown-options overload.
     internal GraftSession(Process process, AgentConnection connection, TimelineOptions? timeline = null)
+        : this(process, connection, timeline, gracefulShutdown: false, shutdownTimeout: TimeSpan.Zero) { }
+
+    internal GraftSession(
+        Process process,
+        AgentConnection connection,
+        TimelineOptions? timeline,
+        bool gracefulShutdown,
+        TimeSpan shutdownTimeout,
+        Action<Process>? closeMainWindow = null
+    )
     {
         if (timeline is { HighlightDurationMs: < 0 })
         {
             throw new ArgumentOutOfRangeException(nameof(timeline), timeline.HighlightDurationMs, "HighlightDurationMs must be zero or positive.");
         }
 
+        if (shutdownTimeout < TimeSpan.Zero || shutdownTimeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(shutdownTimeout),
+                shutdownTimeout,
+                "ShutdownTimeout must be zero or positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+
         _process = process;
         _connection = connection;
+        _gracefulShutdown = gracefulShutdown;
+        _shutdownTimeout = shutdownTimeout;
+        _closeMainWindow = closeMainWindow;
         if (timeline is not null)
         {
             TimelineOptions = timeline;
@@ -884,6 +911,23 @@ public sealed class GraftSession : IAsyncDisposable
                 }
             }
 
+            long? shutdownStarted = null;
+            var shutdownSent = false;
+            if (_gracefulShutdown && _shutdownTimeout > TimeSpan.Zero && !TryHasExited(_process))
+            {
+                shutdownStarted = Stopwatch.GetTimestamp();
+                try
+                {
+                    using var shutdownCts = new CancellationTokenSource(_shutdownTimeout);
+                    await _connection.ShutdownAsync(shutdownCts.Token).ConfigureAwait(false);
+                    shutdownSent = true;
+                }
+                catch
+                {
+                    // Best-effort RPC: fall back to CloseMainWindow and TryKill below.
+                }
+            }
+
             try
             {
                 await _connection.DisposeAsync().ConfigureAwait(false);
@@ -891,6 +935,20 @@ public sealed class GraftSession : IAsyncDisposable
             catch (Exception ex)
             {
                 primary ??= ex;
+            }
+
+            if (shutdownStarted is { } started && !TryHasExited(_process))
+            {
+                var remaining = _shutdownTimeout - Stopwatch.GetElapsedTime(started);
+                if (remaining > TimeSpan.Zero)
+                {
+                    if (!shutdownSent)
+                    {
+                        TryCloseMainWindow(_process);
+                    }
+
+                    await TryWaitForExitAsync(_process, remaining).ConfigureAwait(false);
+                }
             }
         }
         finally
@@ -1160,6 +1218,51 @@ public sealed class GraftSession : IAsyncDisposable
         if (_timeline is not null)
         {
             await _timeline.CaptureAfterAsync(action, detail, cancellationToken, pngBytes).ConfigureAwait(false);
+        }
+    }
+
+    private void TryCloseMainWindow(Process process)
+    {
+        try
+        {
+            if (_closeMainWindow is not null)
+            {
+                _closeMainWindow(process);
+            }
+            else
+            {
+                _ = process.CloseMainWindow();
+            }
+        }
+        catch
+        {
+            // Best-effort fallback when no main window handle exists or the process exited concurrently.
+        }
+    }
+
+    private static bool TryHasExited(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
+    private static async Task TryWaitForExitAsync(Process process, TimeSpan timeout)
+    {
+        try
+        {
+            using var waitCts = new CancellationTokenSource(timeout);
+            await process.WaitForExitAsync(waitCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+            when (ex is OperationCanceledException or InvalidOperationException or System.ComponentModel.Win32Exception or ObjectDisposedException)
+        {
+            // Timeout expired or process handle is no longer valid; finally falls back to TryKill.
         }
     }
 

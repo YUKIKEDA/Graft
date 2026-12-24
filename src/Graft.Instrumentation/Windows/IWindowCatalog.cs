@@ -1,6 +1,8 @@
+#if GRAFT_TEST
 using Graft.Instrumentation.Actions;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
+#endif
 
 namespace Graft.Instrumentation.Windows;
 
@@ -52,6 +54,12 @@ public interface IWindowCatalog
     /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
     /// <param name="state">Target window state name from <see cref="WindowStates"/>.</param>
     void SetWindowState(int? windowId, string state);
+
+    /// <summary>
+    /// Requests a graceful shutdown by queueing open windows to close without blocking on closing handlers.
+    /// </summary>
+    void RequestShutdown() =>
+        throw new ElementActionException(GraftErrorCodes.ActionFailed, "Graceful shutdown is not supported by the registered window catalog.");
 }
 
 #endif

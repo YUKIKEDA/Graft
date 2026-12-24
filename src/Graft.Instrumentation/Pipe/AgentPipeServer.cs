@@ -242,7 +242,13 @@ internal sealed partial class AgentPipeServer : IDisposable
         {
             // Never let unconsumed one-shot dialog arms or highlight overlays leak across client disconnects or test runs.
             Agent.ResetDialogArms();
-            Agent.ClearHighlightsBestEffort(_backend);
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                using (Agent.PushShutdownToken(cancellationToken))
+                {
+                    Agent.ClearHighlightsBestEffort(_backend);
+                }
+            }
         }
     }
 

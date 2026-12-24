@@ -343,6 +343,8 @@ public sealed class RequestParamsRoundTripTests
             .ToHashSet(StringComparer.Ordinal);
 
         Assert.Equal(names.Order(StringComparer.Ordinal), ProtocolMethodCatalog.ParamTypes.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(1, ProtocolVersion.Current);
+        Assert.Equal(typeof(EmptyParams), ProtocolMethodCatalog.ParamTypes[ProtocolMethods.Shutdown]);
     }
 
     /// <summary>

@@ -135,6 +135,7 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.SetFixedTime] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.AdvanceTime] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ResetClock] = (null, null),
+        [ProtocolMethods.Shutdown] = (null, null),
     };
 
     private readonly string _pipeName = "graft-params-" + Guid.NewGuid().ToString("N");
