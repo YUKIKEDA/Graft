@@ -396,6 +396,7 @@ public sealed class WpfUiCaptureTests
             WpfActionabilityCheckerTests.Exercise(window);
             WpfAppDiagnosticsTests.Exercise(window);
             WpfElementHighlighterTests.Exercise(window);
+            WebView2CdpBridgeTests.Exercise(window);
         }
         finally
         {

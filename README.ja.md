@@ -289,7 +289,7 @@ Dispose 後に `index.html` と `frames/*.png` が出力されます。
 
 ### 既知の制限
 
-- **WebView2 / `HwndHost` 配下:** Visual Tree Walker は WPF のビジュアルツリーを歩くため、`WebView2` などの `HwndHost` 派生コントロールはホスト要素までしか見えません。内部の DOM やネイティブ子ウィンドウの要素は `getTree` に現れず、`GetByAutomationId` などで操作できません。
+- **一般の `HwndHost`（WebView2 以外）配下:** Visual Tree Walker は WPF のビジュアルツリーを歩くため、WinForms やネイティブ Win32 子ウィンドウをホストする `HwndHost` はホスト要素までしか見えません。`WebView2`（`Microsoft.Web.WebView2.Wpf.WebView2`）は、`CoreWebView2` 初期化済みのときにリフレクション経由のインプロセス CDP で `getTree` への DOM サブツリー統合と基本操作（`invoke` / `setValue`）に対応します。
 - **SendInput 系の操作:** 実デスクトップへの入力注入のため、対話セッションが必要で、複数アプリを並列起動するとフレークします。テストプロジェクトをまたぐ実行は `-m:1` が必要です。1 つのテストプロジェクト内は `Graft.TestUtilities` のコレクションで直列化できます（下記）。
 
 テストプロジェクト（`Graft.Core` と `Graft.TestUtilities` を参照）での雛形です。`CollectionDefinition` はテストアセンブリに置きます。

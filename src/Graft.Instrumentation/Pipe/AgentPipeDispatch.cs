@@ -15,13 +15,15 @@ namespace Graft.Instrumentation.Pipe;
 internal sealed partial class AgentPipeServer
 {
     private static readonly Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>> Handlers = BuildHandlers();
+    private static readonly Dictionary<string, Func<AgentPipeServer, RequestMessage, CancellationToken, Task<DispatchResult>>> AsyncHandlers =
+        BuildAsyncHandlers();
 
     /// <summary>
     /// Gets the wire method names this agent dispatches.
     /// </summary>
-    internal static IReadOnlyCollection<string> DispatchedMethods => Handlers.Keys;
+    internal static IReadOnlyCollection<string> DispatchedMethods => [.. Handlers.Keys, .. AsyncHandlers.Keys];
 
-    private DispatchResult Dispatch(RequestMessage request, bool handshaken)
+    private async Task<DispatchResult> DispatchAsync(RequestMessage request, bool handshaken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Id))
         {
@@ -44,6 +46,11 @@ internal sealed partial class AgentPipeServer
         if (!handshaken && request.Method != ProtocolMethods.Handshake)
         {
             return (Error(request.Id, GraftErrorCodes.HandshakeRejected, "Handshake is required before other methods."), true, null);
+        }
+
+        if (AsyncHandlers.TryGetValue(request.Method, out var asyncHandler))
+        {
+            return await asyncHandler(this, request, cancellationToken).ConfigureAwait(false);
         }
 
         if (!Handlers.TryGetValue(request.Method, out var handler))
@@ -125,7 +132,6 @@ internal sealed partial class AgentPipeServer
     {
         const string use = "Call WpfGraft.Use() before Agent.Start().";
         const string invokerMissing = "No element invoker is registered. " + use;
-        const string valueMissing = "No element value setter is registered. " + use;
         const string togglerMissing = "No element toggler is registered. " + use;
         const string keysMissing = "No element key sender is registered. " + use;
         const string scrollerMissing = "No element scroller is registered. " + use;
@@ -134,7 +140,6 @@ internal sealed partial class AgentPipeServer
         const string treeSelectorMissing = "No tree selector is registered. " + use;
         const string cellMissing = "No element cell accessor is registered. " + use;
         const string gridMissing = "No DataGrid operator is registered. " + use;
-        const string treeMissing = "No UI tree provider is registered. " + use;
         const string windowsMissing = "No window catalog is registered. " + use;
         const string diagnosticsMissing = "No app diagnostics collector is registered. " + use;
         const string actionabilityMissing = "No actionability checker is registered. " + use;
@@ -144,18 +149,6 @@ internal sealed partial class AgentPipeServer
         return new Dictionary<string, Func<AgentPipeServer, RequestMessage, DispatchResult>>(StringComparer.Ordinal)
         {
             [ProtocolMethods.Handshake] = (server, request) => server.Handshake(request),
-            [ProtocolMethods.GetTree] = (server, request) =>
-                Call(
-                    request,
-                    server.Backend?.TreeProvider,
-                    treeMissing,
-                    provider =>
-                    {
-                        var result = provider.GetTree(RequestParamsReader.ReadGetTreeOptions(request.Params));
-                        return Ok(request.Id, JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options));
-                    },
-                    MapActionOnly
-                ),
             [ProtocolMethods.ListWindows] = (server, request) =>
                 Call(
                     request,
@@ -213,13 +206,6 @@ internal sealed partial class AgentPipeServer
                     invoker => invoker.BeginInvoke(RequestParamsReader.ReadSelector(request.Params))
                 ),
             [ProtocolMethods.Screenshot] = (server, request) => server.Screenshot(request),
-            [ProtocolMethods.Invoke] = (server, request) =>
-                Call(
-                    request,
-                    server.Backend?.ElementInvoker,
-                    invokerMissing,
-                    invoker => invoker.Invoke(RequestParamsReader.ReadSelector(request.Params))
-                ),
             [ProtocolMethods.RightClick] = (server, request) =>
                 Call(
                     request,
@@ -362,17 +348,6 @@ internal sealed partial class AgentPipeServer
                     {
                         var (selector, paths) = RequestParamsReader.ReadDropFiles(request.Params);
                         dropper.DropFiles(selector, paths);
-                    }
-                ),
-            [ProtocolMethods.SetValue] = (server, request) =>
-                Call(
-                    request,
-                    server.Backend?.ElementValueSetter,
-                    valueMissing,
-                    setter =>
-                    {
-                        var (selector, value) = RequestParamsReader.ReadSetValue(request.Params);
-                        setter.SetValue(selector, value);
                     }
                 ),
             [ProtocolMethods.Toggle] = (server, request) =>
@@ -677,6 +652,94 @@ internal sealed partial class AgentPipeServer
                     }
                 ),
         };
+    }
+
+    private static Dictionary<string, Func<AgentPipeServer, RequestMessage, CancellationToken, Task<DispatchResult>>> BuildAsyncHandlers()
+    {
+        const string use = "Call WpfGraft.Use() before Agent.Start().";
+        const string treeMissing = "No UI tree provider is registered. " + use;
+        const string invokerMissing = "No element invoker is registered. " + use;
+        const string valueMissing = "No element value setter is registered. " + use;
+
+        return new Dictionary<string, Func<AgentPipeServer, RequestMessage, CancellationToken, Task<DispatchResult>>>(StringComparer.Ordinal)
+        {
+            [ProtocolMethods.GetTree] = (server, request, cancellationToken) =>
+                CallAsync(
+                    request,
+                    server.Backend?.TreeProvider,
+                    treeMissing,
+                    async provider =>
+                    {
+                        var result = await provider
+                            .GetTreeAsync(RequestParamsReader.ReadGetTreeOptions(request.Params), cancellationToken)
+                            .ConfigureAwait(false);
+                        return Ok(request.Id, JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options));
+                    },
+                    MapActionOnly
+                ),
+            [ProtocolMethods.Invoke] = (server, request, cancellationToken) =>
+                CallAsync(
+                    request,
+                    server.Backend?.ElementInvoker,
+                    invokerMissing,
+                    invoker => invoker.InvokeAsync(RequestParamsReader.ReadSelector(request.Params), cancellationToken)
+                ),
+            [ProtocolMethods.SetValue] = (server, request, cancellationToken) =>
+                CallAsync(
+                    request,
+                    server.Backend?.ElementValueSetter,
+                    valueMissing,
+                    setter =>
+                    {
+                        var (selector, value) = RequestParamsReader.ReadSetValue(request.Params);
+                        return setter.SetValueAsync(selector, value, cancellationToken);
+                    }
+                ),
+        };
+    }
+
+    private static Task<DispatchResult> CallAsync<TService>(
+        RequestMessage request,
+        TService? service,
+        string missing,
+        Func<TService, Task> body,
+        Func<RequestMessage, Exception, ResponseMessage>? map = null
+    )
+        where TService : class =>
+        CallAsync(
+            request,
+            service,
+            missing,
+            async svc =>
+            {
+                await body(svc).ConfigureAwait(false);
+                return Ok(request.Id);
+            },
+            map
+        );
+
+    private static async Task<DispatchResult> CallAsync<TService>(
+        RequestMessage request,
+        TService? service,
+        string missing,
+        Func<TService, Task<ResponseMessage>> body,
+        Func<RequestMessage, Exception, ResponseMessage>? map = null
+    )
+        where TService : class
+    {
+        if (service is null)
+        {
+            return (Error(request.Id, GraftErrorCodes.ActionFailed, missing), false, null);
+        }
+
+        try
+        {
+            return (await body(service).ConfigureAwait(false), false, null);
+        }
+        catch (Exception ex)
+        {
+            return ((map ?? MapStandard)(request, ex), false, null);
+        }
     }
 
     private static GraftClock RequireRegisteredClock() =>

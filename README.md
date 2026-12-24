@@ -289,7 +289,7 @@ Three gates keep the agent out of production:
 
 ### Known limits
 
-- **Under WebView2 / `HwndHost`:** the walker follows the WPF visual tree, so an `HwndHost` such as `WebView2` is visible only as the host element. DOM and native child windows do not appear in `getTree` and cannot be driven with `GetByAutomationId`.
+- **Under general `HwndHost` (non-WebView2):** the walker follows the WPF visual tree, so WinForms and native Win32 child windows hosted in an `HwndHost` remain visible only as the host element. `WebView2` (`Microsoft.Web.WebView2.Wpf.WebView2`) is supported via reflection-based in-process CDP for DOM subtree merging in `getTree` and basic `invoke` / `setValue` actions when `CoreWebView2` is initialized.
 - **SendInput actions:** they inject input into a real desktop, so they need an interactive session and flake when several apps launch in parallel. A run that crosses test projects needs `-m:1`. Inside one test project, a `Graft.TestUtilities` collection can serialize the tests (below).
 
 Shape for a test project that references `Graft.Core` and `Graft.TestUtilities`. Put the `CollectionDefinition` in the test assembly.
