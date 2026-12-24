@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Graft.Core.Tests" />
+    <InternalsVisibleTo Include="Graft.Docs" />
+    <InternalsVisibleTo Include="Graft.Docs.Tests" />
     <InternalsVisibleTo Include="Graft.McpServer" />
   </ItemGroup>
 </Project>

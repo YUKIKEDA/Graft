@@ -285,6 +285,50 @@ public sealed class ScenarioScreenshotAnnotationsTests
     }
 
     /// <summary>
+    /// BuildScreenshotCaptureOptions rejects filtered or empty selectors and skips null annotation entries cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ScreenshotOperation entries containing a Has/HasText filtered selector, an empty selector, and a null annotation entry
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.BuildScreenshotCaptureOptions for each case
+    ///
+    /// Expected:
+    /// - Filtered and empty selectors throw ArgumentException
+    /// - Null entry yields (null, null, null) in targetIds without throwing NullReferenceException
+    /// </remarks>
+    [Fact]
+    public void BuildScreenshotCaptureOptions_FilteredEmptyOrNullEntries_EnforcesContract()
+    {
+        var hasTextOp = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByAutomationId("Item").Filter(hasText: "Save"))]
+        );
+        Assert.Throws<ArgumentException>(() => ScenarioRunner.BuildScreenshotCaptureOptions(hasTextOp));
+
+        var hasOp = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByControlType("Row").Filter(has: Selector.ByName("Edit")))]
+        );
+        Assert.Throws<ArgumentException>(() => ScenarioRunner.BuildScreenshotCaptureOptions(hasOp));
+
+        var emptyOp = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("highlight", Target: new Selector())]
+        );
+        Assert.Throws<ArgumentException>(() => ScenarioRunner.BuildScreenshotCaptureOptions(emptyOp));
+
+        var nullEntryOp = new ScreenshotOperation("out.svg", Format: ScreenshotOutputFormat.Svg, Annotations: [null!]);
+        var (options, targetIds) = ScenarioRunner.BuildScreenshotCaptureOptions(nullEntryOp);
+        Assert.Null(options.Targets);
+        Assert.Equal((null, null, null), targetIds[0]);
+    }
+
+    /// <summary>
     /// ScenarioRunner.RunAsync executes an annotated SVG screenshot step and passes distinct target ids and resolved paths to IScenarioAnnotationWriter.
     /// </summary>
     /// <remarks>

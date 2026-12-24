@@ -45,6 +45,7 @@ public static class ScreenshotAnnotationExtensions
 
         var options = new ScreenshotCaptureOptions
         {
+            PaddingPx = annotator.PaddingPx,
             Background = annotator.Background,
             Dpi = annotator.Dpi,
             Targets = annotator.Targets,

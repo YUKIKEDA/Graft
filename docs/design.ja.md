@@ -590,6 +590,11 @@ GitHub Actions:
 | Q162 | 任意の固定キャプチャ `dpi`（`double?`、有限値、`[24.0, 960.0]`）を `ScreenshotParams`（`ProtocolVersion.Current` は `1` のまま）、`ScreenshotOptions`（`#if GRAFT_TEST`）、`ScreenshotCaptureOptions`、`ScreenshotExpectOptions`（`CaptureOptions` 経由）、`SessionScreenshotAnnotator.WithDpi`、`ScreenshotOperation`、`ExpectScreenshotOperation`、`docs/scenario.schema.json`、MCP の `graft_screenshot` / `graft_expect_screenshot` に追加する。非有限値または範囲外の不正な値は層ごとに拒否する（ワイヤは `GraftErrorCodes.SelectorInvalid` / `"selector.invalid"`、`WpfScreenshotProvider` への直接呼び出しは `GraftErrorCodes.ActionFailed` / `"action.failed"`、Core / Docs は `ArgumentOutOfRangeException`、シナリオ / MCP は `action.failed`）。`WpfScreenshotProvider` は 1 回の UI ディスパッチャフレーム内で `RenderVisual`、要素クリップと `paddingPx`、`Composite`、`ApplyBackground`、原子的 `targets`→`bounds` 対応、`ScreenshotResult.DpiX`/`DpiY` のすべてに同じ実効 DPI を適用し、`MaxBitmapDimensionPx = 16_384` と `MaxBitmapBufferBytes = 256 MiB` を守る。`dpi` 省略時は `VisualTreeHelper.GetDpi` を維持する。Issue #381。13節を参照。 |
 | Q163 | `Graft.Instrumentation.Wpf` に依存追加なしのリフレクションベース Harmony パッチ（新規 NuGet 依存なし、`WpfGraft` の `Gate` ロック外での `AppDomain.CurrentDomain.AssemblyLoad` 遅延購読、メソッド単位のべき等パッチ、オーバーロード間の二重消費防止）を追加し、`Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialog`（`IsFolderPicker`/`Multiselect` を含む `CommonOpenFileDialog` と `CommonSaveFileDialog`）および `System.Windows.Forms.FolderBrowserDialog` / `OpenFileDialog` / `SaveFileDialog`（`CommonDialog.RunDialog` 経由）を既存 `DialogArm` へ接続する。カスタムピッカー向けに公開の `DialogHookResult` と `WpfDialogHooks`（`GRAFT_TEST` ビルド限定、`WpfControlActions` と同様に全 7 公開メソッドを `GRAFT001` で保護、`Clear()` は `Register*` で登録したパッチを外してハンドラ表を消去、`WpfGraft.ResetForTests()` から自動呼び出し）を追加する。`ProtocolVersion.Current` は `1` のまま。Issue #382。13節を参照。 |
 | Q164 | 任意の `environment`（`IReadOnlyDictionary<string, string>?`）を `LaunchOperation`、`ScenarioRunOptions`、`docs/scenario.schema.json`（`launch.environment`、`v` は `1` のまま）、`ScenarioJson`、`ScenarioRunner`（`LaunchOperation.Environment` を基準に、Windows 慣行の大文字小文字非区別で `ScenarioRunOptions.Environment` を上書きマージ）、MCP の `graft_launch` / `graft_run_scenario` に追加する。空または空白のみのキー、非文字列値、単一マップ内の大文字小文字非区別な重複キー、予約キー `GRAFT_ENABLE` / `GRAFT_PIPE_NAME` / `GRAFT_CONNECT_TOKEN` は拒否する。環境変数の値は `OperationLog`、`FailureReport`、`ScenarioRunResult`、MCP 応答へ一切出力しない。Issue #383。13節を参照。 |
+| Q165 | `getTree` の既定上限を `25` / `2000` から `50` / `4000` へ引き上げる（`GetTreeOptions.DefaultMaxDepth`、`GetTreeOptions.DefaultMaxNodes`、`AgentConnection.DefaultTreeDepth`、`AgentConnection.DefaultTreeMaxNodes`。`GraftAtomicTools.MaxGetTreeDepth` と `GraftAtomicTools.MaxGetTreeMaxNodes` はこれらを参照）。加えて `JsonMessageCodec.Options`、`FailureReportJson.Options`、`ToolResults.JsonOptions` に `MaxDepth = 256` を設定し、`ToolResults.Error` の `JsonNode.Parse` にも `new JsonDocumentOptions { MaxDepth = 256 }` を渡す（または `JsonSerializer.SerializeToNode(report, FailureReportJson.Options)` を使う）ことで、`GetTreeOptions.MaxAllowedDepth = 100` のツリーを `JsonException` なしで往復できるようにする。`ProtocolVersion.Current` は `1` のまま。Issue #386。14節を参照。 |
+| Q166 | ベストエフォートな `TryActivateWindow`（`window.Activate()`、ベストエフォートな `InputInjector.SetForegroundWindow`、`WpfDispatch.Idle`。OS のフォアグラウンドロック拒否時は投げない）を `WpfWindowHost.SwitchWindow`、`WpfElementInvoker.InvokeOnUiThread`、`WpfElementInvoker.BeginInvoke` に組み込む。`SendInput` 経路の `WpfInputInjection.ActivateWindow` は厳格なまま残す。`ProtocolVersion.Current == 1` のまま追加ワイヤメソッド `activateWindow`（`WindowIdParams`）と `getDialogArms`（`EmptyParams`、`PendingDialogArmsResult` を返却）、`IWindowCatalog` の既定実装付き `ActivateWindow`、Core の `ActivateWindowAsync` / `GetPendingDialogArmsAsync` / `ExpectDialogConsumedAsync`、Scenario の `activateWindow`、MCP の `graft_activate_window` / `graft_get_dialog_arms` を追加する。`getDialogArms` は `AgentPipeDispatch.cs` で静的な `DialogArm.*.HasPendingArm` と `MessageBoxArm.HasPendingArm` を直接読む（`AgentBackend` はインタフェースではなく `sealed class`）。Issue #387。14節を参照。 |
+| Q167 | `GraftSession.DisposeAsync()` で正常終了を試みるため、追加ワイヤメソッド `shutdown`（`EmptyParams`、`ProtocolVersion.Current == 1`、`IWindowCatalog` の既定実装付き `RequestShutdown`）を追加し、非ブロッキングな `BeginInvoke` で開いている全 WPF `Window` の `Close()` を予約する。これにより `.exe` 起動と `dotnet run` `.csproj` 起動の双方で終了ハンドラが走る。`LaunchOptions.GracefulShutdown`（既定 `true`）と `LaunchOptions.ShutdownTimeout`（既定 `5s`、`TimeSpan.Zero` で即座に強制終了）を追加し、Scenario の `launch`（`gracefulShutdown`、`shutdownTimeoutSeconds`）と MCP の `graft_launch` に公開する。`shutdown` RPC が失敗または利用不可なら `_process.CloseMainWindow()` へフォールバックし、残りの `ShutdownTimeout` だけ終了を待ってから `TryKill(_process)` へフォールバックする。Issue #388。14節を参照。 |
+| Q168 | `WpfVisualTreeWalker.ResolveName` を `ButtonBase`（および Q169 のヘッダー付きコントロール・項目コンテナ）向けに拡張する。優先順は `AutomationProperties.Name`、直接の文字列または `AccessText` の内容・ヘッダー、可視な子 `TextBlock`/`AccessText` テキスト（非表示ビジュアルと `PasswordBox` を除外）、アイコンのみの `ButtonBase` 限定の静的 `element.ToolTip` テキスト（文字列または `ToolTip.Content`。生の CLR 型名と `PasswordBox` は除外）、`element.Name` の順とする。`ProtocolVersion.Current` は `1` のまま。Issue #389。14節を参照。 |
+| Q169 | 共通の可視テキスト抽出ヘルパーを `WpfElementChooser.ResolveItemDisplayName`、`WpfElementChooser.ResolveTabItemKey`、`WpfTreeSelector.FindTreeItem`、`WpfVisualTreeWalker.ResolveName`（項目コンテナのみ）で共有する。優先順は `AutomationProperties.Name`、直接の文字列または `AccessText` の内容・ヘッダー、`ItemsControl.DisplayMemberPath`、実現済みコンテナのビジュアルツリー内の可視 `TextBlock`/`AccessText`（循環防止、深さ・ノード上限、非表示除外、`PasswordBox` 除外付き）、`item as string` またはオーバーライド済みのみの `ToString()` とする。`WpfTreeSelector` は `AutomationId` 優先の一致を維持し、未一致時のみ表示テキストへフォールバックする（同点は `GraftErrorCodes.ElementAmbiguous`）。`ProtocolVersion.Current` は `1` のまま。Issue #390。14節を参照。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 
@@ -1094,3 +1099,187 @@ public static class WpfDialogHooks
 4. [#381](https://github.com/YUKIKEDA/Graft/issues/381): プロトコル・エージェント・Core・Docs・シナリオ・MCP 横断での範囲付き固定キャプチャ `dpi`（`[24.0, 960.0]`）の追加。
 5. [#382](https://github.com/YUKIKEDA/Graft/issues/382): リフレクションベースの WindowsAPICodePack / WinForms ダイアログパッチと `WpfDialogHooks`（`GRAFT_TEST`・`GRAFT001`）の追加。
 6. [#383](https://github.com/YUKIKEDA/Graft/issues/383): `LaunchOperation`・`ScenarioRunOptions`・`ScenarioJson`・`ScenarioRunner`・MCP `graft_launch` / `graft_run_scenario` への検証・マスク済み `environment` 対応の追加。
+
+## 14. ツリー深さ、ウィンドウ有効化、正常終了、WPF 表示テキストの契約
+
+本節では、5 件の使い勝手改善に関する既定値、ワイヤ契約、ライフサイクル、エラー処理、WPF テキスト抽出規則を定める。対象は既定ツリー深さと JSON `MaxDepth` の引き上げ（#386）、ベストエフォートなウィンドウ有効化と未消費ダイアログアームの確認（#387）、タイムアウト付き強制終了フォールバックを備える正常終了（#388）、アイコンボタンの `Name` 解決（#389）、リスト・タブ・ツリー項目の表示テキスト解決（#390）である。いずれの追加でも `ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` は `1` のままとする。
+
+### ツリー深さ上限と JSON シリアライザの MaxDepth（#386）
+
+**既定上限**
+
+- `GetTreeOptions.DefaultMaxDepth`（`src/Graft.Instrumentation/Tree/GetTreeOptions.cs`）と `AgentConnection.DefaultTreeDepth`（`src/Graft.Core/AgentConnection.cs`）を `25` から `50` へ引き上げる。
+- `GetTreeOptions.DefaultMaxNodes` と `AgentConnection.DefaultTreeMaxNodes` を `2000` から `4000` へ引き上げる。
+- `GetTreeOptions.MaxAllowedDepth` は `100`、`GetTreeOptions.MaxAllowedNodes` は `50_000` のまま維持する。
+- `GraftAtomicTools.MaxGetTreeDepth` と `GraftAtomicTools.MaxGetTreeMaxNodes`（`src/Graft.McpServer/Tools/GraftAtomicTools.cs`）はすでに `AgentConnection.DefaultTreeDepth` / `AgentConnection.DefaultTreeMaxNodes` を参照しているため、MCP 側の上限も自動で `50` / `4000` へ上がる。旧既定値 `25` / `2000` を前提としたテスト（`McpAtomicToolsErrorTests.cs` など）を更新する。
+
+**JSON シリアライザの MaxDepth**
+
+- 次の 3 箇所に `MaxDepth = 256` を設定する。
+  - `JsonMessageCodec.Options`（`src/Graft.Protocol/Framing/JsonMessageCodec.cs`）
+  - `FailureReportJson.Options`（`src/Graft.Core/Diagnostics/FailureReportJson.cs`）
+  - `ToolResults.JsonOptions`（`src/Graft.McpServer/Tools/ToolResults.cs`）
+- `ToolResults.Error`（`src/Graft.McpServer/Tools/ToolResults.cs:33`）では、`JsonNode.Parse(FailureReportJson.Serialize(report), documentOptions: new JsonDocumentOptions { MaxDepth = 256 })` のように `new JsonDocumentOptions { MaxDepth = 256 }` を明示する（または `JsonSerializer.SerializeToNode(report, FailureReportJson.Options)` へ切り替える）。既定の `JsonDocumentOptions` は `MaxDepth = 64` であるため、この指定を欠くと `FailureReportJson.Serialize` が成功しても深さ 50 のツリーで `ToolResults.Error` が `JsonException` を投げてしまう。
+- `src/` 配下の他の `SerializeToNode` / `JsonDocument.Parse` 呼び出しは、`FailureReport` や `TreeNode` の解析対象外であるか、`JsonMessageCodec.Options` を渡している。`GraftAtomicTools.Windows.cs:35` と `GraftAtomicTools.Actions.cs:426` は `JsonMessageCodec.Options` を使用し、`ScenarioJson.cs:216`・`WebView2CdpActions.cs:393,461`・`WebView2DomMapper.cs:80` はシナリオまたは CDP 応答の JSON を読む。
+- `TreeNode` 1 階層ごとに JSON の入れ子深さを 2 段（ノードオブジェクトと `children` 配列）消費する。.NET 既定の `MaxDepth = 64` では `GetTreeOptions.MaxAllowedDepth` が `100` であるにもかかわらず、おおよそ深さ 30 超でシリアライズに失敗する。`MaxDepth = 256` にすることで、異常な再帰を抑止しつつ、深さ 100 のツリーとエンベロープ・失敗レポートの外殻を安全に往復できる。
+
+### ウィンドウ有効化と未消費ダイアログアームの確認（#387）
+
+**ベストエフォートな有効化ヘルパー**
+
+- 非送出ヘルパー `TryActivateWindow(Window window)` を追加する。`SendInput` 経路の `WpfInputInjection.ActivateWindow` は、未フォーカスの別ウィンドウへの誤入力を防ぐため、`ElementActionException(GraftErrorCodes.ActionFailed, ...)` を投げる厳格な挙動のまま維持する。
+  1. `window` が null、またはディスパッチャが終了処理中・終了済みの場合は何もしない。
+  2. `window.WindowState == WindowState.Minimized` の場合は `WindowState.Normal` に戻す。
+  3. `window.Activate()`、`new WindowInteropHelper(window).EnsureHandle()`、`InputInjector.SetForegroundWindow(...)` を防御的な `try/catch` で包み、閉じかけまたは未表示のウィンドウで発生する `InvalidOperationException` を捕捉し、`SetForegroundWindow` が `false` を返しても無視する（非対話 CI の OS フォアグラウンドロック拒否を許容する）。これにより `TryActivateWindow` を常に非送出に保つ。
+  4. `WpfDispatch.Idle(window)` を呼ぶ。
+- `TryActivateWindow` は次の 3 箇所から呼ぶ。
+  - `WpfWindowHost.SwitchWindow(int windowId)`: `_gate` 内で `_target` と `_targetWindowId` を更新した後、`InvokeGeometryOnUi` と同じく `_gate` の外で `TryActivateWindow(window)` を実行し、`WpfDispatch.Idle` による再入ロック結合を避ける。
+  - `WpfElementInvoker.InvokeOnUiThread(ElementSelector)`: `InvokeValidatedTarget(target)` の直前に、対象要素の所属ウィンドウ（`Window.GetWindow(element) ?? Application.Current?.MainWindow`、`Hyperlink` の場合は `WpfElementResolve.FindEnclosingFrameworkElement(hyperlink)` の所属ウィンドウ）で `TryActivateWindow` を呼ぶ。
+  - `WpfElementInvoker.BeginInvoke(ElementSelector)`: `dispatcher.BeginInvoke` のキュー済みコールバック内で `ValidateInvokeTarget(target)` の後、`InvokeValidatedTarget(target)` の前に `TryActivateWindow` を呼ぶ。これにより Livet の `InvokeActionOnlyWhenWindowIsActive` のようなアクティブウィンドウ必須コマンドが実行される直前に有効化が走る。
+
+**ワイヤメソッドとバックエンドの接続口**
+
+- `ProtocolVersion.Current` は `1` のままとする。
+- `ProtocolMethods` に定数を、`ProtocolMethodCatalog.ParamTypes` に対応する型を追加する。
+  - `ProtocolMethods.ActivateWindow = "activateWindow"`: パラメータ型は `WindowIdParams`（`{ "windowId"?: int }`）。`windowId` 省略時は現在の対象ウィンドウを対象とする。応答は空の `ok: true`（`result` 省略）である。`RequestParamsReader` に任意の `windowId` 読み取りメソッドを追加し（`switchWindow` 用の `ReadWindowId` は `RequireInt` による厳格なチェックを維持）、`WindowIdParams`（`src/Graft.Protocol/Messages/WindowIdParams.cs`）の XML ドキュメントを `switchWindow` と `activateWindow` の双方を説明する内容へ更新する。
+  - `ProtocolMethods.GetDialogArms = "getDialogArms"`: パラメータ型は `EmptyParams`（`{}`）。`Graft.Protocol.Messages` に新設する `PendingDialogArmsResult` を返す。
+
+```json
+{
+  "openFile": false,
+  "saveFile": false,
+  "openFolder": false,
+  "messageBox": false,
+  "pendingCount": 0
+}
+```
+
+- `openFile`、`saveFile`、`openFolder` は `DialogArm.OpenFile.HasPendingArm`、`DialogArm.SaveFile.HasPendingArm`、`DialogArm.OpenFolder.HasPendingArm`（`src/Graft.Instrumentation/Dialogs/DialogArm.cs`）の値を返す。`messageBox` は `MessageBoxArm.HasPendingArm`（`src/Graft.Instrumentation/Dialogs/MessageBoxArm.cs`）を返す。`pendingCount` はこれら 4 つの真偽値の合計（`0`〜`4`）である。
+- `AgentPipeServer`（`src/Graft.Instrumentation/Pipe/AgentPipeDispatch.cs`）は `armOpenFile`、`armSaveFile`、`armOpenFolder`、`armMessageBox`、`getLastMessageBox` と同様に、これらの静的プロパティを直接読む。`AgentBackend` はインタフェースではなく `sealed class` であるため、新規スロットは増やさない。
+- `IWindowCatalog`（`src/Graft.Instrumentation/Windows/IWindowCatalog.cs`）に既定実装付きメソッド `void ActivateWindow(int? windowId = null)` を追加し、既定では `ElementActionException(GraftErrorCodes.ActionFailed, ...)` を投げる。これにより `ShutdownAwareWindowCatalog` や `WindowFake` のような既存テストダブルを無修正でコンパイルできる。`WpfWindowHost` は `_gate` 内でウィンドウを解決し（未登録・終了済みなら `ElementResolveException(GraftErrorCodes.WindowNotFound, ...)`）、`_gate` の外で `TryActivateWindow` を呼ぶ。
+
+**層ごとのエラー処理**
+
+- `activateWindow`:
+  - 未知または終了済みの `windowId`: `GraftErrorCodes.WindowNotFound`（`"window.notFound"`）。
+  - 非整数の `windowId` や非オブジェクトの `params`: `InvalidParamsException` を `GraftErrorCodes.SelectorInvalid`（`"selector.invalid"`）へ写像する。
+  - `WindowCatalog` 未登録: `GraftErrorCodes.ActionFailed`（`"action.failed"`）。
+  - OS のフォアグラウンドロック拒否（`SetForegroundWindow` が `false`）: エラーにせず成功扱いとする。
+- `getDialogArms`: `MapAllFailed` を使い、想定外の例外を `GraftErrorCodes.ActionFailed` として返す。
+- `GraftSession.ExpectDialogConsumedAsync`: `GetPendingDialogArmsAsync` を呼び、`pendingCount > 0` なら未消費の種別（`openFile`、`saveFile`、`openFolder`、`messageBox`）をすべて列挙した `GraftException`（`GraftErrorCodes.ExpectFailed`、`"expect.failed"`）を投げ、`FailureSteps.ExpectDialogConsumed`（`"expectDialogConsumed"`）付きの失敗レポートを添付する。
+
+**Core・シナリオ・MCP の公開面**
+
+- `AgentConnection`: `ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)` と `GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)` を追加する。
+- `GraftSession`: `ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)`、`GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)`、`ExpectDialogConsumedAsync(CancellationToken cancellationToken = default)` を追加する。
+- `FailureSteps`: `ActivateWindow = ProtocolMethods.ActivateWindow`、`GetDialogArms = ProtocolMethods.GetDialogArms`、`ExpectDialogConsumed = "expectDialogConsumed"` を追加する。
+- Scenario JSON（`ScenarioDocument.CurrentVersion == 1`）: `ScenarioActions.ActivateWindow = FailureSteps.ActivateWindow` と、任意の整数 `windowId` を受け取る `ActivateWindowOperation(int? WindowId = null)` を追加する。
+- MCP: `graft_activate_window`（任意の `windowId`）と `graft_get_dialog_arms`（引数なし。`openFile`、`saveFile`、`openFolder`、`messageBox`、`pendingCount` を返却）を追加する。
+
+### タイムアウト付き強制終了フォールバックを備える正常終了（#388）
+
+**ワイヤメソッドとバックエンドの接続口**
+
+- `ProtocolVersion.Current` は `1` のままとする。
+- `ProtocolMethods.Shutdown = "shutdown"` を追加し、`ProtocolMethodCatalog.ParamTypes` に `EmptyParams`（`{}`）を登録する。`AgentPipeDispatch` のエラー写像には `MapAllFailed` を使い、想定外の例外を `GraftErrorCodes.ActionFailed` として返す。UI ディスパッチャへの終了予約が済んだ時点で即座に空の `ok: true` 応答を返し、`Window.Closing` ハンドラや確認ダイアログ、`Application.Exit` による RPC 停止を防ぐ。
+- `IWindowCatalog` に既定実装付きメソッド `void RequestShutdown()` を追加し、既定では `ElementActionException(GraftErrorCodes.ActionFailed, ...)` を投げる。これにより既存テストダブルの互換を保つ。
+- `WpfWindowHost.RequestShutdown()` は `Application.Current?.Dispatcher` を取得し、終了処理中・終了済みなら即座に戻る。そうでなければ `dispatcher.BeginInvoke(..., DispatcherPriority.Normal)` で `Application.Current.Windows.OfType<Window>().ToList()` のスナップショットを作り、各ウィンドウの `Close()` を呼ぶ（反復中に閉じたウィンドウで発生する `InvalidOperationException` は無視する）。この方式なら Win32 のメインウィンドウハンドルに依存せず、`.exe` 起動と `dotnet run` `.csproj` 起動の双方を正常終了できる。
+
+**オプションと検証**
+
+- `LaunchOptions`（`src/Graft.Core/LaunchOptions.cs`）:
+  - `public static TimeSpan DefaultShutdownTimeout { get; } = TimeSpan.FromSeconds(5);` を追加する。
+  - `public bool GracefulShutdown { get; init; } = true;` を追加する。
+  - `public TimeSpan ShutdownTimeout { get; init; } = DefaultShutdownTimeout;` を追加する。
+  - `TimeSpan.Zero` または `GracefulShutdown = false` の場合は `shutdown` と `CloseMainWindow` を飛ばし、即座に `TryKill(_process)` を呼ぶ。
+- `LaunchOperation`（`src/Graft.Core/Scenario/Operations/Session/LaunchOperation.cs`）に任意の `bool GracefulShutdown = true` と `TimeSpan? ShutdownTimeout = null` を追加する。Scenario JSON の `launch` では `gracefulShutdown`（真偽値）と `shutdownTimeoutSeconds`（`0` 以上かつ `AgentConnection.MaxTimeout.TotalSeconds` 以下の有限数値）に対応し、`ScenarioRunner.ToLaunchOptions` は `launch.ShutdownTimeout ?? LaunchOptions.DefaultShutdownTimeout` を使う。
+- MCP `graft_launch`（`GraftAtomicTools.Launch`）に任意の `bool gracefulShutdown = true` と `double? shutdownTimeoutSeconds = null`（省略時は `LaunchOptions.DefaultShutdownTimeout`）を追加する。
+- 負値または `AgentConnection.MaxTimeout` 超の終了タイムアウトに対する検証:
+  - Core（`Application.LaunchAsync`）: `ArgumentOutOfRangeException` を投げる。
+  - Scenario（`ScenarioJson`）: `GraftException(GraftErrorCodes.ActionFailed, ...)` を投げる。
+  - MCP（`graft_launch`）: `ToolResults.Error(GraftErrorCodes.ActionFailed, ...)` を返す。
+- 既存の内部コンストラクタ `GraftSession(Process, AgentConnection, TimelineOptions)` はシグネチャを変更せず、終了オプション用に新しいオーバーロードを追加する。`tests/Graft.McpServer.Tests/McpExpectScreenshotTests.cs` が `[typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)]` の正確な引数型でリフレクション取得しているためである。
+
+**`GraftSession.DisposeAsync()` の手順**
+
+手順 3 と手順 5 では、`GraftSession.TryKill` と同じように `InvalidOperationException` を捕捉して未起動・未関連付けの `Process` を `true` 扱いにするガード付きヘルパー `TryHasExited(Process process)` を使う。これにより `_connection` 破棄前に `DisposeAsync` が例外を投げる事故を防ぎ、既存テストダブル（`new GraftSession(new Process(), connection)`）をそのまま動かせる。
+
+1. `Interlocked.Exchange(ref _disposed, 1)` でべき等性を確保する。
+2. `_timeline` があれば確定処理を実行し、例外は `primary` に記録する。
+3. `GracefulShutdown` が `true`、`ShutdownTimeout > TimeSpan.Zero`、かつ `!TryHasExited(_process)` の場合:
+   - `ShutdownTimeout` の計測を開始する。
+   - 残り時間の範囲で `AgentConnection.ShutdownAsync(...)` を呼び出す。成功したら `shutdownSent = true` とし、失敗やタイムアウトは捕捉して `shutdownSent = false` のままとする。
+4. `_connection` を破棄して名前付きパイプを閉じ、`primary` が未設定なら最初の例外を記録する。
+5. `GracefulShutdown` が `true`、`ShutdownTimeout > TimeSpan.Zero`、かつ `!TryHasExited(_process)` の場合:
+   - `remaining = ShutdownTimeout - stopwatch.Elapsed` を求める。
+   - `remaining > TimeSpan.Zero` の場合:
+     - `shutdownSent` が `false` なら、ベストエフォートで `_process.CloseMainWindow()` を呼ぶ（ハンドルなしや同時終了の例外は捕捉する）。
+     - `remaining` の範囲だけ `WaitForExitAsync` でプロセス終了を非同期待機する（タイムアウト時の `OperationCanceledException` は捕捉し、必ず `finally` へ進める）。
+   - `remaining <= TimeSpan.Zero` なら `_process.CloseMainWindow()` を呼ばず、そのまま `finally` へ進む。
+6. `finally` で `TryKill(_process)`（終了済みまたは未起動なら何もしない）と `_process.Dispose()` を実行する。
+7. `primary` が非 null なら `ExceptionDispatchInfo.Capture(primary).Throw()` で再送出する。
+
+### アイコンボタンの Name 解決（#389）
+
+**`WpfVisualTreeWalker.ResolveName` のフォールバック順**
+
+- `ProtocolVersion.Current` は `1` のままとする。
+- `AutomationProperties.GetName(element)`、`Window.Title`、`AccessText`、`TextBlock`、`TextBox`、直接の文字列または `AccessText` の `Header` / `Content`（既定テンプレートで `RecognizesAccessKey=True` のコントロールでの `StripAccessKey` を含む）の既存優先順は変えない。
+- 子要素テキストの抽出は `ButtonBase`、`HeaderedContentControl` / `HeaderedItemsControl` のヘッダー、#390 で定める項目コンテナだけに限定する。`Grid`、`StackPanel`、`Window` のようなレイアウトコンテナが配下の無関係なラベルを連結してしまわないようにするためである。`HeaderedContentControl` と `HeaderedItemsControl`（`GroupBox`、`Expander`、`MenuItem`、`TabItem`、`TreeViewItem` など）では `Header` 値またはヘッダープレゼンタ配下だけを読み、本体の `Content` や子 `Items` には降りない。
+- `ButtonBase` のフォールバック順:
+  1. 空でない `AutomationProperties.GetName(element)`。
+  2. 直接の `string` または `AccessText` の `Content`（`StripAccessKey` 適用）。
+  3. #390 で定める共通の可視テキスト抽出ヘルパーから得た、ボタン配下の可視 `TextBlock` / `AccessText` テキスト。
+  4. 手順 1〜3 が空または空白のみの場合に限り（アイコンのみの `ButtonBase` 限定）、静的な `element.ToolTip` テキスト。対象は `string`、`AccessText`、`TextBlock`、これらを包む `ToolTip`、またはこれらへ展開できる `ContentControl` のみとする。`WpfVisualTreeWalker.ReadToolTipContent` が任意オブジェクトへ `Convert.ToString` を掛けるフォールバックは再利用せず、`PasswordBox`、非表示ビジュアル、オーバーライドされていない `object.ToString()` の CLR 型名（構造体の `ValueType.ToString()` を含む）は除外する。
+  5. 空でない `element.Name`。それもなければ `string.Empty`。
+
+**共通の可視テキスト抽出ガード**
+
+#389 と #390 が共有するヘルパーは、次のガードをすべて適用する。
+
+- `Visibility != Visibility.Visible` のビジュアルをスキップし、`Hidden` / `Collapsed` 配下へ降りない。
+- `PasswordBox` とその配下すべてをスキップし、`PasswordBox.Password` や内部テンプレート要素を表に出さない。
+- `HashSet<DependencyObject>(ReferenceEqualityComparer.Instance)` で訪問済みオブジェクトを記録し、循環を防ぐ。
+- 1 要素あたりの走査を深さ上限 `16`、訪問ノード上限 `128` に制限する。
+- `AccessText` を読むときは `StripAccessKey` を適用する。
+- 空でない各テキスト断片をトリムし、複数ある場合は半角スペース 1 文字（`" "`）で連結する。
+- オーバーライドされていない CLR 型名（`System.ValueType.ToString()` を継承する独自 `struct` を含む）は返さない。`ToString()` を呼ぶ前に `type.GetMethod(nameof(object.ToString), Type.EmptyTypes)?.DeclaringType` で得た `declaringType` が `declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)` を満たすか確認する。
+
+### リスト・タブ・ツリー項目の表示テキスト解決（#390）
+
+**共通ヘルパーと呼び出し箇所**
+
+- `ProtocolVersion.Current` と `ScenarioDocument.CurrentVersion` は `1` のままとする。
+- `Graft.Instrumentation.Wpf` に、#389 のガードを備えた内部の共通可視テキストヘルパーを 1 つ設ける。ドット区切り `DisplayMemberPath` のセグメント走査ロジックは `WpfDataGridCells.FormatComboItem` と共有してよいが、呼び出し側を意図的に更新しない限り、`WpfDataGridCells.FormatComboItem` 既存の DataGrid 挙動（`Convert.ToString` フォールバックを含む）は変えない。
+- このヘルパーを次の 4 箇所から呼ぶ。
+  - `WpfElementChooser.ResolveItemDisplayName(FrameworkElement? container, object? item)`（`ComboBox`、`ListBox`、`ListView`、その他の `Selector`）
+  - `WpfElementChooser.ResolveTabItemKey(TabItem? tabItem, object? item)`（`TabControl`、`TabItem`）
+  - `WpfTreeSelector.FindTreeItem(ItemsControl parent, string segment, string path)`（`TreeView`、`TreeViewItem`）
+  - `WpfVisualTreeWalker.ResolveName(FrameworkElement element)`（`ListBoxItem`、`ListViewItem`、`ComboBoxItem`、`TabItem`、`TreeViewItem` の各項目コンテナ、および `HeaderedContentControl` / `HeaderedItemsControl` のヘッダー。任意のレイアウトパネルは対象外）。項目コンテナでは `owner` を `ItemsControl.ItemsControlFromItemContainer(element)` で取得し、`owner is not null` の場合に `item` を `owner.ItemContainerGenerator.ItemFromContainer(element)` で取得する。`owner` が null または `item == DependencyProperty.UnsetValue` のときのみ `element.DataContext` へフォールバックする。
+
+**解決の優先順**
+
+項目 `(ItemsControl? owner, FrameworkElement? container, object? item)` に対する解決順は次のとおり。
+
+1. `container` が非 null の場合は空でない `AutomationProperties.GetName(container)`（`container` が null の場合は `AutomationProperties.GetName(item as DependencyObject)`）。
+2. `Header`（`TabItem`・`TreeViewItem` を含む `HeaderedContentControl` / `HeaderedItemsControl`）または `Content`（`ListBoxItem`・`ListViewItem`・`ComboBoxItem` を含む `ContentControl`）に直接入った `string` または `AccessText`。既存の `StripAccessKey` 規則を維持する。
+3. `owner?.DisplayMemberPath` が非空かつ `item` が非 null の場合。リフレクションでドット区切りプロパティを辿り、得られた非 null 値が `string` または #389 の `ToString()` オーバーライド判定（`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`。組み込みプリミティブや列挙型は通し、未オーバーライドの `class` / `struct` の CLR 型名は弾く）を満たすときのみ採用する。途中のプロパティが見つからない場合や値が null の場合は手順 4 へ進む。
+4. 実現済み `container` のビジュアルツリーから、#389 のガード（非表示除外、`PasswordBox` 除外、循環防止、深さ上限 `16`、ノード上限 `128`）付きで可視の `TextBlock` / `AccessText` テキストを抽出する。`HeaderedContentControl` と `HeaderedItemsControl` では `Header` / ヘッダープレゼンタ配下のみを走査し、本体の `Content` や子 `Items` を項目の表示名に連結しない。
+5. `item as string`、または実行時の型が #389 のオーバーライド判定（`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`）を満たす場合のみ `item.ToString()`。オーバーライドされていない CLR 型名は返さない。
+6. 上記いずれでも得られない場合は `string.Empty`。
+
+**ツリーとセレクタの一致仕様**
+
+- `WpfTreeSelector.FindTreeItem` は、`parent` 配下の兄弟 `TreeViewItem` コンテナに対して次の 2 パスの序数一致を行う。
+  1. `AutomationProperties.GetAutomationId(container)` で一致を調べる（`WpfItemContainers.FindUniqueContainer<TreeViewItem>` と同じ契約）。1 件ならそれを返し、2 件以上なら `ElementResolveException(GraftErrorCodes.ElementAmbiguous, ...)` を投げる。
+  2. 第 1 パスが 0 件だった場合のみ、共通ヘルパーで解決した表示テキスト（`owner` に `parent`、`item` に `parent.Items[i]` を渡す）で一致を調べる。1 件ならそれを返し、0 件なら `ElementResolveException(GraftErrorCodes.ElementNotFound, ...)`、2 件以上なら `ElementResolveException(GraftErrorCodes.ElementAmbiguous, ...)` を投げる。
+- 重複確認中に仮想化コンテナが再利用された場合は、`WpfItemContainers.FindUniqueContainer<TContainer>` と同様に再実現する。
+- `ComboBox`、`ListBox`、`ListView`、`TabControl` は引き続き解決済み表示テキストに対する完全一致（ordinal）を使い、0 件で `GraftErrorCodes.ElementNotFound`、同点複数件で `GraftErrorCodes.ElementAmbiguous` を投げる。
+
+### 後続の実装 Issue
+
+1. [#386](https://github.com/YUKIKEDA/Graft/issues/386): ツリー既定上限の `50` / `4000` への引き上げ、`JsonMessageCodec`・`FailureReportJson`・`ToolResults` での `JsonSerializerOptions.MaxDepth = 256` 設定、および `ToolResults.Error` での `new JsonDocumentOptions { MaxDepth = 256 }` 指定（または `SerializeToNode` 利用）。
+2. [#387](https://github.com/YUKIKEDA/Graft/issues/387): 切替・呼び出し時のベストエフォート `TryActivateWindow`、ワイヤメソッド `activateWindow` / `getDialogArms`、Core の `ActivateWindowAsync` / `GetPendingDialogArmsAsync` / `ExpectDialogConsumedAsync`、Scenario の `activateWindow`、MCP の `graft_activate_window` / `graft_get_dialog_arms` の追加。
+3. [#388](https://github.com/YUKIKEDA/Graft/issues/388): ワイヤメソッド `shutdown`、`LaunchOptions.GracefulShutdown` / `ShutdownTimeout`、Scenario の `launch` フィールド、MCP の `graft_launch` パラメータ、`CloseMainWindow` と `TryKill` フォールバック付き `GraftSession.DisposeAsync()` の追加。
+4. [#389](https://github.com/YUKIKEDA/Graft/issues/389): `WpfVisualTreeWalker.ResolveName` における `ButtonBase` の可視子 `TextBlock`/`AccessText` テキスト抽出と、アイコンのみボタン向けの静的 `ToolTip` フォールバックの追加。
+5. [#390](https://github.com/YUKIKEDA/Graft/issues/390): `ComboBox`、`ListBox`、`ListView`、`TabControl`、`TreeView`、`getTree` 項目コンテナ間での共通可視テキスト抽出（`DisplayMemberPath`、`DataTemplate` ビジュアル、オーバーライド済みのみの `ToString()`）の追加。
