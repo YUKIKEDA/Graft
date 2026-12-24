@@ -578,6 +578,11 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q162 | Add optional fixed capture `dpi` (`double?`, finite, bounded to `[24.0, 960.0]`) on `ScreenshotParams` (`ProtocolVersion.Current` stays `1`), `ScreenshotOptions` (`#if GRAFT_TEST`), `ScreenshotCaptureOptions`, `ScreenshotExpectOptions` (via `CaptureOptions`), `SessionScreenshotAnnotator.WithDpi`, `ScreenshotOperation`, `ExpectScreenshotOperation`, `docs/scenario.schema.json`, and MCP `graft_screenshot` / `graft_expect_screenshot`. Invalid `dpi` maps by layer: wire `GraftErrorCodes.SelectorInvalid` (`"selector.invalid"`), direct `WpfScreenshotProvider` `GraftErrorCodes.ActionFailed` (`"action.failed"`), Core/Docs `ArgumentOutOfRangeException`, and Scenario/MCP `action.failed`. `WpfScreenshotProvider` applies the effective DPI consistently across `RenderVisual`, element clip plus `paddingPx`, `Composite`, `ApplyBackground`, atomic `targets` to `bounds` mapping, and `ScreenshotResult.DpiX`/`DpiY` in one UI dispatcher frame, keeping `MaxBitmapDimensionPx = 16_384` and `MaxBitmapBufferBytes = 256 MiB`. Omitted `dpi` preserves `VisualTreeHelper.GetDpi`. Issue #381. See section 13. |
 | Q163 | Add zero-dependency reflection-based Harmony patches in `Graft.Instrumentation.Wpf` (no new NuGet dependencies, lazy `AppDomain.CurrentDomain.AssemblyLoad` subscription outside `WpfGraft`'s `Gate` lock, idempotent once-per-method patching, no double-consumption across overloads) hooking `Microsoft.WindowsAPICodePack.Dialogs.CommonFileDialog` (`CommonOpenFileDialog` with `IsFolderPicker`/`Multiselect`, `CommonSaveFileDialog`) and `System.Windows.Forms.FolderBrowserDialog` / `OpenFileDialog` / `SaveFileDialog` via `CommonDialog.RunDialog` into `DialogArm`. Add public `DialogHookResult` and `WpfDialogHooks` (`GRAFT_TEST` builds only, all 7 public methods protected by `GRAFT001` like `WpfControlActions`, `Clear()` unpatches `Register*` patches and clears the handler table, called from `WpfGraft.ResetForTests()`) for custom pickers. `ProtocolVersion.Current` stays `1`. Issue #382. See section 13. |
 | Q164 | Add optional `environment` (`IReadOnlyDictionary<string, string>?`) on `LaunchOperation`, `ScenarioRunOptions`, `docs/scenario.schema.json` (`launch.environment`, `v` stays `1`), `ScenarioJson`, `ScenarioRunner` (merging `LaunchOperation.Environment` with `ScenarioRunOptions.Environment` taking precedence case-insensitively on Windows), and MCP `graft_launch` / `graft_run_scenario`. Reject empty or whitespace-only keys, non-string values, case-insensitive duplicate keys within a single map, and reserved `GRAFT_ENABLE` / `GRAFT_PIPE_NAME` / `GRAFT_CONNECT_TOKEN` keys. Never emit environment variable values in `OperationLog`, `FailureReport`, `ScenarioRunResult`, or MCP responses. Issue #383. See section 13. |
+| Q165 | Raise default `getTree` limits from `25` / `2000` to `50` / `4000` (`GetTreeOptions.DefaultMaxDepth`, `GetTreeOptions.DefaultMaxNodes`, `AgentConnection.DefaultTreeDepth`, and `AgentConnection.DefaultTreeMaxNodes`; `GraftAtomicTools.MaxGetTreeDepth` and `GraftAtomicTools.MaxGetTreeMaxNodes` alias them), set `JsonSerializerOptions.MaxDepth = 256` on `JsonMessageCodec.Options`, `FailureReportJson.Options`, and `ToolResults.JsonOptions`, and pass `new JsonDocumentOptions { MaxDepth = 256 }` to `JsonNode.Parse` in `ToolResults.Error` (or use `JsonSerializer.SerializeToNode(report, FailureReportJson.Options)`) so trees up to `GetTreeOptions.MaxAllowedDepth = 100` round-trip without throwing `JsonException`. `ProtocolVersion.Current` stays `1`. Issue #386. See section 14. |
+| Q166 | Add best-effort `TryActivateWindow` (`window.Activate()`, best-effort `InputInjector.SetForegroundWindow`, and `WpfDispatch.Idle`, never throwing on OS foreground lock denial) to `WpfWindowHost.SwitchWindow`, `WpfElementInvoker.InvokeOnUiThread`, and `WpfElementInvoker.BeginInvoke`. Keep `WpfInputInjection.ActivateWindow` strict for `SendInput` paths. Add additive wire methods `activateWindow` (`WindowIdParams`) and `getDialogArms` (`EmptyParams`, returning `PendingDialogArmsResult`) with `ProtocolVersion.Current == 1`, a default interface method `ActivateWindow` on `IWindowCatalog`, Core `ActivateWindowAsync` / `GetPendingDialogArmsAsync` / `ExpectDialogConsumedAsync`, Scenario `activateWindow`, and MCP `graft_activate_window` / `graft_get_dialog_arms`. `getDialogArms` reads static `DialogArm.*.HasPendingArm` and `MessageBoxArm.HasPendingArm` directly in `AgentPipeDispatch.cs` (`AgentBackend` is a sealed class, not an interface). Issue #387. See section 14. |
+| Q167 | Add graceful shutdown on `GraftSession.DisposeAsync()` via additive wire method `shutdown` (`EmptyParams`, `ProtocolVersion.Current == 1`, default interface method `RequestShutdown` on `IWindowCatalog`) scheduling non-blocking `BeginInvoke` to close all open WPF `Window` instances so both `.exe` and `dotnet run` `.csproj` launches run closing handlers. Add `LaunchOptions.GracefulShutdown` (default `true`) and `LaunchOptions.ShutdownTimeout` (default `5s`, `TimeSpan.Zero` kills immediately), exposed in Scenario `launch` (`gracefulShutdown`, `shutdownTimeoutSeconds`) and MCP `graft_launch`. Fall back to `_process.CloseMainWindow()` if the `shutdown` RPC fails or is unavailable, wait up to remaining `ShutdownTimeout`, and then fall back to `TryKill(_process)`. Issue #388. See section 14. |
+| Q168 | Extend `WpfVisualTreeWalker.ResolveName` for `ButtonBase` (plus headered controls and item containers from Q169): `AutomationProperties.Name`, direct string or `AccessText` content/header, visible child `TextBlock`/`AccessText` text (skipping non-visible visuals and `PasswordBox`), static `element.ToolTip` text (string or `ToolTip.Content`, avoiding raw CLR type names and `PasswordBox`) for icon-only `ButtonBase` controls only, then `element.Name`. `ProtocolVersion.Current` stays `1`. Issue #389. See section 14. |
+| Q169 | Share a single visible-text extraction helper across `WpfElementChooser.ResolveItemDisplayName`, `WpfElementChooser.ResolveTabItemKey`, `WpfTreeSelector.FindTreeItem`, and `WpfVisualTreeWalker.ResolveName` (item containers only): `AutomationProperties.Name`, direct string or `AccessText` content/header, `ItemsControl.DisplayMemberPath`, visible `TextBlock`/`AccessText` in the realized container visual tree (with cycle guard, depth/node caps, visibility skip, and `PasswordBox` skip), then `item as string` or overridden-only `ToString()`. Keep `AutomationId`-first matching in `WpfTreeSelector` with display-text fallback (`GraftErrorCodes.ElementAmbiguous` on ties). `ProtocolVersion.Current` stays `1`. Issue #390. See section 14. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -1082,3 +1087,187 @@ public static class WpfDialogHooks
 4. [#381](https://github.com/YUKIKEDA/Graft/issues/381): add optional bounded fixed capture `dpi` (`[24.0, 960.0]`) across protocol, agent, Core, Docs, Scenario, and MCP.
 5. [#382](https://github.com/YUKIKEDA/Graft/issues/382): add reflection-based WindowsAPICodePack and WinForms dialog patches plus `WpfDialogHooks` (`GRAFT_TEST` and `GRAFT001`).
 6. [#383](https://github.com/YUKIKEDA/Graft/issues/383): add validated, redacted `environment` support on `LaunchOperation`, `ScenarioRunOptions`, `ScenarioJson`, `ScenarioRunner`, and MCP `graft_launch` / `graft_run_scenario`.
+
+## 14. Tree depth, window activation, graceful shutdown, and WPF display-text contracts
+
+This section specifies the defaults, wire contracts, lifecycle semantics, error handling, and WPF text extraction rules for five usability fixes: deeper default trees and JSON `MaxDepth` (#386), best-effort window activation and pending dialog arm checks (#387), graceful shutdown with timeout kill fallback (#388), icon button `Name` resolution (#389), and display-text resolution for list, tab, and tree items (#390). All additions keep `ProtocolVersion.Current` at `1` and `ScenarioDocument.CurrentVersion` at `1`.
+
+### Tree depth limits and JSON serializer MaxDepth (#386)
+
+**Default limits**
+
+- Raise `GetTreeOptions.DefaultMaxDepth` (`src/Graft.Instrumentation/Tree/GetTreeOptions.cs`) and `AgentConnection.DefaultTreeDepth` (`src/Graft.Core/AgentConnection.cs`) from `25` to `50`.
+- Raise `GetTreeOptions.DefaultMaxNodes` and `AgentConnection.DefaultTreeMaxNodes` from `2000` to `4000`.
+- Keep `GetTreeOptions.MaxAllowedDepth` at `100` and `GetTreeOptions.MaxAllowedNodes` at `50_000`.
+- `GraftAtomicTools.MaxGetTreeDepth` and `GraftAtomicTools.MaxGetTreeMaxNodes` (`src/Graft.McpServer/Tools/GraftAtomicTools.cs`) already alias `AgentConnection.DefaultTreeDepth` and `AgentConnection.DefaultTreeMaxNodes`, so MCP ceilings rise to `50` and `4000` automatically. Update tests that assert the previous `25` and `2000` defaults (such as `McpAtomicToolsErrorTests.cs`).
+
+**JSON serializer MaxDepth**
+
+- Set `MaxDepth = 256` on:
+  - `JsonMessageCodec.Options` (`src/Graft.Protocol/Framing/JsonMessageCodec.cs`)
+  - `FailureReportJson.Options` (`src/Graft.Core/Diagnostics/FailureReportJson.cs`)
+  - `ToolResults.JsonOptions` (`src/Graft.McpServer/Tools/ToolResults.cs`)
+- In `ToolResults.Error` (`src/Graft.McpServer/Tools/ToolResults.cs:33`), pass `new JsonDocumentOptions { MaxDepth = 256 }` to `JsonNode.Parse(FailureReportJson.Serialize(report), documentOptions: new JsonDocumentOptions { MaxDepth = 256 })` (or switch to `JsonSerializer.SerializeToNode(report, FailureReportJson.Options)`). Default `JsonDocumentOptions` uses `MaxDepth = 64`, so without this option `ToolResults.Error` throws `JsonException` on depth-50 trees even after `FailureReportJson.Serialize` succeeds.
+- Other `SerializeToNode` and `JsonDocument.Parse` call sites under `src/` already align or do not parse `FailureReport` or `TreeNode`: `GraftAtomicTools.Windows.cs:35` and `GraftAtomicTools.Actions.cs:426` already pass `JsonMessageCodec.Options` to `JsonSerializer.SerializeToNode`, while `ScenarioJson.cs:216`, `WebView2CdpActions.cs:393,461`, and `WebView2DomMapper.cs:80` parse scenario or CDP payloads rather than `FailureReport` or `TreeNode`.
+- Each `TreeNode` consumes two JSON nesting levels (the node object and its `children` array). The default .NET `MaxDepth` of `64` rejects trees deeper than about 30 levels even though `GetTreeOptions.MaxAllowedDepth` is `100`. Setting `MaxDepth = 256` lets a depth-100 tree plus envelope and failure-report wrappers serialize and deserialize cleanly while still bounding pathological nesting.
+
+### Window activation and pending dialog arm checks (#387)
+
+**Best-effort activation helper**
+
+- Add a non-throwing helper `TryActivateWindow(Window window)` (alongside `WpfInputInjection.ActivateWindow`, which stays strict and continues to throw `ElementActionException(GraftErrorCodes.ActionFailed, ...)` for `SendInput` paths so pointer and keyboard injection never target an unfocused window):
+  1. Return immediately if `window` is null or its dispatcher has started or finished shutting down.
+  2. If `window.WindowState == WindowState.Minimized`, set `window.WindowState = WindowState.Normal`.
+  3. Wrap `window.Activate()`, `new WindowInteropHelper(window).EnsureHandle()`, and `InputInjector.SetForegroundWindow(...)` in a defensive `try/catch` that catches `InvalidOperationException` (closing or unshown windows) and ignores a `false` return from `SetForegroundWindow` (OS foreground lock denial in non-interactive CI), keeping `TryActivateWindow` strictly non-throwing.
+  4. Call `WpfDispatch.Idle(window)`.
+- Invoke `TryActivateWindow` from:
+  - `WpfWindowHost.SwitchWindow(int windowId)`: update `_target` and `_targetWindowId` under `_gate`, then run `TryActivateWindow(window)` outside `_gate` so `WpfDispatch.Idle` cannot introduce re-entrant lock coupling (matching `InvokeGeometryOnUi`).
+  - `WpfElementInvoker.InvokeOnUiThread(ElementSelector)`: call `TryActivateWindow` on the enclosing window (`Window.GetWindow(element) ?? Application.Current?.MainWindow`, or for a `Hyperlink`, the window enclosing `WpfElementResolve.FindEnclosingFrameworkElement(hyperlink)`) right before `InvokeValidatedTarget(target)`.
+  - `WpfElementInvoker.BeginInvoke(ElementSelector)`: call `TryActivateWindow` inside the queued `dispatcher.BeginInvoke` callback after `ValidateInvokeTarget(target)` and before `InvokeValidatedTarget(target)`, so activation runs immediately before active-window-guarded commands such as Livet `InvokeActionOnlyWhenWindowIsActive` execute.
+
+**Wire methods and backend seams**
+
+- Keep `ProtocolVersion.Current` at `1`.
+- Add constants in `ProtocolMethods` and entries in `ProtocolMethodCatalog.ParamTypes`:
+  - `ProtocolMethods.ActivateWindow = "activateWindow"` with params type `WindowIdParams` (`{ "windowId"?: int }`). Omitting `windowId` targets the current target window. Returns an empty `ok: true` response (`result` omitted). Add an optional `windowId` reader in `RequestParamsReader` (keeping `ReadWindowId` strict via `RequireInt` for `switchWindow`), and update the XML doc on `WindowIdParams` (`src/Graft.Protocol/Messages/WindowIdParams.cs`) to cover both `switchWindow` and `activateWindow`.
+  - `ProtocolMethods.GetDialogArms = "getDialogArms"` with params type `EmptyParams` (`{}`). Returns a `PendingDialogArmsResult` DTO (`Graft.Protocol.Messages`):
+
+```json
+{
+  "openFile": false,
+  "saveFile": false,
+  "openFolder": false,
+  "messageBox": false,
+  "pendingCount": 0
+}
+```
+
+- `openFile`, `saveFile`, and `openFolder` report `DialogArm.OpenFile.HasPendingArm`, `DialogArm.SaveFile.HasPendingArm`, and `DialogArm.OpenFolder.HasPendingArm` (`src/Graft.Instrumentation/Dialogs/DialogArm.cs`). `messageBox` reports `MessageBoxArm.HasPendingArm` (`src/Graft.Instrumentation/Dialogs/MessageBoxArm.cs`). `pendingCount` is the sum of the four booleans (`0` to `4`).
+- `AgentPipeServer` (`src/Graft.Instrumentation/Pipe/AgentPipeDispatch.cs`) reads those static properties directly for `getDialogArms`, matching `armOpenFile`, `armSaveFile`, `armOpenFolder`, `armMessageBox`, and `getLastMessageBox`. `AgentBackend` is a `sealed class` (not an interface), so no new backend slot is added.
+- Add default interface method `void ActivateWindow(int? windowId = null)` on `IWindowCatalog` (`src/Graft.Instrumentation/Windows/IWindowCatalog.cs`) throwing `ElementActionException(GraftErrorCodes.ActionFailed, ...)` by default so existing test doubles (`ShutdownAwareWindowCatalog`, `WindowFake`) keep compiling without edits. `WpfWindowHost` implements `ActivateWindow(int? windowId)` by resolving the window under `_gate` (throwing `ElementResolveException(GraftErrorCodes.WindowNotFound, ...)` if unknown or closed) and running `TryActivateWindow` outside `_gate`.
+
+**Error handling by layer**
+
+- `activateWindow`:
+  - Unknown or closed `windowId`: `GraftErrorCodes.WindowNotFound` (`"window.notFound"`).
+  - Non-integer `windowId` or non-object `params`: `InvalidParamsException` mapped to `GraftErrorCodes.SelectorInvalid` (`"selector.invalid"`).
+  - Missing `WindowCatalog`: `GraftErrorCodes.ActionFailed` (`"action.failed"`).
+  - OS foreground lock denial (`SetForegroundWindow` returns `false`): succeeds without error.
+- `getDialogArms`: uses `MapAllFailed`, returning `GraftErrorCodes.ActionFailed` on unexpected failures.
+- `GraftSession.ExpectDialogConsumedAsync`: calls `GetPendingDialogArmsAsync`; when `pendingCount > 0`, throws `GraftException` with `GraftErrorCodes.ExpectFailed` (`"expect.failed"`) listing every unconsumed dialog kind (`openFile`, `saveFile`, `openFolder`, `messageBox`) and attaches a failure report using `FailureSteps.ExpectDialogConsumed` (`"expectDialogConsumed"`).
+
+**Core, Scenario, and MCP surface**
+
+- `AgentConnection`: add `ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)` and `GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)`.
+- `GraftSession`: add `ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)`, `GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)`, and `ExpectDialogConsumedAsync(CancellationToken cancellationToken = default)`.
+- `FailureSteps`: add `ActivateWindow = ProtocolMethods.ActivateWindow`, `GetDialogArms = ProtocolMethods.GetDialogArms`, and `ExpectDialogConsumed = "expectDialogConsumed"`.
+- Scenario JSON (`ScenarioDocument.CurrentVersion == 1`): add `ScenarioActions.ActivateWindow = FailureSteps.ActivateWindow` and `ActivateWindowOperation(int? WindowId = null)` accepting optional integer `windowId`.
+- MCP: add `graft_activate_window` (optional `windowId`) and `graft_get_dialog_arms` (no parameters; returns `openFile`, `saveFile`, `openFolder`, `messageBox`, and `pendingCount`).
+
+### Graceful shutdown with timeout kill fallback (#388)
+
+**Wire method and backend seam**
+
+- Keep `ProtocolVersion.Current` at `1`.
+- Add `ProtocolMethods.Shutdown = "shutdown"` with `ProtocolMethodCatalog.ParamTypes` entry `EmptyParams` (`{}`). Use `MapAllFailed` in `AgentPipeDispatch` as the error mapper (returning `GraftErrorCodes.ActionFailed` on unexpected failures). Returns an empty `ok: true` response immediately after queueing close work on the UI dispatcher so the RPC does not block on `Window.Closing`, confirmation dialogs, or `Application.Exit`.
+- Add default interface method `void RequestShutdown()` on `IWindowCatalog` throwing `ElementActionException(GraftErrorCodes.ActionFailed, ...)` by default so existing test doubles keep compiling.
+- `WpfWindowHost.RequestShutdown()` gets `Application.Current?.Dispatcher`, returns immediately when shutdown has already started or finished, and calls `dispatcher.BeginInvoke(..., DispatcherPriority.Normal)` to snapshot `Application.Current.Windows.OfType<Window>().ToList()` and invoke `window.Close()` on each open window (ignoring `InvalidOperationException` if a window closes mid-iteration). This closes both direct `.exe` launches and `dotnet run` `.csproj` launches cleanly without relying on Win32 main-window handles.
+
+**Options and validation**
+
+- `LaunchOptions` (`src/Graft.Core/LaunchOptions.cs`):
+  - Add `public static TimeSpan DefaultShutdownTimeout { get; } = TimeSpan.FromSeconds(5);`.
+  - Add `public bool GracefulShutdown { get; init; } = true;`.
+  - Add `public TimeSpan ShutdownTimeout { get; init; } = DefaultShutdownTimeout;`.
+  - `TimeSpan.Zero` or `GracefulShutdown = false` skips `shutdown` and `CloseMainWindow` and calls `TryKill(_process)` immediately.
+- `LaunchOperation` (`src/Graft.Core/Scenario/Operations/Session/LaunchOperation.cs`): add optional `bool GracefulShutdown = true` and `TimeSpan? ShutdownTimeout = null` mapped from Scenario `launch` properties `gracefulShutdown` (boolean) and `shutdownTimeoutSeconds` (finite number `>= 0` and `<= AgentConnection.MaxTimeout.TotalSeconds`). `ScenarioRunner.ToLaunchOptions` uses `launch.ShutdownTimeout ?? LaunchOptions.DefaultShutdownTimeout`.
+- MCP `graft_launch` (`GraftAtomicTools.Launch`): add optional `bool gracefulShutdown = true` and `double? shutdownTimeoutSeconds = null` (defaulting to `LaunchOptions.DefaultShutdownTimeout` when omitted).
+- Validation for negative or out-of-range (`> AgentConnection.MaxTimeout`) shutdown timeout:
+  - Core (`Application.LaunchAsync`): throws `ArgumentOutOfRangeException`.
+  - Scenario (`ScenarioJson`): throws `GraftException(GraftErrorCodes.ActionFailed, ...)`.
+  - MCP (`graft_launch`): returns `ToolResults.Error(GraftErrorCodes.ActionFailed, ...)`.
+- Preserve the existing internal constructor signature `GraftSession(Process, AgentConnection, TimelineOptions)` by adding a new overload for shutdown options instead of mutating it in place, because `tests/Graft.McpServer.Tests/McpExpectScreenshotTests.cs` reflects it by exact parameter types (`[typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)]`).
+
+**`GraftSession.DisposeAsync()` sequence**
+
+Use a guarded `TryHasExited(Process process)` helper (catching `InvalidOperationException` and returning `true` for unstarted or unassociated `Process` instances, matching `GraftSession.TryKill`) in steps 3 and 5 so `DisposeAsync` never throws before disposing `_connection` and existing test doubles (`new GraftSession(new Process(), connection)`) keep working cleanly.
+
+1. Guard idempotency with `Interlocked.Exchange(ref _disposed, 1)`.
+2. Finalize `_timeline` if present, capturing any exception in `primary`.
+3. If `GracefulShutdown` is `true`, `ShutdownTimeout > TimeSpan.Zero`, and `!TryHasExited(_process)`:
+   - Start a stopwatch for `ShutdownTimeout`.
+   - Send `AgentConnection.ShutdownAsync(...)` bounded by the remaining timeout. Track `shutdownSent = true` when the RPC succeeds; catch any exception and leave `shutdownSent = false`.
+4. Dispose `_connection` (closing the named pipe), recording the first exception in `primary` if `primary` is still null.
+5. If `GracefulShutdown` is `true`, `ShutdownTimeout > TimeSpan.Zero`, and `!TryHasExited(_process)`:
+   - Compute `remaining = ShutdownTimeout - stopwatch.Elapsed`.
+   - If `remaining > TimeSpan.Zero`:
+     - If `!shutdownSent`, call `_process.CloseMainWindow()` on a best-effort basis (catching exceptions when no main window handle exists or the process exits concurrently).
+     - Await process exit via `WaitForExitAsync` up to `remaining` (catching `OperationCanceledException` when the timeout expires so execution always proceeds to `finally`).
+   - If `remaining <= TimeSpan.Zero`, skip `_process.CloseMainWindow()` and proceed straight to `finally`.
+6. In `finally`, call `TryKill(_process)` (a no-op when the process has already exited or is unstarted) and `_process.Dispose()`.
+7. If `primary` is non-null, rethrow it via `ExceptionDispatchInfo.Capture(primary).Throw()`.
+
+### Icon button Name resolution (#389)
+
+**Fallback order in `WpfVisualTreeWalker.ResolveName`**
+
+- Keep `ProtocolVersion.Current` at `1`.
+- Preserve existing precedence for `AutomationProperties.GetName(element)`, `Window.Title`, `AccessText`, `TextBlock`, `TextBox`, and direct string or `AccessText` `Header` / `Content` (including `StripAccessKey` on controls whose default templates set `RecognizesAccessKey=True`).
+- Apply child-text extraction only to `ButtonBase`, `HeaderedContentControl` / `HeaderedItemsControl` headers, and item containers covered in #390 so layout containers such as `Grid`, `StackPanel`, and `Window` do not concatenate unrelated descendant labels into a single container `Name`. For `HeaderedContentControl` and `HeaderedItemsControl` (such as `GroupBox`, `Expander`, `MenuItem`, `TabItem`, and `TreeViewItem`), inspect only the `Header` value or header presenter subtree, never body `Content` or child `Items`.
+- Fallback order for `ButtonBase`:
+  1. `AutomationProperties.GetName(element)` when non-empty.
+  2. Direct `string` or `AccessText` `Content` (with `StripAccessKey`).
+  3. Visible descendant `TextBlock` and `AccessText` text inside the button's visual subtree, extracted by the shared visible-text helper defined in #390.
+  4. Static `element.ToolTip` text when steps 1 to 3 yield empty or whitespace-only text (icon-only `ButtonBase` only). Accept `string`, `AccessText`, `TextBlock`, `ToolTip` wrapping those, or `ContentControl` unwrapping to those. Do not reuse `WpfVisualTreeWalker.ReadToolTipContent`'s raw `Convert.ToString` fallback on arbitrary objects, and skip `PasswordBox`, non-visible visuals, and un-overridden `object.ToString()` CLR type names (including `ValueType.ToString()` on structs).
+  5. `element.Name` when non-empty, or `string.Empty`.
+
+**Shared visible-text extraction guards**
+
+The helper shared by #389 and #390 enforces all of the following guards:
+
+- Skip any visual with `Visibility != Visibility.Visible` (do not descend into `Hidden` or `Collapsed` subtrees).
+- Skip `PasswordBox` and all of its descendants so `PasswordBox.Password` and template children are never surfaced.
+- Track visited `DependencyObject` instances with `HashSet<DependencyObject>(ReferenceEqualityComparer.Instance)` to prevent cycles.
+- Bound traversal to a maximum depth of `16` and a maximum of `128` visited nodes per element.
+- Apply `StripAccessKey` when reading `AccessText`.
+- Trim each non-empty text segment and join multiple distinct segments with a single space (`" "`).
+- Never return un-overridden CLR type names (including custom `struct` types that inherit `System.ValueType.ToString()`). Call `ToString()` only when `declaringType` from `type.GetMethod(nameof(object.ToString), Type.EmptyTypes)?.DeclaringType` satisfies `declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`.
+
+### Display-text resolution for list, tab, and tree items (#390)
+
+**Shared helper and call sites**
+
+- Keep `ProtocolVersion.Current` at `1` and `ScenarioDocument.CurrentVersion` at `1`.
+- Add one internal visible-text helper in `Graft.Instrumentation.Wpf` that enforces the guards from #389. It may share dotted `DisplayMemberPath` segment-traversal logic with `WpfDataGridCells.FormatComboItem`, while keeping `WpfDataGridCells.FormatComboItem`'s existing DataGrid behavior intact (including its `Convert.ToString` fallback) unless callers are intentionally updated.
+- Call this helper from:
+  - `WpfElementChooser.ResolveItemDisplayName(FrameworkElement? container, object? item)` (`ComboBox`, `ListBox`, `ListView`, and other `Selector` controls)
+  - `WpfElementChooser.ResolveTabItemKey(TabItem? tabItem, object? item)` (`TabControl` and `TabItem`)
+  - `WpfTreeSelector.FindTreeItem(ItemsControl parent, string segment, string path)` (`TreeView` and `TreeViewItem`)
+  - `WpfVisualTreeWalker.ResolveName(FrameworkElement element)` for item containers (`ListBoxItem`, `ListViewItem`, `ComboBoxItem`, `TabItem`, and `TreeViewItem`) and `HeaderedContentControl` / `HeaderedItemsControl` headers (not arbitrary layout panels). For item containers, resolve `owner` via `ItemsControl.ItemsControlFromItemContainer(element)` and `item` via `owner.ItemContainerGenerator.ItemFromContainer(element)` when `owner is not null`; fall back to `element.DataContext` when `owner` is null or `item == DependencyProperty.UnsetValue`.
+
+**Resolution order**
+
+For an item `(ItemsControl? owner, FrameworkElement? container, object? item)`:
+
+1. `AutomationProperties.GetName(container)` when `container` is non-null and non-empty (or `AutomationProperties.GetName(item as DependencyObject)` when `container` is null).
+2. Direct `string` or `AccessText` on `Header` (`HeaderedContentControl` / `HeaderedItemsControl`, including `TabItem` and `TreeViewItem`) or `Content` (`ContentControl`, including `ListBoxItem`, `ListViewItem`, and `ComboBoxItem`), keeping existing `StripAccessKey` rules.
+3. `owner?.DisplayMemberPath` when non-empty and `item` is non-null. Walk dotted property segments via reflection and format the resolved non-null value only if it is a `string` or a type that passes the #389 `ToString()` override predicate (`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`, which allows built-in primitives and enums while rejecting un-overridden `class` and `struct` CLR type names). If a segment is missing or resolves to null, continue to step 4.
+4. Visible `TextBlock` and `AccessText` text from the realized `container` visual tree using the #389 guards (skip non-visible visuals, skip `PasswordBox`, cycle guard, depth cap `16`, node cap `128`). For `HeaderedContentControl` and `HeaderedItemsControl`, walk only the `Header` / header presenter subtree so body `Content` and child `Items` are never concatenated into the item's label.
+5. `item as string`, or `item.ToString()` only when the runtime type passes the #389 override predicate (`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`). Never return un-overridden CLR type names.
+6. Otherwise `string.Empty`.
+
+**Tree and selector matching semantics**
+
+- `WpfTreeSelector.FindTreeItem` runs two ordinal matching passes over sibling `TreeViewItem` containers under `parent`:
+  1. Match `AutomationProperties.GetAutomationId(container)` (same contract as `WpfItemContainers.FindUniqueContainer<TreeViewItem>`). Return on 1 match; throw `ElementResolveException(GraftErrorCodes.ElementAmbiguous, ...)` on 2 or more matches.
+  2. Only when pass 1 finds 0 matches, match resolved display text from the shared helper (passing `parent` as `owner` and `parent.Items[i]` as `item`). Return on 1 match; throw `ElementResolveException(GraftErrorCodes.ElementNotFound, ...)` on 0 matches; throw `ElementResolveException(GraftErrorCodes.ElementAmbiguous, ...)` on 2 or more matches.
+- Re-realize virtualized containers if recycled during duplicate checks, matching `WpfItemContainers.FindUniqueContainer<TContainer>`.
+- `ComboBox`, `ListBox`, `ListView`, and `TabControl` continue exact ordinal matching on the resolved display text, throwing `GraftErrorCodes.ElementNotFound` on 0 matches and `GraftErrorCodes.ElementAmbiguous` on ties.
+
+### Follow-up implementation issues
+
+1. [#386](https://github.com/YUKIKEDA/Graft/issues/386): raise default tree limits to `50` / `4000`, set `JsonSerializerOptions.MaxDepth = 256` in `JsonMessageCodec`, `FailureReportJson`, and `ToolResults`, and pass `new JsonDocumentOptions { MaxDepth = 256 }` (or use `SerializeToNode`) in `ToolResults.Error`.
+2. [#387](https://github.com/YUKIKEDA/Graft/issues/387): add best-effort `TryActivateWindow` on switch/invoke, wire methods `activateWindow` and `getDialogArms`, Core `ActivateWindowAsync` / `GetPendingDialogArmsAsync` / `ExpectDialogConsumedAsync`, Scenario `activateWindow`, and MCP `graft_activate_window` / `graft_get_dialog_arms`.
+3. [#388](https://github.com/YUKIKEDA/Graft/issues/388): add wire method `shutdown`, `LaunchOptions.GracefulShutdown` / `ShutdownTimeout`, Scenario `launch` fields, MCP `graft_launch` parameters, and graceful `GraftSession.DisposeAsync()` with `CloseMainWindow` and `TryKill` fallback.
+4. [#389](https://github.com/YUKIKEDA/Graft/issues/389): resolve `ButtonBase` `Name` from visible child `TextBlock`/`AccessText` text and icon-only static `ToolTip` fallback in `WpfVisualTreeWalker.ResolveName`.
+5. [#390](https://github.com/YUKIKEDA/Graft/issues/390): share visible-text extraction (`DisplayMemberPath`, `DataTemplate` visuals, overridden-only `ToString()`) across `ComboBox`, `ListBox`, `ListView`, `TabControl`, `TreeView`, and `getTree` item containers.
