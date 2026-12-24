@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Enabled">Expected enabled state.</param>
-public sealed record ExpectEnabledOperation(Selector Target, bool Enabled) : ScenarioOperation(ScenarioActions.ExpectEnabled);
+public sealed record ExpectEnabledOperation(Selector Target, bool Enabled) : TimedScenarioOperation(ScenarioActions.ExpectEnabled);

@@ -36,4 +36,4 @@ public sealed record DragHumanOperation(
     double? FromOffsetY = null,
     double? ToOffsetX = null,
     double? ToOffsetY = null
-) : ScenarioOperation(ScenarioActions.DragHuman);
+) : TimedScenarioOperation(ScenarioActions.DragHuman);

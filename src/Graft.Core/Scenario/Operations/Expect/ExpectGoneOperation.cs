@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Wait until an element is not found or not visible.
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record ExpectGoneOperation(Selector Target) : ScenarioOperation(ScenarioActions.ExpectGone);
+public sealed record ExpectGoneOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.ExpectGone);

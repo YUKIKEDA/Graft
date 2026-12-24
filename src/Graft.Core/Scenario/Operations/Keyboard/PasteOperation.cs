@@ -10,4 +10,4 @@ namespace Graft.Core.Scenario;
 /// <param name="RestoreClipboard">When <see langword="true"/>, restores the previous clipboard contents after pasting.</param>
 /// <param name="Redact">When <see langword="true"/>, masks <paramref name="Text"/> in logs, timelines, failure reports, and error messages.</param>
 public sealed record PasteOperation(Selector Target, string Text, bool RestoreClipboard = true, bool Redact = false)
-    : ScenarioOperation(ScenarioActions.Paste);
+    : TimedScenarioOperation(ScenarioActions.Paste);

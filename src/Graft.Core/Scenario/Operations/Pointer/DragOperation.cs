@@ -24,4 +24,4 @@ public sealed record DragOperation(
     double? FromOffsetY = null,
     double? ToOffsetX = null,
     double? ToOffsetY = null
-) : ScenarioOperation(ScenarioActions.Drag);
+) : TimedScenarioOperation(ScenarioActions.Drag);

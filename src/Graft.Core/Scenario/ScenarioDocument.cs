@@ -26,6 +26,11 @@ public sealed class ScenarioDocument
     public string? Description { get; init; }
 
     /// <summary>
+    /// Gets optional default wait and polling budgets declared at the root of the Scenario document.
+    /// </summary>
+    public ScenarioWaitOptions? WaitOptions { get; init; }
+
+    /// <summary>
     /// Gets the compiled operation list (execution order).
     /// </summary>
     public required IReadOnlyList<ScenarioOperation> Operations { get; init; }

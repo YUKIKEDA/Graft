@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Scenario step: delete selected DataGrid rows.
 /// </summary>
 /// <param name="Target">DataGrid automation id.</param>
-public sealed record DeleteSelectedRowsOperation(Selector Target) : ScenarioOperation(ScenarioActions.DeleteSelectedRows);
+public sealed record DeleteSelectedRowsOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.DeleteSelectedRows);

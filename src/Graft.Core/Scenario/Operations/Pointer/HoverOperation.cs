@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Scenario step: hover over an element (SendInput).
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record HoverOperation(Selector Target) : ScenarioOperation(ScenarioActions.Hover);
+public sealed record HoverOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.Hover);

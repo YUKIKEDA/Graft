@@ -388,101 +388,40 @@ public sealed class GraftSession : IAsyncDisposable
     /// </summary>
     /// <param name="title">Optional exact window title.</param>
     /// <param name="automationId">Optional exact window automation id.</param>
-    /// <param name="switchTo">When true (default), switches the target to the matched window.</param>
+    /// <param name="switchTo">When <see langword="true"/> (default), switches the target to the matched window.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The matched window descriptor.</returns>
-    /// <exception cref="ArgumentException">Neither title nor automationId was provided.</exception>
+    /// <exception cref="ArgumentException">Neither <paramref name="title"/> nor <paramref name="automationId"/> was provided.</exception>
     /// <exception cref="GraftException">Timed out or RPC failed (may include <see cref="GraftException.Report"/>).</exception>
-    public async Task<WindowInfo> WaitForWindowAsync(
+    public Task<WindowInfo> WaitForWindowAsync(
+        string? title = null,
+        string? automationId = null,
+        bool switchTo = true,
+        CancellationToken cancellationToken = default
+    ) => WaitForWindowCoreAsync(WaitOptions.ResolvedExpectTimeout, title, automationId, switchTo, cancellationToken);
+
+    /// <summary>
+    /// Waits up to <paramref name="timeout"/> until a window matching <paramref name="title"/> and/or <paramref name="automationId"/> appears.
+    /// </summary>
+    /// <param name="timeout">Positive wait budget at most <c>4294967.294</c> seconds (<c>uint.MaxValue - 1</c> ms).</param>
+    /// <param name="title">Optional exact window title.</param>
+    /// <param name="automationId">Optional exact window automation id.</param>
+    /// <param name="switchTo">When <see langword="true"/> (default), switches the target to the matched window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The matched window descriptor.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is not positive or exceeds the maximum supported timeout.</exception>
+    /// <exception cref="ArgumentException">Neither <paramref name="title"/> nor <paramref name="automationId"/> was provided.</exception>
+    /// <exception cref="GraftException">Timed out or RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task<WindowInfo> WaitForWindowAsync(
+        TimeSpan timeout,
         string? title = null,
         string? automationId = null,
         bool switchTo = true,
         CancellationToken cancellationToken = default
     )
     {
-        var hasTitle = !string.IsNullOrWhiteSpace(title);
-        var hasAutomationId = !string.IsNullOrWhiteSpace(automationId);
-        if (!hasTitle && !hasAutomationId)
-        {
-            throw new ArgumentException("At least one of title or automationId must be provided.");
-        }
-
-        var timeout = WaitOptions.ResolvedExpectTimeout;
-        var poll = WaitOptions.ResolvedPollInterval;
-        var started = Stopwatch.GetTimestamp();
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
-            var match = listed.Windows.FirstOrDefault(window =>
-                (!hasTitle || string.Equals(window.Title, title, StringComparison.Ordinal))
-                && (!hasAutomationId || string.Equals(window.AutomationId, automationId, StringComparison.Ordinal))
-            );
-
-            if (match is not null)
-            {
-                if (switchTo)
-                {
-                    try
-                    {
-                        await _connection.SwitchWindowAsync(match.WindowId, cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.WindowNotFound)
-                    {
-                        // The matched window closed between listWindows and switchWindow; keep polling until timeout.
-                        match = null;
-                    }
-                    catch (GraftException ex) when (ex.Report is null)
-                    {
-                        throw await FailAsync(ex.Code, ex.Message, FailureSteps.WaitForWindow, cancellationToken, innerException: ex)
-                            .ConfigureAwait(false);
-                    }
-
-                    if (match is not null)
-                    {
-                        _treeBaseline.Clear();
-                        await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId};switched", cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-                }
-                else
-                {
-                    await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId}", cancellationToken).ConfigureAwait(false);
-                }
-
-                if (match is not null)
-                {
-                    return match;
-                }
-            }
-
-            var remaining = timeout - Stopwatch.GetElapsedTime(started);
-            if (remaining <= TimeSpan.Zero)
-            {
-                break;
-            }
-
-            await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-            if (Stopwatch.GetElapsedTime(started) >= timeout)
-            {
-                break;
-            }
-        }
-
-        var criteria =
-            hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
-            : hasTitle ? $"title='{title}'"
-            : $"automationId='{automationId}'";
-
-        throw await FailAsync(
-                GraftErrorCodes.ActionTimeout,
-                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window ({criteria})."),
-                FailureSteps.WaitForWindow,
-                cancellationToken,
-                timedOut: true
-            )
-            .ConfigureAwait(false);
+        ValidateWindowWaitTimeout(timeout);
+        return WaitForWindowCoreAsync(timeout, title, automationId, switchTo, cancellationToken);
     }
 
     /// <summary>
@@ -492,69 +431,31 @@ public sealed class GraftSession : IAsyncDisposable
     /// <param name="automationId">Optional exact window automation id.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the window is no longer listed.</returns>
-    /// <exception cref="ArgumentException">Neither title nor automationId was provided.</exception>
+    /// <exception cref="ArgumentException">Neither <paramref name="title"/> nor <paramref name="automationId"/> was provided.</exception>
     /// <exception cref="GraftException">Timed out or RPC failed (may include <see cref="GraftException.Report"/>).</exception>
-    public async Task WaitForWindowClosedAsync(string? title = null, string? automationId = null, CancellationToken cancellationToken = default)
+    public Task WaitForWindowClosedAsync(string? title = null, string? automationId = null, CancellationToken cancellationToken = default) =>
+        WaitForWindowClosedCoreAsync(WaitOptions.ResolvedExpectTimeout, title, automationId, cancellationToken);
+
+    /// <summary>
+    /// Waits up to <paramref name="timeout"/> until no window matches <paramref name="title"/> and/or <paramref name="automationId"/>.
+    /// </summary>
+    /// <param name="timeout">Positive wait budget at most <c>4294967.294</c> seconds (<c>uint.MaxValue - 1</c> ms).</param>
+    /// <param name="title">Optional exact window title.</param>
+    /// <param name="automationId">Optional exact window automation id.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the window is no longer listed.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="timeout"/> is not positive or exceeds the maximum supported timeout.</exception>
+    /// <exception cref="ArgumentException">Neither <paramref name="title"/> nor <paramref name="automationId"/> was provided.</exception>
+    /// <exception cref="GraftException">Timed out or RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public Task WaitForWindowClosedAsync(
+        TimeSpan timeout,
+        string? title = null,
+        string? automationId = null,
+        CancellationToken cancellationToken = default
+    )
     {
-        var hasTitle = !string.IsNullOrWhiteSpace(title);
-        var hasAutomationId = !string.IsNullOrWhiteSpace(automationId);
-        if (!hasTitle && !hasAutomationId)
-        {
-            throw new ArgumentException("At least one of title or automationId must be provided.");
-        }
-
-        var timeout = WaitOptions.ResolvedExpectTimeout;
-        var poll = WaitOptions.ResolvedPollInterval;
-        var started = Stopwatch.GetTimestamp();
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
-            var match = listed.Windows.FirstOrDefault(window =>
-                (!hasTitle || string.Equals(window.Title, title, StringComparison.Ordinal))
-                && (!hasAutomationId || string.Equals(window.AutomationId, automationId, StringComparison.Ordinal))
-            );
-
-            if (match is null)
-            {
-                var detail =
-                    hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
-                    : hasTitle ? $"title='{title}'"
-                    : $"automationId='{automationId}'";
-                await RecordSuccessAsync(FailureSteps.WaitForWindowClosed, detail, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-
-            var remaining = timeout - Stopwatch.GetElapsedTime(started);
-            if (remaining <= TimeSpan.Zero)
-            {
-                break;
-            }
-
-            await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
-            if (Stopwatch.GetElapsedTime(started) >= timeout)
-            {
-                break;
-            }
-        }
-
-        var criteria =
-            hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
-            : hasTitle ? $"title='{title}'"
-            : $"automationId='{automationId}'";
-
-        throw await FailAsync(
-                GraftErrorCodes.ActionTimeout,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window to close ({criteria})."
-                ),
-                FailureSteps.WaitForWindowClosed,
-                cancellationToken,
-                timedOut: true
-            )
-            .ConfigureAwait(false);
+        ValidateWindowWaitTimeout(timeout);
+        return WaitForWindowClosedCoreAsync(timeout, title, automationId, cancellationToken);
     }
 
     /// <summary>
@@ -1167,6 +1068,172 @@ public sealed class GraftSession : IAsyncDisposable
         {
             throw await FailAsync(ex.Code, ex.Message, FailureSteps.ResetClock, cancellationToken, innerException: ex).ConfigureAwait(false);
         }
+    }
+
+    private static void ValidateWindowWaitTimeout(TimeSpan timeout)
+    {
+        if (timeout <= TimeSpan.Zero || timeout > AgentConnection.MaxTimeout)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(timeout),
+                timeout,
+                "Timeout must be positive and at most 4294967.294 seconds (uint.MaxValue - 1 ms)."
+            );
+        }
+    }
+
+    private async Task<WindowInfo> WaitForWindowCoreAsync(
+        TimeSpan timeout,
+        string? title,
+        string? automationId,
+        bool switchTo,
+        CancellationToken cancellationToken
+    )
+    {
+        var hasTitle = !string.IsNullOrWhiteSpace(title);
+        var hasAutomationId = !string.IsNullOrWhiteSpace(automationId);
+        if (!hasTitle && !hasAutomationId)
+        {
+            throw new ArgumentException("At least one of title or automationId must be provided.");
+        }
+
+        var poll = WaitOptions.ResolvedPollInterval;
+        var started = Stopwatch.GetTimestamp();
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var listed = await ListForStepAsync(FailureSteps.WaitForWindow, cancellationToken).ConfigureAwait(false);
+            var match = listed.Windows.FirstOrDefault(window =>
+                (!hasTitle || string.Equals(window.Title, title, StringComparison.Ordinal))
+                && (!hasAutomationId || string.Equals(window.AutomationId, automationId, StringComparison.Ordinal))
+            );
+
+            if (match is not null)
+            {
+                if (switchTo)
+                {
+                    try
+                    {
+                        await _connection.SwitchWindowAsync(match.WindowId, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (GraftException ex) when (ex.Code is GraftErrorCodes.WindowNotFound)
+                    {
+                        // The matched window closed between listWindows and switchWindow; keep polling until timeout.
+                        match = null;
+                    }
+                    catch (GraftException ex) when (ex.Report is null)
+                    {
+                        throw await FailAsync(ex.Code, ex.Message, FailureSteps.WaitForWindow, cancellationToken, innerException: ex)
+                            .ConfigureAwait(false);
+                    }
+
+                    if (match is not null)
+                    {
+                        _treeBaseline.Clear();
+                        await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId};switched", cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    await RecordSuccessAsync(FailureSteps.WaitForWindow, $"windowId={match.WindowId}", cancellationToken).ConfigureAwait(false);
+                }
+
+                if (match is not null)
+                {
+                    return match;
+                }
+            }
+
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero)
+            {
+                break;
+            }
+
+            await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
+            if (Stopwatch.GetElapsedTime(started) >= timeout)
+            {
+                break;
+            }
+        }
+
+        var criteria =
+            hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
+            : hasTitle ? $"title='{title}'"
+            : $"automationId='{automationId}'";
+
+        throw await FailAsync(
+                GraftErrorCodes.ActionTimeout,
+                string.Create(CultureInfo.InvariantCulture, $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window ({criteria})."),
+                FailureSteps.WaitForWindow,
+                cancellationToken,
+                timedOut: true
+            )
+            .ConfigureAwait(false);
+    }
+
+    private async Task WaitForWindowClosedCoreAsync(TimeSpan timeout, string? title, string? automationId, CancellationToken cancellationToken)
+    {
+        var hasTitle = !string.IsNullOrWhiteSpace(title);
+        var hasAutomationId = !string.IsNullOrWhiteSpace(automationId);
+        if (!hasTitle && !hasAutomationId)
+        {
+            throw new ArgumentException("At least one of title or automationId must be provided.");
+        }
+
+        var poll = WaitOptions.ResolvedPollInterval;
+        var started = Stopwatch.GetTimestamp();
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var listed = await ListForStepAsync(FailureSteps.WaitForWindowClosed, cancellationToken).ConfigureAwait(false);
+            var match = listed.Windows.FirstOrDefault(window =>
+                (!hasTitle || string.Equals(window.Title, title, StringComparison.Ordinal))
+                && (!hasAutomationId || string.Equals(window.AutomationId, automationId, StringComparison.Ordinal))
+            );
+
+            if (match is null)
+            {
+                var detail =
+                    hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
+                    : hasTitle ? $"title='{title}'"
+                    : $"automationId='{automationId}'";
+                await RecordSuccessAsync(FailureSteps.WaitForWindowClosed, detail, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            var remaining = timeout - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero)
+            {
+                break;
+            }
+
+            await Task.Delay(remaining < poll ? remaining : poll, cancellationToken).ConfigureAwait(false);
+            if (Stopwatch.GetElapsedTime(started) >= timeout)
+            {
+                break;
+            }
+        }
+
+        var criteria =
+            hasTitle && hasAutomationId ? $"title='{title}', automationId='{automationId}'"
+            : hasTitle ? $"title='{title}'"
+            : $"automationId='{automationId}'";
+
+        throw await FailAsync(
+                GraftErrorCodes.ActionTimeout,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Timed out after {timeout.TotalSeconds:0.###}s waiting for window to close ({criteria})."
+                ),
+                FailureSteps.WaitForWindowClosed,
+                cancellationToken,
+                timedOut: true
+            )
+            .ConfigureAwait(false);
     }
 
     private async Task<ListWindowsResult> ListForStepAsync(string step, CancellationToken cancellationToken)

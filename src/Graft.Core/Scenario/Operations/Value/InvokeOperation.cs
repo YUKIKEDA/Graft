@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Invoke an element by automation id.
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record InvokeOperation(Selector Target) : ScenarioOperation(ScenarioActions.Invoke);
+public sealed record InvokeOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.Invoke);

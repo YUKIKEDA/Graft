@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Toggle an element by automation id.
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record ToggleOperation(Selector Target) : ScenarioOperation(ScenarioActions.Toggle);
+public sealed record ToggleOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.Toggle);

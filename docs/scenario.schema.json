@@ -26,6 +26,9 @@
       "pattern": "\\S",
       "description": "Optional human-readable scenario description."
     },
+    "waitOptions": {
+      "$ref": "#/$defs/waitOptions"
+    },
     "steps": {
       "type": "array",
       "minItems": 1,
@@ -443,6 +446,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -488,6 +496,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -535,6 +548,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -581,6 +599,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -626,6 +649,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -730,6 +758,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -783,6 +816,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -832,6 +870,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -903,6 +946,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -987,6 +1035,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1065,6 +1118,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -1196,6 +1254,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1258,6 +1321,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1310,6 +1378,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1356,6 +1429,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -1409,6 +1487,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -1467,6 +1550,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1524,6 +1612,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -1574,6 +1667,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "path": {
           "type": "string",
@@ -1644,6 +1742,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "baselinePath": {
           "type": "string",
@@ -2026,6 +2129,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2075,6 +2183,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -2159,6 +2272,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2213,6 +2331,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2264,6 +2387,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2314,6 +2442,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2359,6 +2492,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -2406,6 +2544,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -2457,6 +2600,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2506,6 +2654,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -2557,6 +2710,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2606,6 +2764,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -2657,6 +2820,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2706,6 +2874,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2752,6 +2925,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -2804,6 +2982,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2855,6 +3038,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2905,6 +3093,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -2953,6 +3146,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -3081,7 +3279,8 @@
         },
         "timeoutMs": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "checkOcclusion": {
           "type": "boolean"
@@ -3145,6 +3344,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -3221,6 +3425,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3275,6 +3484,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3321,6 +3535,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -3372,6 +3591,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -3460,6 +3684,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -3554,6 +3783,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3642,6 +3876,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3696,6 +3935,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3746,6 +3990,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -3791,6 +4040,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -3839,6 +4093,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "automationId": {
           "type": "string",
@@ -4074,6 +4333,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "title": {
           "type": "string",
           "minLength": 1
@@ -4113,6 +4377,11 @@
           "type": "string",
           "minLength": 1,
           "pattern": "\\S"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
         },
         "title": {
           "type": "string",
@@ -4325,6 +4594,11 @@
           "minLength": 1,
           "pattern": "\\S"
         },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "automationId": {
           "type": "string",
           "minLength": 1
@@ -4358,6 +4632,28 @@
           }
         }
       ]
+    },
+    "waitOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional default wait and polling budgets for the scenario.",
+      "properties": {
+        "actionTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "expectTimeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "pollIntervalMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      }
     },
     "target": {
       "type": "object",
