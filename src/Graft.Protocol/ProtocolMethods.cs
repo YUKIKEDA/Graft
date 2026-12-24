@@ -27,6 +27,11 @@ public static class ProtocolMethods
     public const string SwitchWindow = "switchWindow";
 
     /// <summary>
+    /// Performs best-effort activation on a window via optional <c>params.windowId</c> (defaults to the current target window).
+    /// </summary>
+    public const string ActivateWindow = "activateWindow";
+
+    /// <summary>
     /// Resizes a window in device-independent pixels via <c>params.width</c>, <c>params.height</c>, and optional <c>params.windowId</c>.
     /// </summary>
     public const string ResizeWindow = "resizeWindow";
@@ -276,6 +281,11 @@ public static class ProtocolMethods
     /// Returns the payload captured from the most recent intercepted <c>MessageBox.Show</c> call.
     /// </summary>
     public const string GetLastMessageBox = "getLastMessageBox";
+
+    /// <summary>
+    /// Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them.
+    /// </summary>
+    public const string GetDialogArms = "getDialogArms";
 
     /// <summary>
     /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).

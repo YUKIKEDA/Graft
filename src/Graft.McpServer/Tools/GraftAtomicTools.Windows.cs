@@ -100,6 +100,33 @@ public sealed partial class GraftAtomicTools
         );
 
     /// <summary>
+    /// Performs best-effort activation on a window without changing the current target window.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id. Defaults to the current target window.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_activate_window")]
+    [Description("Bring a window to the foreground (best-effort) without changing the current target window. Defaults to the current target window.")]
+    public partial Task<CallToolResult> ActivateWindow(
+        [Description("Optional session-local window id from graft_list_windows.")] int? windowId = null,
+        CancellationToken cancellationToken = default
+    ) =>
+        WithSessionAsync(
+            async session =>
+            {
+                await session.ActivateWindowAsync(windowId, cancellationToken).ConfigureAwait(false);
+                var payload = new JsonObject();
+                if (windowId is not null)
+                {
+                    payload["windowId"] = windowId.Value;
+                }
+
+                return ToolResults.Ok(payload);
+            },
+            cancellationToken
+        );
+
+    /// <summary>
     /// Resizes a window in device-independent pixels.
     /// </summary>
     /// <param name="width">Positive target width in DIP.</param>

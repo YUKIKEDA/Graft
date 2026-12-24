@@ -166,6 +166,13 @@ internal sealed partial class AgentPipeServer
                     catalog => catalog.SwitchWindow(RequestParamsReader.ReadWindowId(request.Params)),
                     MapResolveOnly
                 ),
+            [ProtocolMethods.ActivateWindow] = (server, request) =>
+                Call(
+                    request,
+                    server.Backend?.WindowCatalog,
+                    windowsMissing,
+                    catalog => catalog.ActivateWindow(RequestParamsReader.ReadOptionalWindowId(request.Params))
+                ),
             [ProtocolMethods.ResizeWindow] = (server, request) =>
                 Call(
                     request,
@@ -618,6 +625,22 @@ internal sealed partial class AgentPipeServer
                     {
                         var capture = MessageBoxArm.LastCapture;
                         return Ok(request.Id, capture is null ? null : JsonMessageCodec.SerializeParams(capture));
+                    },
+                    MapAllFailed
+                ),
+            [ProtocolMethods.GetDialogArms] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var result = new PendingDialogArmsResult
+                        {
+                            OpenFile = DialogArm.OpenFile.HasPendingArm,
+                            SaveFile = DialogArm.SaveFile.HasPendingArm,
+                            OpenFolder = DialogArm.OpenFolder.HasPendingArm,
+                            MessageBox = MessageBoxArm.HasPendingArm,
+                        };
+                        return Ok(request.Id, JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options));
                     },
                     MapAllFailed
                 ),

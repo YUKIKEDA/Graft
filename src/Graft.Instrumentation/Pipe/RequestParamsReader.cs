@@ -530,6 +530,8 @@ internal static class RequestParamsReader
         return RequireInt(parsed, parsed.Value.WindowId, "windowId");
     }
 
+    public static int? ReadOptionalWindowId(JsonElement? paramsElement) => Read<WindowIdParams>(paramsElement).Value.WindowId;
+
     public static (int? WindowId, double Width, double Height) ReadResizeWindow(JsonElement? paramsElement)
     {
         var parsed = Read<ResizeWindowParams>(paramsElement);

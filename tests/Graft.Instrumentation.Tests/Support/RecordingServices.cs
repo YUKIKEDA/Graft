@@ -155,6 +155,8 @@ internal static class RecordingServices
 
         public void SwitchWindow(int windowId) { }
 
+        public void ActivateWindow(int? windowId = null) { }
+
         public void ResizeWindow(int? windowId, double width, double height) { }
 
         public void MoveWindow(int? windowId, double left, double top) { }

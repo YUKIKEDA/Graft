@@ -48,27 +48,33 @@ internal sealed class WpfWindowHost : IWindowCatalog
 
     /// <inheritdoc />
     public void SwitchWindow(int windowId) =>
-        InvokeOnUi(() =>
-        {
-            PruneClosed_NoLock();
-            if (!_windowsById.TryGetValue(windowId, out var window))
+        InvokeLockedThenOnUi(
+            () =>
             {
-                throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Window id {windowId} was not found.");
-            }
+                PruneClosed_NoLock();
+                if (!_windowsById.TryGetValue(windowId, out var window))
+                {
+                    throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Window id {windowId} was not found.");
+                }
 
-            _target = window;
-            _targetWindowId = windowId;
-        });
+                _target = window;
+                _targetWindowId = windowId;
+                return window;
+            },
+            WpfInputInjection.TryActivateWindow
+        );
+
+    public void ActivateWindow(int? windowId = null) => InvokeWindowActionOnUi(windowId, WpfInputInjection.TryActivateWindow);
 
     /// <inheritdoc />
     public void ResizeWindow(int? windowId, double width, double height) =>
-        InvokeGeometryOnUi(windowId, window => ApplyResize(window, width, height));
+        InvokeWindowActionOnUi(windowId, window => ApplyResize(window, width, height));
 
     /// <inheritdoc />
-    public void MoveWindow(int? windowId, double left, double top) => InvokeGeometryOnUi(windowId, window => ApplyMove(window, left, top));
+    public void MoveWindow(int? windowId, double left, double top) => InvokeWindowActionOnUi(windowId, window => ApplyMove(window, left, top));
 
     /// <inheritdoc />
-    public void SetWindowState(int? windowId, string state) => InvokeGeometryOnUi(windowId, window => ApplyWindowState(window, state));
+    public void SetWindowState(int? windowId, string state) => InvokeWindowActionOnUi(windowId, window => ApplyWindowState(window, state));
 
     /// <inheritdoc />
     public void RequestShutdown() => ScheduleShutdown(Application.Current?.Dispatcher, CloseOpenApplicationWindows);
@@ -242,7 +248,9 @@ internal sealed class WpfWindowHost : IWindowCatalog
         });
     }
 
-    private void InvokeGeometryOnUi(int? windowId, Action<Window> apply)
+    private void InvokeWindowActionOnUi(int? windowId, Action<Window> apply) => InvokeLockedThenOnUi(() => ResolveWindow_NoLock(windowId), apply);
+
+    private void InvokeLockedThenOnUi(Func<Window> resolveUnderGate, Action<Window> applyOutsideGate)
     {
         var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
         dispatcher.InvokeWithTimeout(() =>
@@ -250,20 +258,12 @@ internal sealed class WpfWindowHost : IWindowCatalog
             Window window;
             lock (_gate)
             {
-                window = ResolveWindow_NoLock(windowId);
+                window = resolveUnderGate();
             }
 
-            // Run layout, events, and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
-            apply(window);
+            applyOutsideGate(window);
         });
     }
-
-    private void InvokeOnUi(Action action) =>
-        InvokeOnUi(() =>
-        {
-            action();
-            return true;
-        });
 
     private void PruneClosed_NoLock()
     {

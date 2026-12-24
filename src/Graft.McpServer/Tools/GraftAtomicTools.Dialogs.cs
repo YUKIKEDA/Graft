@@ -208,4 +208,30 @@ public sealed partial class GraftAtomicTools
             },
             cancellationToken
         );
+
+    /// <summary>
+    /// Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>JSON tool result.</returns>
+    [McpServerTool(Name = "graft_get_dialog_arms")]
+    [Description("Return whether OpenFile, SaveFile, OpenFolder, or MessageBox test seams still have pending unconsumed arms.")]
+    public partial Task<CallToolResult> GetDialogArms(CancellationToken cancellationToken = default) =>
+        WithSessionAsync(
+            async session =>
+            {
+                var result = await session.GetPendingDialogArmsAsync(cancellationToken).ConfigureAwait(false);
+                return ToolResults.Ok(
+                    new JsonObject
+                    {
+                        ["openFile"] = result.OpenFile,
+                        ["saveFile"] = result.SaveFile,
+                        ["openFolder"] = result.OpenFolder,
+                        ["messageBox"] = result.MessageBox,
+                        ["pendingCount"] = result.PendingCount,
+                    }
+                );
+            },
+            cancellationToken
+        );
 }

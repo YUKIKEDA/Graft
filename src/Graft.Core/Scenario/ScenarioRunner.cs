@@ -966,6 +966,11 @@ public static class ScenarioRunner
                 await session!.SwitchToWindowAsync(switchWindow.WindowId, cancellationToken).ConfigureAwait(false);
                 break;
 
+            case ActivateWindowOperation activateWindow:
+                EnsureSession(session);
+                await session!.ActivateWindowAsync(activateWindow.WindowId, cancellationToken).ConfigureAwait(false);
+                break;
+
             case ResizeWindowOperation resizeWindow:
                 EnsureSession(session);
                 await session!

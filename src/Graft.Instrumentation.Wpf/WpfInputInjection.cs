@@ -222,6 +222,44 @@ internal static class WpfInputInjection
         FlushIdle(element);
     }
 
+    internal static void TryActivateWindow(Window? window) => TryActivateWindowCore(window, InputInjector.SetForegroundWindow);
+
+    internal static void TryActivateWindowCore(Window? window, Func<IntPtr, bool> setForegroundWindow)
+    {
+        ArgumentNullException.ThrowIfNull(setForegroundWindow);
+
+        var dispatcher = window?.Dispatcher;
+        if (window is null || dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        try
+        {
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            if (!window.IsActive)
+            {
+                _ = window.Activate();
+            }
+
+            var handle = new WindowInteropHelper(window).EnsureHandle();
+            if (handle != IntPtr.Zero)
+            {
+                _ = setForegroundWindow(handle);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // Best-effort: closing or unshown windows may reject activation or handle creation.
+        }
+
+        WpfDispatch.Idle(window);
+    }
+
     internal static void EnsureKeyboardFocus(FrameworkElement element, string operation)
     {
         if (element.IsKeyboardFocused || element.IsKeyboardFocusWithin)

@@ -200,6 +200,12 @@ public static class FailureSteps
     /// <summary>getLastMessageBox failed.</summary>
     public const string GetLastMessageBox = ProtocolMethods.GetLastMessageBox;
 
+    /// <summary>getDialogArms failed.</summary>
+    public const string GetDialogArms = ProtocolMethods.GetDialogArms;
+
+    /// <summary>expectDialogConsumed failed because one or more dialog arms remained pending.</summary>
+    public const string ExpectDialogConsumed = "expectDialogConsumed";
+
     /// <summary>getDiagnostics failed.</summary>
     public const string GetDiagnostics = ProtocolMethods.GetDiagnostics;
 
@@ -226,6 +232,9 @@ public static class FailureSteps
 
     /// <summary>switchWindow failed.</summary>
     public const string SwitchWindow = ProtocolMethods.SwitchWindow;
+
+    /// <summary>activateWindow failed.</summary>
+    public const string ActivateWindow = ProtocolMethods.ActivateWindow;
 
     /// <summary>resizeWindow failed.</summary>
     public const string ResizeWindow = ProtocolMethods.ResizeWindow;

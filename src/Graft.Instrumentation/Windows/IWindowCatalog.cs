@@ -26,6 +26,13 @@ public interface IWindowCatalog
     void SwitchWindow(int windowId);
 
     /// <summary>
+    /// Performs best-effort activation on a window without changing the current target window.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    void ActivateWindow(int? windowId = null) =>
+        throw new ElementActionException(GraftErrorCodes.ActionFailed, "Window activation is not supported by this window catalog.");
+
+    /// <summary>
     /// Resizes a window to the specified dimensions in device-independent pixels.
     /// </summary>
     /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>

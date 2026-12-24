@@ -1508,6 +1508,31 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>activateWindow</c> to perform best-effort activation on a window without changing the target window.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when activation finishes.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ActivateWindow,
+                    Params = JsonMessageCodec.SerializeParams(new WindowIdParams { WindowId = windowId }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "activateWindow failed.");
+    }
+
+    /// <summary>
     /// Calls <c>resizeWindow</c> to resize a window in device-independent pixels.
     /// </summary>
     /// <param name="width">Positive target width in DIP.</param>
@@ -1912,6 +1937,38 @@ public sealed partial class AgentConnection : IAsyncDisposable
         }
 
         return resultElement.Deserialize<MessageBoxCapture>(JsonMessageCodec.Options);
+    }
+
+    /// <summary>
+    /// Calls <c>getDialogArms</c> to inspect which one-shot dialog test seams still have a pending arm without consuming them.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Pending arm status for OpenFile, SaveFile, OpenFolder, and MessageBox.</returns>
+    /// <exception cref="GraftException">RPC failed or result missing.</exception>
+    public async Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.GetDialogArms,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "getDialogArms failed.");
+        if (response.Result is not { } resultElement)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "getDialogArms returned no result.");
+        }
+
+        return resultElement.Deserialize<PendingDialogArmsResult>(JsonMessageCodec.Options)
+            ?? throw new GraftException(GraftErrorCodes.ActionFailed, "getDialogArms result deserialized to null.");
     }
 
     /// <summary>

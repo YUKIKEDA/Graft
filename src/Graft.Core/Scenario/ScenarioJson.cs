@@ -209,6 +209,7 @@ public static class ScenarioJson
         [ScenarioActions.ExpectCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "text"),
         [ScenarioActions.ListWindows] = Props("action", "description"),
         [ScenarioActions.SwitchWindow] = Props("action", "description", "windowId"),
+        [ScenarioActions.ActivateWindow] = Props("action", "description", "windowId"),
         [ScenarioActions.ResizeWindow] = Props("action", "description", "height", "width", "windowId"),
         [ScenarioActions.MoveWindow] = Props("action", "description", "left", "top", "windowId"),
         [ScenarioActions.SetWindowState] = Props("action", "description", "state", "windowId"),
@@ -422,6 +423,7 @@ public static class ScenarioJson
             ScenarioActions.ArmMessageBox => CompileArmMessageBox(step, index),
             ScenarioActions.ListWindows => new ListWindowsOperation(),
             ScenarioActions.SwitchWindow => CompileSwitchWindow(step, index),
+            ScenarioActions.ActivateWindow => CompileActivateWindow(step, index),
             ScenarioActions.ResizeWindow => CompileResizeWindow(step, index),
             ScenarioActions.MoveWindow => CompileMoveWindow(step, index),
             ScenarioActions.SetWindowState => CompileSetWindowState(step, index),
@@ -1699,6 +1701,8 @@ public static class ScenarioJson
 
         return new SwitchWindowOperation(windowId);
     }
+
+    private static ActivateWindowOperation CompileActivateWindow(JsonElement step, int index) => new(OptionalWindowId(step, index));
 
     private static ResizeWindowOperation CompileResizeWindow(JsonElement step, int index)
     {

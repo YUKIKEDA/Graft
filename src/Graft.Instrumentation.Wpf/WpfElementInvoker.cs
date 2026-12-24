@@ -109,6 +109,7 @@ internal sealed class WpfElementInvoker : IElementInvoker
                 try
                 {
                     ValidateInvokeTarget(target);
+                    WpfInputInjection.TryActivateWindow(ResolveEnclosingWindow(target));
                     InvokeValidatedTarget(target);
                 }
                 catch (Exception ex)
@@ -374,7 +375,14 @@ internal sealed class WpfElementInvoker : IElementInvoker
     private void InvokeOnUiThread(ElementSelector selector)
     {
         var target = ResolveInvokeTarget(selector);
+        WpfInputInjection.TryActivateWindow(ResolveEnclosingWindow(target));
         InvokeValidatedTarget(target);
+    }
+
+    private static Window? ResolveEnclosingWindow(InvokeTarget target)
+    {
+        var host = target.Element ?? (target.Hyperlink is { } hyperlink ? WpfElementResolve.FindEnclosingFrameworkElement(hyperlink) : null);
+        return (host is not null ? Window.GetWindow(host) : null) ?? Application.Current?.MainWindow;
     }
 
     private InvokeTarget ResolveInvokeTarget(ElementSelector selector)
