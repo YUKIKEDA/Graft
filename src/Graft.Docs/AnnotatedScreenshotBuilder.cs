@@ -92,7 +92,26 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight = false)
+    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight = false) =>
+        Highlight(targetOrAutomationId, spotlight, style: null);
+
+    /// <summary>
+    /// Adds a styled highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, AnnotationStyle? style) =>
+        Highlight(targetOrAutomationId, spotlight: false, style);
+
+    /// <summary>
+    /// Adds a styled highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Caller target id or element automation id present in screenshot bounds.</param>
+    /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight, AnnotationStyle? style)
     {
         var id = ResolveTargetId(targetOrAutomationId);
         _annotations.Add(
@@ -101,6 +120,7 @@ public sealed class AnnotatedScreenshotBuilder
                 Type = AnnotationSpec.HighlightType,
                 TargetId = id,
                 Spotlight = spotlight,
+                Style = style,
             }
         );
         return this;
@@ -113,7 +133,18 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="id">Optional explicit target identifier.</param>
     /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Highlight(ScreenshotElementBounds bounds, string? id = null, bool spotlight = false)
+    public AnnotatedScreenshotBuilder Highlight(ScreenshotElementBounds bounds, string? id = null, bool spotlight = false) =>
+        Highlight(bounds, id, spotlight, style: null);
+
+    /// <summary>
+    /// Adds a styled highlight rectangle for an explicit pixel-space <paramref name="bounds"/> entry.
+    /// </summary>
+    /// <param name="bounds">Pixel-space bounding box.</param>
+    /// <param name="id">Optional explicit target identifier.</param>
+    /// <param name="spotlight"><see langword="true"/> to dim the rest of the image outside the highlight.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Highlight(ScreenshotElementBounds bounds, string? id, bool spotlight, AnnotationStyle? style)
     {
         ArgumentNullException.ThrowIfNull(bounds);
         var resolvedId = RegisterExternalBounds(bounds, id);
@@ -123,6 +154,7 @@ public sealed class AnnotatedScreenshotBuilder
                 Type = AnnotationSpec.HighlightType,
                 TargetId = resolvedId,
                 Spotlight = spotlight,
+                Style = style,
             }
         );
         return this;
@@ -135,9 +167,43 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="text">Callout label text.</param>
     /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutPlacement placement = CalloutPlacement.Auto)
+    public AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutPlacement placement = CalloutPlacement.Auto) =>
+        Callout(targetOrAutomationId, text, placement, calloutStyle: null, style: null);
+
+    /// <summary>
+    /// Adds a callout label bubble with a specific <paramref name="calloutStyle"/> and optional <paramref name="style"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Target id or element automation id.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="calloutStyle">Callout shape variant (<see cref="CalloutStyle.Leader"/>, <see cref="CalloutStyle.Speech"/>, <see cref="CalloutStyle.Tag"/>, or <see cref="CalloutStyle.Plain"/>).</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutStyle calloutStyle, AnnotationStyle? style = null) =>
+        Callout(targetOrAutomationId, text, CalloutPlacement.Auto, calloutStyle, style);
+
+    /// <summary>
+    /// Adds a callout label bubble pointing at <paramref name="targetOrAutomationId"/> with custom shape and style overrides.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Target id or element automation id.</param>
+    /// <param name="text">Callout label text.</param>
+    /// <param name="placement">Preferred placement or <see cref="CalloutPlacement.Auto"/>.</param>
+    /// <param name="calloutStyle">Optional callout shape variant overriding <see cref="AnnotationTheme.CalloutStyle"/>.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Callout(
+        string targetOrAutomationId,
+        string text,
+        CalloutPlacement placement,
+        CalloutStyle? calloutStyle,
+        AnnotationStyle? style = null
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        if (calloutStyle is { } cs && !Enum.IsDefined(cs))
+        {
+            throw new ArgumentOutOfRangeException(nameof(calloutStyle), cs, "Unsupported callout style.");
+        }
+
         var id = ResolveTargetId(targetOrAutomationId);
         _annotations.Add(
             new AnnotationSpec
@@ -146,6 +212,8 @@ public sealed class AnnotatedScreenshotBuilder
                 TargetId = id,
                 Label = text,
                 Placement = placement,
+                CalloutStyle = calloutStyle,
+                Style = style,
             }
         );
         return this;
@@ -157,7 +225,16 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="targetOrAutomationId">Target id or element automation id.</param>
     /// <param name="step">Positive step number.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step)
+    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step) => NumberedStep(targetOrAutomationId, step, style: null);
+
+    /// <summary>
+    /// Adds a styled numbered step badge anchored to <paramref name="targetOrAutomationId"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Target id or element automation id.</param>
+    /// <param name="step">Positive step number.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step, AnnotationStyle? style)
     {
         if (step <= 0)
         {
@@ -171,6 +248,30 @@ public sealed class AnnotatedScreenshotBuilder
                 Type = AnnotationSpec.BadgeType,
                 TargetId = id,
                 Step = step,
+                Style = style,
+            }
+        );
+        return this;
+    }
+
+    /// <summary>
+    /// Adds a string-labeled badge (such as <c>"7-1"</c> or <c>"1-a"</c>) anchored to <paramref name="targetOrAutomationId"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Target id or element automation id.</param>
+    /// <param name="label">Non-empty badge label without XML control characters.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Badge(string targetOrAutomationId, string label, AnnotationStyle? style = null)
+    {
+        AnnotationStyleResolver.ValidateBadgeLabel(label, nameof(label));
+        var id = ResolveTargetId(targetOrAutomationId);
+        _annotations.Add(
+            new AnnotationSpec
+            {
+                Type = AnnotationSpec.BadgeType,
+                TargetId = id,
+                Label = label,
+                Style = style,
             }
         );
         return this;
@@ -183,7 +284,18 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="toTargetOrAutomationId">Destination target id or automation id.</param>
     /// <param name="label">Optional arrow label.</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string? label = null)
+    public AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string? label = null) =>
+        Arrow(fromTargetOrAutomationId, toTargetOrAutomationId, label, style: null);
+
+    /// <summary>
+    /// Adds a styled arrow connecting <paramref name="fromTargetOrAutomationId"/> to <paramref name="toTargetOrAutomationId"/>.
+    /// </summary>
+    /// <param name="fromTargetOrAutomationId">Source target id or automation id.</param>
+    /// <param name="toTargetOrAutomationId">Destination target id or automation id.</param>
+    /// <param name="label">Optional arrow label.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string? label, AnnotationStyle? style)
     {
         var fromId = ResolveTargetId(fromTargetOrAutomationId);
         var toId = ResolveTargetId(toTargetOrAutomationId);
@@ -194,6 +306,7 @@ public sealed class AnnotatedScreenshotBuilder
                 FromTargetId = fromId,
                 ToTargetId = toId,
                 Label = label,
+                Style = style,
             }
         );
         return this;
@@ -205,7 +318,17 @@ public sealed class AnnotatedScreenshotBuilder
     /// <param name="targetOrAutomationId">Target id or element automation id.</param>
     /// <param name="mode">Redaction mode (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>, or <see cref="RedactionMode.Pixelate"/>).</param>
     /// <returns>This builder instance.</returns>
-    public AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode = RedactionMode.Solid)
+    public AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode = RedactionMode.Solid) =>
+        Redact(targetOrAutomationId, mode, style: null);
+
+    /// <summary>
+    /// Adds a styled redaction box covering <paramref name="targetOrAutomationId"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationId">Target id or element automation id.</param>
+    /// <param name="mode">Redaction mode (<see cref="RedactionMode.Solid"/>, <see cref="RedactionMode.Blur"/>, or <see cref="RedactionMode.Pixelate"/>).</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This builder instance.</returns>
+    public AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode, AnnotationStyle? style)
     {
         var id = ResolveTargetId(targetOrAutomationId);
         _annotations.Add(
@@ -214,6 +337,7 @@ public sealed class AnnotatedScreenshotBuilder
                 Type = AnnotationSpec.RedactType,
                 TargetId = id,
                 Mode = mode,
+                Style = style,
             }
         );
         return this;

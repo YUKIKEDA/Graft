@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
+using Graft.Core.Scenario;
 using Graft.Core.Selectors;
 
 namespace Graft.McpServer.Tools;
@@ -59,10 +60,10 @@ public sealed class McpScreenshotAnnotation
     public Selector? To { get; set; }
 
     /// <summary>
-    /// Gets or sets the text label for <c>callout</c> or <c>arrow</c>.
+    /// Gets or sets the text label for <c>callout</c>, <c>badge</c> (mutually exclusive with <see cref="Step"/>), or <c>arrow</c>.
     /// </summary>
     [JsonPropertyName("label")]
-    [Description("Text label for callout (required) or arrow (optional).")]
+    [Description("Text label for callout (required), badge (mutually exclusive with step, e.g. '7-1'), or arrow (optional).")]
     public string? Label { get; set; }
 
     /// <summary>
@@ -73,10 +74,17 @@ public sealed class McpScreenshotAnnotation
     public string? Placement { get; set; }
 
     /// <summary>
-    /// Gets or sets the positive step numeral for <c>badge</c>.
+    /// Gets or sets the callout shape variant (<c>leader</c>, <c>speech</c>, <c>tag</c>, or <c>plain</c>).
+    /// </summary>
+    [JsonPropertyName("calloutStyle")]
+    [Description("Callout shape style for callout: leader (default), speech, tag, or plain.")]
+    public string? CalloutStyle { get; set; }
+
+    /// <summary>
+    /// Gets or sets the positive step numeral for <c>badge</c> (mutually exclusive with <see cref="Label"/>).
     /// </summary>
     [JsonPropertyName("step")]
-    [Description("Positive step number for badge.")]
+    [Description("Positive step number for badge (mutually exclusive with label).")]
     public int? Step { get; set; }
 
     /// <summary>
@@ -92,4 +100,13 @@ public sealed class McpScreenshotAnnotation
     [JsonPropertyName("mode")]
     [Description("Redaction mode: Solid, Blur, or Pixelate.")]
     public string? Mode { get; set; }
+
+    /// <summary>
+    /// Gets or sets optional per-annotation visual style overrides.
+    /// </summary>
+    [JsonPropertyName("style")]
+    [Description(
+        "Optional per-annotation visual style overrides (borderColor, strokeWidth, fillColor, textColor, fontSize, fontWeight, padding, cornerRadius)."
+    )]
+    public ScreenshotAnnotationStyleSpec? Style { get; set; }
 }

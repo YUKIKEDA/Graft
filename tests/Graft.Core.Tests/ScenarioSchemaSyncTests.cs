@@ -220,6 +220,27 @@ public sealed class ScenarioSchemaSyncTests
             .Select(p => char.ToLowerInvariant(p.Name[0]) + p.Name[1..])
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(Order(selectorProps), Order(targetSchemaProps));
+
+        var themeSchemaProps = defs.GetProperty("screenshotTheme")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(themeSchemaProps), Order(ScenarioJson.AllowedScreenshotThemeProperties));
+
+        var styleSchemaProps = defs.GetProperty("screenshotAnnotationStyle")
+            .GetProperty("properties")
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(styleSchemaProps), Order(ScenarioJson.AllowedScreenshotAnnotationStyleProperties));
+
+        var calloutStyleEnum = defs.GetProperty("calloutStyle")
+            .GetProperty("enum")
+            .EnumerateArray()
+            .Select(e => e.GetString()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Order(calloutStyleEnum), Order(ScenarioJson.AllowedCalloutStyles));
     }
 
     /// <summary>
