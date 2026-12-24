@@ -27,6 +27,13 @@ public sealed class FailureReport
     public IReadOnlyList<string>? StepPath { get; init; }
 
     /// <summary>
+    /// Gets the description of the innermost active step, when the failure occurred inside a step with a description.
+    /// </summary>
+    [JsonPropertyName("stepDescription")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StepDescription { get; init; }
+
+    /// <summary>
     /// Gets the expected value description when applicable.
     /// </summary>
     [JsonPropertyName("expected")]

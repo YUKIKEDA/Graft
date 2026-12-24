@@ -148,7 +148,7 @@ public static class ScenarioRunner
                     if (session is not null)
                     {
                         await session
-                            .StepAsync(group.Name, () => ExecuteAsync(group.Steps, holder, launcher, options, cancellationToken))
+                            .StepAsync(group.Name, group.Description, () => ExecuteAsync(group.Steps, holder, launcher, options, cancellationToken))
                             .ConfigureAwait(false);
                     }
                     else
