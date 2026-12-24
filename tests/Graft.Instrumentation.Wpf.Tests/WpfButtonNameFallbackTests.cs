@@ -45,6 +45,67 @@ public sealed class WpfButtonNameFallbackTests
     }
 
     /// <summary>
+    /// HasCustomToString returns false for static or non-override instance hiding ToString declarations while preserving inherited overrides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - CLR types declaring public static new string ToString(), public new string ToString(), public new virtual string ToString() (plus a subclass overriding that new virtual slot), and a derived type inheriting an object.ToString override alongside a static new ToString()
+    ///
+    /// Steps:
+    /// - Call WpfVisibleText.HasCustomToString on each type
+    ///
+    /// Expected:
+    /// - Static hiding and non-override instance hiding classes and structs return false
+    /// - DerivedOverrideWithStaticNewClass returns true because its inherited object.ToString override runs for instance calls
+    /// </remarks>
+    [Fact]
+    public void HasCustomToString_StaticAndHidingNewToString_ReturnFalse()
+    {
+        Assert.False(WpfVisibleText.HasCustomToString(typeof(StaticNewToStringClass)));
+        Assert.False(WpfVisibleText.HasCustomToString(typeof(StaticNewToStringStruct)));
+        Assert.False(WpfVisibleText.HasCustomToString(typeof(InstanceNewToStringClass)));
+        Assert.False(WpfVisibleText.HasCustomToString(typeof(InstanceNewToStringStruct)));
+        Assert.False(WpfVisibleText.HasCustomToString(typeof(VirtualNewToStringClass)));
+        Assert.False(WpfVisibleText.HasCustomToString(typeof(DerivedVirtualNewToStringClass)));
+        Assert.True(WpfVisibleText.HasCustomToString(typeof(DerivedOverrideWithStaticNewClass)));
+    }
+
+    /// <summary>
+    /// ExtractStaticToolTipText ignores static and non-override instance hiding ToString declarations without leaking CLR type names.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - STA thread with static new, instance new, and new virtual (plus subclass override) ToString class and struct payloads (direct and wrapped in ToolTip), plus a derived type that inherits an object.ToString override alongside a static new ToString
+    ///
+    /// Steps:
+    /// - Call WpfVisibleText.ExtractStaticToolTipText on each payload
+    ///
+    /// Expected:
+    /// - Static hiding and non-override instance hiding payloads return an empty string instead of the CLR type name
+    /// - DerivedOverrideWithStaticNewClass returns its inherited override text
+    /// </remarks>
+    [StaFact]
+    public void ExtractStaticToolTipText_StaticAndHidingNewToString_ReturnsEmptyString()
+    {
+        try
+        {
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new StaticNewToStringClass()));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new ToolTip { Content = new StaticNewToStringClass() }));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new StaticNewToStringStruct(1)));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new InstanceNewToStringClass()));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new ToolTip { Content = new InstanceNewToStringClass() }));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new InstanceNewToStringStruct(2)));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new VirtualNewToStringClass()));
+            Assert.Equal(string.Empty, WpfVisibleText.ExtractStaticToolTipText(new DerivedVirtualNewToStringClass()));
+            Assert.Equal("InheritedOverride", WpfVisibleText.ExtractStaticToolTipText(new DerivedOverrideWithStaticNewClass("InheritedOverride")));
+        }
+        finally
+        {
+            WpfTestDispatcher.ShutdownCurrent();
+        }
+    }
+
+    /// <summary>
     /// StripAccessKey turns doubled underscores into literal underscores and removes only the first single access-key underscore.
     /// </summary>
     /// <remarks>
@@ -503,6 +564,22 @@ public sealed class WpfButtonNameFallbackTests
                 };
                 AutomationProperties.SetAutomationId(plainStructTip, "PlainStructTipBtn");
 
+                var staticNewTip = new Button
+                {
+                    Content = CreateIconPath(),
+                    ToolTip = new StaticNewToStringClass(),
+                    Name = "StaticNewTipFallback",
+                };
+                AutomationProperties.SetAutomationId(staticNewTip, "StaticNewTipBtn");
+
+                var instanceNewTip = new Button
+                {
+                    Content = CreateIconPath(),
+                    ToolTip = new ToolTip { Content = new InstanceNewToStringClass() },
+                    Name = "InstanceNewTipFallback",
+                };
+                AutomationProperties.SetAutomationId(instanceNewTip, "InstanceNewTipBtn");
+
                 object deepTipContent = new TextBlock { Text = "TooDeepTip" };
                 for (var i = 0; i < WpfVisibleText.MaxDepth + 2; i++)
                 {
@@ -530,6 +607,8 @@ public sealed class WpfButtonNameFallbackTests
                 panel.Children.Add(progressTip);
                 panel.Children.Add(plainClassTip);
                 panel.Children.Add(plainStructTip);
+                panel.Children.Add(staticNewTip);
+                panel.Children.Add(instanceNewTip);
                 panel.Children.Add(deepTip);
                 return panel;
             },
@@ -550,6 +629,8 @@ public sealed class WpfButtonNameFallbackTests
                 Assert.Equal("ProgressFallback", FindByAutomationId(tree.Root, "ProgressTipBtn")?.Name);
                 Assert.Equal("PlainClassFallback", FindByAutomationId(tree.Root, "PlainClassTipBtn")?.Name);
                 Assert.Equal("PlainStructFallback", FindByAutomationId(tree.Root, "PlainStructTipBtn")?.Name);
+                Assert.Equal("StaticNewTipFallback", FindByAutomationId(tree.Root, "StaticNewTipBtn")?.Name);
+                Assert.Equal("InstanceNewTipFallback", FindByAutomationId(tree.Root, "InstanceNewTipBtn")?.Name);
                 Assert.Equal("DeepTipFallback", FindByAutomationId(tree.Root, "DeepTipBtn")?.Name);
 
                 var resolved = WpfVisualTreeWalker.Resolve(window, new ElementSelector { Name = "Refresh", ControlType = nameof(Button) });
@@ -574,6 +655,12 @@ public sealed class WpfButtonNameFallbackTests
                 var plainClassWithTip = new Button { Content = new PlainClass(), ToolTip = "Class Fallback" };
                 AutomationProperties.SetAutomationId(plainClassWithTip, "PlainClassWithTipBtn");
 
+                var staticNewClassWithTip = new Button { Content = new StaticNewToStringClass(), ToolTip = "Static New Fallback" };
+                AutomationProperties.SetAutomationId(staticNewClassWithTip, "StaticNewClassWithTipBtn");
+
+                var instanceNewClassWithTip = new Button { Content = new InstanceNewToStringClass(), ToolTip = "Instance New Fallback" };
+                AutomationProperties.SetAutomationId(instanceNewClassWithTip, "InstanceNewClassWithTipBtn");
+
                 var templatedStructIcon = new Button
                 {
                     Content = new PlainStruct(3),
@@ -596,6 +683,8 @@ public sealed class WpfButtonNameFallbackTests
                 panel.Children.Add(plainStructWithTip);
                 panel.Children.Add(plainStructNoTip);
                 panel.Children.Add(plainClassWithTip);
+                panel.Children.Add(staticNewClassWithTip);
+                panel.Children.Add(instanceNewClassWithTip);
                 panel.Children.Add(templatedStructIcon);
                 panel.Children.Add(customStructDefaultPresenter);
                 panel.Children.Add(customStructIconTemplate);
@@ -608,6 +697,8 @@ public sealed class WpfButtonNameFallbackTests
                 Assert.Equal("Struct Fallback", FindByAutomationId(tree.Root, "PlainStructWithTipBtn")?.Name);
                 Assert.Equal("StructNamed", FindByAutomationId(tree.Root, "PlainStructNoTipBtn")?.Name);
                 Assert.Equal("Class Fallback", FindByAutomationId(tree.Root, "PlainClassWithTipBtn")?.Name);
+                Assert.Equal("Static New Fallback", FindByAutomationId(tree.Root, "StaticNewClassWithTipBtn")?.Name);
+                Assert.Equal("Instance New Fallback", FindByAutomationId(tree.Root, "InstanceNewClassWithTipBtn")?.Name);
                 Assert.Equal("Templated Struct Icon", FindByAutomationId(tree.Root, "TemplatedStructIconBtn")?.Name);
                 Assert.Equal("Custom Struct", FindByAutomationId(tree.Root, "CustomStructBtn")?.Name);
                 Assert.Equal("Icon Template Tip", FindByAutomationId(tree.Root, "CustomStructIconBtn")?.Name);
@@ -980,7 +1071,7 @@ public sealed class WpfButtonNameFallbackTests
         public int Id { get; } = id;
     }
 
-    private sealed class CustomToStringClass(string label)
+    private class CustomToStringClass(string label)
     {
         public override string ToString() => label;
     }
@@ -988,5 +1079,44 @@ public sealed class WpfButtonNameFallbackTests
     private readonly struct CustomToStringStruct(string label)
     {
         public override string ToString() => label;
+    }
+
+    private sealed class StaticNewToStringClass
+    {
+        public static new string ToString() => "Static";
+    }
+
+    private readonly struct StaticNewToStringStruct(int id)
+    {
+        public int Id { get; } = id;
+
+        public static new string ToString() => "StaticStruct";
+    }
+
+    private sealed class InstanceNewToStringClass
+    {
+        public new string ToString() => "Hidden";
+    }
+
+    private readonly struct InstanceNewToStringStruct(int id)
+    {
+        public int Id { get; } = id;
+
+        public new string ToString() => "HiddenStruct";
+    }
+
+    private class VirtualNewToStringClass
+    {
+        public new virtual string ToString() => "VirtualHidden";
+    }
+
+    private sealed class DerivedVirtualNewToStringClass : VirtualNewToStringClass
+    {
+        public override string ToString() => "DerivedVirtualHidden";
+    }
+
+    private sealed class DerivedOverrideWithStaticNewClass(string label) : CustomToStringClass(label)
+    {
+        public static new string ToString() => "StaticShadow";
     }
 }

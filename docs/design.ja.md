@@ -1243,7 +1243,7 @@ public static class WpfDialogHooks
 - 1 要素あたりの走査を深さ上限 `16`、訪問ノード上限 `128` に制限する。
 - `AccessText` を読むときは `StripAccessKey` を適用する。
 - 空でない各テキスト断片をトリムし、複数ある場合は半角スペース 1 文字（`" "`）で連結する。
-- オーバーライドされていない CLR 型名（`System.ValueType.ToString()` を継承する独自 `struct` を含む）は返さない。`ToString()` を呼ぶ前に `type.GetMethod(nameof(object.ToString), Type.EmptyTypes)?.DeclaringType` で得た `declaringType` が `declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)` を満たすか確認する。
+- オーバーライドされていない CLR 型名（`System.ValueType.ToString()` を継承する独自 `struct` を含む）は返さない。`ToString()` を呼ぶ前に `type.GetMethod(nameof(object.ToString), BindingFlags.Public | BindingFlags.Instance, binder: null, types: Type.EmptyTypes, modifiers: null)` で得た `method` が `method is not null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType) && method.GetBaseDefinition().DeclaringType == typeof(object)` を満たすか確認する。
 
 ### リスト・タブ・ツリー項目の表示テキスト解決（#390）
 
@@ -1263,9 +1263,9 @@ public static class WpfDialogHooks
 
 1. `container` が非 null の場合は空でない `AutomationProperties.GetName(container)`（`container` が null の場合は `AutomationProperties.GetName(item as DependencyObject)`）。
 2. `Header`（`TabItem`・`TreeViewItem` を含む `HeaderedContentControl` / `HeaderedItemsControl`）または `Content`（`ListBoxItem`・`ListViewItem`・`ComboBoxItem` を含む `ContentControl`）に直接入った `string` または `AccessText`。既存の `StripAccessKey` 規則を維持する。
-3. `owner?.DisplayMemberPath` が非空かつ `item` が非 null の場合。リフレクションでドット区切りプロパティを辿り、得られた非 null 値が `string` または #389 の `ToString()` オーバーライド判定（`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`。組み込みプリミティブや列挙型は通し、未オーバーライドの `class` / `struct` の CLR 型名は弾く）を満たすときのみ採用する。途中のプロパティが見つからない場合や値が null の場合は手順 4 へ進む。
+3. `owner?.DisplayMemberPath` が非空かつ `item` が非 null の場合。リフレクションでドット区切りプロパティを辿り、得られた非 null 値が `string` または #389 の `ToString()` オーバーライド判定（`method is not null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType) && method.GetBaseDefinition().DeclaringType == typeof(object)`。組み込みプリミティブや列挙型は通し、未オーバーライドの `class` / `struct` の CLR 型名および隠蔽する `new ToString()` メソッドは弾く）を満たすときのみ採用する。途中のプロパティが見つからない場合や値が null の場合は手順 4 へ進む。
 4. 実現済み `container` のビジュアルツリーから、#389 のガード（非表示除外、`PasswordBox` 除外、循環防止、深さ上限 `16`、ノード上限 `128`）付きで可視の `TextBlock` / `AccessText` テキストを抽出する。`HeaderedContentControl` と `HeaderedItemsControl` では `Header` / ヘッダープレゼンタ配下のみを走査し、本体の `Content` や子 `Items` を項目の表示名に連結しない。
-5. `item as string`、または実行時の型が #389 のオーバーライド判定（`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`）を満たす場合のみ `item.ToString()`。オーバーライドされていない CLR 型名は返さない。
+5. `item as string`、または実行時の型が #389 のオーバーライド判定（`method is not null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType) && method.GetBaseDefinition().DeclaringType == typeof(object)`）を満たす場合のみ `item.ToString()`。オーバーライドされていない CLR 型名は返さない。
 6. 上記いずれでも得られない場合は `string.Empty`。
 
 **ツリーとセレクタの一致仕様**
