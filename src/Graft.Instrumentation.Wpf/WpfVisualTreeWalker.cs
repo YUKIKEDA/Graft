@@ -1029,59 +1029,87 @@ internal static class WpfVisualTreeWalker
         return element switch
         {
             Window window => window.Title ?? string.Empty,
-            AccessText accessText => StripAccessKey(accessText.Text),
+            AccessText accessText => WpfVisibleText.StripAccessKey(accessText.Text),
             TextBlock textBlock => textBlock.Text ?? string.Empty,
             TextBox textBox => textBox.Text ?? string.Empty,
 
             // Only controls whose default templates set RecognizesAccessKey=True strip single underscores.
-            MenuItem { Header: string menuHeader } => StripAccessKey(menuHeader),
-            TabItem { Header: string tabHeader } => StripAccessKey(tabHeader),
-            GroupBox { Header: string groupHeader } => StripAccessKey(groupHeader),
-            Expander { Header: string expanderHeader } => StripAccessKey(expanderHeader),
-            ButtonBase { Content: string buttonContent } => StripAccessKey(buttonContent),
-            Label { Content: string labelContent } => StripAccessKey(labelContent),
-            HeaderedItemsControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            HeaderedItemsControl { Header: string itemsHeader } => itemsHeader,
-            HeaderedContentControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            HeaderedContentControl { Header: string header } => header,
-            ContentControl { Content: AccessText accessText } => StripAccessKey(accessText.Text),
+            MenuItem menuItem => ResolveHeaderedName(menuItem, menuItem.Header, stripAccessKey: true),
+            TabItem tabItem => ResolveHeaderedName(tabItem, tabItem.Header, stripAccessKey: true),
+            GroupBox groupBox => ResolveHeaderedName(groupBox, groupBox.Header, stripAccessKey: true),
+            Expander expander => ResolveHeaderedName(expander, expander.Header, stripAccessKey: true),
+            ButtonBase button => ResolveButtonBaseName(button),
+            Label { Content: string labelContent } => WpfVisibleText.StripAccessKey(labelContent),
+            HeaderedItemsControl headeredItems => ResolveHeaderedName(headeredItems, headeredItems.Header, stripAccessKey: false),
+            HeaderedContentControl headeredContent => ResolveHeaderedName(headeredContent, headeredContent.Header, stripAccessKey: false),
+            ContentControl { Content: AccessText accessText } when accessText.Visibility == Visibility.Visible => WpfVisibleText.StripAccessKey(
+                accessText.Text
+            ),
             ContentControl { Content: string content } => content,
             _ => element.Name ?? string.Empty,
         };
     }
 
-    private static string StripAccessKey(string? text)
+    private static string ResolveButtonBaseName(ButtonBase button)
     {
-        if (string.IsNullOrEmpty(text) || !text.Contains('_', StringComparison.Ordinal))
+        if (button.Content is string buttonContent)
         {
-            return text ?? string.Empty;
-        }
-
-        var builder = new StringBuilder(text.Length);
-        var accessKeyConsumed = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (ch == '_' && i + 1 < text.Length)
+            var stripped = WpfVisibleText.StripAccessKey(buttonContent);
+            if (!string.IsNullOrWhiteSpace(stripped))
             {
-                if (text[i + 1] == '_')
-                {
-                    builder.Append('_');
-                    i++;
-                    continue;
-                }
-
-                if (!accessKeyConsumed)
-                {
-                    accessKeyConsumed = true;
-                    continue;
-                }
+                return stripped;
             }
-
-            builder.Append(ch);
+        }
+        else if (button.Content is AccessText accessText && accessText.Visibility == Visibility.Visible)
+        {
+            var stripped = WpfVisibleText.StripAccessKey(accessText.Text);
+            if (!string.IsNullOrWhiteSpace(stripped))
+            {
+                return stripped;
+            }
         }
 
-        return builder.ToString();
+        var visibleText = WpfVisibleText.ExtractControlText(button, button.Content);
+        if (!string.IsNullOrWhiteSpace(visibleText))
+        {
+            return visibleText;
+        }
+
+        var toolTipText = WpfVisibleText.ExtractStaticToolTipText(button.ToolTip);
+        if (!string.IsNullOrWhiteSpace(toolTipText))
+        {
+            return toolTipText;
+        }
+
+        return button.Name ?? string.Empty;
+    }
+
+    private static string ResolveHeaderedName(FrameworkElement control, object? header, bool stripAccessKey)
+    {
+        if (header is string headerText)
+        {
+            var resolved = stripAccessKey ? WpfVisibleText.StripAccessKey(headerText) : headerText;
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                return resolved;
+            }
+        }
+        else if (header is AccessText accessText && accessText.Visibility == Visibility.Visible)
+        {
+            var resolved = WpfVisibleText.StripAccessKey(accessText.Text);
+            if (!string.IsNullOrWhiteSpace(resolved))
+            {
+                return resolved;
+            }
+        }
+
+        var extracted = WpfVisibleText.ExtractHeaderText(control, header);
+        if (!string.IsNullOrWhiteSpace(extracted))
+        {
+            return extracted;
+        }
+
+        return control.Name ?? string.Empty;
     }
 
     private static ElementBounds ResolveBounds(FrameworkElement element, Window window, Visual boundsOrigin)
