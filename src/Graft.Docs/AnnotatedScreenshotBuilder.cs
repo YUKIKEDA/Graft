@@ -1071,11 +1071,23 @@ public sealed class AnnotatedScreenshotBuilder
 
     private static (int X, int Y, int Width, int Height) ToEnclosingIntRect(PixelRect rect)
     {
-        var left = Math.Clamp((long)Math.Floor(rect.X), int.MinValue / 2L, int.MaxValue / 2L);
-        var top = Math.Clamp((long)Math.Floor(rect.Y), int.MinValue / 2L, int.MaxValue / 2L);
-        var right = Math.Clamp((long)Math.Ceiling(rect.X + rect.Width), int.MinValue / 2L, int.MaxValue / 2L);
-        var bottom = Math.Clamp((long)Math.Ceiling(rect.Y + rect.Height), int.MinValue / 2L, int.MaxValue / 2L);
-        return ((int)left, (int)top, (int)Math.Max(0L, right - left), (int)Math.Max(0L, bottom - top));
+        var left = ClampToEnclosingInt(Math.Floor(rect.X));
+        var top = ClampToEnclosingInt(Math.Floor(rect.Y));
+        var right = ClampToEnclosingInt(Math.Ceiling(rect.X + rect.Width));
+        var bottom = ClampToEnclosingInt(Math.Ceiling(rect.Y + rect.Height));
+        return (left, top, (int)Math.Max(0L, (long)right - left), (int)Math.Max(0L, (long)bottom - top));
+    }
+
+    private static int ClampToEnclosingInt(double value)
+    {
+        const int min = int.MinValue / 2;
+        const int max = int.MaxValue / 2;
+        if (!double.IsFinite(value))
+        {
+            return value > 0.0 ? max : (value < 0.0 ? min : 0);
+        }
+
+        return (int)Math.Clamp(value, min, max);
     }
 
     private static List<AnnotationSpec> ShiftAnnotationRects(

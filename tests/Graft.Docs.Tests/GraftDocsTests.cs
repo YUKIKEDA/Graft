@@ -1240,6 +1240,18 @@ public sealed class GraftDocsTests
             """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"highlight","rect":{"x":-1,"y":0,"width":10,"height":10}}]}""",
             """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromRect":{"x":0,"y":0,"width":0,"height":10},"toTargetId":"a"}]}""",
             """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toRect":{"x":0,"y":0,"width":10,"height":0}}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"callout","targetId":"a","label":"x","borderPlacement":"outside"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"callout","targetId":"a","label":"x","borderOffsetPx":1.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"badge","targetId":"a","step":1,"borderPlacement":"inside"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"badge","targetId":"a","label":"1-a","borderOffsetPx":0.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toTargetId":"b","borderPlacement":"center"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toTargetId":"b","borderOffsetPx":2.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"redact","targetId":"a","borderPlacement":"outside"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"redact","targetId":"a","borderOffsetPx":1.0}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"highlight","targetId":"a","calloutStyle":"speech"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"badge","targetId":"a","step":1,"calloutStyle":"tag"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"arrow","fromTargetId":"a","toTargetId":"b","calloutStyle":"plain"}]}""",
+            """{"v":1,"image":{"path":"a.png","pixelWidth":10,"pixelHeight":10},"annotations":[{"type":"redact","targetId":"a","calloutStyle":"leader"}]}""",
         ];
 
         foreach (var bad in invalidPayloads)

@@ -121,14 +121,29 @@ public static class SidecarJson
                 throw new InvalidDataException("Sidecar JSON field 'annotations' must not contain null entries.");
             }
 
-            if (annotation.BorderPlacement is not null && !HighlightGeometry.TryParse(annotation.BorderPlacement, out _))
+            var isHighlight = string.Equals(annotation.Type, AnnotationSpec.HighlightType, StringComparison.Ordinal);
+            if (!isHighlight)
             {
-                throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].borderPlacement' must be 'center', 'inside', or 'outside'.");
+                if (annotation.BorderPlacement is not null || annotation.BorderOffsetPx is not null)
+                {
+                    throw new InvalidDataException(
+                        $"Sidecar JSON field 'annotations[{i}]' borderPlacement and borderOffsetPx are only supported on highlight annotations."
+                    );
+                }
             }
-
-            if (annotation.BorderOffsetPx is { } borderOffset && (!double.IsFinite(borderOffset) || borderOffset < 0.0))
+            else
             {
-                throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].borderOffsetPx' must be a finite non-negative number.");
+                if (annotation.BorderPlacement is not null && !HighlightGeometry.TryParse(annotation.BorderPlacement, out _))
+                {
+                    throw new InvalidDataException(
+                        $"Sidecar JSON field 'annotations[{i}].borderPlacement' must be 'center', 'inside', or 'outside'."
+                    );
+                }
+
+                if (annotation.BorderOffsetPx is { } borderOffset && (!double.IsFinite(borderOffset) || borderOffset < 0.0))
+                {
+                    throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].borderOffsetPx' must be a finite non-negative number.");
+                }
             }
 
             if (annotation.Rect is { IsValid: false })
@@ -165,6 +180,11 @@ public static class SidecarJson
             for (var i = 0; i < document.Annotations.Count; i++)
             {
                 var annotation = document.Annotations[i];
+                if (!string.Equals(annotation.Type, AnnotationSpec.CalloutType, StringComparison.Ordinal) && annotation.CalloutStyle is not null)
+                {
+                    throw new InvalidDataException($"Sidecar JSON field 'annotations[{i}].calloutStyle' is only supported for callout annotations.");
+                }
+
                 if (annotation.CalloutStyle is not null && annotation.CalloutStyle is not ("leader" or "speech" or "tag" or "plain"))
                 {
                     throw new InvalidDataException(

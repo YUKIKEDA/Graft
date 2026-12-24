@@ -1505,6 +1505,19 @@ public static class ScenarioRunner
                                 );
                             }
 
+                            if (string.Equals(entry.Type, "highlight", StringComparison.Ordinal))
+                            {
+                                ScreenshotStyleValidation.ValidateOptionalBorderPlacement(entry.BorderPlacement, $"{entryContext}.borderPlacement");
+                                ScreenshotStyleValidation.ValidateOptionalBorderOffsetPx(entry.BorderOffsetPx, $"{entryContext}.borderOffsetPx");
+                            }
+                            else if (entry.BorderPlacement is not null || entry.BorderOffsetPx is not null)
+                            {
+                                throw new GraftException(
+                                    GraftErrorCodes.ActionFailed,
+                                    $"{entryContext} borderPlacement and borderOffsetPx are only supported on highlight annotations."
+                                );
+                            }
+
                             ScreenshotStyleValidation.ValidateStyle(entry.Style, $"{entryContext}.style");
                         }
                     }

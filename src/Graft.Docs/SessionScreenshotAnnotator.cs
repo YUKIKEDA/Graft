@@ -607,6 +607,22 @@ public sealed class SessionScreenshotAnnotator
     }
 
     /// <summary>
+    /// Adds a string-labeled badge (such as <c>"7-1"</c> or <c>"1-a"</c>) anchored to a single element, multi-element union, or explicit pixel rectangle.
+    /// </summary>
+    /// <param name="target">Discriminated capture target.</param>
+    /// <param name="label">Non-empty badge label without XML control characters.</param>
+    /// <param name="style">Optional per-annotation visual style overrides.</param>
+    /// <returns>This configurator instance.</returns>
+    public SessionScreenshotAnnotator Badge(CaptureTarget target, string label, AnnotationStyle? style = null)
+    {
+        AnnotationStyleResolver.ValidateBadgeLabel(label, nameof(label));
+        var annotationTarget = RegisterCaptureTarget(target, nameof(target));
+        HasAutoPlacedAnnotations = true;
+        _pendingActions.Add(builder => builder.Badge(annotationTarget, label, style));
+        return this;
+    }
+
+    /// <summary>
     /// Adds a numbered step badge anchored to a single element, multi-element union, or explicit pixel rectangle.
     /// </summary>
     /// <param name="target">Discriminated capture target.</param>

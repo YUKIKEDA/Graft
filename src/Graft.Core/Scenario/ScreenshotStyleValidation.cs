@@ -71,6 +71,22 @@ internal static class ScreenshotStyleValidation
         }
     }
 
+    public static void ValidateOptionalBorderPlacement(string? borderPlacement, string fieldContext)
+    {
+        if (borderPlacement is not null && borderPlacement is not ("center" or "inside" or "outside"))
+        {
+            throw Invalid($"{fieldContext} must be 'center', 'inside', or 'outside'.");
+        }
+    }
+
+    public static void ValidateOptionalBorderOffsetPx(double? borderOffsetPx, string fieldContext)
+    {
+        if (borderOffsetPx is { } offset && (!double.IsFinite(offset) || offset < 0.0))
+        {
+            throw Invalid($"{fieldContext} must be a finite non-negative number.");
+        }
+    }
+
     public static void ValidateBadgeStepOrLabel(int? step, string? label, string context)
     {
         var hasStep = step.HasValue;

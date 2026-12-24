@@ -1264,6 +1264,97 @@ public sealed class ScenarioScreenshotAnnotationsTests
     }
 
     /// <summary>
+    /// ScenarioRunner validates programmatic highlight borderPlacement and borderOffsetPx and rejects them on non-highlight annotations before launch.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Programmatic ScreenshotOperation instances carrying valid and invalid highlight border settings
+    /// - Non-highlight annotations (callout, badge, arrow, redact) carrying borderPlacement or borderOffsetPx
+    ///
+    /// Steps:
+    /// - Call ScenarioRunner.RunAsync with a launcher delegate that records invocation and throws a sentinel InvalidOperationException
+    ///
+    /// Expected:
+    /// - Valid highlight borderPlacement ('center', 'inside', 'outside') and finite non-negative borderOffsetPx pass pre-launch validation and invoke the launcher
+    /// - Invalid borderPlacement values, negative or non-finite borderOffsetPx values, and non-highlight annotations with either field throw GraftException (action.failed) before launch
+    /// </remarks>
+    [Fact]
+    public async Task RunAsync_ProgrammaticHighlightBorderValidation_EnforcesPlacementOffsetAndTypeRestriction()
+    {
+        static ScenarioDocument MakeScenario(ScreenshotAnnotationSpec spec) =>
+            new()
+            {
+                Version = ScenarioDocument.CurrentVersion,
+                Operations =
+                [
+                    new LaunchOperation("App.exe"),
+                    new ScreenshotOperation("out.svg", Format: ScreenshotOutputFormat.Svg, Annotations: [spec]),
+                ],
+            };
+
+        ScreenshotAnnotationSpec[] validSpecs =
+        [
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = "center", BorderOffsetPx = 0.0 },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = "inside", BorderOffsetPx = 2.5 },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = "outside" },
+        ];
+
+        foreach (var valid in validSpecs)
+        {
+            var launched = false;
+            var sentinel = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                ScenarioRunner.RunAsync(
+                    MakeScenario(valid),
+                    options: null,
+                    (_, _) =>
+                    {
+                        launched = true;
+                        throw new InvalidOperationException("Reached launcher.");
+                    }
+                )
+            );
+            Assert.True(launched);
+            Assert.Equal("Reached launcher.", sentinel.Message);
+        }
+
+        ScreenshotAnnotationSpec[] invalidSpecs =
+        [
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = "outer" },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = "Outside" },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = string.Empty },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderOffsetPx = -0.5 },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderOffsetPx = double.NaN },
+            new("highlight", Target: Selector.ByAutomationId("Btn")) { BorderOffsetPx = double.PositiveInfinity },
+            new("callout", Target: Selector.ByAutomationId("Btn"), Label: "Hi") { BorderPlacement = "outside" },
+            new("callout", Target: Selector.ByAutomationId("Btn"), Label: "Hi") { BorderOffsetPx = 1.0 },
+            new("badge", Target: Selector.ByAutomationId("Btn"), Step: 1) { BorderPlacement = "inside" },
+            new("badge", Target: Selector.ByAutomationId("Btn"), Label: "1-a") { BorderOffsetPx = 2.0 },
+            new("arrow", From: Selector.ByAutomationId("A"), To: Selector.ByAutomationId("B")) { BorderPlacement = "center" },
+            new("arrow", From: Selector.ByAutomationId("A"), To: Selector.ByAutomationId("B")) { BorderOffsetPx = 0.0 },
+            new("redact", Target: Selector.ByAutomationId("Btn")) { BorderPlacement = "outside" },
+            new("redact", Target: Selector.ByAutomationId("Btn")) { BorderOffsetPx = 1.5 },
+        ];
+
+        foreach (var invalid in invalidSpecs)
+        {
+            var launched = false;
+            var ex = await Assert.ThrowsAsync<GraftException>(() =>
+                ScenarioRunner.RunAsync(
+                    MakeScenario(invalid),
+                    options: null,
+                    (_, _) =>
+                    {
+                        launched = true;
+                        throw new InvalidOperationException("Launcher should not be called.");
+                    }
+                )
+            );
+            Assert.False(launched);
+            Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        }
+    }
+
+    /// <summary>
     /// Graft.Core remains completely free of SkiaSharp and Graft.Docs assembly dependencies.
     /// </summary>
     /// <remarks>

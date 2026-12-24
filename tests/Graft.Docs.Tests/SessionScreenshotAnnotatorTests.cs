@@ -721,4 +721,112 @@ public sealed class SessionScreenshotAnnotatorTests
         Assert.Equal(3, annotated.AvoidObstacles.Count);
         Assert.Single(annotated.Screenshot.Obstacles);
     }
+
+    /// <summary>
+    /// Badge(CaptureTarget, string, AnnotationStyle?) supports single, union, and pixel-rect targets with optional style and enables automatic obstacle capture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fresh SessionScreenshotAnnotator instances
+    /// - Screenshot bounds for "single", "u1", and "u2" on a 400x240 image
+    ///
+    /// Steps:
+    /// - Call Badge with CaptureTarget.FromAutomationId, CaptureTarget.Union, and CaptureTarget.FromRect (with and without AnnotationStyle)
+    /// - Inspect ResolveIncludeObstacles() and apply PendingActions to an AnnotatedScreenshotBuilder
+    /// - Call Badge with an empty label, a label containing a control character, and an uninitialized CaptureTarget
+    ///
+    /// Expected:
+    /// - ResolveIncludeObstacles() returns true when only Badge(CaptureTarget, ...) is configured
+    /// - Built annotations preserve TargetId, TargetIds, Rect, Label, and Style
+    /// - Invalid label and uninitialized CaptureTarget throw ArgumentException without registering targets
+    /// </remarks>
+    [Fact]
+    public void Badge_CaptureTargetOverloads_SupportsSingleUnionRectStyleAndSetsAutoObstacles()
+    {
+        var customStyle = new AnnotationStyle
+        {
+            FillColor = "#112233",
+            TextColor = "#FFFFFF",
+            StrokeWidth = 2.0,
+        };
+        var explicitRect = new ScreenshotRect(20, 30, 80, 40);
+
+        var annotator = new SessionScreenshotAnnotator()
+            .Badge(CaptureTarget.FromAutomationId("single"), "1-a")
+            .Badge(CaptureTarget.Union("u1", "u2"), "2-b", customStyle)
+            .Badge(CaptureTarget.FromRect(explicitRect), "3-c", customStyle);
+
+        Assert.True(annotator.ResolveIncludeObstacles());
+        Assert.Equal(["single", "u1", "u2"], annotator.Targets.Select(t => t.Id));
+
+        var shot = new Screenshot(
+            "png",
+            400,
+            240,
+            MinimalPng,
+            pixelWidth: 400,
+            pixelHeight: 240,
+            dpiX: 96,
+            dpiY: 96,
+            bounds:
+            [
+                new ScreenshotElementBounds
+                {
+                    Id = "single",
+                    AutomationId = "single",
+                    X = 10,
+                    Y = 10,
+                    Width = 50,
+                    Height = 24,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "u1",
+                    AutomationId = "u1",
+                    X = 120,
+                    Y = 20,
+                    Width = 40,
+                    Height = 20,
+                },
+                new ScreenshotElementBounds
+                {
+                    Id = "u2",
+                    AutomationId = "u2",
+                    X = 170,
+                    Y = 25,
+                    Width = 40,
+                    Height = 20,
+                },
+            ]
+        );
+        var builder = new AnnotatedScreenshotBuilder(shot);
+        foreach (var apply in annotator.PendingActions)
+        {
+            apply(builder);
+        }
+
+        var built = builder.Build();
+        Assert.Equal(3, built.Annotations.Count);
+
+        Assert.Equal(AnnotationSpec.BadgeType, built.Annotations[0].Type);
+        Assert.Equal("single", built.Annotations[0].TargetId);
+        Assert.Equal("1-a", built.Annotations[0].Label);
+        Assert.Null(built.Annotations[0].Style);
+
+        Assert.Equal(AnnotationSpec.BadgeType, built.Annotations[1].Type);
+        Assert.Equal(["u1", "u2"], built.Annotations[1].TargetIds);
+        Assert.Equal("2-b", built.Annotations[1].Label);
+        Assert.Equal("#112233", built.Annotations[1].Style?.FillColor);
+
+        Assert.Equal(AnnotationSpec.BadgeType, built.Annotations[2].Type);
+        Assert.Equal(explicitRect, built.Annotations[2].Rect);
+        Assert.Equal("3-c", built.Annotations[2].Label);
+        Assert.Equal("#FFFFFF", built.Annotations[2].Style?.TextColor);
+
+        var guardAnnotator = new SessionScreenshotAnnotator();
+        Assert.Throws<ArgumentException>(() => guardAnnotator.Badge(CaptureTarget.FromAutomationId("single"), string.Empty));
+        Assert.Throws<ArgumentException>(() => guardAnnotator.Badge(CaptureTarget.FromAutomationId("single"), "bad\u0001label"));
+        Assert.Throws<ArgumentException>(() => guardAnnotator.Badge(default(CaptureTarget), "1-a"));
+        Assert.Empty(guardAnnotator.Targets);
+    }
 }
