@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Tree;
+using Graft.Instrumentation.Wpf.WebView2;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
 
@@ -26,6 +27,11 @@ internal static class WpfVisualTreeWalker
     private static readonly GetTreeOptions ResolveWalkOptions = new() { MaxDepth = ResolveMaxDepth, MaxNodes = ResolveMaxNodes };
 
     private static readonly ConditionalWeakTable<Window, CaptureState> LastCaptures = new();
+
+    /// <summary>
+    /// Gets the walk options used for selector resolution across merged WPF + WebView2 trees.
+    /// </summary>
+    public static GetTreeOptions ResolveOptions => ResolveWalkOptions;
 
     /// <summary>
     /// Captures <paramref name="root"/> and descendants with depth/node limits.
@@ -62,6 +68,155 @@ internal static class WpfVisualTreeWalker
 
         LastCaptures.AddOrUpdate(root, new CaptureState(options, handles));
         return new GetTreeResult { Root = treeRoot, Truncated = state.Truncated };
+    }
+
+    /// <summary>
+    /// Captures the WPF visual tree and records any discovered WebView2 hosts for off-dispatcher CDP merging.
+    /// </summary>
+    /// <param name="root">Window used as tree root and bounds origin.</param>
+    /// <param name="options">Capture limits.</param>
+    /// <param name="bridge">WebView2 CDP bridge used to identify hosts and check readiness on the UI thread.</param>
+    /// <returns>The captured WPF tree, running node count/truncation state, and discovered WebView2 hosts.</returns>
+    public static WpfTreeCapture CaptureWithWebView2Hosts(Window root, GetTreeOptions options, IWebView2CdpBridge bridge)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(bridge);
+        if (options.MaxDepth < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxDepth, "MaxDepth must be zero or positive.");
+        }
+
+        if (options.MaxNodes <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxNodes, "MaxNodes must be positive.");
+        }
+
+        var hosts = new List<WebView2HostCapture>();
+        var state = new WalkState(options)
+        {
+            LiveByRuntimeId = new Dictionary<int, object>(),
+            WebView2Bridge = bridge,
+            WebView2Hosts = hosts,
+        };
+        var treeRoot = BuildNode(root, root, boundsOrigin: root, depth: 0, state);
+
+        var handles = new Dictionary<int, WeakReference<object>>(state.LiveByRuntimeId.Count);
+        foreach (var (id, obj) in state.LiveByRuntimeId)
+        {
+            handles[id] = new WeakReference<object>(obj);
+        }
+
+        LastCaptures.AddOrUpdate(root, new CaptureState(options, handles));
+        return new WpfTreeCapture(treeRoot, state.NodeCount, state.Truncated, hosts);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="root"/> contains at least one WebView2 host control.
+    /// </summary>
+    /// <param name="root">Window to scan.</param>
+    /// <param name="bridge">WebView2 bridge used to identify controls.</param>
+    /// <returns><see langword="true"/> if a WebView2 host is present in the visual tree.</returns>
+    public static bool HasWebView2Host(Window root, IWebView2CdpBridge bridge)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(bridge);
+
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<DependencyObject>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            if (!visited.Add(current))
+            {
+                continue;
+            }
+
+            if (bridge.IsWebView2Control(current))
+            {
+                return true;
+            }
+
+            if (current is Popup { IsOpen: true, Child: DependencyObject popupChild })
+            {
+                stack.Push(popupChild);
+            }
+
+            if (current is Visual)
+            {
+                var count = VisualTreeHelper.GetChildrenCount(current);
+                for (var i = 0; i < count; i++)
+                {
+                    stack.Push(VisualTreeHelper.GetChild(current, i));
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="selector"/> against a merged WPF + WebView2 <see cref="TreeNode"/> graph
+    /// using the same scoring rules and hard gates as <see cref="Resolve"/>.
+    /// </summary>
+    /// <param name="mergedRoot">Root of the merged tree.</param>
+    /// <param name="truncated">Whether the tree capture was truncated.</param>
+    /// <param name="options">Walk options used during capture.</param>
+    /// <param name="selector">Target element selector.</param>
+    /// <returns>The uniquely matched <see cref="TreeNode"/>.</returns>
+    /// <exception cref="ElementResolveException">Selector is invalid, not found, or ambiguous.</exception>
+    public static TreeNode ResolveFromMergedTree(TreeNode mergedRoot, bool truncated, GetTreeOptions options, ElementSelector selector)
+    {
+        ArgumentNullException.ThrowIfNull(mergedRoot);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (selector.HasScoringField)
+        {
+            try
+            {
+                return SelectorScoring.Resolve(
+                    mergedRoot,
+                    new SelectorQuery
+                    {
+                        AutomationId = selector.AutomationId,
+                        Name = selector.Name,
+                        ControlType = selector.ControlType,
+                        NearAutomationId = selector.NearAutomationId,
+                        Nth = selector.Nth,
+                    }
+                );
+            }
+            catch (SelectorMatchException ex)
+            {
+                var message = truncated ? $"{ex.Message} {FormatTruncationSuffix(options)}" : ex.Message;
+                throw new ElementResolveException(ex.Code, message);
+            }
+        }
+
+        var automationId = string.IsNullOrWhiteSpace(selector.AutomationId) ? null : selector.AutomationId.Trim();
+        if (automationId is null && selector.RuntimeId is null)
+        {
+            throw new ElementResolveException(GraftErrorCodes.SelectorInvalid, "params.automationId is required.");
+        }
+
+        var matches = new List<TreeNode>();
+        CollectMergedMatches(mergedRoot, automationId, selector.RuntimeId, matches);
+        if (matches.Count == 0)
+        {
+            var detail = automationId is not null ? $"automationId '{automationId}'" : $"runtimeId {selector.RuntimeId}";
+            var message = truncated ? $"No element matched {detail}. {FormatTruncationSuffix(options)}" : $"No element matched {detail}.";
+            throw new ElementResolveException(GraftErrorCodes.ElementNotFound, message);
+        }
+
+        if (matches.Count > 1)
+        {
+            var detail = automationId is not null ? $"automationId '{automationId}'" : $"runtimeId {selector.RuntimeId}";
+            throw new ElementResolveException(GraftErrorCodes.ElementAmbiguous, $"Multiple elements matched {detail} ({matches.Count}).");
+        }
+
+        return matches[0];
     }
 
     /// <summary>
@@ -124,6 +279,19 @@ internal static class WpfVisualTreeWalker
         }
 
         return null;
+    }
+
+    private static void CollectMergedMatches(TreeNode node, string? automationId, int? runtimeIdFilter, List<TreeNode> matches)
+    {
+        if (IsMatch(node.AutomationId, automationId, node.RuntimeId, runtimeIdFilter))
+        {
+            matches.Add(node);
+        }
+
+        foreach (var child in node.Children)
+        {
+            CollectMergedMatches(child, automationId, runtimeIdFilter, matches);
+        }
     }
 
     private static ResolvedElement ResolveScored(Window root, ElementSelector selector)
@@ -511,13 +679,20 @@ internal static class WpfVisualTreeWalker
         AppendHyperlinkChildren(element, window, boundsOrigin, children, state, depth);
         AppendOpenToolTipChild(element, window, boundsOrigin, children, state, depth);
 
+        var bounds = ResolveBounds(element, window, boundsOrigin);
+        if (state.WebView2Bridge is not null && state.WebView2Hosts is not null && state.WebView2Bridge.IsWebView2Control(element))
+        {
+            var isReady = state.WebView2Bridge.IsReady(element);
+            state.WebView2Hosts.Add(new WebView2HostCapture(element, children, bounds, depth, isReady));
+        }
+
         return new TreeNode
         {
             RuntimeId = runtimeId,
             ControlType = element.GetType().Name,
             Name = ResolveName(element),
             AutomationId = AutomationProperties.GetAutomationId(element) ?? string.Empty,
-            Bounds = ResolveBounds(element, window, boundsOrigin),
+            Bounds = bounds,
             Enabled = element.IsEnabled,
             Visible = WpfElementResolve.IsEffectivelyVisible(element),
             Focused = element.IsFocused,
@@ -968,5 +1143,19 @@ internal static class WpfVisualTreeWalker
         public bool Truncated { get; set; }
 
         public Dictionary<int, object>? LiveByRuntimeId { get; init; }
+
+        public IWebView2CdpBridge? WebView2Bridge { get; init; }
+
+        public List<WebView2HostCapture>? WebView2Hosts { get; init; }
     }
+
+    internal sealed record WpfTreeCapture(TreeNode Root, int NodeCount, bool Truncated, List<WebView2HostCapture> WebView2Hosts);
+
+    internal sealed record WebView2HostCapture(
+        object HostControl,
+        List<TreeNode> HostChildren,
+        ElementBounds HostBounds,
+        int HostDepth,
+        bool IsReady
+    );
 }

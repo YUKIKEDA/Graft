@@ -11,7 +11,6 @@
 | Issue                                                | 内容                                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [#103](https://github.com/YUKIKEDA/Graft/issues/103) | Codegen / レコーダー（X03）                                                                |
-| [#93](https://github.com/YUKIKEDA/Graft/issues/93)   | WebView2 / `HwndHost` の中身はビジュアルツリーの外。CDP は後回し。制限自体は文書にしてある |
 | [#116](https://github.com/YUKIKEDA/Graft/issues/116) | クリップボード経由の貼り付け（V06）                                                        |
 | [#117](https://github.com/YUKIKEDA/Graft/issues/117) | トーストなど一時通知の出現と消失待ち（W12）                                                |
 | [#118](https://github.com/YUKIKEDA/Graft/issues/118) | Inspector / Spy 相当の Id 採取（F08）                                                      |

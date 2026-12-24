@@ -188,7 +188,7 @@ internal sealed partial class AgentPipeServer : IDisposable
                 {
                     using (Agent.PushShutdownToken(cancellationToken))
                     {
-                        dispatched = Dispatch(request, handshaken);
+                        dispatched = await DispatchAsync(request, handshaken, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 catch (Exception ex)

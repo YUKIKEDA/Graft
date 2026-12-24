@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Instrumentation.Input;
+using Graft.Instrumentation.Wpf.WebView2;
 using Graft.Protocol;
 
 namespace Graft.Instrumentation.Wpf;
@@ -19,15 +20,29 @@ namespace Graft.Instrumentation.Wpf;
 internal sealed class WpfElementInvoker : IElementInvoker
 {
     private readonly IElementResolver _resolver;
+    private readonly WpfUiTreeProvider? _treeProvider;
+    private readonly IWebView2CdpBridge? _cdpBridge;
+    private readonly WebView2DomRegistry? _domRegistry;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="WpfElementInvoker"/> class.
     /// </summary>
     /// <param name="resolver">Element resolver from the agent backend.</param>
-    public WpfElementInvoker(IElementResolver resolver)
+    /// <param name="treeProvider">Optional tree provider for merged WPF + WebView2 selector resolution.</param>
+    /// <param name="cdpBridge">Optional WebView2 CDP bridge for DOM invoke actions.</param>
+    /// <param name="domRegistry">Optional synthetic DOM runtime ID registry.</param>
+    public WpfElementInvoker(
+        IElementResolver resolver,
+        WpfUiTreeProvider? treeProvider = null,
+        IWebView2CdpBridge? cdpBridge = null,
+        WebView2DomRegistry? domRegistry = null
+    )
     {
         ArgumentNullException.ThrowIfNull(resolver);
         _resolver = resolver;
+        _treeProvider = treeProvider;
+        _cdpBridge = cdpBridge;
+        _domRegistry = domRegistry;
     }
 
     /// <inheritdoc />
@@ -48,6 +63,42 @@ internal sealed class WpfElementInvoker : IElementInvoker
         }
 
         dispatcher.InvokeWithTimeout(() => InvokeOnUiThread(selector));
+    }
+
+    /// <inheritdoc />
+    public async Task InvokeAsync(ElementSelector selector, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (_treeProvider is not null && _cdpBridge is not null && _domRegistry is not null)
+        {
+            if (selector.RuntimeId is < 0 && _domRegistry.TryGet(selector.RuntimeId.Value, out var directEntry))
+            {
+                await WebView2CdpActions.InvokeAsync(_cdpBridge, directEntry, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (_treeProvider.TargetWindowHasWebView2Host())
+            {
+                var merged = await _treeProvider.CaptureMergedForResolveAsync(cancellationToken).ConfigureAwait(false);
+                var matched = WpfVisualTreeWalker.ResolveFromMergedTree(merged.Root, merged.Truncated, WpfVisualTreeWalker.ResolveOptions, selector);
+                if (matched.RuntimeId < 0)
+                {
+                    if (!_domRegistry.TryGet(matched.RuntimeId, out var entry))
+                    {
+                        throw new ElementResolveException(
+                            GraftErrorCodes.ElementNotFound,
+                            $"WebView2 element '{matched.AutomationId}' is no longer available."
+                        );
+                    }
+
+                    await WebView2CdpActions.InvokeAsync(_cdpBridge, entry, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+            }
+        }
+
+        Invoke(selector);
     }
 
     /// <inheritdoc />
