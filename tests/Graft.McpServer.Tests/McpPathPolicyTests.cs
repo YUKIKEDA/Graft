@@ -1024,6 +1024,89 @@ public sealed class McpPathPolicyTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// CanonicalizeScenario preserves optional descriptions on the document root, nested groups, canonicalized operations, and untouched leaf operations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Allowed root directory containing relative files referenced by launch, screenshot, expectScreenshot, dialog arm, and dropFiles operations
+    /// - Each document, group, and leaf operation carries a distinct Description
+    ///
+    /// Steps:
+    /// - Call McpPathPolicy.CanonicalizeScenario with appPathOverride unset and again with appPathOverride set
+    ///
+    /// Expected:
+    /// - Document, group, path-rewritten, and untouched leaf Description values are preserved identically on the returned copy
+    /// </remarks>
+    [Fact]
+    public void CanonicalizeScenario_PreservesDescriptionsAcrossRootGroupsAndLeaves()
+    {
+        var previousDir = Environment.CurrentDirectory;
+        var subDir = Path.Combine(_root, "sub");
+        Directory.CreateDirectory(subDir);
+        Environment.CurrentDirectory = subDir;
+        try
+        {
+            var document = new ScenarioDocument
+            {
+                Version = ScenarioDocument.CurrentVersion,
+                Name = "Described scenario",
+                Description = "Root description",
+                Operations =
+                [
+                    new GroupOperation(
+                        "Outer",
+                        [
+                            new LaunchOperation(@"..\App.exe", WorkingDirectory: @"..\") { Description = "Launch description" },
+                            new ScreenshotOperation(@"..\shot.png", SidecarPath: @"..\shot.json") { Description = "Screenshot description" },
+                            new ExpectScreenshotOperation(@"..\base.png", DiffOutputDir: @"..\diff") { Description = "ExpectScreenshot description" },
+                            new ArmOpenFileOperation(@"..\open.txt") { Description = "ArmOpenFile single description" },
+                            new ArmOpenFileOperation(@"..\open1.txt", [@"..\open1.txt", @"..\open2.txt"])
+                            {
+                                Description = "ArmOpenFile multi description",
+                            },
+                            new ArmSaveFileOperation(@"..\save.txt") { Description = "ArmSaveFile description" },
+                            new ArmOpenFolderOperation(@"..\folder") { Description = "ArmOpenFolder description" },
+                            new DropFilesOperation(Graft.Core.Selectors.Selector.ByAutomationId("Drop"), [@"..\drop.txt"])
+                            {
+                                Description = "DropFiles description",
+                            },
+                            new InvokeOperation(Graft.Core.Selectors.Selector.ByAutomationId("Btn")) { Description = "Invoke description" },
+                        ]
+                    )
+                    {
+                        Description = "Outer description",
+                    },
+                ],
+            };
+
+            var canonical = McpPathPolicy.CanonicalizeScenario(document, appPathOverride: null);
+            Assert.Equal("Root description", canonical.Description);
+
+            var group = Assert.IsType<GroupOperation>(Assert.Single(canonical.Operations));
+            Assert.Equal("Outer description", group.Description);
+            Assert.Equal("Launch description", Assert.IsType<LaunchOperation>(group.Steps[0]).Description);
+            Assert.Equal("Screenshot description", Assert.IsType<ScreenshotOperation>(group.Steps[1]).Description);
+            Assert.Equal("ExpectScreenshot description", Assert.IsType<ExpectScreenshotOperation>(group.Steps[2]).Description);
+            Assert.Equal("ArmOpenFile single description", Assert.IsType<ArmOpenFileOperation>(group.Steps[3]).Description);
+            Assert.Equal("ArmOpenFile multi description", Assert.IsType<ArmOpenFileOperation>(group.Steps[4]).Description);
+            Assert.Equal("ArmSaveFile description", Assert.IsType<ArmSaveFileOperation>(group.Steps[5]).Description);
+            Assert.Equal("ArmOpenFolder description", Assert.IsType<ArmOpenFolderOperation>(group.Steps[6]).Description);
+            Assert.Equal("DropFiles description", Assert.IsType<DropFilesOperation>(group.Steps[7]).Description);
+            Assert.Equal("Invoke description", Assert.IsType<InvokeOperation>(group.Steps[8]).Description);
+
+            var overridden = McpPathPolicy.CanonicalizeScenario(document, appPathOverride: Path.Combine(_root, "override.exe"));
+            Assert.Equal("Root description", overridden.Description);
+            var overriddenGroup = Assert.IsType<GroupOperation>(Assert.Single(overridden.Operations));
+            Assert.Equal("Outer description", overriddenGroup.Description);
+            Assert.Equal("Launch description", Assert.IsType<LaunchOperation>(overriddenGroup.Steps[0]).Description);
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previousDir;
+        }
+    }
+
     private static string CreateTempDirectory(string prefix)
     {
         var path = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));

@@ -90,7 +90,7 @@ internal sealed class OperationTimeline
             }
         }
 
-        var (stepId, stepPath) = _stepTracker?.GetCurrentContext() ?? (null, null);
+        var (stepId, stepPath, _) = _stepTracker?.GetCurrentContext() ?? (null, null, null);
         try
         {
             var png = pngBytes is { Length: > 0 } ? pngBytes : await _capturePng(cancellationToken).ConfigureAwait(false);
@@ -409,6 +409,7 @@ internal sealed class OperationTimeline
                     .controls button, .controls select { margin-right: 8px; padding: 6px 10px; }
                     details.step-group { border: 1px solid #333; border-radius: 4px; margin-bottom: 6px; padding: 4px 8px; background: #181818; }
                     details.step-group summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+                    .step-description { color: #aaa; font-size: 12px; margin: 2px 0 4px 12px; white-space: pre-wrap; }
                     .step-passed { color: #6ee7b7; }
                     .step-failed { color: #fca5a5; }
                     .step-running { color: #fcd34d; }
@@ -468,6 +469,12 @@ internal sealed class OperationTimeline
                           const ms = typeof s.durationMs === 'number' ? ' (' + s.durationMs + 'ms)' : '';
                           sum.textContent = s.name + ' [' + (s.status || 'passed') + ']' + ms;
                           det.appendChild(sum);
+                          if (s.description) {
+                            const desc = document.createElement('div');
+                            desc.className = 'step-description';
+                            desc.textContent = s.description;
+                            det.appendChild(desc);
+                          }
                           const list = document.createElement('div');
                           list.className = 'step-frames';
                           frames.forEach((f, idx) => {

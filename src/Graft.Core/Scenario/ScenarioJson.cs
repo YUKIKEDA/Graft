@@ -21,7 +21,7 @@ public static class ScenarioJson
     /// <summary>
     /// Allowed root-level properties matching <c>docs/scenario.schema.json</c>.
     /// </summary>
-    internal static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal) { "v", "name", "steps" };
+    internal static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal) { "v", "name", "description", "steps" };
 
     /// <summary>
     /// Allowed <c>armMessageBox.result</c> enum values matching <c>docs/scenario.schema.json</c>.
@@ -40,6 +40,7 @@ public static class ScenarioJson
             "appPath",
             "arguments",
             "configuration",
+            "description",
             "environment",
             "initialWindowHeight",
             "initialWindowWidth",
@@ -49,20 +50,32 @@ public static class ScenarioJson
             "timeoutSeconds",
             "workingDirectory"
         ),
-        [ScenarioActions.Group] = Props("action", "name", "steps"),
-        [ScenarioActions.Invoke] = Props("action", "automationId", "target"),
-        [ScenarioActions.RightClick] = Props("action", "automationId", "target"),
-        [ScenarioActions.DoubleClick] = Props("action", "automationId", "target"),
-        [ScenarioActions.Hover] = Props("action", "automationId", "target"),
-        [ScenarioActions.Drag] = Props("action", "automationId", "target", "to", "toAutomationId"),
-        [ScenarioActions.ClickAt] = Props("action", "automationId", "offsetX", "offsetY", "target"),
-        [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "target"),
-        [ScenarioActions.MoveHuman] = Props("action", "automationId", "curvature", "durationMs", "easing", "offsetX", "offsetY", "steps", "target"),
+        [ScenarioActions.Group] = Props("action", "description", "name", "steps"),
+        [ScenarioActions.Invoke] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.RightClick] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.DoubleClick] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.Hover] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.Drag] = Props("action", "automationId", "description", "target", "to", "toAutomationId"),
+        [ScenarioActions.ClickAt] = Props("action", "automationId", "description", "offsetX", "offsetY", "target"),
+        [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "description", "target"),
+        [ScenarioActions.MoveHuman] = Props(
+            "action",
+            "automationId",
+            "curvature",
+            "description",
+            "durationMs",
+            "easing",
+            "offsetX",
+            "offsetY",
+            "steps",
+            "target"
+        ),
         [ScenarioActions.ClickHuman] = Props(
             "action",
             "automationId",
             "button",
             "curvature",
+            "description",
             "durationMs",
             "easing",
             "offsetX",
@@ -75,6 +88,7 @@ public static class ScenarioJson
             "action",
             "automationId",
             "curvature",
+            "description",
             "durationMs",
             "easing",
             "intervalMs",
@@ -88,6 +102,7 @@ public static class ScenarioJson
             "action",
             "automationId",
             "curvature",
+            "description",
             "durationMs",
             "easing",
             "holdMs",
@@ -97,18 +112,19 @@ public static class ScenarioJson
             "to",
             "toAutomationId"
         ),
-        [ScenarioActions.WheelHuman] = Props("action", "automationId", "delta", "intervalMs", "moveDurationMs", "steps", "target"),
-        [ScenarioActions.SetValue] = Props("action", "automationId", "redact", "target", "value"),
-        [ScenarioActions.Toggle] = Props("action", "automationId", "target"),
-        [ScenarioActions.SendKeys] = Props("action", "automationId", "redact", "target", "text"),
-        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "redact", "target", "text"),
-        [ScenarioActions.PressKeys] = Props("action", "automationId", "keys", "target"),
-        [ScenarioActions.Paste] = Props("action", "automationId", "redact", "restoreClipboard", "target", "text"),
+        [ScenarioActions.WheelHuman] = Props("action", "automationId", "delta", "description", "intervalMs", "moveDurationMs", "steps", "target"),
+        [ScenarioActions.SetValue] = Props("action", "automationId", "description", "redact", "target", "value"),
+        [ScenarioActions.Toggle] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.SendKeys] = Props("action", "automationId", "description", "redact", "target", "text"),
+        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "description", "redact", "target", "text"),
+        [ScenarioActions.PressKeys] = Props("action", "automationId", "description", "keys", "target"),
+        [ScenarioActions.Paste] = Props("action", "automationId", "description", "redact", "restoreClipboard", "target", "text"),
         [ScenarioActions.Screenshot] = Props(
             "action",
             "annotations",
             "automationId",
             "background",
+            "description",
             "format",
             "paddingPx",
             "path",
@@ -121,6 +137,7 @@ public static class ScenarioJson
             "background",
             "baselinePath",
             "channelTolerance",
+            "description",
             "diffOutputDir",
             "maskRegions",
             "maxDiffPixelRatio",
@@ -129,29 +146,30 @@ public static class ScenarioJson
             "target",
             "updateBaseline"
         ),
-        [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "index", "target"),
-        [ScenarioActions.Select] = Props("action", "automationId", "index", "key", "target"),
-        [ScenarioActions.SelectMany] = Props("action", "automationId", "indexes", "target"),
-        [ScenarioActions.SelectMenu] = Props("action", "automationId", "path", "target"),
-        [ScenarioActions.SelectTree] = Props("action", "automationId", "path", "target"),
-        [ScenarioActions.Expand] = Props("action", "automationId", "target"),
-        [ScenarioActions.Collapse] = Props("action", "automationId", "target"),
-        [ScenarioActions.ExpectName] = Props("action", "automationId", "name", "target"),
-        [ScenarioActions.ExpectSelected] = Props("action", "automationId", "selected", "target"),
-        [ScenarioActions.ExpectExpanded] = Props("action", "automationId", "expanded", "target"),
-        [ScenarioActions.ExpectChecked] = Props("action", "automationId", "checked", "target"),
-        [ScenarioActions.ExpectEnabled] = Props("action", "automationId", "enabled", "target"),
-        [ScenarioActions.ExpectVisible] = Props("action", "automationId", "target", "visible"),
-        [ScenarioActions.ExpectFocused] = Props("action", "automationId", "target"),
-        [ScenarioActions.ExpectNameContains] = Props("action", "automationId", "substring", "target"),
-        [ScenarioActions.ExpectNameMatches] = Props("action", "automationId", "pattern", "target"),
-        [ScenarioActions.ExpectValue] = Props("action", "automationId", "target", "value"),
-        [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "target", "toolTip"),
-        [ScenarioActions.WaitFor] = Props("action", "automationId", "target"),
+        [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "description", "index", "target"),
+        [ScenarioActions.Select] = Props("action", "automationId", "description", "index", "key", "target"),
+        [ScenarioActions.SelectMany] = Props("action", "automationId", "description", "indexes", "target"),
+        [ScenarioActions.SelectMenu] = Props("action", "automationId", "description", "path", "target"),
+        [ScenarioActions.SelectTree] = Props("action", "automationId", "description", "path", "target"),
+        [ScenarioActions.Expand] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.Collapse] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.ExpectName] = Props("action", "automationId", "description", "name", "target"),
+        [ScenarioActions.ExpectSelected] = Props("action", "automationId", "description", "selected", "target"),
+        [ScenarioActions.ExpectExpanded] = Props("action", "automationId", "description", "expanded", "target"),
+        [ScenarioActions.ExpectChecked] = Props("action", "automationId", "checked", "description", "target"),
+        [ScenarioActions.ExpectEnabled] = Props("action", "automationId", "description", "enabled", "target"),
+        [ScenarioActions.ExpectVisible] = Props("action", "automationId", "description", "target", "visible"),
+        [ScenarioActions.ExpectFocused] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.ExpectNameContains] = Props("action", "automationId", "description", "substring", "target"),
+        [ScenarioActions.ExpectNameMatches] = Props("action", "automationId", "description", "pattern", "target"),
+        [ScenarioActions.ExpectValue] = Props("action", "automationId", "description", "target", "value"),
+        [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "description", "target", "toolTip"),
+        [ScenarioActions.WaitFor] = Props("action", "automationId", "description", "target"),
         [ScenarioActions.WaitForTransient] = Props(
             "action",
             "appearTimeoutMs",
             "automationId",
+            "description",
             "disappearTimeoutMs",
             "expectDisappear",
             "expectedName",
@@ -162,43 +180,44 @@ public static class ScenarioJson
             "action",
             "automationId",
             "checkOcclusion",
+            "description",
             "frameIntervalMs",
             "stableFrames",
             "target",
             "timeoutMs",
             "tolerance"
         ),
-        [ScenarioActions.Highlight] = Props("action", "automationId", "color", "durationMs", "label", "target"),
-        [ScenarioActions.ClearHighlight] = Props("action"),
-        [ScenarioActions.DropFiles] = Props("action", "automationId", "paths", "target"),
-        [ScenarioActions.ExpectGone] = Props("action", "automationId", "target"),
-        [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "target"),
-        [ScenarioActions.ExpectNoBindingErrors] = Props("action"),
-        [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "row", "target"),
-        [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "redact", "row", "target", "value"),
-        [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "row", "target"),
-        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "target", "value"),
-        [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "target"),
-        [ScenarioActions.AddRow] = Props("action", "automationId", "target"),
-        [ScenarioActions.DeleteSelectedRows] = Props("action", "automationId", "target"),
-        [ScenarioActions.ExpectCellText] = Props("action", "automationId", "column", "columnKey", "row", "target", "text"),
-        [ScenarioActions.ListWindows] = Props("action"),
-        [ScenarioActions.SwitchWindow] = Props("action", "windowId"),
-        [ScenarioActions.ResizeWindow] = Props("action", "height", "width", "windowId"),
-        [ScenarioActions.MoveWindow] = Props("action", "left", "top", "windowId"),
-        [ScenarioActions.SetWindowState] = Props("action", "state", "windowId"),
-        [ScenarioActions.WaitForWindow] = Props("action", "automationId", "switchTo", "title"),
-        [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "title"),
-        [ScenarioActions.ArmOpenFile] = Props("action", "path", "paths"),
-        [ScenarioActions.ArmOpenFileCancel] = Props("action"),
-        [ScenarioActions.ArmSaveFile] = Props("action", "path"),
-        [ScenarioActions.ArmSaveFileCancel] = Props("action"),
-        [ScenarioActions.ArmOpenFolder] = Props("action", "path"),
-        [ScenarioActions.ArmOpenFolderCancel] = Props("action"),
-        [ScenarioActions.ArmMessageBox] = Props("action", "result"),
-        [ScenarioActions.InvokeOpeningWindow] = Props("action", "automationId", "target", "waitForNewWindow"),
-        [ScenarioActions.SetFixedTime] = Props("action", "utcTime"),
-        [ScenarioActions.AdvanceTime] = Props("action", "deltaMs"),
+        [ScenarioActions.Highlight] = Props("action", "automationId", "color", "description", "durationMs", "label", "target"),
+        [ScenarioActions.ClearHighlight] = Props("action", "description"),
+        [ScenarioActions.DropFiles] = Props("action", "automationId", "description", "paths", "target"),
+        [ScenarioActions.ExpectGone] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "description", "target"),
+        [ScenarioActions.ExpectNoBindingErrors] = Props("action", "description"),
+        [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target"),
+        [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "description", "redact", "row", "target", "value"),
+        [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "description", "row", "target"),
+        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "description", "target", "value"),
+        [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "description", "target"),
+        [ScenarioActions.AddRow] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.DeleteSelectedRows] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.ExpectCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "text"),
+        [ScenarioActions.ListWindows] = Props("action", "description"),
+        [ScenarioActions.SwitchWindow] = Props("action", "description", "windowId"),
+        [ScenarioActions.ResizeWindow] = Props("action", "description", "height", "width", "windowId"),
+        [ScenarioActions.MoveWindow] = Props("action", "description", "left", "top", "windowId"),
+        [ScenarioActions.SetWindowState] = Props("action", "description", "state", "windowId"),
+        [ScenarioActions.WaitForWindow] = Props("action", "automationId", "description", "switchTo", "title"),
+        [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "description", "title"),
+        [ScenarioActions.ArmOpenFile] = Props("action", "description", "path", "paths"),
+        [ScenarioActions.ArmOpenFileCancel] = Props("action", "description"),
+        [ScenarioActions.ArmSaveFile] = Props("action", "description", "path"),
+        [ScenarioActions.ArmSaveFileCancel] = Props("action", "description"),
+        [ScenarioActions.ArmOpenFolder] = Props("action", "description", "path"),
+        [ScenarioActions.ArmOpenFolderCancel] = Props("action", "description"),
+        [ScenarioActions.ArmMessageBox] = Props("action", "description", "result"),
+        [ScenarioActions.InvokeOpeningWindow] = Props("action", "automationId", "description", "target", "waitForNewWindow"),
+        [ScenarioActions.SetFixedTime] = Props("action", "description", "utcTime"),
+        [ScenarioActions.AdvanceTime] = Props("action", "deltaMs", "description"),
     };
 
     /// <summary>
@@ -280,20 +299,8 @@ public static class ScenarioJson
             throw Invalid($"Unsupported Scenario version {version}; expected {ScenarioDocument.CurrentVersion}.");
         }
 
-        string? name = null;
-        if (root.TryGetProperty("name", out var nameElement))
-        {
-            if (nameElement.ValueKind != JsonValueKind.String)
-            {
-                throw Invalid("Scenario 'name' must be a string when present.");
-            }
-
-            name = nameElement.GetString();
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                throw Invalid("Scenario 'name' must be non-empty when present.");
-            }
-        }
+        string? name = TryReadOptionalNonEmptyString(root, "name", "Scenario 'name'");
+        string? description = TryReadOptionalNonEmptyString(root, "description", "Scenario 'description'");
 
         if (!root.TryGetProperty("steps", out var stepsElement) || stepsElement.ValueKind != JsonValueKind.Array)
         {
@@ -317,6 +324,7 @@ public static class ScenarioJson
         {
             Version = version,
             Name = name,
+            Description = description,
             Operations = operations,
         };
     }
@@ -340,7 +348,8 @@ public static class ScenarioJson
         }
 
         EnsureAllowedProperties(step, allowedProps, $"steps[{index}] {action}");
-        return action switch
+        var description = TryReadOptionalNonEmptyString(step, "description", $"steps[{index}].description");
+        ScenarioOperation operation = action switch
         {
             ScenarioActions.Launch => CompileLaunch(step, index),
             ScenarioActions.Invoke => CompileInvoke(step, index),
@@ -418,6 +427,7 @@ public static class ScenarioJson
             ScenarioActions.Group => CompileGroup(step, index),
             _ => throw Invalid($"steps[{index}] has unknown action '{action}'."),
         };
+        return description is null ? operation : operation with { Description = description };
     }
 
     private static SetFixedTimeOperation CompileSetFixedTime(JsonElement step, int index)
@@ -1954,6 +1964,27 @@ public static class ScenarioJson
         }
 
         return element.GetString()!;
+    }
+
+    private static string? TryReadOptionalNonEmptyString(JsonElement obj, string propertyName, string context)
+    {
+        if (!obj.TryGetProperty(propertyName, out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid($"{context} must be a string when present.");
+        }
+
+        var value = element.GetString();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw Invalid($"{context} must be non-empty when present.");
+        }
+
+        return value;
     }
 
     private static string RequireNonEmptyString(JsonElement step, string propertyName, int index)

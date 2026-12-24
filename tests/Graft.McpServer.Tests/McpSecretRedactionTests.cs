@@ -348,6 +348,52 @@ public sealed class McpSecretRedactionTests
         Assert.Equal($"Box={OperationLog.RedactedValue}", Assert.Single(child.RecentOperations!).Detail);
     }
 
+    /// <summary>
+    /// GraftAtomicTools.ScrubReport preserves StepPath and StepDescription on both outer and nested reports.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Outer and nested FailureReport objects with StepPath and StepDescription alongside sensitive Expected/Actual text
+    ///
+    /// Steps:
+    /// - Call GraftAtomicTools.ScrubReport with the secret value
+    ///
+    /// Expected:
+    /// - StepPath and StepDescription are preserved verbatim on outer and nested reports while secrets in Expected/Actual are redacted
+    /// </remarks>
+    [Fact]
+    public void ScrubReport_PreservesStepPathAndStepDescription()
+    {
+        const string secret = "step-secret-999";
+        var nested = new FailureReport
+        {
+            Step = FailureSteps.SetValue,
+            StepPath = ["Outer", "Inner"],
+            StepDescription = "Enters credentials",
+            Expected = $"val={secret}",
+            Actual = $"act={secret}",
+            Selector = new FailureReportSelector { AutomationId = "Box" },
+        };
+        var outer = new FailureReport
+        {
+            Step = FailureSteps.SoftAssert,
+            StepPath = ["Outer"],
+            StepDescription = "Completes login flow",
+            Selector = new FailureReportSelector(),
+            Failures = [nested],
+        };
+
+        var scrubbed = GraftAtomicTools.ScrubReport(outer, secret)!;
+        Assert.Equal(["Outer"], scrubbed.StepPath);
+        Assert.Equal("Completes login flow", scrubbed.StepDescription);
+
+        var child = Assert.Single(scrubbed.Failures!);
+        Assert.Equal(["Outer", "Inner"], child.StepPath);
+        Assert.Equal("Enters credentials", child.StepDescription);
+        Assert.Equal($"val={OperationLog.RedactedValue}", child.Expected);
+        Assert.Equal($"act={OperationLog.RedactedValue}", child.Actual);
+    }
+
     private static void AssertErrorRedacted(CallToolResult result, string secret)
     {
         Assert.True(result.IsError);

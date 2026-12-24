@@ -114,7 +114,15 @@ public sealed class GraftSession : IAsyncDisposable
     /// </summary>
     /// <param name="name">Non-empty step label.</param>
     /// <returns>A <see cref="StepScope"/> that closes the step when disposed and exposes <see cref="StepScope.MarkFailed"/>.</returns>
-    public StepScope BeginStep(string name) => _stepTracker.Begin(name);
+    public StepScope BeginStep(string name) => BeginStep(name, description: null);
+
+    /// <summary>
+    /// Starts a named logical test step with an optional description (supporting nesting) for timeline grouping and failure report breadcrumbs.
+    /// </summary>
+    /// <param name="name">Non-empty step label.</param>
+    /// <param name="description">Optional non-empty step description. When non-null, empty or whitespace-only values are rejected.</param>
+    /// <returns>A <see cref="StepScope"/> that closes the step when disposed and exposes <see cref="StepScope.MarkFailed"/>.</returns>
+    public StepScope BeginStep(string name, string? description) => _stepTracker.Begin(name, description);
 
     /// <summary>
     /// Runs <paramref name="action"/> inside a named logical test step (supporting nesting), recording timing and pass/fail status.
@@ -122,10 +130,19 @@ public sealed class GraftSession : IAsyncDisposable
     /// <param name="name">Non-empty step label.</param>
     /// <param name="action">Asynchronous body to execute within the step.</param>
     /// <returns>A task that completes when <paramref name="action"/> finishes.</returns>
-    public async Task StepAsync(string name, Func<Task> action)
+    public Task StepAsync(string name, Func<Task> action) => StepAsync(name, description: null, action);
+
+    /// <summary>
+    /// Runs <paramref name="action"/> inside a named logical test step with an optional description (supporting nesting), recording timing and pass/fail status.
+    /// </summary>
+    /// <param name="name">Non-empty step label.</param>
+    /// <param name="description">Optional non-empty step description. When non-null, empty or whitespace-only values are rejected.</param>
+    /// <param name="action">Asynchronous body to execute within the step.</param>
+    /// <returns>A task that completes when <paramref name="action"/> finishes.</returns>
+    public async Task StepAsync(string name, string? description, Func<Task> action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        using var step = _stepTracker.Begin(name);
+        using var step = _stepTracker.Begin(name, description);
         try
         {
             await action().ConfigureAwait(false);
