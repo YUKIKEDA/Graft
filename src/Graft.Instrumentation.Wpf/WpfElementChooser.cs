@@ -1,8 +1,8 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Media;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -349,13 +349,18 @@ internal sealed class WpfElementChooser : IElementChooser
 
     private static void SelectTabByKey(TabControl tab, string key)
     {
+        WpfItemContainers.WaitForContainersGenerated(tab);
         int? matchIndex = null;
 
         for (var i = 0; i < tab.Items.Count; i++)
         {
             var item = tab.Items[i];
-            var tabItem = item as TabItem ?? tab.ItemContainerGenerator.ContainerFromIndex(i) as TabItem;
-            var displayName = ResolveTabItemKey(tabItem, item);
+            var tabItem =
+                item as TabItem
+                ?? tab.ItemContainerGenerator.ContainerFromIndex(i) as TabItem
+                ?? WpfItemContainers.RealizeContainer(tab, i) as TabItem;
+            EnsureTemplateApplied(tabItem);
+            var displayName = ResolveTabItemKey(tab, tabItem, item);
             if (!string.Equals(displayName, key, StringComparison.Ordinal))
             {
                 continue;
@@ -374,7 +379,10 @@ internal sealed class WpfElementChooser : IElementChooser
             throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No tab item matched key '{key}'.");
         }
 
-        var matchedTab = tab.Items[matchIndex.Value] as TabItem ?? tab.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as TabItem;
+        var matchedTab =
+            tab.Items[matchIndex.Value] as TabItem
+            ?? tab.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as TabItem
+            ?? WpfItemContainers.RealizeContainer(tab, matchIndex.Value) as TabItem;
         if (matchedTab is not null && (!matchedTab.IsEnabled || matchedTab.Visibility != Visibility.Visible))
         {
             throw new ElementActionException(
@@ -395,6 +403,7 @@ internal sealed class WpfElementChooser : IElementChooser
             comboBox.IsDropDownOpen = true;
             comboBox.UpdateLayout();
             WpfItemContainers.WaitForContainersGenerated(comboBox);
+            WpfDispatch.Idle(comboBox);
         }
 
         try
@@ -406,15 +415,16 @@ internal sealed class WpfElementChooser : IElementChooser
                 FrameworkElement? container;
                 if (comboBox is not null)
                 {
-                    container = WpfItemContainers.RealizeContainer(comboBox, i);
+                    container = WpfItemContainers.RealizeContainer(comboBox, i) ?? selector.Items[i] as FrameworkElement;
                 }
                 else
                 {
                     _ = WpfElementScroller.ScrollListItem(selector, i);
-                    container = selector.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement;
+                    container = selector.ItemContainerGenerator.ContainerFromIndex(i) as FrameworkElement ?? selector.Items[i] as FrameworkElement;
                 }
 
-                var displayName = ResolveItemDisplayName(container, selector.Items[i]);
+                EnsureTemplateApplied(container);
+                var displayName = ResolveItemDisplayName(selector, container, selector.Items[i]);
                 if (!string.Equals(displayName, key, StringComparison.Ordinal))
                 {
                     continue;
@@ -436,12 +446,15 @@ internal sealed class WpfElementChooser : IElementChooser
             FrameworkElement? matchedContainer;
             if (comboBox is not null)
             {
-                matchedContainer = WpfItemContainers.RealizeContainer(comboBox, matchIndex.Value);
+                matchedContainer =
+                    WpfItemContainers.RealizeContainer(comboBox, matchIndex.Value) ?? selector.Items[matchIndex.Value] as FrameworkElement;
             }
             else
             {
                 _ = WpfElementScroller.ScrollListItem(selector, matchIndex.Value);
-                matchedContainer = selector.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as FrameworkElement;
+                matchedContainer =
+                    selector.ItemContainerGenerator.ContainerFromIndex(matchIndex.Value) as FrameworkElement
+                    ?? selector.Items[matchIndex.Value] as FrameworkElement;
             }
 
             if (matchedContainer is not null && (!matchedContainer.IsEnabled || matchedContainer.Visibility != Visibility.Visible))
@@ -463,47 +476,18 @@ internal sealed class WpfElementChooser : IElementChooser
         }
     }
 
-    private static string ResolveTabItemKey(TabItem? tabItem, object? item)
+    private static void EnsureTemplateApplied(FrameworkElement? container)
     {
-        var element = tabItem ?? item as TabItem;
-        if (element is not null)
+        if (container is not null && VisualTreeHelper.GetChildrenCount(container) == 0 && VisualTreeHelper.GetParent(container) is not null)
         {
-            var automationName = AutomationProperties.GetName(element);
-            if (!string.IsNullOrEmpty(automationName))
-            {
-                return automationName;
-            }
-
-            if (element.Header is string header)
-            {
-                return header;
-            }
+            container.ApplyTemplate();
+            container.UpdateLayout();
         }
-
-        return item as string ?? string.Empty;
     }
 
-    private static string ResolveItemDisplayName(FrameworkElement? container, object? item)
-    {
-        if (container is not null)
-        {
-            var automationName = AutomationProperties.GetName(container);
-            if (!string.IsNullOrEmpty(automationName))
-            {
-                return automationName;
-            }
+    private static string ResolveTabItemKey(TabControl owner, TabItem? tabItem, object? item) =>
+        WpfDisplayText.ResolveItemDisplayText(owner, tabItem ?? item as TabItem, item);
 
-            switch (container)
-            {
-                case HeaderedContentControl { Header: string header }:
-                    return header;
-                case HeaderedItemsControl { Header: string itemsHeader }:
-                    return itemsHeader;
-                case ContentControl { Content: string content }:
-                    return content;
-            }
-        }
-
-        return item as string ?? string.Empty;
-    }
+    private static string ResolveItemDisplayName(ItemsControl owner, FrameworkElement? container, object? item) =>
+        WpfDisplayText.ResolveItemDisplayText(owner, container, item);
 }

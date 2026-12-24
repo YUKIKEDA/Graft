@@ -1029,60 +1029,25 @@ internal static class WpfVisualTreeWalker
         return element switch
         {
             Window window => window.Title ?? string.Empty,
-            AccessText accessText => StripAccessKey(accessText.Text),
+            AccessText accessText => WpfDisplayText.StripAccessKey(accessText.Text),
             TextBlock textBlock => textBlock.Text ?? string.Empty,
             TextBox textBox => textBox.Text ?? string.Empty,
 
+            // Item containers (ListBoxItem covers ListViewItem and ComboBoxItem) and headered controls share WpfDisplayText.
+            ListBoxItem or TabItem or TreeViewItem => ResolveOrElementName(WpfDisplayText.ResolveContainerDisplayText(element), element),
+            HeaderedItemsControl or HeaderedContentControl => ResolveOrElementName(WpfDisplayText.ResolveHeaderedDisplayText(element), element),
+
             // Only controls whose default templates set RecognizesAccessKey=True strip single underscores.
-            MenuItem { Header: string menuHeader } => StripAccessKey(menuHeader),
-            TabItem { Header: string tabHeader } => StripAccessKey(tabHeader),
-            GroupBox { Header: string groupHeader } => StripAccessKey(groupHeader),
-            Expander { Header: string expanderHeader } => StripAccessKey(expanderHeader),
-            ButtonBase { Content: string buttonContent } => StripAccessKey(buttonContent),
-            Label { Content: string labelContent } => StripAccessKey(labelContent),
-            HeaderedItemsControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            HeaderedItemsControl { Header: string itemsHeader } => itemsHeader,
-            HeaderedContentControl { Header: AccessText accessText } => StripAccessKey(accessText.Text),
-            HeaderedContentControl { Header: string header } => header,
-            ContentControl { Content: AccessText accessText } => StripAccessKey(accessText.Text),
+            ButtonBase { Content: string buttonContent } => WpfDisplayText.StripAccessKey(buttonContent),
+            Label { Content: string labelContent } => WpfDisplayText.StripAccessKey(labelContent),
+            ContentControl { Content: AccessText accessText } => WpfDisplayText.StripAccessKey(accessText.Text),
             ContentControl { Content: string content } => content,
             _ => element.Name ?? string.Empty,
         };
     }
 
-    private static string StripAccessKey(string? text)
-    {
-        if (string.IsNullOrEmpty(text) || !text.Contains('_', StringComparison.Ordinal))
-        {
-            return text ?? string.Empty;
-        }
-
-        var builder = new StringBuilder(text.Length);
-        var accessKeyConsumed = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (ch == '_' && i + 1 < text.Length)
-            {
-                if (text[i + 1] == '_')
-                {
-                    builder.Append('_');
-                    i++;
-                    continue;
-                }
-
-                if (!accessKeyConsumed)
-                {
-                    accessKeyConsumed = true;
-                    continue;
-                }
-            }
-
-            builder.Append(ch);
-        }
-
-        return builder.ToString();
-    }
+    private static string ResolveOrElementName(string resolved, FrameworkElement element) =>
+        !string.IsNullOrEmpty(resolved) ? resolved : element.Name ?? string.Empty;
 
     private static ElementBounds ResolveBounds(FrameworkElement element, Window window, Visual boundsOrigin)
     {
