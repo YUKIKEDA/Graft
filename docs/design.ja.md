@@ -156,9 +156,8 @@ TestComplete相当の精度を狙う、という位置づけ。
   MCP `graft_get_tree` は `depth` 0〜25、`maxNodes` 1〜2,000（既定 25 / 2,000）に制限する。
   エージェントは要求値を `GetTreeOptions.MaxAllowedDepth = 100`、`MaxAllowedNodes = 50,000` にクランプする。
   内部のライブ要素解決は `ResolveMaxDepth = 512`、`ResolveMaxNodes = 100,000` を使う
-- `HwndHost` 派生（`WebView2` を含む）の配下は WPF の Visual Tree の外なので走査しない。
-  `getTree` に出るのはホスト要素まで。内部の DOM やネイティブ子ウィンドウは `GetByAutomationId` の対象外。
-  CDP で DOM を Graft のツリーへ合流させるのは後回し（[#93](https://github.com/YUKIKEDA/Graft/issues/93)）
+- 一般的な `HwndHost` コントロール（WinForms やネイティブ Win32 子 HWND 等）は引き続き WPF のビジュアルツリー外であり走査しない（`getTree` に出るのはホスト要素まで）。
+  一方 `WebView2`（`Microsoft.Web.WebView2.Wpf.WebView2`）は、12節で定めるリフレクションベースの CDP サブツリー合流によって対応する（[#93](https://github.com/YUKIKEDA/Graft/issues/93)）
 - 仮想化リストは実現済み Visual Tree がデフォルト。`ScrollIntoView` / 実現 API を別途提供
 - ウィンドウ: API・スキーマは最初からマルチウィンドウ（`windowId` / 対象切替）。
   Phase 1 実装はメインウィンドウからでよい。**実装完遂は Phase 7**（詳細は Q72〜）
@@ -211,6 +210,7 @@ TestComplete相当の精度を狙う、という位置づけ。
   `pipe.disconnected`, `expect.failed`, `selector.invalid`
   （Expect 系は Core 発行でも同じ語彙）。診断レポートの常時添付はしない
 - 初期は同期・直列・単一クライアント。サーバープッシュ通知は後回し
+- 任意の追加メソッド（12節の `paste` など）でも `ProtocolVersion.Current` は `1` のままとする
 - スクショ等のバイナリ: JSON メタフレームの直後に raw バイナリフレーム
 - MessagePack: 計測フックを入れ、仮閾値（GetTree p95 50ms / 本文 512KB）で評価ゲート。
   即切替はしない。スクショは raw フレーム済みのため対象外。多言語/gRPC は v1 スコープ外
@@ -580,6 +580,10 @@ GitHub Actions:
 | Q152 | アプリ側のランタイム診断として、WPF の `PresentationTraceSources.DataBindingSource` エラー、`DispatcherUnhandledException`、`AppDomain.UnhandledException` を例外を握りつぶさずに境界付きリングバッファ（既定 256 件）へ受動収集する。追加ワイヤメソッド `getDiagnostics` / `clearDiagnostics`（`ProtocolVersion.Current` は `1` のまま）で `AppDiagnosticEntry` を取得・消去できる。`GraftSession` は `GetDiagnosticsAsync`、`ClearDiagnosticsAsync`、`ExpectNoBindingErrorsAsync`、`ExpectNoUnhandledExceptionsAsync`、`IncludeAppDiagnostics`（既定 `true`、`FailureReport.appDiagnostics` 添付）を提供する。Scenario JSON（`expectNoBindingErrors`）と MCP（`graft_get_diagnostics`）に公開する。Issue #254。 |
 | Q153 | 構造化された論理ステップ（`GraftSession.BeginStep` / `GraftSession.StepAsync`、ネスト対応）により、`OperationTimeline` のフレームを `timeline.json`（`steps[]`: `id`、`name`、`parentId`、`status`、`durationMs`、`startFrameIndex`、`endFrameIndex`）にグループ化し、単一ファイル HTML ビューアで折りたたみ可能な `<details>` グループとジャンプ操作を描画する。ステップ内の失敗は `FailureReport.stepPath`（外側から内側）に記録される。Scenario JSON（`v` は `1` のまま）には再帰的な `group` アクション（`name` + `steps[]`）を追加する。Issue #259。 |
 | Q154 | 決定論的クロックシーム `GraftClock`（`Graft.Instrumentation` の `TimeProvider` 派生）は、非 `GRAFT_TEST` ビルドでは `TimeProvider.System` を返すゼロオーバーヘッドの `GraftClock.Current` に切り替わる。`GRAFT_TEST` では追加ワイヤメソッド `setFixedTime`（ISO-8601 UTC）、`advanceTime`（`deltaMs >= 0`、期限到来した `ITimer` コールバックを順序通りに発火）、`resetClock`（`ProtocolVersion.Current` は `1` のまま）を提供し、負の差分・不正日時・未登録クロックは `action.failed` で拒否する。`GraftSession`、Scenario JSON（`setFixedTime`、`advanceTime`）、MCP（`graft_set_fixed_time`、`graft_advance_time`）に公開する。Issue #260。 |
+| Q155 | クリップボード貼り付け（`#116` / V06）は `SendInput` を使わず、WPF の UI スレッド上でインプロセス実行する（`IElementPaster` / `WpfElementPaster`）。`ApplicationCommands.Paste`（必要に応じて `TextBoxBase.Paste()` / `PasswordBox.Paste()` へフォールバック）を使い、既定で元のクリップボード `IDataObject` を復元する（`PasteOptions.RestoreClipboard = true`）。追加ワイヤメソッド `paste` でも `ProtocolVersion.Current` は `1` のまま。`ElementQuery.PasteAsync`、`AgentConnection.PasteAsync`、Scenario JSON（`paste`）、MCP（`graft_paste`）に公開する。12節を参照。 |
+| Q156 | 一時通知の待機（`#117` / W12）は既存の `getTree` ポーリング上に構築する Core 側の合成ヘルパー `ElementQuery.WaitForTransientAsync` とし、新しいワイヤメソッドは増やさない。出現を待って一致した `UiNode` を捕捉し、既定で消失まで待つ。Scenario JSON（`waitForTransient`）、MCP（`graft_wait_for_transient`）、`docs/graft-core.md` のレシピ、サンプルテストを提供する。12節を参照。 |
+| Q157 | スクリーンショット検証とピクセル差分（`#119` / P03）は、`Graft.Core` に `SkiaSharp` を入れず、`System.IO.Compression.ZLibStream` ベースの最小限のマネージド PNG コーデックで実装する。`GraftSession` と `ElementQuery` の `ExpectScreenshotAsync` は厳格な既定値（`ChannelTolerance = 0`、`MaxDiffPixelRatio = 0.0`）を取り、許容誤差・上限ピクセル数・`MaskRegions`・ベースライン更新（`UpdateBaseline` / `GRAFT_UPDATE_SNAPSHOTS`）に対応する。不一致時は `actual.png` と `diff.png` を出力し、`GraftException`（`expect.failed`）を投げる。Scenario JSON（`expectScreenshot`）と MCP（`graft_expect_screenshot`、`McpPathPolicy` で検証）に公開する。12節を参照。 |
+| Q158 | WebView2 の CDP 対応（`#93`）は、`Graft.Instrumentation.Wpf` に新規 NuGet 依存を増やさずリフレクションで `Microsoft.Web.WebView2.Wpf.WebView2` を検出し、内部の `IWebView2CdpBridge` 経由で呼び出す（一般的な `HwndHost` は引き続き対象外）。`AgentPipeDispatch` は `IUiTreeProvider`、`IElementInvoker`、`IElementValueSetter` の既定実装付き非同期メソッドを待機し、UI ディスパッチャを詰まらせない。合流した DOM ノードは合成 ID `wv2:<hostRuntimeId>:<backendNodeId>` を持ち、CSS 座標をウィンドウ相対 DIP へ変換し、`invoke` / `setValue` に対応し、`CoreWebView2` が null や CDP エラーのときは安全に縮退する。12節を参照。 |
 
 ## 11. ドキュメント用スクリーンショットと注釈アーキテクチャ
 
@@ -745,3 +749,128 @@ JSON のツール結果には `pixelWidth`、`pixelHeight`、`dpiX`、`dpiY`、`
 3. [#211](https://github.com/YUKIKEDA/Graft/issues/211): Fluent ビルダー、自動配置、SVG オーバーレイ生成、`v: 1` サイドカー JSON を持つ `Graft.Docs` の追加。
 4. [#212](https://github.com/YUKIKEDA/Graft/issues/212): ピクセル単位の墨消しと CJK フォントフォールバックを備えた任意の `Graft.Docs.Skia` 焼き込み PNG レンダラーの追加。
 5. [#213](https://github.com/YUKIKEDA/Graft/issues/213): Scenario JSON `screenshot` と MCP `graft_screenshot` への注釈・サイドカー出力拡張。
+
+## 12. オプション機能の契約（貼り付け、一時通知待機、スクリーンショット差分、WebView2 CDP）
+
+本節では、WPF 向けの4つのオプション機能について公開 API、ワイヤおよびスキーマ契約、依存境界、検証方針を定める。対象はクリップボード貼り付け（#116）、一時通知の待機（#117）、スクリーンショット検証とピクセル差分（#119）、WebView2 の CDP サブツリー連携（#93）である。
+
+### クリップボード貼り付け（#116 / V06）
+
+**公開 Core API**
+
+- `ElementQuery.PasteAsync(string text, PasteOptions? options = null, ActionOptions? actionOptions = null, CancellationToken cancellationToken = default)`
+- `AgentConnection.PasteAsync(...)`（低レベルワイヤ呼び出し）
+- 失敗レポートおよびタイムライン用の `FailureSteps.Paste`
+
+**実行モデル**
+
+- `AgentBackend` の `IElementPaster` と `Graft.Instrumentation.Wpf` の `WpfElementPaster` により、WPF の UI スレッド上でインプロセス実行する。
+- `SendInput` を使わないため、ウィンドウが前面フォーカスを持たない環境でも安全に動作する。
+- UI スレッド上の実行手順は次のとおり。
+  1. Win32 のクリップボードロック競合に対する上限付きリトライを行い、現在のクリップボード `IDataObject` をベストエフォートで退避する。
+  2. 同じ上限付きリトライで `Clipboard.SetText(text)` を呼ぶ。
+  3. 解決済みの対象要素へフォーカスを移す。
+  4. 対象要素に対して `ApplicationCommands.Paste` を実行し、必要に応じて `TextBoxBase.Paste()` または `PasswordBox.Paste()` へフォールバックする。
+  5. 既定では `finally` ブロックで元のクリップボード内容を復元する（`PasteOptions.RestoreClipboard = true`）。
+- 対象要素が編集・貼り付け不可の場合、または上限付きリトライ後もクリップボード操作に失敗した場合は `action.failed` を返す。
+
+**ワイヤプロトコル**
+
+- 追加メソッド `paste`（`ProtocolMethods.Paste`）。`ProtocolVersion.Current` は `1` のままとする。
+- `PasteParams`: 公開セレクタフィールド（`automationId` / `name` / `controlType` / `nearAutomationId` / `nth`、および任意の `runtimeId`）、必須の `text`、任意の `restoreClipboard`（既定 `true`）。
+
+**Scenario JSON と MCP**
+
+- Scenario JSON（`v: 1`）: `automationId` XOR `target`、`text`、任意の `restoreClipboard` を受け取る `paste` アクションを追加する。
+- MCP（`Graft.McpServer`）: 同じパラメータを公開する `graft_paste` ツールを追加する。
+
+### 一時通知の待機（#117 / W12）
+
+**公開 Core API**
+
+- `ElementQuery.WaitForTransientAsync(WaitOptions? appearOptions = null, WaitOptions? disappearOptions = null, CancellationToken cancellationToken = default)`（`ElementQuery.Waits.cs` に沿って最小限の `TransientWaitOptions` または述語オーバーロードを任意で併設する）。
+- 出現フェーズで一致した `UiNode` を返すため、要素が消えたあとでもトーストの文字列や属性を検証できる。
+
+**セマンティクス**
+
+- 既存の `getTree` ポーリングだけで構成する Core 側の合成ヘルパーであり、**新しいワイヤメソッドは追加しない**。
+- フェーズ 1 でセレクタの出現を待ち、一致した `UiNode` を捕捉する。
+- フェーズ 2 で要素の消失を待つ（`ExpectDisappear` は既定 `true`、設定で変更可）。
+- 出現または消失のいずれかがタイムアウトした場合は、どちらのフェーズで失敗したかの文脈と `FailureSteps.WaitForTransient` を添えて `GraftException`（`action.timeout`）を投げる。
+
+**Scenario JSON・MCP・ドキュメント**
+
+- Scenario JSON（`v: 1`）: `automationId` XOR `target`、任意の `appearTimeoutMs`、`disappearTimeoutMs`、`expectedName`、`expectedNameContains` を受け取る `waitForTransient` アクションを追加する。
+- MCP（`Graft.McpServer`）: 捕捉したノードのメタデータ（`name`、`automationId`、`runtimeId`、`controlType`、`disappeared`）を返す `graft_wait_for_transient` ツールを追加する。
+- ドキュメント: `docs/graft-core.md` に簡潔なレシピを載せ、一時トースト検証のサンプルテストを追加する。
+
+### スクリーンショット検証とピクセル差分（#119 / P03）
+
+**依存境界**
+
+- **`Graft.Core` は引き続き `SkiaSharp` に一切依存しない**（ネイティブ描画パッケージも入れない）。
+- `System.IO.Compression.ZLibStream` を用いた最小限のマネージド PNG デコーダー／エンコーダーを `Graft.Core` 内に実装する。8 bit の RGB、RGBA、Grayscale、GrayscaleAlpha およびスキャンラインフィルタ 0〜4 に対応し、WPF の `PngBitmapEncoder` が出力する PNG をすべて扱う。
+- 非目標は変わらない。動画録画（P04）とデスクトップ全体キャプチャ（P05）は引き続きスコープ外とする。
+
+**公開 Core API**
+
+- `GraftSession.ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions? options = null, CancellationToken cancellationToken = default)`
+- `ElementQuery.ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions? options = null, CancellationToken cancellationToken = default)`
+- 戻り値は `ScreenshotDiffResult`（`Matched`、`Width`、`Height`、`DiffPixelCount`、`TotalPixelCount`、`DiffPixelRatio`、`BaselinePath`、`ActualPath`、`DiffPath`、`BaselineUpdated`）。
+
+**既定値とオプション（`ScreenshotExpectOptions`）**
+
+- 厳格な既定値: `ChannelTolerance = 0`（0〜255 のチャネル別絶対差上限）、`MaxDiffPixelRatio = 0.0`（0.0〜1.0）、`MaxDiffPixels = null`（任意の差分ピクセル数上限）。
+- `MaskRegions`: 比較から除外し、差分画像上でもマスク済みとして示すピクセル空間矩形（`PixelRect`）の任意リスト。
+- `UpdateBaseline`: `bool`（既定 `false`。環境変数 `GRAFT_UPDATE_SNAPSHOTS` が `1` または `true` のときも有効）。有効時は `baselinePath` を新規作成または上書きし、`BaselineUpdated = true` で一致結果を返す。
+- `DiffOutputDirectory`: 不一致時の成果物出力先ディレクトリ（省略時は `baselinePath` の兄弟ディレクトリまたはテスト出力先）。
+- `CaptureOptions`: 任意の `ScreenshotCaptureOptions`（`PaddingPx`、`Background` 等）。
+
+**失敗時の挙動**
+
+- 更新モード以外でベースラインが存在しない場合、画像寸法が一致しない場合、または差分が閾値を超えた場合は次を行う。
+  - `actual.png` を書き出し、寸法が一致している場合は暗くした実画像上に不一致ピクセルをマゼンタ／赤で強調した `diff.png` も書き出す。
+  - 差分ピクセル数、差分率、寸法、成果物パスを含めて `GraftException`（`GraftErrorCodes.ExpectationFailed`、`FailureSteps.ExpectScreenshot`）を投げる。
+
+**Scenario JSON と MCP**
+
+- Scenario JSON（`v: 1`）: `baselinePath`、任意の `automationId` XOR `target`、`channelTolerance`、`maxDiffPixelRatio`、`maxDiffPixels`、`maskRegions`、`updateBaseline`、`diffOutputDir`、`paddingPx`、`background` を受け取る `expectScreenshot` アクションを追加する。
+- MCP（`Graft.McpServer`）: `graft_expect_screenshot` ツールを追加し、`baselinePath` と `diffOutputDir` の双方を `McpPathPolicy` で検証して許可ルート内に閉じ込める。
+
+### WebView2 の CDP サブツリーと基本操作（#93）
+
+**対象範囲と依存境界**
+
+- 対象は **WebView2 のみ**（`CoreWebView2.CallDevToolsProtocolMethodAsync` 経由の `Microsoft.Web.WebView2.Wpf.WebView2`）とする。一般的な `HwndHost` コントロール（WinForms やネイティブ Win32 子ウィンドウ）は引き続き WPF ビジュアルツリーの外に置く。
+- **`Graft.Instrumentation.Wpf` に新しい NuGet 依存を追加しない**。実行時にリフレクションで `WebView2`（`Type.FullName == "Microsoft.Web.WebView2.Wpf.WebView2"`）を検出し、`CoreWebView2` を取得して内部抽象 `IWebView2CdpBridge` 越しに `CallDevToolsProtocolMethodAsync(string methodName, string parametersAsJson)` を呼ぶ。これにより、WebView2 Runtime がない環境でもモックブリッジを使った単体テストが書ける。
+
+**デッドロックしない非同期統合**
+
+- `IUiTreeProvider`、`IElementInvoker`、`IElementValueSetter` に既定実装付きの非同期メソッド（`GetTreeAsync`、`InvokeAsync`、`SetValueAsync`）を追加し、`AgentPipeDispatch` から呼び出す。
+- `WpfUiTreeProvider` は WPF ビジュアルツリーを UI `Dispatcher` 上で同期走査し、検出した `WebView2` ホストとウィンドウ相対 DIP の bounds を集めたうえで、UI スレッドをブロックせずに CDP 呼び出しを非同期待機する。
+
+**DOM から `UiNode` へのマッピング**
+
+- 合成 `RuntimeId`: `wv2:<hostRuntimeId>:<backendNodeId>` とし、`invoke` や `setValue` で WebView2 の DOM 要素と WPF 要素を区別する。
+- `AutomationId`: HTML の `id` 属性。空の場合は `data-testid` にフォールバックする。
+- `Name`: `aria-label` を優先し、アクセシブルテキスト、`innerText`、`value`、`alt`、`title` の順でフォールバックする。
+- `ControlType`: ARIA `role` または HTML タグから対応付ける（`button` → `Button`、`input` / `textarea` → `Edit` / `CheckBox` / `RadioButton`、`a` → `Hyperlink`、`select` → `ComboBox` 等）。
+- `Bounds`: DOM の `getBoundingClientRect()`（CSS ピクセル）を `WebView2` ホストの矩形を使ってウィンドウ相対 DIP へ変換し、`GetTreeOptions.MaxDepth` と `MaxNodes` を守る。
+- 安全な縮退: `CoreWebView2` が未初期化（`null`）または CDP エラー時は `getTree` 全体を失敗させず、ホストノードを WPF ツリーに残したまま必要に応じて診断情報を記録する。
+
+**基本操作**
+
+- `invoke`: 合成 `wv2:` ターゲットから `backendNodeId` を解決し、CDP 経由でクリックする（`DOM.focus` + `Input.dispatchMouseEvent` または JS の `.click()`）。
+- `setValue`: `backendNodeId` を解決して `DOM.focus` でフォーカスし、編集可能な DOM ノードの値を設定して `input` および `change` イベントを送出する。
+
+**検証方針**
+
+- `Graft.Instrumentation.Wpf.Tests` / `Graft.Instrumentation.Tests` にモック `IWebView2CdpBridge` を用いた CI 安全な単体テストを置く（ツリー合流、bounds 変換、セレクタ解決、`invoke` / `setValue`、`CoreWebView2` が `null` のときの縮退）。
+- 実 WebView2 を使う任意の E2E テストは、WebView2 Runtime が無い環境では自動的にスキップする。
+
+### 後続の実装 Issue
+
+1. [#116](https://github.com/YUKIKEDA/Graft/issues/116): クリップボード貼り付け（`PasteAsync`、ワイヤ `paste`、Scenario `paste`、MCP `graft_paste`）の実装。
+2. [#117](https://github.com/YUKIKEDA/Graft/issues/117): 一時通知待機（`WaitForTransientAsync`、Scenario `waitForTransient`、MCP `graft_wait_for_transient`、ドキュメントレシピ、サンプルテスト）の実装。
+3. [#119](https://github.com/YUKIKEDA/Graft/issues/119): マネージド PNG コーデックとスクリーンショットピクセル差分（`ExpectScreenshotAsync`、Scenario `expectScreenshot`、MCP `graft_expect_screenshot`）の実装。
+4. [#93](https://github.com/YUKIKEDA/Graft/issues/93): リフレクションベースの WebView2 CDP サブツリー合流と基本操作（`invoke` / `setValue`）、およびモック CDP 単体テストの実装。

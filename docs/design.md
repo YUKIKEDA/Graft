@@ -145,9 +145,8 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
   MCP `graft_get_tree` enforces `depth` 0 to 25 and `maxNodes` 1 to 2,000 (default 25 / 2,000).
   The agent clamps client-requested `getTree` limits to `GetTreeOptions.MaxAllowedDepth = 100` and `MaxAllowedNodes = 50,000`.
   Internal live element resolution uses `ResolveMaxDepth = 512` and `ResolveMaxNodes = 100,000`
-- Descendants of an `HwndHost` (including `WebView2`) are outside the WPF visual tree, so they are not walked.
-  `getTree` shows the host element only. Internal DOM and native child windows are not `GetByAutomationId` targets.
-  Merging DOM into Graft's tree through CDP is deferred ([#93](https://github.com/YUKIKEDA/Graft/issues/93))
+- General `HwndHost` controls (such as WinForms and native Win32 child HWNDs) remain outside the WPF visual tree and are not walked (`getTree` shows the host element only).
+  `WebView2` (`Microsoft.Web.WebView2.Wpf.WebView2`) is supported via reflection-based CDP subtree merging as specified in section 12 ([#93](https://github.com/YUKIKEDA/Graft/issues/93))
 - A virtualized list's default is the realized visual tree. `ScrollIntoView` / a realize API are separate
 - Windows: the API and schema are multi-window from the start (`windowId` / switch target).
   Phase 1 implementation may start from the main window. **The implementation was finished in Phase 7** (details: Q72 onward)
@@ -198,6 +197,7 @@ The source of truth is the following (`#if DEBUG` alone, or a run-time flag alon
   `pipe.disconnected`, `expect.failed`, `selector.invalid`
   (Expect codes issued by Core use the same vocabulary). A diagnostic report is not attached on every call
 - Initially synchronous, serial, and single-client. Server push notifications are deferred
+- Optional additive methods (such as `paste` in section 12) keep `ProtocolVersion.Current` at `1`
 - Binary such as a screenshot: a raw binary frame immediately after the JSON meta frame
 - MessagePack: add a measurement hook and evaluate against a provisional threshold (GetTree p95 50ms / body 512KB).
   Do not switch immediately. Screenshots are already a raw frame, so they are out of that evaluation. Multi-language bindings and gRPC are outside v1
@@ -568,6 +568,10 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q152 | Passive app runtime diagnostics capture WPF `PresentationTraceSources.DataBindingSource` errors plus `DispatcherUnhandledException` and `AppDomain.UnhandledException` into a bounded ring buffer (default 256) without swallowing exceptions. Additive wire methods `getDiagnostics` and `clearDiagnostics` (`ProtocolVersion.Current` stays `1`) return/reset `AppDiagnosticEntry` records. `GraftSession` exposes `GetDiagnosticsAsync`, `ClearDiagnosticsAsync`, `ExpectNoBindingErrorsAsync`, `ExpectNoUnhandledExceptionsAsync`, and `IncludeAppDiagnostics` (default `true`, attaching `appDiagnostics` to `FailureReport`). Exposed via Scenario JSON (`expectNoBindingErrors`) and MCP (`graft_get_diagnostics`). Issue #254. |
 | Q153 | Structured logical test steps (`GraftSession.BeginStep` and `GraftSession.StepAsync`, supporting nesting) group `OperationTimeline` frames in `timeline.json` (`steps[]` with `id`, `name`, `parentId`, `status`, `durationMs`, `startFrameIndex`, `endFrameIndex`) and render collapsible `<details>` step groups with jump navigation in the self-contained HTML viewer. Failures inside active steps record `FailureReport.stepPath` (outermost to innermost). Scenario JSON (`v` stays `1`) adds the recursive `group` action (`name` + `steps[]`). Issue #259. |
 | Q154 | Deterministic clock seam `GraftClock` (`TimeProvider` subclass in `Graft.Instrumentation`) compiles to a zero-overhead `TimeProvider.System` passthrough (`GraftClock.Current`) in non-`GRAFT_TEST` builds. Under `GRAFT_TEST`, additive wire methods `setFixedTime` (ISO-8601 UTC), `advanceTime` (`deltaMs >= 0`, firing due `ITimer` callbacks deterministically in order), and `resetClock` (`ProtocolVersion.Current` stays `1`) return `action.failed` on negative delta, invalid timestamp, or unregistered clock. Exposed via `GraftSession`, Scenario JSON (`setFixedTime`, `advanceTime`), and MCP (`graft_set_fixed_time`, `graft_advance_time`). Issue #260. |
+| Q155 | Clipboard paste (`#116` / V06) runs in-process on the WPF UI thread (`IElementPaster` / `WpfElementPaster`) via `ApplicationCommands.Paste` (with `TextBoxBase.Paste()` / `PasswordBox.Paste()` fallback) and no `SendInput`, restoring the original clipboard `IDataObject` by default (`PasteOptions.RestoreClipboard = true`). Additive wire method `paste` keeps `ProtocolVersion.Current` at `1`. Exposed via `ElementQuery.PasteAsync`, `AgentConnection.PasteAsync`, Scenario JSON (`paste`), and MCP (`graft_paste`). See section 12. |
+| Q156 | Transient notification wait (`#117` / W12) is a Core-side composite helper `ElementQuery.WaitForTransientAsync` built on existing `getTree` polling with no new wire method. It waits for appearance, captures the matched `UiNode`, and waits for disappearance by default. Exposed via Scenario JSON (`waitForTransient`), MCP (`graft_wait_for_transient`), a recipe in `docs/graft-core.md`, and a sample test. See section 12. |
+| Q157 | Screenshot expect and pixel diff (`#119` / P03) keeps `Graft.Core` free of `SkiaSharp` by using a minimal pure-managed PNG codec over `System.IO.Compression.ZLibStream`. `ExpectScreenshotAsync` on `GraftSession` and `ElementQuery` uses strict defaults (`ChannelTolerance = 0`, `MaxDiffPixelRatio = 0.0`), supports optional tolerance, pixel cap, `MaskRegions`, and baseline updates (`UpdateBaseline` / `GRAFT_UPDATE_SNAPSHOTS`), writes `actual.png` and `diff.png` on mismatch, and throws `GraftException` (`expect.failed`). Exposed via Scenario JSON (`expectScreenshot`) and MCP (`graft_expect_screenshot`, validated by `McpPathPolicy`). See section 12. |
+| Q158 | WebView2 CDP support (`#93`) detects `Microsoft.Web.WebView2.Wpf.WebView2` by reflection in `Graft.Instrumentation.Wpf` (zero new NuGet dependency) through an internal `IWebView2CdpBridge`, while general `HwndHost` controls stay outside the visual tree. `AgentPipeDispatch` awaits default-implemented async methods on `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` so CDP calls never block the UI dispatcher. Merged DOM nodes use synthetic `wv2:<hostRuntimeId>:<backendNodeId>` ids, translate CSS bounds to window-relative DIPs, support `invoke` and `setValue`, and degrade gracefully when `CoreWebView2` is null or CDP fails. See section 12. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -733,3 +737,128 @@ Slices #192 and #210 ship on `main`. Slices #211 through #213 remain unshipped d
 3. [#211](https://github.com/YUKIKEDA/Graft/issues/211): add `Graft.Docs` with fluent builder, auto-placement, SVG overlay generator, and `v: 1` sidecar JSON.
 4. [#212](https://github.com/YUKIKEDA/Graft/issues/212): add optional `Graft.Docs.Skia` baked PNG renderer with pixel-level redaction and CJK font fallback.
 5. [#213](https://github.com/YUKIKEDA/Graft/issues/213): extend Scenario JSON `screenshot` and MCP `graft_screenshot` with annotations and sidecar outputs.
+
+## 12. Optional feature contracts (paste, transient wait, screenshot diff, and WebView2 CDP)
+
+This section specifies the public APIs, wire and schema contracts, dependency boundaries, and test strategies for four optional WPF capabilities: clipboard paste (#116), transient notification wait (#117), screenshot expect and pixel diff (#119), and WebView2 CDP subtree integration (#93).
+
+### Clipboard paste (#116 / V06)
+
+**Public Core API**
+
+- `ElementQuery.PasteAsync(string text, PasteOptions? options = null, ActionOptions? actionOptions = null, CancellationToken cancellationToken = default)`
+- `AgentConnection.PasteAsync(...)` (low-level wire caller)
+- `FailureSteps.Paste` for failure reports and timeline entries
+
+**Execution model**
+
+- Runs in-process on the WPF UI thread via `IElementPaster` on `AgentBackend` and `WpfElementPaster` in `Graft.Instrumentation.Wpf`.
+- Does not use `SendInput`, so it works reliably without foreground window focus.
+- Sequence on the UI thread:
+  1. Snapshot the current clipboard `IDataObject` on a best-effort basis using bounded retries for transient Win32 clipboard lock errors.
+  2. Call `Clipboard.SetText(text)` (with the same bounded clipboard-lock retry).
+  3. Focus the resolved target element.
+  4. Execute `ApplicationCommands.Paste` against the target element, falling back to `TextBoxBase.Paste()` or `PasswordBox.Paste()` if needed.
+  5. Restore the previous clipboard contents in a `finally` block by default (`PasteOptions.RestoreClipboard = true`).
+- Returns `action.failed` when the target is not editable or paste-capable, or when clipboard access still fails after bounded retries.
+
+**Wire protocol**
+
+- Additive method `paste` (`ProtocolMethods.Paste`); `ProtocolVersion.Current` stays `1`.
+- `PasteParams`: element selector fields (`automationId` / `name` / `controlType` / `nearAutomationId` / `nth`, plus optional `runtimeId`), required `text`, and optional `restoreClipboard` (defaults to `true`).
+
+**Scenario JSON and MCP**
+
+- Scenario JSON (`v: 1`): additive `paste` action accepting `automationId` XOR `target`, `text`, and optional `restoreClipboard`.
+- MCP (`Graft.McpServer`): `graft_paste` tool exposing the same parameters.
+
+### Transient notification wait (#117 / W12)
+
+**Public Core API**
+
+- `ElementQuery.WaitForTransientAsync(WaitOptions? appearOptions = null, WaitOptions? disappearOptions = null, CancellationToken cancellationToken = default)` (with optional `TransientWaitOptions` or predicate overload kept minimal alongside `ElementQuery.Waits.cs`).
+- Returns the captured `UiNode` from the appearance phase so callers can assert toast text or attributes after the element has vanished.
+
+**Semantics**
+
+- Composite Core-side helper built purely on existing `getTree` polling (**no new wire method**).
+- Phase 1 waits for the selector to appear and captures the matched `UiNode`.
+- Phase 2 waits for the element to disappear (`ExpectDisappear` defaults to `true` and can be disabled when only transient capture is needed).
+- Throws `GraftException` (`action.timeout`) with `FailureSteps.WaitForTransient` and phase context (appear versus disappear) if either wait times out.
+
+**Scenario JSON, MCP, and documentation**
+
+- Scenario JSON (`v: 1`): additive `waitForTransient` action accepting `automationId` XOR `target`, optional `appearTimeoutMs`, `disappearTimeoutMs`, `expectedName`, and `expectedNameContains`.
+- MCP (`Graft.McpServer`): `graft_wait_for_transient` tool returning the captured node metadata (`name`, `automationId`, `runtimeId`, `controlType`, and `disappeared`).
+- Documentation: add a concise recipe in `docs/graft-core.md` and a sample test demonstrating transient toast verification.
+
+### Screenshot expect and pixel diff (#119 / P03)
+
+**Dependency boundary**
+
+- **`Graft.Core` stays strictly free of `SkiaSharp`** and native graphics packages.
+- Implement a minimal pure-managed PNG decoder and encoder inside `Graft.Core` using `System.IO.Compression.ZLibStream`, supporting 8-bit RGB, RGBA, Grayscale, and GrayscaleAlpha PNGs and scanline filters 0–4 (covering all PNGs produced by WPF's `PngBitmapEncoder`).
+- Non-goals remain unchanged: video recording (P04) and full-desktop capture (P05) stay out of scope.
+
+**Public Core API**
+
+- `GraftSession.ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions? options = null, CancellationToken cancellationToken = default)`
+- `ElementQuery.ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions? options = null, CancellationToken cancellationToken = default)`
+- Returns `ScreenshotDiffResult` with `Matched`, `Width`, `Height`, `DiffPixelCount`, `TotalPixelCount`, `DiffPixelRatio`, `BaselinePath`, `ActualPath`, `DiffPath`, and `BaselineUpdated`.
+
+**Defaults and options (`ScreenshotExpectOptions`)**
+
+- Strict defaults: `ChannelTolerance = 0` (0–255 per-channel max absolute difference), `MaxDiffPixelRatio = 0.0` (0.0–1.0), `MaxDiffPixels = null` (optional absolute mismatched pixel cap).
+- `MaskRegions`: optional list of pixel-space rectangles (`PixelRect`) excluded from comparison and shown neutralized in diff output.
+- `UpdateBaseline`: `bool` (defaults to `false`; also enabled when environment variable `GRAFT_UPDATE_SNAPSHOTS` is `1` or `true`). When enabled, creates or overwrites `baselinePath` and returns matched with `BaselineUpdated = true`.
+- `DiffOutputDirectory`: optional directory for mismatch artifacts (defaults to a sibling directory of `baselinePath` or alongside test output).
+- `CaptureOptions`: optional `ScreenshotCaptureOptions` (`PaddingPx`, `Background`, and related capture fields).
+
+**Failure behavior**
+
+- On a missing baseline (when not updating), a dimension mismatch, or a diff exceeding the configured threshold:
+  - Writes `actual.png` and, when dimensions match, writes `diff.png` highlighting mismatched pixels in magenta/red over the dimmed actual image.
+  - Throws `GraftException` (`GraftErrorCodes.ExpectationFailed`, `FailureSteps.ExpectScreenshot`) with diff pixel count, ratio, dimensions, and artifact paths.
+
+**Scenario JSON and MCP**
+
+- Scenario JSON (`v: 1`): additive `expectScreenshot` action accepting `baselinePath`, optional `automationId` XOR `target`, `channelTolerance`, `maxDiffPixelRatio`, `maxDiffPixels`, `maskRegions`, `updateBaseline`, `diffOutputDir`, `paddingPx`, and `background`.
+- MCP (`Graft.McpServer`): `graft_expect_screenshot` tool validating both `baselinePath` and `diffOutputDir` through `McpPathPolicy` so file access stays confined to allowed roots.
+
+### WebView2 CDP subtree and basic actions (#93)
+
+**Scope and dependency boundary**
+
+- Scope is **WebView2 only** (`Microsoft.Web.WebView2.Wpf.WebView2` via `CoreWebView2.CallDevToolsProtocolMethodAsync`). General `HwndHost` controls (WinForms and native Win32 child windows) remain outside the WPF visual tree.
+- **Zero new NuGet dependency in `Graft.Instrumentation.Wpf`**. Detect `WebView2` at runtime by reflection (`Type.FullName == "Microsoft.Web.WebView2.Wpf.WebView2"`), inspect `CoreWebView2`, and call `CallDevToolsProtocolMethodAsync(string methodName, string parametersAsJson)` behind an internal `IWebView2CdpBridge` abstraction so unit tests can inject a mock bridge without the WebView2 Runtime.
+
+**Deadlock-free async integration**
+
+- `IUiTreeProvider`, `IElementInvoker`, and `IElementValueSetter` gain default-implemented async methods (`GetTreeAsync`, `InvokeAsync`, `SetValueAsync`) called by `AgentPipeDispatch`.
+- `WpfUiTreeProvider` walks the WPF visual tree synchronously on the UI `Dispatcher`, records discovered `WebView2` hosts and their window-relative DIP bounds, and awaits CDP calls off the UI dispatcher lock so `CoreWebView2` callbacks never deadlock.
+
+**DOM-to-`UiNode` mapping**
+
+- Synthetic `RuntimeId`: `wv2:<hostRuntimeId>:<backendNodeId>`, disambiguating WebView2 DOM targets from WPF elements in `invoke` and `setValue`.
+- `AutomationId`: HTML `id` attribute, falling back to `data-testid` when non-empty.
+- `Name`: `aria-label`, falling back to accessible text, `innerText`, `value`, `alt`, or `title`.
+- `ControlType`: mapped from ARIA `role` or HTML tag (`button` → `Button`, `input`/`textarea` → `Edit`/`CheckBox`/`RadioButton`, `a` → `Hyperlink`, `select` → `ComboBox`, and similar).
+- `Bounds`: DOM `getBoundingClientRect()` (CSS pixels) translated into window-relative DIPs using the `WebView2` host's bounding box; respects `GetTreeOptions.MaxDepth` and `MaxNodes`.
+- Graceful degradation: an uninitialized `CoreWebView2` (`null`) or a CDP error leaves the host node in the WPF tree without failing `getTree`, recording diagnostic context when appropriate.
+
+**Basic actions**
+
+- `invoke`: resolves `backendNodeId` from the synthetic `wv2:` target and triggers a CDP click (`DOM.focus` + `Input.dispatchMouseEvent` or JS `.click()`).
+- `setValue`: resolves `backendNodeId`, focuses the node via `DOM.focus`, sets its value on editable DOM nodes, and dispatches `input` and `change` events.
+
+**Verification strategy**
+
+- CI-safe unit tests in `Graft.Instrumentation.Wpf.Tests` / `Graft.Instrumentation.Tests` using a mock `IWebView2CdpBridge` covering tree merging, bounds translation, selector resolution, `invoke` and `setValue`, and graceful `null` `CoreWebView2` fallback.
+- Optional real WebView2 E2E test skipped automatically when the WebView2 Runtime is unavailable.
+
+### Follow-up implementation issues
+
+1. [#116](https://github.com/YUKIKEDA/Graft/issues/116): implement clipboard paste (`PasteAsync`, wire `paste`, Scenario `paste`, MCP `graft_paste`).
+2. [#117](https://github.com/YUKIKEDA/Graft/issues/117): implement transient notification wait (`WaitForTransientAsync`, Scenario `waitForTransient`, MCP `graft_wait_for_transient`, docs recipe, and sample test).
+3. [#119](https://github.com/YUKIKEDA/Graft/issues/119): implement pure-managed PNG codec and screenshot pixel diff (`ExpectScreenshotAsync`, Scenario `expectScreenshot`, MCP `graft_expect_screenshot`).
+4. [#93](https://github.com/YUKIKEDA/Graft/issues/93): implement reflection-based WebView2 CDP subtree merging and basic actions (`invoke` / `setValue`) with mock-CDP unit tests.
