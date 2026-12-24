@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Threading;
 using Graft.Instrumentation;
@@ -130,7 +131,8 @@ internal sealed class ReflectionWebView2CdpBridge : IWebView2CdpBridge
         }
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
-            throw ex.InnerException;
+            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+            throw;
         }
 
         if (result is not Task<string> task)

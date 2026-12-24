@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Graft.Instrumentation.Actions;
+using Graft.Instrumentation.Elements;
 using Graft.Protocol;
+using Graft.Protocol.Messages;
 
 namespace Graft.Instrumentation.Wpf.WebView2;
 
@@ -21,7 +23,7 @@ internal static class WebView2CdpActions
     private const string SetValueFunctionDeclaration =
         "function(val) { "
         + "const tag = (this.tagName || '').toUpperCase(); "
-        + "const type = (this.type || 'text').toLowerCase(); "
+        + "const type = (this.type || 'text').trim().toLowerCase(); "
         + "const isTextInput = tag === 'INPUT' && !['button','submit','reset','checkbox','radio','file','image','hidden'].includes(type); "
         + "const isTextArea = tag === 'TEXTAREA'; "
         + "const isSelect = tag === 'SELECT'; "
@@ -53,18 +55,25 @@ internal static class WebView2CdpActions
         await TryFocusBestEffortAsync(bridge, host, entry.BackendNodeId, cancellationToken).ConfigureAwait(false);
         var objectId = await ResolveObjectIdAsync(bridge, host, entry.BackendNodeId, "invoke", cancellationToken).ConfigureAwait(false);
 
-        var callParams = JsonSerializer.Serialize(
-            new
-            {
-                objectId,
-                functionDeclaration = InvokeFunctionDeclaration,
-                returnByValue = true,
-            }
-        );
+        try
+        {
+            var callParams = JsonSerializer.Serialize(
+                new
+                {
+                    objectId,
+                    functionDeclaration = InvokeFunctionDeclaration,
+                    returnByValue = true,
+                }
+            );
 
-        var responseJson = await CallCdpOrThrowAsync(bridge, host, "Runtime.callFunctionOn", callParams, "invoke", cancellationToken)
-            .ConfigureAwait(false);
-        ValidateCallFunctionResult(responseJson, entry, "invoke");
+            var responseJson = await CallCdpOrThrowAsync(bridge, host, "Runtime.callFunctionOn", callParams, "invoke", cancellationToken)
+                .ConfigureAwait(false);
+            ValidateCallFunctionResult(responseJson, entry, "invoke");
+        }
+        finally
+        {
+            await TryReleaseObjectBestEffortAsync(bridge, host, objectId).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -99,19 +108,217 @@ internal static class WebView2CdpActions
         await TryFocusBestEffortAsync(bridge, host, entry.BackendNodeId, cancellationToken).ConfigureAwait(false);
         var objectId = await ResolveObjectIdAsync(bridge, host, entry.BackendNodeId, "setValue", cancellationToken).ConfigureAwait(false);
 
-        var callParams = JsonSerializer.Serialize(
-            new
-            {
-                objectId,
-                functionDeclaration = SetValueFunctionDeclaration,
-                arguments = new object[] { new { value } },
-                returnByValue = true,
-            }
-        );
+        try
+        {
+            var callParams = JsonSerializer.Serialize(
+                new
+                {
+                    objectId,
+                    functionDeclaration = SetValueFunctionDeclaration,
+                    arguments = new object[] { new { value } },
+                    returnByValue = true,
+                }
+            );
 
-        var responseJson = await CallCdpOrThrowAsync(bridge, host, "Runtime.callFunctionOn", callParams, "setValue", cancellationToken)
-            .ConfigureAwait(false);
-        ValidateCallFunctionResult(responseJson, entry, "setValue");
+            var responseJson = await CallCdpOrThrowAsync(bridge, host, "Runtime.callFunctionOn", callParams, "setValue", cancellationToken)
+                .ConfigureAwait(false);
+            ValidateCallFunctionResult(responseJson, entry, "setValue");
+        }
+        finally
+        {
+            await TryReleaseObjectBestEffortAsync(bridge, host, objectId).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Resolves <paramref name="selector"/> to either a validated WebView2 DOM entry or a native WPF selector.
+    /// </summary>
+    /// <remarks>
+    /// Negative synthetic runtime IDs validate against <paramref name="domRegistry"/> without re-walking or
+    /// renumbering. Non-negative runtime IDs take the native WPF fast path with zero CDP calls.
+    /// </remarks>
+    /// <param name="treeProvider">WPF tree provider capable of merging WebView2 subtrees.</param>
+    /// <param name="domRegistry">Synthetic DOM runtime ID registry.</param>
+    /// <param name="selector">Incoming element selector.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The resolved DOM entry (when targeting WebView2) and the selector to pass to the native fallback.</returns>
+    public static async Task<(WebView2DomRegistry.Entry? DomEntry, ElementSelector NativeSelector)> TryResolveTargetAsync(
+        WpfUiTreeProvider treeProvider,
+        WebView2DomRegistry domRegistry,
+        ElementSelector selector,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(treeProvider);
+        ArgumentNullException.ThrowIfNull(domRegistry);
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (selector.RuntimeId is < 0)
+        {
+            var runtimeId = selector.RuntimeId.Value;
+            if (!domRegistry.TryGet(runtimeId, out var directEntry))
+            {
+                // Do not fall through to a re-walk that resets and reassigns synthetic IDs from -1.
+                throw new ElementResolveException(GraftErrorCodes.ElementNotFound, $"No element matched runtimeId {runtimeId}.");
+            }
+
+            ValidateDirectSyntheticEntry(directEntry, domRegistry, selector, runtimeId);
+            return (directEntry, selector);
+        }
+
+        if (selector.RuntimeId is >= 0)
+        {
+            // Positive/zero runtime IDs belong strictly to native WPF elements.
+            return (null, selector);
+        }
+
+        var merged = await treeProvider.TryCaptureMergedForResolveAsync(cancellationToken).ConfigureAwait(false);
+        if (merged is null)
+        {
+            return (null, selector);
+        }
+
+        var matched = WpfVisualTreeWalker.ResolveFromMergedTree(merged.Root, merged.Truncated, WpfVisualTreeWalker.ResolveOptions, selector);
+        if (matched.RuntimeId < 0)
+        {
+            if (!domRegistry.TryGet(matched.RuntimeId, out var entry))
+            {
+                throw new ElementResolveException(
+                    GraftErrorCodes.ElementNotFound,
+                    $"WebView2 element '{matched.AutomationId}' is no longer available."
+                );
+            }
+
+            return (entry, selector);
+        }
+
+        // Reuse the resolved native runtimeId so ResolveCore hits LastCaptures instead of re-walking the tree.
+        var nativeSelector = !string.IsNullOrWhiteSpace(matched.AutomationId)
+            ? new ElementSelector { AutomationId = matched.AutomationId, RuntimeId = matched.RuntimeId }
+            : selector;
+        return (null, nativeSelector);
+    }
+
+    private static void ValidateDirectSyntheticEntry(
+        WebView2DomRegistry.Entry directEntry,
+        WebView2DomRegistry domRegistry,
+        ElementSelector selector,
+        int runtimeId
+    )
+    {
+        var node = directEntry.Node;
+        if (!selector.HasScoringField)
+        {
+            var automationId = string.IsNullOrWhiteSpace(selector.AutomationId) ? null : selector.AutomationId.Trim();
+            if (automationId is not null && !string.Equals(node.AutomationId, automationId, StringComparison.Ordinal))
+            {
+                throw new ElementResolveException(
+                    GraftErrorCodes.ElementNotFound,
+                    $"No element matched runtimeId {runtimeId} and automationId '{automationId}'."
+                );
+            }
+
+            return;
+        }
+
+        if (selector.Nth is < 0)
+        {
+            throw new ElementResolveException(GraftErrorCodes.SelectorInvalid, "Selector.Nth must be >= 0 when specified.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.AutomationId) && !string.Equals(node.AutomationId, selector.AutomationId, StringComparison.Ordinal))
+        {
+            throw new ElementResolveException(
+                GraftErrorCodes.ElementNotFound,
+                $"No element matched runtimeId {runtimeId} and automationId '{selector.AutomationId}'."
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.Name) && !string.Equals(node.Name, selector.Name, StringComparison.Ordinal))
+        {
+            throw new ElementResolveException(
+                GraftErrorCodes.ElementNotFound,
+                $"No element matched runtimeId {runtimeId} and name '{selector.Name}'."
+            );
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.ControlType) && !string.Equals(node.ControlType, selector.ControlType, StringComparison.Ordinal))
+        {
+            throw new ElementResolveException(
+                GraftErrorCodes.ElementNotFound,
+                $"No element matched runtimeId {runtimeId} and controlType '{selector.ControlType}'."
+            );
+        }
+
+        if (string.IsNullOrWhiteSpace(selector.NearAutomationId) && selector.Nth is null)
+        {
+            return;
+        }
+
+        var query = new SelectorQuery
+        {
+            AutomationId = selector.AutomationId,
+            Name = selector.Name,
+            ControlType = selector.ControlType,
+            NearAutomationId = selector.NearAutomationId,
+            Nth = selector.Nth,
+        };
+
+        if (domRegistry.TryGetLastMergedTree(out var lastMergedRoot))
+        {
+            (int Index, int Count) place;
+            try
+            {
+                place = SelectorScoring.Place(lastMergedRoot, node, query);
+            }
+            catch (SelectorMatchException ex)
+            {
+                throw new ElementResolveException(ex.Code, ex.Message);
+            }
+
+            if (place.Index < 0)
+            {
+                throw new ElementResolveException(
+                    GraftErrorCodes.ElementNotFound,
+                    $"No element matched runtimeId {runtimeId} for the requested selector."
+                );
+            }
+
+            if (selector.Nth is { } nth && place.Index != nth)
+            {
+                throw new ElementResolveException(
+                    GraftErrorCodes.ElementNotFound,
+                    $"Selector.Nth {nth} does not match runtimeId {runtimeId} (index={place.Index}, count={place.Count})."
+                );
+            }
+
+            return;
+        }
+
+        var hasHardCriterion =
+            !string.IsNullOrWhiteSpace(selector.AutomationId)
+            || !string.IsNullOrWhiteSpace(selector.Name)
+            || !string.IsNullOrWhiteSpace(selector.ControlType);
+        if (!hasHardCriterion)
+        {
+            if (string.IsNullOrWhiteSpace(selector.NearAutomationId))
+            {
+                throw new ElementResolveException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
+            }
+
+            throw new ElementResolveException(
+                GraftErrorCodes.ElementNotFound,
+                $"No element matched runtimeId {runtimeId} and nearAutomationId '{selector.NearAutomationId}'."
+            );
+        }
+
+        if (selector.Nth is > 0)
+        {
+            throw new ElementResolveException(
+                GraftErrorCodes.ElementNotFound,
+                $"Selector.Nth {selector.Nth} is out of range for runtimeId {runtimeId}."
+            );
+        }
     }
 
     private static object RequireLiveHost(WebView2DomRegistry.Entry entry)
@@ -152,6 +359,21 @@ internal static class WebView2CdpActions
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Non-focusable elements may reject DOM.focus; Runtime.callFunctionOn still handles click/editability checks.
+        }
+    }
+
+    private static async Task TryReleaseObjectBestEffortAsync(IWebView2CdpBridge bridge, object host, string objectId)
+    {
+        try
+        {
+            var releaseParams = JsonSerializer.Serialize(new { objectId });
+            _ = await bridge
+                .CallDevToolsProtocolMethodAsync(host, "Runtime.releaseObject", releaseParams, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Best-effort cleanup: never mask the primary action result or error.
         }
     }
 

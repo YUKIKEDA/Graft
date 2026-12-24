@@ -10,6 +10,7 @@ internal sealed class WebView2DomRegistry
 {
     private readonly object _gate = new();
     private readonly Dictionary<int, Entry> _entries = [];
+    private TreeNode? _lastMergedRoot;
     private int _nextSyntheticId = -1;
 
     /// <summary>
@@ -20,8 +21,43 @@ internal sealed class WebView2DomRegistry
         lock (_gate)
         {
             _entries.Clear();
+            _lastMergedRoot = null;
             _nextSyntheticId = -1;
         }
+    }
+
+    /// <summary>
+    /// Records the latest merged WPF + WebView2 tree root so direct synthetic ID validation
+    /// can evaluate tie-based selectors (<c>NearAutomationId</c>, <c>Nth</c>) without re-walking.
+    /// </summary>
+    /// <param name="mergedRoot">Root node of the merged tree capture.</param>
+    public void SetLastMergedTree(TreeNode mergedRoot)
+    {
+        ArgumentNullException.ThrowIfNull(mergedRoot);
+        lock (_gate)
+        {
+            _lastMergedRoot = mergedRoot;
+        }
+    }
+
+    /// <summary>
+    /// Gets the latest merged WPF + WebView2 tree root when available.
+    /// </summary>
+    /// <param name="mergedRoot">Latest merged tree root when set.</param>
+    /// <returns><see langword="true"/> when a merged tree snapshot is recorded.</returns>
+    public bool TryGetLastMergedTree(out TreeNode mergedRoot)
+    {
+        lock (_gate)
+        {
+            if (_lastMergedRoot is not null)
+            {
+                mergedRoot = _lastMergedRoot;
+                return true;
+            }
+        }
+
+        mergedRoot = null!;
+        return false;
     }
 
     /// <summary>

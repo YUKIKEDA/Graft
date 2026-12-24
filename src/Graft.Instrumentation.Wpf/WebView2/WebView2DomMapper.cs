@@ -152,8 +152,8 @@ internal static class WebView2DomMapper
         var inputChecked = ReadRareBooleanData(nodesEl, "inputChecked");
         var optionSelected = ReadRareBooleanData(nodesEl, "optionSelected");
 
-        var scrollX = doc.TryGetProperty("scrollOffsetX", out var sx) && sx.ValueKind == JsonValueKind.Number ? sx.GetDouble() : 0d;
-        var scrollY = doc.TryGetProperty("scrollOffsetY", out var sy) && sy.ValueKind == JsonValueKind.Number ? sy.GetDouble() : 0d;
+        var scrollX = doc.TryGetProperty("scrollOffsetX", out var sx) && TryReadDouble(sx, out var sxValue) ? sxValue : 0d;
+        var scrollY = doc.TryGetProperty("scrollOffsetY", out var sy) && TryReadDouble(sy, out var syValue) ? syValue : 0d;
 
         var layoutMap = ReadLayout(doc, strings);
 
@@ -332,8 +332,21 @@ internal static class WebView2DomMapper
 
     private static bool IsPasswordInput(string tagName, Dictionary<string, string>? attrs) =>
         string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase)
-        && TryGetAttribute(attrs, "type", out var inputType)
-        && string.Equals(inputType, "password", StringComparison.OrdinalIgnoreCase);
+        && string.Equals(GetNormalizedInputType(attrs), "password", StringComparison.Ordinal);
+
+    private static string GetNormalizedInputType(Dictionary<string, string>? attrs)
+    {
+        if (TryGetAttribute(attrs, "type", out var rawType))
+        {
+            var trimmed = rawType.Trim();
+            if (trimmed.Length > 0)
+            {
+                return trimmed.ToLowerInvariant();
+            }
+        }
+
+        return "text";
+    }
 
     private static bool IsEditableElement(string tagName, Dictionary<string, string>? attrs)
     {
@@ -352,8 +365,7 @@ internal static class WebView2DomMapper
 
         if (string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase))
         {
-            var inputType = TryGetAttribute(attrs, "type", out var rawType) && !string.IsNullOrWhiteSpace(rawType) ? rawType : "text";
-            return !NonEditableInputTypes.Contains(inputType);
+            return !NonEditableInputTypes.Contains(GetNormalizedInputType(attrs));
         }
 
         return false;
@@ -399,8 +411,7 @@ internal static class WebView2DomMapper
 
         if (string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase))
         {
-            var inputType = TryGetAttribute(attrs, "type", out var rawType) ? rawType.Trim().ToLowerInvariant() : "text";
-            return inputType switch
+            return GetNormalizedInputType(attrs) switch
             {
                 "password" => "PasswordBox",
                 "checkbox" => "CheckBox",
@@ -473,8 +484,7 @@ internal static class WebView2DomMapper
 
         if (string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase))
         {
-            var inputType = TryGetAttribute(attrs, "type", out var rawType) ? rawType.Trim().ToLowerInvariant() : "text";
-            if (NonEditableInputTypes.Contains(inputType))
+            if (NonEditableInputTypes.Contains(GetNormalizedInputType(attrs)))
             {
                 return null;
             }
@@ -678,8 +688,7 @@ internal static class WebView2DomMapper
 
         if (
             string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase)
-            && TryGetAttribute(attrs, "type", out var inputType)
-            && string.Equals(inputType, "hidden", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(GetNormalizedInputType(attrs), "hidden", StringComparison.Ordinal)
         )
         {
             return false;
@@ -729,14 +738,7 @@ internal static class WebView2DomMapper
             };
         }
 
-        if (
-            string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase)
-            && TryGetAttribute(attrs, "type", out var inputType)
-            && (
-                string.Equals(inputType, "checkbox", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(inputType, "radio", StringComparison.OrdinalIgnoreCase)
-            )
-        )
+        if (string.Equals(tagName, "INPUT", StringComparison.OrdinalIgnoreCase) && GetNormalizedInputType(attrs) is "checkbox" or "radio")
         {
             if (snapshot.InputChecked.Contains(index))
             {
@@ -832,10 +834,32 @@ internal static class WebView2DomMapper
         var i = 0;
         foreach (var item in el.EnumerateArray())
         {
-            result[i++] = item.ValueKind == JsonValueKind.Number ? item.GetInt32() : -1;
+            result[i++] = TryReadInt32(item, out var parsed) ? parsed : -1;
         }
 
         return result;
+    }
+
+    private static bool TryReadInt32(JsonElement element, out int value)
+    {
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out value))
+        {
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static bool TryReadDouble(JsonElement element, out double value)
+    {
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out value) && double.IsFinite(value))
+        {
+            return true;
+        }
+
+        value = 0d;
+        return false;
     }
 
     private static Dictionary<string, string>?[] ReadAttributes(JsonElement nodesEl, int count, string[] strings)
@@ -860,8 +884,11 @@ internal static class WebView2DomMapper
                 var len = entry.GetArrayLength();
                 for (var i = 0; i + 1 < len; i += 2)
                 {
-                    var keyIdx = entry[i].GetInt32();
-                    var valIdx = entry[i + 1].GetInt32();
+                    if (!TryReadInt32(entry[i], out var keyIdx) || !TryReadInt32(entry[i + 1], out var valIdx))
+                    {
+                        continue;
+                    }
+
                     var key = GetString(strings, keyIdx);
                     if (!string.IsNullOrEmpty(key))
                     {
@@ -931,7 +958,7 @@ internal static class WebView2DomMapper
         for (var i = 0; i < nodeIndices.Length; i++)
         {
             var nodeIndex = nodeIndices[i];
-            if (result.ContainsKey(nodeIndex))
+            if (nodeIndex < 0 || result.ContainsKey(nodeIndex))
             {
                 continue;
             }
@@ -943,12 +970,19 @@ internal static class WebView2DomMapper
             if (hasBounds && i < boundsEl.GetArrayLength())
             {
                 var rect = boundsEl[i];
-                if (rect.ValueKind == JsonValueKind.Array && rect.GetArrayLength() >= 4)
+                if (
+                    rect.ValueKind == JsonValueKind.Array
+                    && rect.GetArrayLength() >= 4
+                    && TryReadDouble(rect[0], out var rx)
+                    && TryReadDouble(rect[1], out var ry)
+                    && TryReadDouble(rect[2], out var rw)
+                    && TryReadDouble(rect[3], out var rh)
+                )
                 {
-                    x = rect[0].GetDouble();
-                    y = rect[1].GetDouble();
-                    w = rect[2].GetDouble();
-                    h = rect[3].GetDouble();
+                    x = rx;
+                    y = ry;
+                    w = rw;
+                    h = rh;
                 }
             }
 
@@ -959,14 +993,14 @@ internal static class WebView2DomMapper
                 var styleRow = stylesEl[i];
                 if (styleRow.ValueKind == JsonValueKind.Array)
                 {
-                    if (styleRow.GetArrayLength() > 0 && styleRow[0].ValueKind == JsonValueKind.Number)
+                    if (styleRow.GetArrayLength() > 0 && TryReadInt32(styleRow[0], out var displayIdx))
                     {
-                        display = GetString(strings, styleRow[0].GetInt32());
+                        display = GetString(strings, displayIdx);
                     }
 
-                    if (styleRow.GetArrayLength() > 1 && styleRow[1].ValueKind == JsonValueKind.Number)
+                    if (styleRow.GetArrayLength() > 1 && TryReadInt32(styleRow[1], out var visibilityIdx))
                     {
-                        visibility = GetString(strings, styleRow[1].GetInt32());
+                        visibility = GetString(strings, visibilityIdx);
                     }
                 }
             }

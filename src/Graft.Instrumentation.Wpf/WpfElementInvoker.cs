@@ -70,35 +70,22 @@ internal sealed class WpfElementInvoker : IElementInvoker
     {
         ArgumentNullException.ThrowIfNull(selector);
 
+        var nativeSelector = selector;
         if (_treeProvider is not null && _cdpBridge is not null && _domRegistry is not null)
         {
-            if (selector.RuntimeId is < 0 && _domRegistry.TryGet(selector.RuntimeId.Value, out var directEntry))
+            var resolved = await WebView2CdpActions
+                .TryResolveTargetAsync(_treeProvider, _domRegistry, selector, cancellationToken)
+                .ConfigureAwait(false);
+            if (resolved.DomEntry is { } domEntry)
             {
-                await WebView2CdpActions.InvokeAsync(_cdpBridge, directEntry, cancellationToken).ConfigureAwait(false);
+                await WebView2CdpActions.InvokeAsync(_cdpBridge, domEntry, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
-            if (_treeProvider.TargetWindowHasWebView2Host())
-            {
-                var merged = await _treeProvider.CaptureMergedForResolveAsync(cancellationToken).ConfigureAwait(false);
-                var matched = WpfVisualTreeWalker.ResolveFromMergedTree(merged.Root, merged.Truncated, WpfVisualTreeWalker.ResolveOptions, selector);
-                if (matched.RuntimeId < 0)
-                {
-                    if (!_domRegistry.TryGet(matched.RuntimeId, out var entry))
-                    {
-                        throw new ElementResolveException(
-                            GraftErrorCodes.ElementNotFound,
-                            $"WebView2 element '{matched.AutomationId}' is no longer available."
-                        );
-                    }
-
-                    await WebView2CdpActions.InvokeAsync(_cdpBridge, entry, cancellationToken).ConfigureAwait(false);
-                    return;
-                }
-            }
+            nativeSelector = resolved.NativeSelector;
         }
 
-        Invoke(selector);
+        Invoke(nativeSelector);
     }
 
     /// <inheritdoc />

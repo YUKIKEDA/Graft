@@ -98,34 +98,38 @@ internal sealed class WpfUiTreeProvider : IUiTreeProvider
     }
 
     /// <summary>
-    /// Returns <see langword="true"/> when the active target window contains at least one WebView2 host control.
+    /// Captures the merged WPF + WebView2 tree using resolve walk limits when the target window hosts WebView2.
     /// </summary>
-    /// <returns><see langword="true"/> if the target window contains a WebView2 host.</returns>
-    internal bool TargetWindowHasWebView2Host()
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The merged tree result, or <see langword="null"/> when the target window has no WebView2 host.</returns>
+    internal async Task<GetTreeResult?> TryCaptureMergedForResolveAsync(CancellationToken cancellationToken = default)
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher is null)
         {
-            return false;
+            return null;
         }
 
+        WpfVisualTreeWalker.WpfTreeCapture? capture;
         try
         {
-            return dispatcher.CheckAccess() ? HasWebView2HostOnUiThread() : dispatcher.InvokeWithTimeout(HasWebView2HostOnUiThread);
+            capture = dispatcher.CheckAccess()
+                ? CaptureIfWebView2HostOnUiThread()
+                : dispatcher.InvokeWithTimeout(CaptureIfWebView2HostOnUiThread, cancellationToken);
         }
         catch (InvalidOperationException)
         {
-            return false;
+            return null;
         }
-    }
 
-    /// <summary>
-    /// Captures the merged WPF + WebView2 tree using resolve walk limits for selector resolution.
-    /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The merged tree result.</returns>
-    internal Task<GetTreeResult> CaptureMergedForResolveAsync(CancellationToken cancellationToken = default) =>
-        GetTreeAsync(WpfVisualTreeWalker.ResolveOptions, cancellationToken);
+        if (capture is null)
+        {
+            _domRegistry.Reset();
+            return null;
+        }
+
+        return await MergeWebView2SubtreesAsync(capture, WpfVisualTreeWalker.ResolveOptions, cancellationToken).ConfigureAwait(false);
+    }
 
     internal async Task<GetTreeResult> MergeWebView2SubtreesAsync(
         WpfVisualTreeWalker.WpfTreeCapture capture,
@@ -193,6 +197,7 @@ internal sealed class WpfUiTreeProvider : IUiTreeProvider
             }
         }
 
+        _domRegistry.SetLastMergedTree(capture.Root);
         return new GetTreeResult { Root = capture.Root, Truncated = truncated };
     }
 
@@ -215,9 +220,15 @@ internal sealed class WpfUiTreeProvider : IUiTreeProvider
         return WpfVisualTreeWalker.CaptureWithWebView2Hosts(window, options, _cdpBridge);
     }
 
-    private bool HasWebView2HostOnUiThread()
+    private WpfVisualTreeWalker.WpfTreeCapture? CaptureIfWebView2HostOnUiThread()
     {
         var window = _windows.GetTargetWindow();
-        return WpfVisualTreeWalker.HasWebView2Host(window, _cdpBridge);
+        if (!WpfVisualTreeWalker.HasWebView2Host(window, _cdpBridge))
+        {
+            return null;
+        }
+
+        window.UpdateLayout();
+        return WpfVisualTreeWalker.CaptureWithWebView2Hosts(window, WpfVisualTreeWalker.ResolveOptions, _cdpBridge);
     }
 }
