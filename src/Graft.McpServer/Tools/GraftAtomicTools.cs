@@ -294,6 +294,8 @@ public sealed partial class GraftAtomicTools
         return new Graft.Core.Diagnostics.FailureReport
         {
             Step = report.Step,
+            StepPath = report.StepPath,
+            StepDescription = report.StepDescription,
             Expected = expected,
             Actual = actual,
             TimedOut = report.TimedOut,

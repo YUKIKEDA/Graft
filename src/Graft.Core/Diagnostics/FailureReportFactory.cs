@@ -82,7 +82,7 @@ internal sealed class FailureReportFactory
     )
     {
         _timeline?.MarkFailed();
-        var stepPath = _stepTracker?.GetActivePath();
+        var (_, stepPath, stepDescription) = _stepTracker?.GetCurrentContext() ?? (null, null, null);
         _stepTracker?.MarkActiveFailed();
         TreeNode? tree = null;
         string? screenshotPath = null;
@@ -185,6 +185,7 @@ internal sealed class FailureReportFactory
             {
                 Step = step,
                 StepPath = stepPath,
+                StepDescription = stepDescription,
                 Expected = expected,
                 Actual = actual,
                 TimedOut = timedOut,

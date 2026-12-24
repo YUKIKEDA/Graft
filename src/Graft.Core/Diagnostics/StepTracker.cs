@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Serialization;
 
 namespace Graft.Core.Diagnostics;
 
@@ -16,10 +17,15 @@ internal sealed class StepTracker
     /// Starts a new step (nested under the currently active step, if any).
     /// </summary>
     /// <param name="name">Non-empty step label.</param>
+    /// <param name="description">Optional non-empty step description.</param>
     /// <returns>A <see cref="StepScope"/> that closes the step when disposed.</returns>
-    public StepScope Begin(string name)
+    public StepScope Begin(string name, string? description = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (description is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        }
 
         StepRecord record;
         lock (_gate)
@@ -29,6 +35,7 @@ internal sealed class StepTracker
             {
                 Id = _nextId++,
                 Name = name,
+                Description = description,
                 ParentId = parentId,
                 StartedTimestamp = Stopwatch.GetTimestamp(),
                 Status = TimelineStepStatus.Running,
@@ -41,15 +48,15 @@ internal sealed class StepTracker
     }
 
     /// <summary>
-    /// Gets the active step breadcrumb from outermost to innermost, or <see langword="null"/> when no step is active.
+    /// Gets the innermost active step id, active breadcrumb snapshot, and innermost step description.
     /// </summary>
-    public IReadOnlyList<string>? GetActivePath()
+    public (int? StepId, IReadOnlyList<string>? StepPath, string? StepDescription) GetCurrentContext()
     {
         lock (_gate)
         {
             if (_active.Count == 0)
             {
-                return null;
+                return (null, null, null);
             }
 
             var path = new string[_active.Count];
@@ -58,29 +65,8 @@ internal sealed class StepTracker
                 path[i] = _active[i].Name;
             }
 
-            return path;
-        }
-    }
-
-    /// <summary>
-    /// Gets the innermost active step id and active breadcrumb snapshot.
-    /// </summary>
-    public (int? StepId, IReadOnlyList<string>? StepPath) GetCurrentContext()
-    {
-        lock (_gate)
-        {
-            if (_active.Count == 0)
-            {
-                return (null, null);
-            }
-
-            var path = new string[_active.Count];
-            for (var i = 0; i < _active.Count; i++)
-            {
-                path[i] = _active[i].Name;
-            }
-
-            return (_active[^1].Id, path);
+            var innermost = _active[^1];
+            return (innermost.Id, path, innermost.Description);
         }
     }
 
@@ -148,6 +134,7 @@ internal sealed class StepTracker
                 {
                     Id = s.Id,
                     Name = s.Name,
+                    Description = s.Description,
                     ParentId = s.ParentId,
                     Status = s.Status,
                     DurationMs = elapsedMs,
@@ -204,6 +191,9 @@ internal sealed class StepTracker
 
         public string Name { get; init; } = string.Empty;
 
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Description { get; init; }
+
         public int? ParentId { get; init; }
 
         public string Status { get; init; } = string.Empty;
@@ -220,6 +210,8 @@ internal sealed class StepTracker
         public int Id { get; init; }
 
         public string Name { get; init; } = string.Empty;
+
+        public string? Description { get; init; }
 
         public int? ParentId { get; init; }
 
