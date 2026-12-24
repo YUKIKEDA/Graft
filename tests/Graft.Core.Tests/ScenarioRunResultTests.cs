@@ -569,6 +569,103 @@ public sealed class ScenarioRunResultTests : IDisposable
     }
 
     /// <summary>
+    /// ScenarioRunResultJson round-trips a depth-50 FailureReport.Tree through Serialize, Deserialize, and WriteAsync without exceeding JSON depth limits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ScenarioRunResultJson.Options configured with MaxDepth 256 and frozen read-only
+    /// - Failed ScenarioRunResult with a nested group step and a depth-50 TreeNode chain attached to both step and top-level FailureReport.Tree
+    ///
+    /// Steps:
+    /// - Assert ScenarioRunResultJson.Options.MaxDepth is 256 and IsReadOnly is true
+    /// - Call ScenarioRunResultJson.Serialize and ScenarioRunResultJson.Deserialize
+    /// - Call ScenarioRunResultJson.WriteAsync to a temp file, read back the raw bytes, and deserialize
+    ///
+    /// Expected:
+    /// - Serialize, Deserialize, and WriteAsync succeed without throwing JsonException or JsonReaderException
+    /// - Both round-tripped results preserve the depth-50 leaf AutomationId on top-level Error.Report.Tree and nested failing leaf Error.Report.Tree
+    /// - The written file has no UTF-8 BOM
+    /// </remarks>
+    [Fact]
+    public async Task ScenarioRunResultJson_Depth50FailureReportTree_RoundTripsSerializeDeserializeAndWriteAsync()
+    {
+        Assert.Equal(256, ScenarioRunResultJson.Options.MaxDepth);
+        Assert.True(ScenarioRunResultJson.Options.IsReadOnly);
+
+        var deepTree = BuildDeepTree(depth: 50);
+        var report = new FailureReport
+        {
+            Step = FailureSteps.ListWindows,
+            StepPath = ["Inspect"],
+            StepDescription = "Inspects open windows.",
+            Selector = new FailureReportSelector(),
+            Tree = deepTree,
+        };
+        var error = new ScenarioRunError
+        {
+            Code = GraftErrorCodes.ActionFailed,
+            Message = "deep tree failure",
+            Report = report,
+        };
+        var original = new ScenarioRunResult
+        {
+            Name = "depth-50-roundtrip",
+            Status = ScenarioRunStatuses.Failed,
+            StartedAt = new DateTimeOffset(2026, 12, 24, 8, 0, 0, TimeSpan.Zero),
+            FinishedAt = new DateTimeOffset(2026, 12, 24, 8, 0, 1, TimeSpan.Zero),
+            DurationMs = 1000.0,
+            TotalSteps = 1,
+            PassedSteps = 0,
+            FailedSteps = 1,
+            Steps =
+            [
+                new ScenarioStepResult
+                {
+                    Action = ScenarioActions.Group,
+                    Name = "Inspect",
+                    Description = "Inspects open windows.",
+                    Status = ScenarioRunStatuses.Failed,
+                    DurationMs = 1000.0,
+                    Steps =
+                    [
+                        new ScenarioStepResult
+                        {
+                            Action = ScenarioActions.ListWindows,
+                            GroupPath = ["Inspect"],
+                            Status = ScenarioRunStatuses.Failed,
+                            DurationMs = 1000.0,
+                            Error = error,
+                        },
+                    ],
+                },
+            ],
+            Error = error,
+        };
+
+        var json = ScenarioRunResultJson.Serialize(original);
+        var decoded = ScenarioRunResultJson.Deserialize(json);
+
+        Assert.NotNull(decoded.Error?.Report?.Tree);
+        Assert.Equal((50, "Depth50Leaf"), WalkToDeepestLeaf(decoded.Error.Report.Tree));
+        var decodedLeafTree = decoded.Steps[0].Steps![0].Error?.Report?.Tree;
+        Assert.NotNull(decodedLeafTree);
+        Assert.Equal((50, "Depth50Leaf"), WalkToDeepestLeaf(decodedLeafTree));
+
+        var outputPath = Path.Combine(_tempDir, "depth50", "result.json");
+        await ScenarioRunResultJson.WriteAsync(original, outputPath);
+        Assert.True(File.Exists(outputPath));
+        var bytes = await File.ReadAllBytesAsync(outputPath);
+        Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
+
+        var fileDecoded = ScenarioRunResultJson.Deserialize(Encoding.UTF8.GetString(bytes));
+        Assert.NotNull(fileDecoded.Error?.Report?.Tree);
+        Assert.Equal((50, "Depth50Leaf"), WalkToDeepestLeaf(fileDecoded.Error.Report.Tree));
+        var fileLeafTree = fileDecoded.Steps[0].Steps![0].Error?.Report?.Tree;
+        Assert.NotNull(fileLeafTree);
+        Assert.Equal((50, "Depth50Leaf"), WalkToDeepestLeaf(fileLeafTree));
+    }
+
+    /// <summary>
     /// Redacted secrets echoed by a subsequent failing step are scrubbed from ScenarioRunResult, exported JSON, and ThrowIfFailed.
     /// </summary>
     /// <remarks>
@@ -773,6 +870,45 @@ public sealed class ScenarioRunResultTests : IDisposable
 
             return Task.CompletedTask;
         }
+    }
+
+    private static TreeNode BuildDeepTree(int depth)
+    {
+        var current = new TreeNode
+        {
+            ControlType = "Button",
+            Name = $"Leaf {depth}",
+            AutomationId = $"Depth{depth}Leaf",
+            Bounds = new ElementBounds(),
+            Children = [],
+        };
+
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            current = new TreeNode
+            {
+                ControlType = level == 0 ? "Window" : "Border",
+                Name = $"Level {level}",
+                AutomationId = $"Level{level}",
+                Bounds = new ElementBounds(),
+                Children = [current],
+            };
+        }
+
+        return current;
+    }
+
+    private static (int Depth, string AutomationId) WalkToDeepestLeaf(TreeNode root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.Children.Count > 0)
+        {
+            current = current.Children[0];
+            depth++;
+        }
+
+        return (depth, current.AutomationId);
     }
 
     private static byte[] CreateSolidPng(int width, int height, byte r, byte g, byte b, byte a)

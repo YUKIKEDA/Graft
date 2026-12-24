@@ -10,7 +10,7 @@ namespace Graft.Core.Scenario;
 public static class ScenarioRunResultJson
 {
     /// <summary>
-    /// Shared serializer options (camelCase property names, omit nulls, deterministic compact output).
+    /// Shared serializer options (camelCase property names, omit nulls, deterministic compact output, <c>MaxDepth</c> 256).
     /// </summary>
     public static readonly JsonSerializerOptions Options = CreateOptions();
 
@@ -76,6 +76,7 @@ public static class ScenarioRunResultJson
             PropertyNameCaseInsensitive = false,
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             WriteIndented = false,
+            MaxDepth = 256,
         };
         options.MakeReadOnly(populateMissingResolver: true);
         return options;

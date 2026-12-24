@@ -488,6 +488,209 @@ public sealed class McpScenarioRunResultTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Failing graft_run_scenario round-trips a depth-50 FailureReport.Tree through the MCP payload, top-level report field, and exported resultPath file.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Allowed root _root with target resultPath inside _root
+    /// - Scenario JSON with launch and a described group containing a failing listWindows step
+    /// - Fake named-pipe agent returning action.failed for listWindows and a depth-50 TreeNode chain for getTree
+    ///
+    /// Steps:
+    /// - Call RunScenarioAsync with resultPath set
+    /// - Parse the MCP response JSON with JsonDocumentOptions { MaxDepth = 256 }
+    /// - Deserialize the exported resultPath file with ScenarioRunResultJson.Deserialize
+    ///
+    /// Expected:
+    /// - RunScenarioAsync returns IsError=true with ok=false, status="failed", and code action.failed without throwing JsonException or JsonReaderException
+    /// - Top-level report.tree, error.report.tree, and nested failing leaf steps[1].steps[0].error.report.tree all preserve the depth-50 leaf AutomationId
+    /// - Exported resultPath JSON deserializes cleanly and preserves the depth-50 leaf AutomationId
+    /// </remarks>
+    [Fact]
+    public async Task RunScenario_FailingWithDepth50Tree_RoundTripsPayloadReportAndResultFile()
+    {
+        var pipeName = "graft-mcp-res-depth50-" + Guid.NewGuid().ToString("N");
+        var server = RunFakeAgentAsync(pipeName, failListWindows: true, failMessage: "deep tree list failed", treeRootOverride: BuildDeepTree(50));
+        var appPath = Path.Combine(_root, "Fake.exe");
+        var resultPath = Path.Combine(_root, "out", "depth50-result.json");
+        var scenarioJson = JsonSerializer.Serialize(
+            new
+            {
+                v = 1,
+                name = "mcp-depth-50",
+                steps = new object[]
+                {
+                    new { action = "launch", appPath },
+                    new
+                    {
+                        action = "group",
+                        name = "DeepInspect",
+                        description = "Inspects a depth-50 tree.",
+                        steps = new object[] { new { action = "listWindows" } },
+                    },
+                },
+            }
+        );
+
+        await using var hub = new GraftSessionHub();
+        var tool = new GraftRunScenarioTool(hub);
+        var response = await tool.RunScenarioAsync(scenarioJson, null, null, null, resultPath, (_, ct) => CreateSessionAsync(pipeName, ct));
+        await server.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var responseText = GetText(response);
+        Assert.True(response.IsError);
+        using var doc = JsonDocument.Parse(responseText, new JsonDocumentOptions { MaxDepth = 256 });
+        var root = doc.RootElement;
+        Assert.False(root.GetProperty("ok").GetBoolean());
+        Assert.Equal(ScenarioRunStatuses.Failed, root.GetProperty("status").GetString());
+        Assert.Equal(GraftErrorCodes.ActionFailed, root.GetProperty("code").GetString());
+        Assert.Contains("deep tree list failed", root.GetProperty("message").GetString(), StringComparison.Ordinal);
+
+        Assert.Equal((50, "Depth50Leaf"), WalkJsonTreeToDeepestLeaf(root.GetProperty("report").GetProperty("tree")));
+        Assert.Equal((50, "Depth50Leaf"), WalkJsonTreeToDeepestLeaf(root.GetProperty("error").GetProperty("report").GetProperty("tree")));
+        var leafErrorTree = root.GetProperty("steps")[1].GetProperty("steps")[0].GetProperty("error").GetProperty("report").GetProperty("tree");
+        Assert.Equal((50, "Depth50Leaf"), WalkJsonTreeToDeepestLeaf(leafErrorTree));
+
+        Assert.True(File.Exists(resultPath));
+        var exported = ScenarioRunResultJson.Deserialize(await File.ReadAllTextAsync(resultPath));
+        Assert.Equal(ScenarioRunStatuses.Failed, exported.Status);
+        Assert.NotNull(exported.Error?.Report?.Tree);
+        Assert.Equal((50, "Depth50Leaf"), WalkToDeepestLeaf(exported.Error.Report.Tree));
+    }
+
+    /// <summary>
+    /// Unexpected non-GraftException errors escaping ScenarioRunner have redacted and environment secrets scrubbed from the MCP response and exported result file.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON containing a launch.environment secret and a redact:true paste step secret
+    /// - MCP environment override containing a distinct secret value
+    /// - Custom launcher throwing InvalidOperationException with a message echoing all three secret values
+    ///
+    /// Steps:
+    /// - Call RunScenarioAsync with environment override and resultPath inside _root
+    /// - Inspect the MCP response text and the exported resultPath JSON
+    ///
+    /// Expected:
+    /// - Returns IsError=true with ok=false and code action.failed
+    /// - None of the three secrets appear in the MCP response or the exported resultPath file, and "[redacted]" appears
+    /// </remarks>
+    [Fact]
+    public async Task RunScenario_UnexpectedExceptionEscapingRunner_ScrubsRedactedAndEnvironmentSecrets()
+    {
+        const string redactSecret = "mcp-unexpected-redact-9111";
+        const string launchEnvSecret = "mcp-unexpected-launch-env-9222";
+        const string overrideEnvSecret = "mcp-unexpected-override-env-9333";
+
+        var appPath = Path.Combine(_root, "Fake.exe");
+        var resultPath = Path.Combine(_root, "out", "unexpected-error.json");
+        var scenarioJson = JsonSerializer.Serialize(
+            new
+            {
+                v = 1,
+                name = "mcp-unexpected-secret",
+                steps = new object[]
+                {
+                    new
+                    {
+                        action = "launch",
+                        appPath,
+                        environment = new Dictionary<string, string> { ["LAUNCH_SECRET"] = launchEnvSecret },
+                    },
+                    new
+                    {
+                        action = "paste",
+                        automationId = "SecretBox",
+                        text = redactSecret,
+                        redact = true,
+                    },
+                },
+            }
+        );
+
+        await using var hub = new GraftSessionHub();
+        var tool = new GraftRunScenarioTool(hub);
+        var response = await tool.RunScenarioAsync(
+            scenarioJson,
+            scenarioPath: null,
+            appPath: null,
+            environment: new Dictionary<string, string> { ["OVERRIDE_SECRET"] = overrideEnvSecret },
+            resultPath: resultPath,
+            launcher: (_, _) =>
+                throw new InvalidOperationException($"launcher crashed with {redactSecret}, {launchEnvSecret}, and {overrideEnvSecret}")
+        );
+
+        var responseText = GetText(response);
+        Assert.True(response.IsError);
+        using var doc = JsonDocument.Parse(responseText);
+        Assert.False(doc.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(GraftErrorCodes.ActionFailed, doc.RootElement.GetProperty("code").GetString());
+        Assert.Contains(OperationLog.RedactedValue, responseText, StringComparison.Ordinal);
+
+        Assert.True(File.Exists(resultPath));
+        var fileText = await File.ReadAllTextAsync(resultPath);
+        Assert.Contains(OperationLog.RedactedValue, fileText, StringComparison.Ordinal);
+
+        foreach (var secret in new[] { redactSecret, launchEnvSecret, overrideEnvSecret })
+        {
+            Assert.DoesNotContain(secret, responseText, StringComparison.Ordinal);
+            Assert.DoesNotContain(secret, fileText, StringComparison.Ordinal);
+        }
+    }
+
+    private static TreeNode BuildDeepTree(int depth)
+    {
+        var current = new TreeNode
+        {
+            ControlType = "Button",
+            Name = $"Leaf {depth}",
+            AutomationId = $"Depth{depth}Leaf",
+            Bounds = new ElementBounds(),
+            Children = [],
+        };
+
+        for (var level = depth - 1; level >= 0; level--)
+        {
+            current = new TreeNode
+            {
+                ControlType = level == 0 ? "Window" : "Border",
+                Name = $"Level {level}",
+                AutomationId = $"Level{level}",
+                Bounds = new ElementBounds(),
+                Children = [current],
+            };
+        }
+
+        return current;
+    }
+
+    private static (int Depth, string AutomationId) WalkToDeepestLeaf(TreeNode root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.Children.Count > 0)
+        {
+            current = current.Children[0];
+            depth++;
+        }
+
+        return (depth, current.AutomationId);
+    }
+
+    private static (int Depth, string AutomationId) WalkJsonTreeToDeepestLeaf(JsonElement root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.TryGetProperty("children", out var children) && children.GetArrayLength() > 0)
+        {
+            current = children[0];
+            depth++;
+        }
+
+        return (depth, current.GetProperty("automationId").GetString()!);
+    }
+
     private static string GetText(CallToolResult result) => string.Join(string.Empty, result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 
     private static async Task<GraftSession> CreateSessionAsync(string pipeName, CancellationToken cancellationToken)
@@ -517,7 +720,8 @@ public sealed class McpScenarioRunResultTests : IDisposable
         string pipeName,
         bool failListWindows,
         string failMessage = "boom",
-        string? echoSecretInDiagnostics = null
+        string? echoSecretInDiagnostics = null,
+        TreeNode? treeRootOverride = null
     )
     {
         await using var server = new NamedPipeServerStream(
@@ -595,36 +799,38 @@ public sealed class McpScenarioRunResultTests : IDisposable
                             request.Id,
                             new GetTreeResult
                             {
-                                Root = new TreeNode
-                                {
-                                    ControlType = "Window",
-                                    Name = echoSecretInDiagnostics ?? "Main",
-                                    AutomationId = "Main",
-                                    Bounds = new ElementBounds(),
-                                    Children =
-                                    [
-                                        new TreeNode
-                                        {
-                                            ControlType = "PasswordBox",
-                                            Name = "Password",
-                                            AutomationId = "PwdBox",
-                                            Enabled = true,
-                                            Visible = true,
-                                            Bounds = new ElementBounds(),
-                                            Children = [],
-                                        },
-                                        new TreeNode
-                                        {
-                                            ControlType = "TextBox",
-                                            Name = "ApiKey",
-                                            AutomationId = "ApiKeyBox",
-                                            Enabled = true,
-                                            Visible = true,
-                                            Bounds = new ElementBounds(),
-                                            Children = [],
-                                        },
-                                    ],
-                                },
+                                Root =
+                                    treeRootOverride
+                                    ?? new TreeNode
+                                    {
+                                        ControlType = "Window",
+                                        Name = echoSecretInDiagnostics ?? "Main",
+                                        AutomationId = "Main",
+                                        Bounds = new ElementBounds(),
+                                        Children =
+                                        [
+                                            new TreeNode
+                                            {
+                                                ControlType = "PasswordBox",
+                                                Name = "Password",
+                                                AutomationId = "PwdBox",
+                                                Enabled = true,
+                                                Visible = true,
+                                                Bounds = new ElementBounds(),
+                                                Children = [],
+                                            },
+                                            new TreeNode
+                                            {
+                                                ControlType = "TextBox",
+                                                Name = "ApiKey",
+                                                AutomationId = "ApiKeyBox",
+                                                Enabled = true,
+                                                Visible = true,
+                                                Bounds = new ElementBounds(),
+                                                Children = [],
+                                            },
+                                        ],
+                                    },
                             }
                         );
                         break;

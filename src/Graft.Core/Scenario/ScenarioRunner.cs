@@ -115,6 +115,7 @@ public static class ScenarioRunner
         var startedTimestamp = Stopwatch.GetTimestamp();
         var scope = new ScenarioExecutionScope();
         scope.CollectRedactedSecrets(scenario.Operations);
+        scope.CollectEnvironmentSecrets(scenario.Operations, options?.Environment);
         var rootSteps = new List<ScenarioStepResult>();
         var counts = new StepCounts();
         var holder = new SessionHolder();
@@ -142,7 +143,7 @@ public static class ScenarioRunner
         catch (Exception ex)
         {
             unexpectedFailure = true;
-            runError = new ScenarioRunError { Code = GraftErrorCodes.ActionFailed, Message = scope.ScrubText(ex.Message) };
+            runError = new ScenarioRunError { Code = GraftErrorCodes.ActionFailed, Message = scope.ScrubUnexpectedText(ex.Message) };
             throw;
         }
         finally
@@ -172,7 +173,7 @@ public static class ScenarioRunner
                         catch (Exception ex)
                         {
                             unexpectedFailure = true;
-                            runError = new ScenarioRunError { Code = GraftErrorCodes.ActionFailed, Message = scope.ScrubText(ex.Message) };
+                            runError = new ScenarioRunError { Code = GraftErrorCodes.ActionFailed, Message = scope.ScrubUnexpectedText(ex.Message) };
                             throw;
                         }
                     }
@@ -223,7 +224,7 @@ public static class ScenarioRunner
 
             throw new GraftException(
                 GraftErrorCodes.ActionFailed,
-                $"Failed to write scenario result to '{outputPath}': {scope.ScrubText(ex.Message)}",
+                $"Failed to write scenario result to '{outputPath}': {scope.ScrubUnexpectedText(ex.Message)}",
                 ex
             );
         }
