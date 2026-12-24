@@ -16,15 +16,15 @@ public sealed partial class GraftAtomicTools
     /// <summary>
     /// Captures the live visual tree for the current target window.
     /// </summary>
-    /// <param name="depth">Optional maximum tree depth (0..25; defaults to 25).</param>
-    /// <param name="maxNodes">Optional maximum node count (1..2000; defaults to 2000).</param>
+    /// <param name="depth">Optional maximum tree depth (0..50; defaults to 50).</param>
+    /// <param name="maxNodes">Optional maximum node count (1..4000; defaults to 4000).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>JSON tool result containing the serialized tree root and truncation metadata.</returns>
     [McpServerTool(Name = "graft_get_tree")]
     [Description("Inspect the live visual tree of the current target window without triggering a failure report.")]
     public partial Task<CallToolResult> GetTree(
-        [Description("Optional maximum tree depth (0 to 25; default 25).")] int? depth = null,
-        [Description("Optional maximum node count (1 to 2000; default 2000).")] int? maxNodes = null,
+        [Description("Optional maximum tree depth (0 to 50; default 50).")] int? depth = null,
+        [Description("Optional maximum node count (1 to 4000; default 4000).")] int? maxNodes = null,
         CancellationToken cancellationToken = default
     ) =>
         WithSessionAsync(

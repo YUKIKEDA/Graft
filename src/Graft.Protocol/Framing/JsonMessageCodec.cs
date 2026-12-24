@@ -108,6 +108,7 @@ public static class JsonMessageCodec
             PropertyNamingPolicy = null,
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
             WriteIndented = false,
+            MaxDepth = 256,
         };
         options.MakeReadOnly(populateMissingResolver: true);
         return options;

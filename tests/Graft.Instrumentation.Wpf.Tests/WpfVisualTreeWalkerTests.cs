@@ -65,6 +65,30 @@ internal static class WpfVisualTreeWalkerTests
         WithTempWindow(
             windows,
             originalId,
+            "Graft Depth 35 Within Default Test",
+            () =>
+            {
+                var button = new Button { Content = "Depth35Target" };
+                AutomationProperties.SetAutomationId(button, "Depth35Target");
+                FrameworkElement current = button;
+                for (var i = 0; i < 35; i++)
+                {
+                    current = new Border { Child = current };
+                }
+
+                return (current, (object)button);
+            },
+            (_, _) =>
+            {
+                var defaultTree = treeProvider.GetTree(new GetTreeOptions());
+                Assert.False(defaultTree.Truncated);
+                Assert.NotNull(FindByAutomationId(defaultTree.Root, "Depth35Target"));
+            }
+        );
+
+        WithTempWindow(
+            windows,
+            originalId,
             "Graft Large Tree Test",
             () =>
             {
