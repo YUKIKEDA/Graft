@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
+using Graft.Core.Imaging;
 using Graft.Core.Selectors;
 using Graft.Protocol;
 
@@ -69,6 +70,10 @@ public static class ScenarioRunner
 
     internal static (ScreenshotCaptureOptions Options, ScenarioScreenshotTargetMap TargetMap) BuildScreenshotCaptureOptions(
         ScreenshotOperation screenshot
+    ) => BuildScreenshotCapturePlan(screenshot);
+
+    internal static (ScreenshotCaptureOptions Options, ScenarioScreenshotTargetMap TargetMap) BuildScreenshotCapturePlan(
+        ScreenshotOperation screenshot
     )
     {
         var registry = new ScreenshotTargetRegistry();
@@ -91,15 +96,22 @@ public static class ScenarioRunner
                 var fromIds = RegisterSelectorList(registry, entry.FromTargets, "fromTargets");
                 var toId = entry.To is not null ? registry.Register(entry.To, "to") : null;
                 var toIds = RegisterSelectorList(registry, entry.ToTargets, "toTargets");
-                map[i] = new ScenarioAnnotationTargets
+                map[i] = new ScenarioAnnotationTargets(targetId, fromId, toId)
                 {
-                    TargetId = targetId,
                     TargetIds = targetIds,
-                    FromId = fromId,
                     FromIds = fromIds,
-                    ToId = toId,
                     ToIds = toIds,
                 };
+            }
+        }
+
+        List<string>? cropTargetIds = null;
+        if (screenshot.Crop is { Kind: ScreenshotCropKind.Targets, Targets: { Count: > 0 } cropTargets })
+        {
+            cropTargetIds = new List<string>(cropTargets.Count);
+            foreach (var selector in cropTargets)
+            {
+                cropTargetIds.Add(registry.Register(selector, nameof(screenshot.Crop)));
             }
         }
 
@@ -110,7 +122,7 @@ public static class ScenarioRunner
             Dpi = screenshot.Dpi,
             Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
-        return (options, new ScenarioScreenshotTargetMap(map));
+        return (options, new ScenarioScreenshotTargetMap(map, cropTargetIds));
     }
 
     private static IReadOnlyList<string>? RegisterSelectorList(
@@ -658,7 +670,7 @@ public static class ScenarioRunner
                     );
                 }
 
-                var (captureOptions, targetMap) = BuildScreenshotCaptureOptions(screenshot);
+                var (captureOptions, targetMap) = BuildScreenshotCapturePlan(screenshot);
                 var hasCaptureOptions =
                     captureOptions.PaddingPx is not null
                     || captureOptions.Background is not null
@@ -696,7 +708,23 @@ public static class ScenarioRunner
                 }
                 else
                 {
-                    await shot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+                    Screenshot finalShot;
+                    try
+                    {
+                        finalShot = ScreenshotImageProcessor.ApplyPlainTransform(
+                            shot,
+                            screenshot.Crop,
+                            targetMap.CropTargetIds,
+                            screenshot.CanvasPadding,
+                            screenshot.CanvasBackground
+                        );
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex);
+                    }
+
+                    await finalShot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
                     artifacts.RecordScreenshot(outputPath);
                 }
 
@@ -1371,6 +1399,25 @@ public static class ScenarioRunner
                         throw new GraftException(
                             GraftErrorCodes.ActionFailed,
                             $"steps[{i}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'."
+                        );
+                    }
+
+                    if (screenshot.Crop?.Kind == ScreenshotCropKind.Annotations && screenshot.Annotations is not { Count: > 0 })
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] screenshot.crop mode 'annotations' requires at least one entry in 'annotations'."
+                        );
+                    }
+
+                    if (
+                        screenshot.CanvasBackground is not null
+                        && !CssColorParser.TryParseRgba(screenshot.CanvasBackground, out _, out _, out _, out _)
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] screenshot.canvasBackground '{screenshot.CanvasBackground}' is not a valid CSS color."
                         );
                     }
 

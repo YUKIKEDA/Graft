@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Graft.Core;
 
 /// <summary>
-/// An axis-aligned pixel-space rectangle in captured PNG coordinates with origin <c>(0, 0)</c> at top-left.
+/// An axis-aligned pixel-space rectangle in PNG coordinates with origin <c>(0, 0)</c> at the top-left corner.
 /// </summary>
 /// <param name="X">Zero-based left coordinate in PNG pixels (must be non-negative).</param>
 /// <param name="Y">Zero-based top coordinate in PNG pixels (must be non-negative).</param>

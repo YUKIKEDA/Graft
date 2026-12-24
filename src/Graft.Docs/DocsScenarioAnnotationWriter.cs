@@ -1,4 +1,5 @@
 using Graft.Core;
+using Graft.Core.Imaging;
 using Graft.Core.Scenario;
 using Graft.Protocol;
 
@@ -37,13 +38,22 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
             operation,
             outputPath,
             sidecarPath,
-            ScenarioScreenshotTargetMap.FromLegacyTargetIds(targetIds),
+            ScenarioScreenshotTargetMap.FromLegacyDictionary(targetIds),
             cancellationToken
         );
     }
 
     /// <inheritdoc />
-    public Task WriteAsync(
+    public async Task WriteAsync(
+        Screenshot screenshot,
+        ScreenshotOperation operation,
+        string outputPath,
+        string? sidecarPath,
+        ScenarioScreenshotTargetMap targetMap,
+        CancellationToken cancellationToken = default
+    ) => _ = await WriteAndTransformAsync(screenshot, operation, outputPath, sidecarPath, targetMap, cancellationToken).ConfigureAwait(false);
+
+    internal Task<Screenshot> WriteAndTransformAsync(
         Screenshot screenshot,
         ScreenshotOperation operation,
         string outputPath,
@@ -65,6 +75,21 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         var resolvedFormat = normalizedFormat ?? ScreenshotOutputFormat.Png;
         EnsureAnnotationsSupportedForFormat(resolvedFormat, operation.Annotations is { Count: > 0 });
 
+        if (operation.CanvasBackground is not null && !CssColorParser.TryParseRgba(operation.CanvasBackground, out _, out _, out _, out _))
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, $"canvasBackground '{operation.CanvasBackground}' is not a valid CSS color.");
+        }
+
+        if (operation.Crop?.Kind == ScreenshotCropKind.Annotations && operation.Annotations is not { Count: > 0 })
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "crop mode 'annotations' requires at least one entry in 'annotations'.");
+        }
+
+        if (operation.Crop?.Kind == ScreenshotCropKind.Targets && targetMap.CropTargetIds.Count == 0)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "crop targets are missing resolved target ids.");
+        }
+
         var resolvedTheme = ValidateAndConvertTheme(operation.Theme);
         var compiled = CompileAnnotations(operation.Annotations, targetMap);
         return WriteOutputsAsync(
@@ -75,6 +100,10 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
             operation.Background,
             resolvedTheme,
             compiled,
+            operation.Crop,
+            targetMap.CropTargetIds,
+            operation.CanvasPadding,
+            operation.CanvasBackground,
             _annotationRenderer,
             cancellationToken
         );
@@ -208,6 +237,11 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                 );
         }
     }
+
+    internal static List<AnnotationSpec> CompileAnnotations(
+        IReadOnlyList<ScreenshotAnnotationSpec>? annotations,
+        IReadOnlyDictionary<int, (string? TargetId, string? FromId, string? ToId)> targetIds
+    ) => CompileAnnotations(annotations, ScenarioScreenshotTargetMap.FromLegacyDictionary(targetIds));
 
     internal static List<AnnotationSpec> CompileAnnotations(
         IReadOnlyList<ScreenshotAnnotationSpec>? annotations,
@@ -375,7 +409,7 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         return compiled;
     }
 
-    private static async Task WriteOutputsAsync(
+    private static async Task<Screenshot> WriteOutputsAsync(
         Screenshot screenshot,
         string outputPath,
         string format,
@@ -383,6 +417,10 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         string? background,
         AnnotationTheme theme,
         IReadOnlyList<AnnotationSpec> annotations,
+        ScreenshotCropSpec? crop,
+        IReadOnlyList<string> cropTargetIds,
+        CanvasPadding? canvasPadding,
+        string? canvasBackground,
         IAnnotationRenderer? renderer,
         CancellationToken cancellationToken
     )
@@ -390,28 +428,60 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         if (string.Equals(format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal))
         {
             EnsureRendererAvailable(format, renderer);
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, theme, annotations);
+            var annotated = BuildAnnotated(
+                screenshot,
+                Path.GetFileName(outputPath),
+                background,
+                theme,
+                annotations,
+                crop,
+                cropTargetIds,
+                canvasPadding,
+                canvasBackground
+            );
             await annotated.SaveBakedPngAsync(renderer!, outputPath, sidecarPath, cancellationToken).ConfigureAwait(false);
-            return;
+            return annotated.Screenshot;
         }
 
         if (string.Equals(format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal))
         {
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, theme, annotations);
+            var annotated = BuildAnnotated(
+                screenshot,
+                Path.GetFileName(outputPath),
+                background,
+                theme,
+                annotations,
+                crop,
+                cropTargetIds,
+                canvasPadding,
+                canvasBackground
+            );
             await annotated
                 .SaveSvgAsync(outputPath, embedPng: true, sidecarPath: sidecarPath, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-            return;
+            return annotated.Screenshot;
         }
 
         EnsureAnnotationsSupportedForFormat(format, annotations.Count > 0);
 
-        await screenshot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+        var plainAnnotated = BuildAnnotated(
+            screenshot,
+            Path.GetFileName(outputPath),
+            background,
+            theme,
+            annotations,
+            crop,
+            cropTargetIds,
+            canvasPadding,
+            canvasBackground
+        );
+        await plainAnnotated.Screenshot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(sidecarPath))
         {
-            var annotated = BuildAnnotated(screenshot, Path.GetFileName(outputPath), background, theme, annotations);
-            await annotated.SaveSidecarAsync(sidecarPath, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await plainAnnotated.SaveSidecarAsync(sidecarPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         }
+
+        return plainAnnotated.Screenshot;
     }
 
     private static AnnotatedScreenshot BuildAnnotated(
@@ -419,7 +489,11 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
         string imagePath,
         string? background,
         AnnotationTheme theme,
-        IReadOnlyList<AnnotationSpec> annotations
+        IReadOnlyList<AnnotationSpec> annotations,
+        ScreenshotCropSpec? crop,
+        IReadOnlyList<string> cropTargetIds,
+        CanvasPadding? canvasPadding,
+        string? canvasBackground
     )
     {
         try
@@ -475,9 +549,30 @@ public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
                 }
             }
 
+            if (crop is not null)
+            {
+                switch (crop.Kind)
+                {
+                    case ScreenshotCropKind.Rect:
+                        builder.WithCrop(crop.Rect!.Value);
+                        break;
+                    case ScreenshotCropKind.Targets:
+                        builder.WithCropTargets(cropTargetIds, crop.PaddingPx);
+                        break;
+                    case ScreenshotCropKind.Annotations:
+                        builder.WithCropToAnnotations(crop.PaddingPx);
+                        break;
+                }
+            }
+
+            if (canvasPadding is not null || canvasBackground is not null)
+            {
+                builder.WithCanvasPadding(canvasPadding ?? CanvasPadding.Zero, canvasBackground);
+            }
+
             return builder.Build();
         }
-        catch (Exception ex) when (ex is ArgumentOutOfRangeException or ArgumentException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException or InvalidDataException)
         {
             throw new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex);
         }

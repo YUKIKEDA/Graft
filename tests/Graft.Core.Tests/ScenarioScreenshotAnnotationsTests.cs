@@ -354,7 +354,7 @@ public sealed class ScenarioScreenshotAnnotationsTests
         var nullEntryOp = new ScreenshotOperation("out.svg", Format: ScreenshotOutputFormat.Svg, Annotations: [null!]);
         var (options, targetMap) = ScenarioRunner.BuildScreenshotCaptureOptions(nullEntryOp);
         Assert.Null(options.Targets);
-        Assert.Equal((null, null, null), targetMap.ToLegacyTargetIds()[0]);
+        Assert.Equal((null, null, null), targetMap.ToLegacyDictionary()[0]);
     }
 
     /// <summary>

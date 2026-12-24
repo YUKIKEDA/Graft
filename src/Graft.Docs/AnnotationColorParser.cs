@@ -1,4 +1,4 @@
-using Graft.Core.Scenario;
+using Graft.Core.Imaging;
 
 namespace Graft.Docs;
 

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml;
 
-namespace Graft.Core.Scenario;
+namespace Graft.Core.Imaging;
 
 /// <summary>
 /// Parsed CSS color components plus SVG 1.1 compatible color and opacity representation.
@@ -17,10 +17,13 @@ namespace Graft.Core.Scenario;
 internal readonly record struct ParsedCssColor(byte R, byte G, byte B, byte A, bool IsNone, string SvgColor, double? SvgOpacity);
 
 /// <summary>
-/// Unified CSS color parser and XML text control-character checker shared across <c>Graft.Core</c>, <c>Graft.Docs</c>, and <c>Graft.Docs.Skia</c>.
+/// Pure-managed CSS color parser and XML text control-character checker shared across
+/// <c>Graft.Core</c>, <c>Graft.Docs</c>, and <c>Graft.Docs.Skia</c>.
 /// </summary>
 internal static class CssColorParser
 {
+    internal const string DefaultCanvasBackground = "transparent";
+
     private static readonly Regex RgbaRegex = new(
         @"^\s*rgba\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
@@ -49,13 +52,96 @@ internal static class CssColorParser
     }
 
     /// <summary>
-    /// Attempts to parse a CSS color string into <see cref="ParsedCssColor"/>.
+    /// Attempts to parse a CSS color string into <see cref="ParsedCssColor"/> (including the SVG <c>none</c> keyword).
     /// </summary>
     /// <param name="value">Raw CSS color string.</param>
     /// <param name="parsed">Parsed color on success.</param>
     /// <param name="error">Validation error message on failure.</param>
     /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
-    public static bool TryParse(string? value, out ParsedCssColor parsed, out string error)
+    public static bool TryParse(string? value, out ParsedCssColor parsed, out string error) =>
+        TryParseCore(value, allowNoneKeyword: true, out parsed, out error);
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="value"/> contains an ASCII control character or an invalid XML 1.0 character.
+    /// </summary>
+    /// <param name="value">Text to inspect.</param>
+    /// <returns><see langword="true"/> if an illegal character is present; otherwise <see langword="false"/>.</returns>
+    public static bool ContainsControlOrInvalidXmlChar(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (char.IsSurrogatePair(value, i))
+            {
+                i++;
+                continue;
+            }
+
+            if (ch < 0x20 || ch == 0x7F || !XmlConvert.IsXmlChar(ch))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Parses a canvas background CSS color string (defaulting <see langword="null"/> to transparent RGBA).
+    /// Does not accept the SVG-only <c>none</c> keyword.
+    /// </summary>
+    /// <param name="value">Optional CSS color string.</param>
+    /// <param name="paramName">Parameter name reported when throwing <see cref="ArgumentException"/>.</param>
+    /// <returns>RGBA channel bytes.</returns>
+    /// <exception cref="ArgumentException"><paramref name="value"/> is non-null and not a valid canvas background CSS color.</exception>
+    internal static (byte R, byte G, byte B, byte A) ParseCanvasBackground(string? value, string paramName = "canvasBackground")
+    {
+        if (value is null)
+        {
+            return (0, 0, 0, 0);
+        }
+
+        if (!TryParseRgba(value, out var r, out var g, out var b, out var a))
+        {
+            throw new ArgumentException(
+                $"Canvas background color '{value}' is invalid. Expected 'transparent', #RGB, #RGBA, #RRGGBB, #RRGGBBAA, rgb(...), or rgba(...).",
+                paramName
+            );
+        }
+
+        return (r, g, b, a);
+    }
+
+    /// <summary>
+    /// Attempts to parse a CSS color string into RGBA bytes.
+    /// Accepts <c>transparent</c>, <c>#RGB</c>, <c>#RGBA</c>, <c>#RRGGBB</c>, <c>#RRGGBBAA</c>, <c>rgb(...)</c>, and <c>rgba(...)</c>;
+    /// rejects the SVG-only <c>none</c> keyword.
+    /// </summary>
+    /// <param name="value">Raw CSS color string.</param>
+    /// <param name="r">Parsed red channel byte.</param>
+    /// <param name="g">Parsed green channel byte.</param>
+    /// <param name="b">Parsed blue channel byte.</param>
+    /// <param name="a">Parsed alpha channel byte.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
+    internal static bool TryParseRgba(string? value, out byte r, out byte g, out byte b, out byte a)
+    {
+        if (TryParseCore(value, allowNoneKeyword: false, out var parsed, out _))
+        {
+            r = parsed.R;
+            g = parsed.G;
+            b = parsed.B;
+            a = parsed.A;
+            return true;
+        }
+
+        r = 0;
+        g = 0;
+        b = 0;
+        a = 0;
+        return false;
+    }
+
+    private static bool TryParseCore(string? value, bool allowNoneKeyword, out ParsedCssColor parsed, out string error)
     {
         parsed = default;
 
@@ -74,8 +160,8 @@ internal static class CssColorParser
         var trimmed = value.Trim();
 
         if (
-            string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "transparent", StringComparison.OrdinalIgnoreCase)
+            string.Equals(trimmed, "transparent", StringComparison.OrdinalIgnoreCase)
+            || (allowNoneKeyword && string.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase))
         )
         {
             parsed = new ParsedCssColor(0, 0, 0, 0, IsNone: true, SvgColor: "none", SvgOpacity: null);
@@ -180,32 +266,10 @@ internal static class CssColorParser
             }
         }
 
-        error = $"Color '{value}' is not a supported CSS color (expected transparent, none, #RGB, #RGBA, #RRGGBB, #RRGGBBAA, rgb(), or rgba()).";
-        return false;
-    }
-
-    /// <summary>
-    /// Returns <see langword="true"/> when <paramref name="value"/> contains an ASCII control character or an invalid XML 1.0 character.
-    /// </summary>
-    /// <param name="value">Text to inspect.</param>
-    /// <returns><see langword="true"/> if an illegal character is present; otherwise <see langword="false"/>.</returns>
-    public static bool ContainsControlOrInvalidXmlChar(string value)
-    {
-        for (var i = 0; i < value.Length; i++)
-        {
-            var ch = value[i];
-            if (char.IsSurrogatePair(value, i))
-            {
-                i++;
-                continue;
-            }
-
-            if (ch < 0x20 || ch == 0x7F || !XmlConvert.IsXmlChar(ch))
-            {
-                return true;
-            }
-        }
-
+        var supported = allowNoneKeyword
+            ? "transparent, none, #RGB, #RGBA, #RRGGBB, #RRGGBBAA, rgb(), or rgba()"
+            : "transparent, #RGB, #RGBA, #RRGGBB, #RRGGBBAA, rgb(), or rgba()";
+        error = $"Color '{value}' is not a supported CSS color (expected {supported}).";
         return false;
     }
 

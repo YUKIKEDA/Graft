@@ -26,14 +26,14 @@ public interface IScenarioAnnotationWriter
     );
 
     /// <summary>
-    /// Writes the requested annotated output and optional sidecar JSON file using structured target mappings
-    /// supporting single-element, multi-element union, and explicit pixel-rectangle annotations.
+    /// Writes the requested annotated or transformed output and optional sidecar JSON file using structured target mappings
+    /// supporting single-element, multi-element union, explicit pixel-rectangle annotations, and element-union crop targets.
     /// </summary>
     /// <param name="screenshot">Captured screenshot containing atomic pixel-space bounds.</param>
     /// <param name="operation">Scenario screenshot operation metadata.</param>
     /// <param name="outputPath">Resolved destination image/SVG path.</param>
     /// <param name="sidecarPath">Optional resolved sidecar JSON path.</param>
-    /// <param name="targetMap">Structured mapping from annotation index to resolved target identifier(s).</param>
+    /// <param name="targetMap">Structured mapping of annotation targets and element-union crop targets.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when all outputs are written.</returns>
     Task WriteAsync(
@@ -46,6 +46,6 @@ public interface IScenarioAnnotationWriter
     )
     {
         ArgumentNullException.ThrowIfNull(targetMap);
-        return WriteAsync(screenshot, operation, outputPath, sidecarPath, targetMap.ToLegacyTargetIds(), cancellationToken);
+        return WriteAsync(screenshot, operation, outputPath, sidecarPath, targetMap.ToLegacyDictionary(), cancellationToken);
     }
 }
