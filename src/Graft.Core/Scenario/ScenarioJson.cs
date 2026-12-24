@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Graft.Core.Imaging;
 using Graft.Core.Selectors;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
@@ -230,6 +231,9 @@ public static class ScenarioJson
             "automationId",
             "avoid",
             "background",
+            "canvasBackground",
+            "canvasPadding",
+            "crop",
             "description",
             "dpi",
             "format",
@@ -485,6 +489,119 @@ public static class ScenarioJson
             WaitOptions = waitOptions,
             Operations = operations,
         };
+    }
+
+    internal static ScreenshotCropSpec ParseCropElement(JsonElement cropElement, string context)
+    {
+        if (cropElement.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        var hasRectKey =
+            cropElement.TryGetProperty("x", out _)
+            || cropElement.TryGetProperty("y", out _)
+            || cropElement.TryGetProperty("width", out _)
+            || cropElement.TryGetProperty("height", out _);
+        var hasTargetsKey = cropElement.TryGetProperty("targets", out var targetsElement);
+        var hasModeKey = cropElement.TryGetProperty("mode", out var modeElement);
+
+        var modeCount = (hasRectKey ? 1 : 0) + (hasTargetsKey ? 1 : 0) + (hasModeKey ? 1 : 0);
+        if (modeCount != 1)
+        {
+            throw Invalid(
+                $"{context} must specify exactly one crop mode: pixel rectangle ({{ x, y, width, height }}), element union ({{ targets, paddingPx? }}), or annotation auto-crop ({{ mode: 'annotations', paddingPx? }})."
+            );
+        }
+
+        if (hasRectKey)
+        {
+            EnsureAllowedProperties(cropElement, Props("x", "y", "width", "height"), context);
+            var x = RequireIntWithMinimum(cropElement, "x", context, minimum: 0);
+            var y = RequireIntWithMinimum(cropElement, "y", context, minimum: 0);
+            var width = RequireIntWithMinimum(cropElement, "width", context, minimum: 1);
+            var height = RequireIntWithMinimum(cropElement, "height", context, minimum: 1);
+            return ScreenshotCropSpec.FromRect(x, y, width, height);
+        }
+
+        if (hasTargetsKey)
+        {
+            EnsureAllowedProperties(cropElement, Props("targets", "paddingPx"), context);
+            if (targetsElement.ValueKind != JsonValueKind.Array || targetsElement.GetArrayLength() == 0)
+            {
+                throw Invalid($"{context}.targets must be a non-empty array of selector objects.");
+            }
+
+            var selectors = new List<Selector>(targetsElement.GetArrayLength());
+            var targetIndex = 0;
+            foreach (var entry in targetsElement.EnumerateArray())
+            {
+                var selector = ParseTargetObject(entry, $"{context}.targets[{targetIndex}]", allowFilters: false, depth: 0);
+                try
+                {
+                    ScreenshotTargetRegistry.Validate(selector, "targets");
+                }
+                catch (ArgumentException ex)
+                {
+                    throw Invalid($"{context}.targets[{targetIndex}] is invalid: {ex.Message}");
+                }
+
+                selectors.Add(selector);
+                targetIndex++;
+            }
+
+            var paddingPx = TryReadOptionalNonNegativeInt(cropElement, "paddingPx", context);
+            return ScreenshotCropSpec.FromTargets(selectors, paddingPx);
+        }
+
+        EnsureAllowedProperties(cropElement, Props("mode", "paddingPx"), context);
+        if (
+            modeElement.ValueKind != JsonValueKind.String
+            || !string.Equals(modeElement.GetString(), ScreenshotCropSpec.AnnotationsMode, StringComparison.Ordinal)
+        )
+        {
+            throw Invalid($"{context}.mode must be '{ScreenshotCropSpec.AnnotationsMode}'.");
+        }
+
+        var autoPaddingPx = TryReadOptionalNonNegativeInt(cropElement, "paddingPx", context);
+        return ScreenshotCropSpec.FromAnnotations(autoPaddingPx);
+    }
+
+    internal static CanvasPadding ParseCanvasPaddingElement(JsonElement paddingElement, string context)
+    {
+        if (paddingElement.ValueKind == JsonValueKind.Number)
+        {
+            if (!paddingElement.TryGetInt32(out var uniform) || uniform < 0)
+            {
+                throw Invalid($"{context} must be a non-negative integer.");
+            }
+
+            return CanvasPadding.Uniform(uniform);
+        }
+
+        if (paddingElement.ValueKind == JsonValueKind.Object)
+        {
+            EnsureAllowedProperties(paddingElement, Props("top", "right", "bottom", "left"), context);
+            var top = TryReadOptionalNonNegativeInt(paddingElement, "top", context);
+            var right = TryReadOptionalNonNegativeInt(paddingElement, "right", context);
+            var bottom = TryReadOptionalNonNegativeInt(paddingElement, "bottom", context);
+            var left = TryReadOptionalNonNegativeInt(paddingElement, "left", context);
+            return new CanvasPadding(top, right, bottom, left);
+        }
+
+        throw Invalid($"{context} must be a non-negative integer or an object with optional non-negative top, right, bottom, and left integers.");
+    }
+
+    internal static string ParseCanvasBackgroundString(string? value, string context)
+    {
+        if (!CssColorParser.TryParseRgba(value, out _, out _, out _, out _))
+        {
+            throw Invalid(
+                $"{context} '{value}' is not a valid CSS color. Expected 'transparent', #RGB, #RGBA, #RRGGBB, #RRGGBBAA, rgb(...), or rgba(...)."
+            );
+        }
+
+        return value!.Trim();
     }
 
     private static ScenarioWaitOptions? TryCompileWaitOptions(JsonElement root)
@@ -1419,9 +1536,37 @@ public static class ScenarioJson
             avoid = avoidList;
         }
 
+        ScreenshotCropSpec? crop = null;
+        if (step.TryGetProperty("crop", out var cropElement))
+        {
+            crop = ParseCropElement(cropElement, $"steps[{index}] screenshot.crop");
+        }
+
+        CanvasPadding? canvasPadding = null;
+        if (step.TryGetProperty("canvasPadding", out var canvasPaddingElement))
+        {
+            canvasPadding = ParseCanvasPaddingElement(canvasPaddingElement, $"steps[{index}] screenshot.canvasPadding");
+        }
+
+        string? canvasBackground = null;
+        if (step.TryGetProperty("canvasBackground", out var canvasBgElement))
+        {
+            if (canvasBgElement.ValueKind != JsonValueKind.String)
+            {
+                throw Invalid($"steps[{index}] screenshot.canvasBackground must be a valid CSS color string.");
+            }
+
+            canvasBackground = ParseCanvasBackgroundString(canvasBgElement.GetString(), $"steps[{index}] screenshot.canvasBackground");
+        }
+
         if (annotations is { Count: > 0 } && (format is null || string.Equals(format, ScreenshotOutputFormat.Png, StringComparison.Ordinal)))
         {
             throw Invalid($"steps[{index}] screenshot annotations cannot be rendered when format is 'png'. Use format 'svg' or 'bakedPng'.");
+        }
+
+        if (crop?.Kind == ScreenshotCropKind.Annotations && annotations is not { Count: > 0 })
+        {
+            throw Invalid($"steps[{index}] screenshot.crop mode 'annotations' requires at least one entry in 'annotations'.");
         }
 
         return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations, dpi)
@@ -1430,6 +1575,9 @@ public static class ScenarioJson
             AutoObstacles = autoObstacles,
             Avoid = avoid,
             Theme = theme,
+            Crop = crop,
+            CanvasPadding = canvasPadding,
+            CanvasBackground = canvasBackground,
         };
     }
 
@@ -1481,6 +1629,36 @@ public static class ScenarioJson
 
         var selector = ParseTargetObject(entry, context, allowFilters: false, depth: 0);
         return ScreenshotAvoidSpec.FromTarget(selector);
+    }
+
+    private static int RequireIntWithMinimum(JsonElement entry, string propertyName, string context, int minimum)
+    {
+        if (
+            !entry.TryGetProperty(propertyName, out var element)
+            || element.ValueKind != JsonValueKind.Number
+            || !element.TryGetInt32(out var value)
+            || value < minimum
+        )
+        {
+            throw Invalid($"{context}.{propertyName} must be an integer >= {minimum}.");
+        }
+
+        return value;
+    }
+
+    private static int TryReadOptionalNonNegativeInt(JsonElement entry, string propertyName, string context)
+    {
+        if (!entry.TryGetProperty(propertyName, out var element))
+        {
+            return 0;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value) || value < 0)
+        {
+            throw Invalid($"{context}.{propertyName} must be a non-negative integer.");
+        }
+
+        return value;
     }
 
     private static ExpectScreenshotOperation CompileExpectScreenshot(JsonElement step, int index)

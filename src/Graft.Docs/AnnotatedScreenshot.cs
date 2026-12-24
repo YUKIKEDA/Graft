@@ -1,5 +1,6 @@
 using System.Text;
 using Graft.Core;
+using Graft.Core.Imaging;
 using Graft.Core.Scenario;
 
 namespace Graft.Docs;
@@ -21,18 +22,36 @@ public sealed class AnnotatedScreenshot
     /// <param name="theme">Optional theme tokens.</param>
     /// <param name="imagePath">Relative or display image path used in linked SVG and sidecar JSON.</param>
     /// <param name="background">Optional background mode used during capture.</param>
+    /// <param name="crop">Optional resolved pixel-space crop rectangle applied to the captured screenshot.</param>
+    /// <param name="canvasPadding">Optional outer canvas padding applied around the screenshot.</param>
+    /// <param name="canvasBackground">Optional CSS background color used for outer canvas padding.</param>
     public AnnotatedScreenshot(
         Screenshot screenshot,
         IReadOnlyList<SidecarBounds> bounds,
         IReadOnlyList<AnnotationSpec> annotations,
         AnnotationTheme? theme = null,
         string? imagePath = null,
-        string? background = null
+        string? background = null,
+        ScreenshotRect? crop = null,
+        CanvasPadding? canvasPadding = null,
+        string? canvasBackground = null
     )
-        : this(screenshot, bounds, annotations, theme, imagePath, background, AnnotationLayoutMode.Strict, avoidObstacles: null) { }
+        : this(
+            screenshot,
+            bounds,
+            annotations,
+            theme,
+            imagePath,
+            background,
+            AnnotationLayoutMode.Strict,
+            avoidObstacles: null,
+            crop,
+            canvasPadding,
+            canvasBackground
+        ) { }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="AnnotatedScreenshot"/> class with layout mode and explicit avoid obstacles.
+    /// Initializes a new instance of the <see cref="AnnotatedScreenshot"/> class with layout mode, explicit avoid obstacles, and optional crop or canvas padding.
     /// </summary>
     /// <param name="screenshot">Captured screenshot and metadata.</param>
     /// <param name="bounds">Resolved target bounding boxes referenced by annotations.</param>
@@ -42,6 +61,9 @@ public sealed class AnnotatedScreenshot
     /// <param name="background">Optional background mode used during capture.</param>
     /// <param name="layoutMode">Strict fail-fast or best-effort fallback layout mode.</param>
     /// <param name="avoidObstacles">Optional additional pixel-space obstacle rectangles to avoid during auto-layout.</param>
+    /// <param name="crop">Optional resolved pixel-space crop rectangle applied to the captured screenshot.</param>
+    /// <param name="canvasPadding">Optional outer canvas padding applied around the screenshot.</param>
+    /// <param name="canvasBackground">Optional CSS background color used for outer canvas padding.</param>
     public AnnotatedScreenshot(
         Screenshot screenshot,
         IReadOnlyList<SidecarBounds> bounds,
@@ -50,7 +72,10 @@ public sealed class AnnotatedScreenshot
         string? imagePath,
         string? background,
         AnnotationLayoutMode layoutMode,
-        IReadOnlyList<PixelRect>? avoidObstacles = null
+        IReadOnlyList<PixelRect>? avoidObstacles = null,
+        ScreenshotRect? crop = null,
+        CanvasPadding? canvasPadding = null,
+        string? canvasBackground = null
     )
     {
         ArgumentNullException.ThrowIfNull(screenshot);
@@ -88,6 +113,16 @@ public sealed class AnnotatedScreenshot
             }
         }
 
+        if (crop is { } cropRect)
+        {
+            ScreenshotCropSpec.ValidateRectDimensions(cropRect, nameof(crop));
+        }
+
+        if (canvasBackground is not null)
+        {
+            _ = CssColorParser.ParseCanvasBackground(canvasBackground, nameof(canvasBackground));
+        }
+
         Screenshot = screenshot;
         Bounds = bounds.ToArray();
         Annotations = annotations.ToArray();
@@ -96,6 +131,9 @@ public sealed class AnnotatedScreenshot
         Background = background;
         LayoutMode = layoutMode;
         AvoidObstacles = Array.AsReadOnly(copiedAvoid);
+        Crop = crop;
+        CanvasPadding = canvasPadding is { IsZero: false } nonZeroPadding ? nonZeroPadding : null;
+        CanvasBackground = CanvasPadding is not null ? (canvasBackground?.Trim() ?? CssColorParser.DefaultCanvasBackground) : null;
         _boundsById = Bounds.ToDictionary(b => b.Id, StringComparer.Ordinal);
     }
 
@@ -140,6 +178,21 @@ public sealed class AnnotatedScreenshot
     public IReadOnlyList<PixelRect> AvoidObstacles { get; }
 
     /// <summary>
+    /// Gets the resolved pixel-space crop rectangle applied to the captured screenshot, or <see langword="null"/> when uncropped.
+    /// </summary>
+    public ScreenshotRect? Crop { get; }
+
+    /// <summary>
+    /// Gets the non-zero outer canvas padding applied around the screenshot, or <see langword="null"/> when unpadded.
+    /// </summary>
+    public CanvasPadding? CanvasPadding { get; }
+
+    /// <summary>
+    /// Gets the CSS background color used for outer canvas padding when <see cref="CanvasPadding"/> is non-zero; otherwise <see langword="null"/>.
+    /// </summary>
+    public string? CanvasBackground { get; }
+
+    /// <summary>
     /// Looks up the resolved bounding box for <paramref name="targetId"/>.
     /// </summary>
     /// <param name="targetId">Target identifier.</param>
@@ -182,6 +235,9 @@ public sealed class AnnotatedScreenshot
                 DpiX = Screenshot.DpiX,
                 DpiY = Screenshot.DpiY,
                 Background = Background,
+                Crop = Crop,
+                CanvasPadding = CanvasPadding,
+                CanvasBackground = CanvasBackground,
             },
             Bounds = Bounds,
             Theme = Theme,

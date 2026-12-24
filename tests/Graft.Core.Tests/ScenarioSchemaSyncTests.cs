@@ -454,6 +454,47 @@ public sealed class ScenarioSchemaSyncTests
     }
 
     /// <summary>
+    /// Screenshot schema declares crop, canvasPadding, and canvasBackground backed by pixelRect, screenshotCrop, and canvasPadding $defs.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - docs/scenario.schema.json is present in the repository
+    ///
+    /// Steps:
+    /// - Inspect $defs.screenshot.properties and the referenced $defs.pixelRect, $defs.screenshotCrop, and $defs.canvasPadding definitions
+    ///
+    /// Expected:
+    /// - screenshot references #/$defs/screenshotCrop and #/$defs/canvasPadding and defines canvasBackground as a non-whitespace string
+    /// - screenshotCrop declares three oneOf branches and canvasPadding declares integer and object oneOf branches
+    /// </remarks>
+    [Fact]
+    public void ScreenshotSchema_DeclaresCropAndCanvasPaddingDefinitions()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(RepoFile("docs", "scenario.schema.json")));
+        var defs = schema.RootElement.GetProperty("$defs");
+        var screenshotProps = defs.GetProperty("screenshot").GetProperty("properties");
+
+        Assert.Equal("#/$defs/screenshotCrop", screenshotProps.GetProperty("crop").GetProperty("$ref").GetString());
+        Assert.Equal("#/$defs/canvasPadding", screenshotProps.GetProperty("canvasPadding").GetProperty("$ref").GetString());
+        var bg = screenshotProps.GetProperty("canvasBackground");
+        Assert.Equal("string", bg.GetProperty("type").GetString());
+        Assert.Equal(@"\S", bg.GetProperty("pattern").GetString());
+
+        var pixelRectProps = defs.GetProperty("pixelRect").GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet();
+        Assert.Equal(["height", "width", "x", "y"], Order(pixelRectProps));
+
+        var cropOneOf = defs.GetProperty("screenshotCrop").GetProperty("oneOf");
+        Assert.Equal(3, cropOneOf.GetArrayLength());
+        Assert.Equal(
+            "#/$defs/wireTarget",
+            cropOneOf[1].GetProperty("properties").GetProperty("targets").GetProperty("items").GetProperty("$ref").GetString()
+        );
+
+        var paddingOneOf = defs.GetProperty("canvasPadding").GetProperty("oneOf");
+        Assert.Equal(2, paddingOneOf.GetArrayLength());
+    }
+
+    /// <summary>
     /// AppProcessLauncher does not let extraEnvironment overwrite reserved GRAFT_* variables.
     /// </summary>
     /// <remarks>

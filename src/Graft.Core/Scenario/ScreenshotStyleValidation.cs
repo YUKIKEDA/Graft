@@ -1,3 +1,4 @@
+using Graft.Core.Imaging;
 using Graft.Protocol;
 
 namespace Graft.Core.Scenario;

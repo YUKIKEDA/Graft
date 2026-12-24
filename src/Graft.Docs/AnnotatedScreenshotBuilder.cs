@@ -1,4 +1,5 @@
 using Graft.Core;
+using Graft.Core.Imaging;
 using Graft.Protocol.Messages;
 
 namespace Graft.Docs;
@@ -17,6 +18,9 @@ public sealed class AnnotatedScreenshotBuilder
     private string? _imagePath;
     private string? _background;
     private AnnotationLayoutMode _layoutMode = AnnotationLayoutMode.Strict;
+    private BuilderCropConfig? _crop;
+    private CanvasPadding? _canvasPadding;
+    private string? _canvasBackground;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AnnotatedScreenshotBuilder"/> class.
@@ -138,6 +142,110 @@ public sealed class AnnotatedScreenshotBuilder
         _avoidObstacles.Add(new PixelRect(rect.X, rect.Y, rect.Width, rect.Height));
         return this;
     }
+
+    /// <summary>
+    /// Configures an explicit pixel-space crop rectangle applied before outer canvas padding and annotation rendering.
+    /// </summary>
+    /// <param name="rect">Crop rectangle within the captured screenshot's pixel bounds.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rect"/> has non-positive size or extends outside captured bounds.</exception>
+    public AnnotatedScreenshotBuilder WithCrop(ScreenshotRect rect)
+    {
+        ScreenshotImageProcessor.ValidateCropRect(rect, _screenshot.PixelWidth, _screenshot.PixelHeight, nameof(rect));
+        _crop = BuilderCropConfig.FromRect(rect);
+        return this;
+    }
+
+    /// <summary>
+    /// Configures an explicit pixel-space crop rectangle applied before outer canvas padding and annotation rendering.
+    /// </summary>
+    /// <param name="x">Zero-based left coordinate in captured PNG pixels.</param>
+    /// <param name="y">Zero-based top coordinate in captured PNG pixels.</param>
+    /// <param name="width">Crop width in PNG pixels.</param>
+    /// <param name="height">Crop height in PNG pixels.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The rectangle has non-positive size or extends outside captured bounds.</exception>
+    public AnnotatedScreenshotBuilder WithCrop(int x, int y, int width, int height) => WithCrop(new ScreenshotRect(x, y, width, height));
+
+    /// <summary>
+    /// Configures cropping to the union bounding box of one or more captured targets, optionally expanded by <paramref name="paddingPx"/>.
+    /// </summary>
+    /// <param name="targetOrAutomationIds">Non-empty list of target ids or automation ids present in screenshot bounds.</param>
+    /// <param name="paddingPx">Optional non-negative pixel padding expanded around the union before clamping to captured bounds.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="targetOrAutomationIds"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="targetOrAutomationIds"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="paddingPx"/> is negative.</exception>
+    /// <exception cref="InvalidOperationException">Any target is missing from captured screenshot bounds.</exception>
+    public AnnotatedScreenshotBuilder WithCropTargets(IReadOnlyList<string> targetOrAutomationIds, int paddingPx = 0)
+    {
+        ArgumentNullException.ThrowIfNull(targetOrAutomationIds);
+        if (targetOrAutomationIds.Count == 0)
+        {
+            throw new ArgumentException("Crop target list must contain at least one target id.", nameof(targetOrAutomationIds));
+        }
+
+        if (paddingPx < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(paddingPx), paddingPx, "Crop paddingPx must be non-negative.");
+        }
+
+        var resolvedIds = new string[targetOrAutomationIds.Count];
+        for (var i = 0; i < targetOrAutomationIds.Count; i++)
+        {
+            resolvedIds[i] = ResolveTargetId(targetOrAutomationIds[i]);
+        }
+
+        _crop = BuilderCropConfig.FromTargetIds(resolvedIds, paddingPx);
+        return this;
+    }
+
+    /// <summary>
+    /// Configures automatic cropping to the minimal bounding box enclosing all annotations, optionally expanded by <paramref name="paddingPx"/>.
+    /// </summary>
+    /// <param name="paddingPx">Optional non-negative pixel padding expanded around the annotation bounding box before clamping to captured bounds.</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="paddingPx"/> is negative.</exception>
+    public AnnotatedScreenshotBuilder WithCropToAnnotations(int paddingPx = 0)
+    {
+        if (paddingPx < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(paddingPx), paddingPx, "Crop paddingPx must be non-negative.");
+        }
+
+        _crop = BuilderCropConfig.FromAnnotations(paddingPx);
+        return this;
+    }
+
+    /// <summary>
+    /// Configures outer canvas padding added around the screenshot after cropping.
+    /// </summary>
+    /// <param name="padding">Non-negative per-side padding in pixels.</param>
+    /// <param name="canvasBackground">Optional CSS background color (defaults to <c>"transparent"</c>).</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="canvasBackground"/> is not a valid CSS color.</exception>
+    public AnnotatedScreenshotBuilder WithCanvasPadding(CanvasPadding padding, string? canvasBackground = null)
+    {
+        if (canvasBackground is not null)
+        {
+            _ = CssColorParser.ParseCanvasBackground(canvasBackground, nameof(canvasBackground));
+        }
+
+        _canvasPadding = padding;
+        _canvasBackground = canvasBackground?.Trim();
+        return this;
+    }
+
+    /// <summary>
+    /// Configures uniform outer canvas padding added on all four sides after cropping.
+    /// </summary>
+    /// <param name="padding">Non-negative uniform padding in pixels.</param>
+    /// <param name="canvasBackground">Optional CSS background color (defaults to <c>"transparent"</c>).</param>
+    /// <returns>This builder instance.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="padding"/> is negative.</exception>
+    /// <exception cref="ArgumentException"><paramref name="canvasBackground"/> is not a valid CSS color.</exception>
+    public AnnotatedScreenshotBuilder WithCanvasPadding(int padding, string? canvasBackground = null) =>
+        WithCanvasPadding(CanvasPadding.Uniform(padding), canvasBackground);
 
     /// <summary>
     /// Adds a highlight rectangle around the target identified by <paramref name="targetOrAutomationId"/>.
@@ -397,10 +505,82 @@ public sealed class AnnotatedScreenshotBuilder
     }
 
     /// <summary>
-    /// Builds the immutable <see cref="AnnotatedScreenshot"/> instance.
+    /// Builds the immutable <see cref="AnnotatedScreenshot"/> instance, applying any configured crop and outer canvas padding.
     /// </summary>
     /// <returns>Annotated screenshot document.</returns>
-    public AnnotatedScreenshot Build() => new(_screenshot, _bounds, _annotations, _theme, _imagePath, _background, _layoutMode, _avoidObstacles);
+    public AnnotatedScreenshot Build()
+    {
+        var padding = _canvasPadding ?? CanvasPadding.Zero;
+        var resolvedCrop = ResolveCropRect();
+
+        if (resolvedCrop is null && padding.IsZero)
+        {
+            return new AnnotatedScreenshot(_screenshot, _bounds, _annotations, _theme, _imagePath, _background, _layoutMode, _avoidObstacles);
+        }
+
+        var referencedIds = CollectReferencedBoundIds();
+        var shiftedSidecarBounds = new List<SidecarBounds>(_bounds.Count);
+        var shiftedElementBounds = new List<ScreenshotElementBounds>(_bounds.Count);
+
+        foreach (var entry in _bounds)
+        {
+            if (ScreenshotImageProcessor.TryTransformBounds(entry.X, entry.Y, entry.Width, entry.Height, resolvedCrop, padding, out var shifted))
+            {
+                shiftedSidecarBounds.Add(
+                    new SidecarBounds
+                    {
+                        Id = entry.Id,
+                        AutomationId = entry.AutomationId,
+                        X = shifted.X,
+                        Y = shifted.Y,
+                        Width = shifted.Width,
+                        Height = shifted.Height,
+                    }
+                );
+                shiftedElementBounds.Add(
+                    new ScreenshotElementBounds
+                    {
+                        Id = entry.Id,
+                        AutomationId = entry.AutomationId,
+                        X = shifted.X,
+                        Y = shifted.Y,
+                        Width = shifted.Width,
+                        Height = shifted.Height,
+                    }
+                );
+            }
+            else if (referencedIds.Contains(entry.Id))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(_crop),
+                    $"Annotation target '{entry.Id}' ({entry.X}, {entry.Y}, {entry.Width}x{entry.Height}) does not intersect the crop rectangle ({resolvedCrop!.Value.X}, {resolvedCrop.Value.Y}, {resolvedCrop.Value.Width}x{resolvedCrop.Value.Height})."
+                );
+            }
+        }
+
+        var shiftedAvoid = TransformAvoidObstacles(_avoidObstacles, resolvedCrop, padding);
+        var transformedScreenshot = ScreenshotImageProcessor.TransformPixels(
+            _screenshot,
+            resolvedCrop,
+            padding,
+            _canvasBackground,
+            shiftedElementBounds
+        );
+
+        return new AnnotatedScreenshot(
+            transformedScreenshot,
+            shiftedSidecarBounds,
+            _annotations,
+            _theme,
+            _imagePath,
+            _background,
+            _layoutMode,
+            shiftedAvoid,
+            crop: resolvedCrop,
+            canvasPadding: padding.IsZero ? null : padding,
+            canvasBackground: padding.IsZero ? null : (_canvasBackground ?? CssColorParser.DefaultCanvasBackground)
+        );
+    }
 
     /// <summary>
     /// Builds the annotated screenshot and renders a standalone SVG overlay.
@@ -564,5 +744,133 @@ public sealed class AnnotatedScreenshotBuilder
         };
         _boundsById[id] = sidecar;
         _bounds.Add(sidecar);
+    }
+
+    private ScreenshotRect? ResolveCropRect()
+    {
+        if (_crop is null)
+        {
+            return null;
+        }
+
+        switch (_crop.Kind)
+        {
+            case ScreenshotCropKind.Rect:
+            {
+                var rect = _crop.Rect!.Value;
+                ScreenshotImageProcessor.ValidateCropRect(rect, _screenshot.PixelWidth, _screenshot.PixelHeight, "crop");
+                return rect;
+            }
+
+            case ScreenshotCropKind.Targets:
+            {
+                var rects = _crop.TargetIds!.Select(id =>
+                {
+                    var b = _boundsById[id];
+                    return (b.X, b.Y, b.Width, b.Height);
+                });
+                return ScreenshotImageProcessor.ResolveClampedUnion(rects, _crop.PaddingPx, _screenshot.PixelWidth, _screenshot.PixelHeight, "crop");
+            }
+
+            case ScreenshotCropKind.Annotations:
+            {
+                if (_annotations.Count == 0)
+                {
+                    throw new InvalidOperationException("Annotation auto-crop requires at least one annotation.");
+                }
+
+                var rects = new List<(int X, int Y, int Width, int Height)>(_annotations.Count);
+                foreach (var annotation in _annotations)
+                {
+                    CollectAnnotationAutoCropBounds(annotation, rects);
+                }
+
+                return ScreenshotImageProcessor.ResolveClampedUnion(rects, _crop.PaddingPx, _screenshot.PixelWidth, _screenshot.PixelHeight, "crop");
+            }
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(_crop), _crop.Kind, "Unsupported crop kind.");
+        }
+    }
+
+    private void CollectAnnotationAutoCropBounds(AnnotationSpec annotation, List<(int X, int Y, int Width, int Height)> output)
+    {
+        if (string.Equals(annotation.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
+        {
+            var from = _boundsById[annotation.FromTargetId!];
+            var to = _boundsById[annotation.ToTargetId!];
+            output.Add((from.X, from.Y, from.Width, from.Height));
+            output.Add((to.X, to.Y, to.Width, to.Height));
+            return;
+        }
+
+        var target = _boundsById[annotation.TargetId!];
+        output.Add((target.X, target.Y, target.Width, target.Height));
+    }
+
+    private HashSet<string> CollectReferencedBoundIds()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var annotation in _annotations)
+        {
+            if (annotation.TargetId is not null)
+            {
+                ids.Add(annotation.TargetId);
+            }
+
+            if (annotation.FromTargetId is not null)
+            {
+                ids.Add(annotation.FromTargetId);
+            }
+
+            if (annotation.ToTargetId is not null)
+            {
+                ids.Add(annotation.ToTargetId);
+            }
+        }
+
+        return ids;
+    }
+
+    private static List<PixelRect> TransformAvoidObstacles(IReadOnlyList<PixelRect> avoidObstacles, ScreenshotRect? crop, CanvasPadding padding)
+    {
+        if (avoidObstacles.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new List<PixelRect>(avoidObstacles.Count);
+        foreach (var rect in avoidObstacles)
+        {
+            if (crop is { } cropRect)
+            {
+                var left = Math.Max(rect.X, cropRect.X);
+                var top = Math.Max(rect.Y, cropRect.Y);
+                var right = Math.Min(rect.Right, (double)cropRect.X + cropRect.Width);
+                var bottom = Math.Min(rect.Bottom, (double)cropRect.Y + cropRect.Height);
+                if (right <= left || bottom <= top)
+                {
+                    continue;
+                }
+
+                result.Add(new PixelRect(left - cropRect.X + padding.Left, top - cropRect.Y + padding.Top, right - left, bottom - top));
+            }
+            else
+            {
+                result.Add(new PixelRect(rect.X + padding.Left, rect.Y + padding.Top, rect.Width, rect.Height));
+            }
+        }
+
+        return result;
+    }
+
+    private sealed record BuilderCropConfig(ScreenshotCropKind Kind, ScreenshotRect? Rect, IReadOnlyList<string>? TargetIds, int PaddingPx)
+    {
+        public static BuilderCropConfig FromRect(ScreenshotRect rect) => new(ScreenshotCropKind.Rect, rect, TargetIds: null, PaddingPx: 0);
+
+        public static BuilderCropConfig FromTargetIds(IReadOnlyList<string> targetIds, int paddingPx) =>
+            new(ScreenshotCropKind.Targets, Rect: null, targetIds, paddingPx);
+
+        public static BuilderCropConfig FromAnnotations(int paddingPx) => new(ScreenshotCropKind.Annotations, Rect: null, TargetIds: null, paddingPx);
     }
 }

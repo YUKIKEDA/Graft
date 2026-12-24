@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
+using Graft.Core.Imaging;
 using Graft.Core.Selectors;
 using Graft.Protocol;
 
@@ -72,8 +73,8 @@ public static class ScenarioRunner
         Dictionary<int, (string? TargetId, string? FromId, string? ToId)> TargetIds
     ) BuildScreenshotCaptureOptions(ScreenshotOperation screenshot)
     {
-        var (options, targetIds, _) = BuildScreenshotCaptureOptionsWithAvoid(screenshot);
-        return (options, targetIds);
+        var (options, targetMap) = BuildScreenshotCapturePlan(screenshot);
+        return (options, targetMap.ToLegacyDictionary());
     }
 
     internal static (
@@ -82,8 +83,16 @@ public static class ScenarioRunner
         Dictionary<int, string> AvoidTargetIds
     ) BuildScreenshotCaptureOptionsWithAvoid(ScreenshotOperation screenshot)
     {
+        var (options, targetMap) = BuildScreenshotCapturePlan(screenshot);
+        return (options, targetMap.ToLegacyDictionary(), new Dictionary<int, string>(targetMap.AvoidTargetIds));
+    }
+
+    internal static (ScreenshotCaptureOptions Options, ScenarioScreenshotTargetMap TargetMap) BuildScreenshotCapturePlan(
+        ScreenshotOperation screenshot
+    )
+    {
         var registry = new ScreenshotTargetRegistry();
-        var map = new Dictionary<int, (string? TargetId, string? FromId, string? ToId)>();
+        var map = new Dictionary<int, ScenarioAnnotationTargets>();
         var avoidTargetIds = new Dictionary<int, string>();
         var hasAutoPlacedAnnotation = false;
 
@@ -94,7 +103,7 @@ public static class ScenarioRunner
                 var entry = annotations[i];
                 if (entry is null)
                 {
-                    map[i] = (null, null, null);
+                    map[i] = new ScenarioAnnotationTargets();
                     continue;
                 }
 
@@ -106,7 +115,17 @@ public static class ScenarioRunner
                 var targetId = entry.Target is not null ? registry.Register(entry.Target) : null;
                 var fromId = entry.From is not null ? registry.Register(entry.From) : null;
                 var toId = entry.To is not null ? registry.Register(entry.To) : null;
-                map[i] = (targetId, fromId, toId);
+                map[i] = new ScenarioAnnotationTargets(targetId, fromId, toId);
+            }
+        }
+
+        List<string>? cropTargetIds = null;
+        if (screenshot.Crop is { Kind: ScreenshotCropKind.Targets, Targets: { Count: > 0 } cropTargets })
+        {
+            cropTargetIds = new List<string>(cropTargets.Count);
+            foreach (var selector in cropTargets)
+            {
+                cropTargetIds.Add(registry.Register(selector, nameof(screenshot.Crop)));
             }
         }
 
@@ -131,7 +150,7 @@ public static class ScenarioRunner
             IncludeObstacles = includeObstacles,
             Targets = registry.Targets.Count > 0 ? registry.Targets : null,
         };
-        return (options, map, avoidTargetIds);
+        return (options, new ScenarioScreenshotTargetMap(map, cropTargetIds, avoidTargetIds));
     }
 
     private static async Task<ScenarioRunResult> ExecuteWithResultAsync(
@@ -659,7 +678,7 @@ public static class ScenarioRunner
                     );
                 }
 
-                var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
+                var (captureOptions, targetMap) = BuildScreenshotCapturePlan(screenshot);
                 var hasCaptureOptions =
                     captureOptions.PaddingPx is not null
                     || captureOptions.Background is not null
@@ -688,7 +707,7 @@ public static class ScenarioRunner
                         ? null
                         : ResolveScreenshotPath(screenshot.SidecarPath, options);
                     await options!
-                        .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetIds, cancellationToken)
+                        .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetMap, cancellationToken)
                         .ConfigureAwait(false);
                     artifacts.RecordScreenshot(outputPath);
                     if (sidecarPath is not null)
@@ -698,7 +717,23 @@ public static class ScenarioRunner
                 }
                 else
                 {
-                    await shot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+                    Screenshot finalShot;
+                    try
+                    {
+                        finalShot = ScreenshotImageProcessor.ApplyPlainTransform(
+                            shot,
+                            screenshot.Crop,
+                            targetMap.CropTargetIds,
+                            screenshot.CanvasPadding,
+                            screenshot.CanvasBackground
+                        );
+                    }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or InvalidDataException)
+                    {
+                        throw new GraftException(GraftErrorCodes.ActionFailed, ex.Message, ex);
+                    }
+
+                    await finalShot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
                     artifacts.RecordScreenshot(outputPath);
                 }
 
@@ -1397,6 +1432,25 @@ public static class ScenarioRunner
                                 throw new GraftException(GraftErrorCodes.ActionFailed, $"steps[{i}].avoid[{j}] must not be null.");
                             }
                         }
+                    }
+
+                    if (screenshot.Crop?.Kind == ScreenshotCropKind.Annotations && screenshot.Annotations is not { Count: > 0 })
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] screenshot.crop mode 'annotations' requires at least one entry in 'annotations'."
+                        );
+                    }
+
+                    if (
+                        screenshot.CanvasBackground is not null
+                        && !CssColorParser.TryParseRgba(screenshot.CanvasBackground, out _, out _, out _, out _)
+                    )
+                    {
+                        throw new GraftException(
+                            GraftErrorCodes.ActionFailed,
+                            $"steps[{i}] screenshot.canvasBackground '{screenshot.CanvasBackground}' is not a valid CSS color."
+                        );
                     }
 
                     ScreenshotStyleValidation.ValidateTheme(screenshot.Theme, $"steps[{i}] screenshot.theme");
