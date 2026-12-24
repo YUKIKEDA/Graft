@@ -1940,6 +1940,38 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>getDialogArms</c> to inspect which one-shot dialog test seams still have a pending arm without consuming them.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Pending arm status for OpenFile, SaveFile, OpenFolder, and MessageBox.</returns>
+    /// <exception cref="GraftException">RPC failed or result missing.</exception>
+    public async Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.GetDialogArms,
+                    Params = JsonMessageCodec.SerializeParams(new EmptyParams()),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "getDialogArms failed.");
+        if (response.Result is not { } resultElement)
+        {
+            throw new GraftException(GraftErrorCodes.ActionFailed, "getDialogArms returned no result.");
+        }
+
+        return resultElement.Deserialize<PendingDialogArmsResult>(JsonMessageCodec.Options)
+            ?? throw new GraftException(GraftErrorCodes.ActionFailed, "getDialogArms result deserialized to null.");
+    }
+
+    /// <summary>
     /// Calls <c>getDiagnostics</c> to retrieve buffered application-side runtime diagnostics.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>

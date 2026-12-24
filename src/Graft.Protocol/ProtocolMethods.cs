@@ -283,6 +283,11 @@ public static class ProtocolMethods
     public const string GetLastMessageBox = "getLastMessageBox";
 
     /// <summary>
+    /// Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them.
+    /// </summary>
+    public const string GetDialogArms = "getDialogArms";
+
+    /// <summary>
     /// Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
     /// </summary>
     public const string GetDiagnostics = "getDiagnostics";

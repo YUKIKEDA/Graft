@@ -648,6 +648,96 @@ public sealed class GraftSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Pending arm status and count.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _connection.GetPendingDialogArmsAsync(cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.GetDialogArms,
+                    string.Create(CultureInfo.InvariantCulture, $"pendingCount={result.PendingCount}"),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+            return result;
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.GetDialogArms, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Asserts that all previously armed dialog test seams (OpenFile, SaveFile, OpenFolder, and MessageBox) have been consumed.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when no dialog arms remain pending.</returns>
+    /// <exception cref="GraftException">
+    /// Thrown with <see cref="GraftErrorCodes.ExpectFailed"/> when one or more dialog arms remain pending, or when the underlying RPC fails.
+    /// </exception>
+    public async Task ExpectDialogConsumedAsync(CancellationToken cancellationToken = default)
+    {
+        PendingDialogArmsResult result;
+        try
+        {
+            result = await _connection.GetPendingDialogArmsAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ExpectDialogConsumed, cancellationToken, innerException: ex)
+                .ConfigureAwait(false);
+        }
+
+        if (result.PendingCount > 0)
+        {
+            var pendingKinds = new List<string>(result.PendingCount);
+            if (result.OpenFile)
+            {
+                pendingKinds.Add("openFile");
+            }
+
+            if (result.SaveFile)
+            {
+                pendingKinds.Add("saveFile");
+            }
+
+            if (result.OpenFolder)
+            {
+                pendingKinds.Add("openFolder");
+            }
+
+            if (result.MessageBox)
+            {
+                pendingKinds.Add("messageBox");
+            }
+
+            var summary = string.Join(", ", pendingKinds);
+            var actual = string.Create(CultureInfo.InvariantCulture, $"{result.PendingCount} pending dialog arm(s): {summary}");
+            throw await _reports
+                .CreateAsync(
+                    GraftErrorCodes.ExpectFailed,
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Expected all dialog arms to be consumed, but {result.PendingCount} remained pending: {summary}."
+                    ),
+                    FailureSteps.ExpectDialogConsumed,
+                    new FailureReportSelector(),
+                    expected: "0 pending dialog arms",
+                    actual: actual,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        await RecordSuccessAsync(FailureSteps.ExpectDialogConsumed, "0 pending dialog arms", cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Captures a PNG screenshot of the current target window.
     /// Open ToolTips, Popups, and ContextMenus are composited in screen space.
     /// </summary>

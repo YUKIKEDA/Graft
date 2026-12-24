@@ -628,6 +628,22 @@ internal sealed partial class AgentPipeServer
                     },
                     MapAllFailed
                 ),
+            [ProtocolMethods.GetDialogArms] = (server, request) =>
+                Guard(
+                    request,
+                    () =>
+                    {
+                        var result = new PendingDialogArmsResult
+                        {
+                            OpenFile = DialogArm.OpenFile.HasPendingArm,
+                            SaveFile = DialogArm.SaveFile.HasPendingArm,
+                            OpenFolder = DialogArm.OpenFolder.HasPendingArm,
+                            MessageBox = MessageBoxArm.HasPendingArm,
+                        };
+                        return Ok(request.Id, JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options));
+                    },
+                    MapAllFailed
+                ),
             [ProtocolMethods.GetDiagnostics] = (server, request) =>
                 Call(
                     request,

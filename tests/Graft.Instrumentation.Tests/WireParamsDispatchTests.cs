@@ -129,6 +129,7 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.ArmOpenFolderCancel] = (null, null),
         [ProtocolMethods.ArmMessageBox] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.GetLastMessageBox] = (null, null),
+        [ProtocolMethods.GetDialogArms] = (null, null),
         [ProtocolMethods.GetDiagnostics] = (null, null),
         [ProtocolMethods.ClearDiagnostics] = (null, null),
         [ProtocolMethods.SetFixedTime] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),

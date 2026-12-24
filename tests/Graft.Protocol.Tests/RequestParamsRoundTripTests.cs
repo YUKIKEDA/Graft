@@ -233,6 +233,7 @@ public sealed class RequestParamsRoundTripTests
             "caption",
             covered
         );
+        AssertRoundTrip(new PendingDialogArmsResult { OpenFile = true, MessageBox = true }, "pendingCount", covered);
         AssertRoundTrip(
             new GetDiagnosticsResult
             {
@@ -376,6 +377,60 @@ public sealed class RequestParamsRoundTripTests
         Assert.NotNull(withoutText);
         Assert.Null(withoutText.Text);
         Assert.True(withoutText.RestoreClipboard);
+    }
+
+    /// <summary>
+    /// PendingDialogArmsResult round-trips all five JSON fields and computes PendingCount from the four booleans.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - InlineData covering PendingCount values 0 through 4 across openFile, saveFile, openFolder, and messageBox
+    ///
+    /// Steps:
+    /// - Serialize PendingDialogArmsResult with JsonMessageCodec.Options
+    /// - Inspect JSON property names and values, then deserialize back
+    ///
+    /// Expected:
+    /// - JSON contains openFile, saveFile, openFolder, messageBox, and pendingCount matching the boolean sum
+    /// - Deserialized record equals the original and computes PendingCount consistently
+    /// </remarks>
+    [Theory]
+    [InlineData(false, false, false, false, 0)]
+    [InlineData(true, false, false, false, 1)]
+    [InlineData(true, true, false, false, 2)]
+    [InlineData(true, true, true, false, 3)]
+    [InlineData(true, true, true, true, 4)]
+    public void PendingDialogArmsResult_RoundTripsAndComputesPendingCount(
+        bool openFile,
+        bool saveFile,
+        bool openFolder,
+        bool messageBox,
+        int expectedCount
+    )
+    {
+        var original = new PendingDialogArmsResult
+        {
+            OpenFile = openFile,
+            SaveFile = saveFile,
+            OpenFolder = openFolder,
+            MessageBox = messageBox,
+        };
+
+        Assert.Equal(expectedCount, original.PendingCount);
+
+        var json = JsonSerializer.Serialize(original, JsonMessageCodec.Options);
+        using (var doc = JsonDocument.Parse(json))
+        {
+            Assert.Equal(openFile, doc.RootElement.GetProperty("openFile").GetBoolean());
+            Assert.Equal(saveFile, doc.RootElement.GetProperty("saveFile").GetBoolean());
+            Assert.Equal(openFolder, doc.RootElement.GetProperty("openFolder").GetBoolean());
+            Assert.Equal(messageBox, doc.RootElement.GetProperty("messageBox").GetBoolean());
+            Assert.Equal(expectedCount, doc.RootElement.GetProperty("pendingCount").GetInt32());
+        }
+
+        var decoded = JsonSerializer.Deserialize<PendingDialogArmsResult>(json, JsonMessageCodec.Options);
+        Assert.Equal(original, decoded);
+        Assert.Equal(expectedCount, decoded!.PendingCount);
     }
 
     private static void AssertRoundTrip<T>(T value, string expectedFragment, HashSet<Type> covered)
