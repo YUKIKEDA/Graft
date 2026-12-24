@@ -201,6 +201,54 @@ internal sealed class FailureReportFactory
         );
     }
 
+    /// <summary>
+    /// Strips rich diagnostics and replaces occurrences of <paramref name="secret"/> in a failure report while preserving step metadata.
+    /// </summary>
+    /// <param name="report">Report to scrub.</param>
+    /// <param name="secret">Sensitive value to replace with <see cref="OperationLog.RedactedValue"/>.</param>
+    /// <returns>The scrubbed report, or the original value when <paramref name="report"/> is <see langword="null"/> or <paramref name="secret"/> is empty.</returns>
+    internal static FailureReport? Scrub(FailureReport? report, string secret)
+    {
+        if (report is null || string.IsNullOrEmpty(secret))
+        {
+            return report;
+        }
+
+        var expected = report.Expected is null ? null : ElementQuery.ScrubSecret(report.Expected, secret);
+        var actual = report.Actual is null ? null : ElementQuery.ScrubSecret(report.Actual, secret);
+        var recent = report
+            .RecentOperations?.Select(entry =>
+                entry.Detail is null
+                    ? entry
+                    : new OperationLogEntry
+                    {
+                        At = entry.At,
+                        Action = entry.Action,
+                        Detail = ElementQuery.ScrubSecret(entry.Detail, secret),
+                    }
+            )
+            .ToArray();
+        var failures = report.Failures?.Select(f => Scrub(f, secret)!).ToArray();
+
+        return new FailureReport
+        {
+            Step = report.Step,
+            StepPath = report.StepPath,
+            StepDescription = report.StepDescription,
+            Expected = expected,
+            Actual = actual,
+            TimedOut = report.TimedOut,
+            Selector = report.Selector,
+            RecentOperations = recent,
+            Tree = null,
+            ScreenshotPath = null,
+            HealingCandidates = null,
+            TreeDiff = null,
+            AppDiagnostics = null,
+            Failures = failures,
+        };
+    }
+
     private static void TryDeleteFile(string path)
     {
         try

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using Graft.Protocol;
 
 namespace Graft.Core.Scenario;
@@ -16,12 +18,32 @@ public static class ScenarioRunner
     /// Runs all operations in order, disposing the launched session afterwards.
     /// </summary>
     /// <param name="scenario">Compiled scenario.</param>
-    /// <param name="options">Optional path overrides for launch.</param>
+    /// <param name="options">Optional overrides for launch paths, environment variables, annotation writer, and result export.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that completes when the scenario finishes successfully.</returns>
-    /// <exception cref="GraftException">Validation, launch, or step execution failed.</exception>
+    /// <exception cref="GraftException">Validation, launch, step execution, or result export on a passing run failed.</exception>
     public static Task RunAsync(ScenarioDocument scenario, ScenarioRunOptions? options = null, CancellationToken cancellationToken = default) =>
         RunAsync(scenario, options, Application.LaunchAsync, cancellationToken);
+
+    /// <summary>
+    /// Runs all operations in order and returns a structured <c>v: 1</c> <see cref="ScenarioRunResult"/>, disposing the launched session afterwards.
+    /// </summary>
+    /// <remarks>
+    /// Captures <see cref="GraftException"/> failures from validation, launch, and step execution into the returned result.
+    /// Does not swallow <see cref="OperationCanceledException"/>, argument exceptions such as <see cref="ArgumentNullException"/>,
+    /// or write failures for <see cref="ScenarioRunOptions.ResultOutputPath"/>.
+    /// </remarks>
+    /// <param name="scenario">Compiled scenario.</param>
+    /// <param name="options">Optional overrides for launch paths, environment variables, annotation writer, and result export.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The structured execution result.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="scenario"/> is <see langword="null"/>.</exception>
+    /// <exception cref="GraftException">Writing <see cref="ScenarioRunOptions.ResultOutputPath"/> failed.</exception>
+    public static Task<ScenarioRunResult> RunWithResultAsync(
+        ScenarioDocument scenario,
+        ScenarioRunOptions? options = null,
+        CancellationToken cancellationToken = default
+    ) => RunWithResultAsync(scenario, options, Application.LaunchAsync, cancellationToken);
 
     internal static async Task RunAsync(
         ScenarioDocument scenario,
@@ -30,45 +52,17 @@ public static class ScenarioRunner
         CancellationToken cancellationToken = default
     )
     {
-        ArgumentNullException.ThrowIfNull(scenario);
-        ArgumentNullException.ThrowIfNull(launcher);
-        ValidateOperations(scenario.Operations);
-        _ = LaunchEnvironment.ValidateAndCopy(options?.Environment, "ScenarioRunOptions.Environment");
-
-        var holder = new SessionHolder();
-        var failed = false;
-        try
-        {
-            await ExecuteAsync(scenario.Operations, holder, launcher, options, cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            failed = true;
-            throw;
-        }
-        finally
-        {
-            var session = holder.Session;
-            if (session is not null)
-            {
-                if (failed)
-                {
-                    try
-                    {
-                        await session.DisposeAsync().ConfigureAwait(false);
-                    }
-                    catch
-                    {
-                        // Do not mask the primary scenario failure with a teardown error.
-                    }
-                }
-                else
-                {
-                    await session.DisposeAsync().ConfigureAwait(false);
-                }
-            }
-        }
+        var result = await ExecuteWithResultAsync(scenario, options, launcher, throwOnWriteFailureWhenFailed: false, cancellationToken)
+            .ConfigureAwait(false);
+        result.ThrowIfFailed();
     }
+
+    internal static Task<ScenarioRunResult> RunWithResultAsync(
+        ScenarioDocument scenario,
+        ScenarioRunOptions? options,
+        Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
+        CancellationToken cancellationToken = default
+    ) => ExecuteWithResultAsync(scenario, options, launcher, throwOnWriteFailureWhenFailed: true, cancellationToken);
 
     internal static (
         ScreenshotCaptureOptions Options,
@@ -106,693 +100,928 @@ public static class ScenarioRunner
         return (options, map);
     }
 
+    private static async Task<ScenarioRunResult> ExecuteWithResultAsync(
+        ScenarioDocument scenario,
+        ScenarioRunOptions? options,
+        Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
+        bool throwOnWriteFailureWhenFailed,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        ArgumentNullException.ThrowIfNull(launcher);
+
+        var startedAt = DateTimeOffset.UtcNow;
+        var startedTimestamp = Stopwatch.GetTimestamp();
+        var scope = new ScenarioExecutionScope();
+        scope.CollectRedactedSecrets(scenario.Operations);
+        scope.CollectEnvironmentSecrets(scenario.Operations, options?.Environment);
+        var rootSteps = new List<ScenarioStepResult>();
+        var counts = new StepCounts();
+        var holder = new SessionHolder();
+        ScenarioRunError? runError = null;
+        ExceptionDispatchInfo? capturedException = null;
+        var unexpectedFailure = false;
+        ScenarioRunResult? finalResult = null;
+
+        try
+        {
+            using (ScenarioExecutionScope.Enter(scope))
+            {
+                ValidateOperations(scenario.Operations);
+                _ = LaunchEnvironment.ValidateAndCopy(options?.Environment, "ScenarioRunOptions.Environment");
+                await ExecuteAsync(scenario.Operations, holder, launcher, options, rootSteps, [], counts, scope, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch (GraftException ex)
+        {
+            var (scrubbedError, wasScrubbed) = scope.ScrubError(ex);
+            runError = scrubbedError;
+            capturedException = wasScrubbed ? null : ExceptionDispatchInfo.Capture(ex);
+        }
+        catch (Exception ex)
+        {
+            unexpectedFailure = true;
+            runError = new ScenarioRunError { Code = GraftErrorCodes.ActionFailed, Message = scope.ScrubUnexpectedText(ex.Message) };
+            throw;
+        }
+        finally
+        {
+            var session = holder.Session;
+            try
+            {
+                if (session is not null)
+                {
+                    if (runError is not null || unexpectedFailure)
+                    {
+                        try
+                        {
+                            await session.DisposeAsync().ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            // Do not mask the primary scenario failure with a teardown error.
+                        }
+                    }
+                    else
+                    {
+                        try
+                        {
+                            await session.DisposeAsync().ConfigureAwait(false);
+                        }
+                        catch (Exception ex)
+                        {
+                            unexpectedFailure = true;
+                            runError = new ScenarioRunError { Code = GraftErrorCodes.ActionFailed, Message = scope.ScrubUnexpectedText(ex.Message) };
+                            throw;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                finalResult = new ScenarioRunResult
+                {
+                    Version = ScenarioRunResult.CurrentVersion,
+                    Name = scenario.Name,
+                    Description = scenario.Description,
+                    Status = runError is null && !unexpectedFailure ? ScenarioRunStatuses.Passed : ScenarioRunStatuses.Failed,
+                    StartedAt = startedAt,
+                    FinishedAt = DateTimeOffset.UtcNow,
+                    DurationMs = ElapsedMs(startedTimestamp),
+                    TotalSteps = counts.Total,
+                    PassedSteps = counts.Passed,
+                    FailedSteps = counts.Failed,
+                    Steps = rootSteps,
+                    Error = runError,
+                    CapturedException = capturedException,
+                };
+
+                if (options?.ResultOutputPath is { } outputPath)
+                {
+                    var bestEffort = unexpectedFailure || (runError is not null && !throwOnWriteFailureWhenFailed);
+                    await WriteResultAsync(finalResult, outputPath, scope, bestEffort).ConfigureAwait(false);
+                }
+            }
+        }
+
+        return finalResult!;
+    }
+
+    private static async Task WriteResultAsync(ScenarioRunResult result, string outputPath, ScenarioExecutionScope scope, bool bestEffort)
+    {
+        try
+        {
+            await ScenarioRunResultJson.WriteAsync(result, outputPath, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            if (bestEffort)
+            {
+                return;
+            }
+
+            throw new GraftException(
+                GraftErrorCodes.ActionFailed,
+                $"Failed to write scenario result to '{outputPath}': {scope.ScrubUnexpectedText(ex.Message)}",
+                ex
+            );
+        }
+    }
+
+    private static double ElapsedMs(long startedTimestamp) =>
+        Math.Round(Stopwatch.GetElapsedTime(startedTimestamp).TotalMilliseconds, 1, MidpointRounding.AwayFromZero);
+
     private static async Task ExecuteAsync(
         IReadOnlyList<ScenarioOperation> operations,
         SessionHolder holder,
         Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
         ScenarioRunOptions? options,
+        List<ScenarioStepResult> stepResults,
+        IReadOnlyList<string> groupPath,
+        StepCounts counts,
+        ScenarioExecutionScope scope,
         CancellationToken cancellationToken
     )
     {
         foreach (var operation in operations)
         {
-            var session = holder.Session;
             cancellationToken.ThrowIfCancellationRequested();
-            switch (operation)
+            var stepStarted = Stopwatch.GetTimestamp();
+            IReadOnlyList<string>? currentGroupPath = groupPath.Count > 0 ? groupPath.ToArray() : null;
+
+            if (operation is GroupOperation group)
             {
-                case GroupOperation group:
+                var childSteps = new List<ScenarioStepResult>();
+                var childGroupPath = new string[groupPath.Count + 1];
+                for (var i = 0; i < groupPath.Count; i++)
+                {
+                    childGroupPath[i] = groupPath[i];
+                }
+
+                childGroupPath[^1] = group.Name;
+                var session = holder.Session;
+                try
+                {
                     if (session is not null)
                     {
                         await session
-                            .StepAsync(group.Name, group.Description, () => ExecuteAsync(group.Steps, holder, launcher, options, cancellationToken))
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await ExecuteAsync(group.Steps, holder, launcher, options, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case LaunchOperation launch:
-                    if (session is not null)
-                    {
-                        throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
-                    }
-
-                    holder.Session = await launcher(ToLaunchOptions(launch, options), cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case InvokeOperation invoke:
-                    EnsureSession(session);
-                    await session!.GetBy(invoke.Target).InvokeAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case RightClickOperation rightClick:
-                    EnsureSession(session);
-                    await session!.GetBy(rightClick.Target).RightClickAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case DoubleClickOperation doubleClick:
-                    EnsureSession(session);
-                    await session!.GetBy(doubleClick.Target).DoubleClickAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case HoverOperation hover:
-                    EnsureSession(session);
-                    await session!.GetBy(hover.Target).HoverAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case DragOperation drag:
-                    EnsureSession(session);
-                    await session!.GetBy(drag.Target).DragAsync(drag.To, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ClickAtOperation clickAt:
-                    EnsureSession(session);
-                    await session!.GetBy(clickAt.Target).ClickAtAsync(clickAt.OffsetX, clickAt.OffsetY, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case WheelOperation wheel:
-                    EnsureSession(session);
-                    await session!.GetBy(wheel.Target).WheelAsync(wheel.Delta, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case MoveHumanOperation moveHuman:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(moveHuman.Target)
-                        .MoveHumanAsync(
-                            moveHuman.DurationMs,
-                            new HumanMouseOptions
-                            {
-                                OffsetX = moveHuman.OffsetX,
-                                OffsetY = moveHuman.OffsetY,
-                                Steps = moveHuman.Steps,
-                                Easing = moveHuman.Easing ?? MouseEasings.EaseInOut,
-                                Curvature = moveHuman.Curvature,
-                            },
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    break;
-
-                case ClickHumanOperation clickHuman:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(clickHuman.Target)
-                        .ClickHumanAsync(
-                            clickHuman.DurationMs,
-                            clickHuman.Button ?? MouseButtons.Left,
-                            clickHuman.PressMs ?? 50,
-                            new HumanMouseOptions
-                            {
-                                OffsetX = clickHuman.OffsetX,
-                                OffsetY = clickHuman.OffsetY,
-                                Steps = clickHuman.Steps,
-                                Easing = clickHuman.Easing ?? MouseEasings.EaseInOut,
-                                Curvature = clickHuman.Curvature,
-                            },
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    break;
-
-                case DoubleClickHumanOperation doubleClickHuman:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(doubleClickHuman.Target)
-                        .DoubleClickHumanAsync(
-                            doubleClickHuman.DurationMs,
-                            doubleClickHuman.PressMs ?? 50,
-                            doubleClickHuman.IntervalMs ?? 80,
-                            new HumanMouseOptions
-                            {
-                                OffsetX = doubleClickHuman.OffsetX,
-                                OffsetY = doubleClickHuman.OffsetY,
-                                Steps = doubleClickHuman.Steps,
-                                Easing = doubleClickHuman.Easing ?? MouseEasings.EaseInOut,
-                                Curvature = doubleClickHuman.Curvature,
-                            },
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    break;
-
-                case DragHumanOperation dragHuman:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(dragHuman.Target)
-                        .DragHumanAsync(
-                            dragHuman.To,
-                            dragHuman.DurationMs,
-                            dragHuman.MoveDurationMs,
-                            dragHuman.HoldMs ?? 30,
-                            new HumanMouseOptions
-                            {
-                                Steps = dragHuman.Steps,
-                                Easing = dragHuman.Easing ?? MouseEasings.EaseInOut,
-                                Curvature = dragHuman.Curvature,
-                            },
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    break;
-
-                case WheelHumanOperation wheelHuman:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(wheelHuman.Target)
-                        .WheelHumanAsync(wheelHuman.Delta, wheelHuman.Steps, wheelHuman.IntervalMs, wheelHuman.MoveDurationMs, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case SetValueOperation setValue:
-                    EnsureSession(session);
-                    await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, setValue.Redact, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ToggleOperation toggle:
-                    EnsureSession(session);
-                    await session!.GetBy(toggle.Target).ToggleAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case SendKeysOperation sendKeys:
-                    EnsureSession(session);
-                    await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, sendKeys.Redact, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case TypeHumanOperation typeHuman:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(typeHuman.Target)
-                        .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), typeHuman.Redact, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case PressKeysOperation pressKeys:
-                    EnsureSession(session);
-                    await session!.GetBy(pressKeys.Target).PressAsync(pressKeys.Keys, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case PasteOperation paste:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(paste.Target)
-                        .PasteAsync(
-                            paste.Text,
-                            new PasteOptions { RestoreClipboard = paste.RestoreClipboard, Redact = paste.Redact },
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    break;
-
-                case ScreenshotOperation screenshot:
-                    EnsureSession(session);
-                    var needsAnnotationWriter =
-                        string.Equals(screenshot.Format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal)
-                        || string.Equals(screenshot.Format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal)
-                        || !string.IsNullOrWhiteSpace(screenshot.SidecarPath)
-                        || screenshot.Annotations is { Count: > 0 };
-
-                    if (needsAnnotationWriter && options?.AnnotationWriter is null)
-                    {
-                        throw new GraftException(
-                            GraftErrorCodes.ActionFailed,
-                            $"Screenshot step requests annotated output (format='{screenshot.Format ?? ScreenshotOutputFormat.Png}'), but no IScenarioAnnotationWriter / IAnnotationRenderer is registered."
-                        );
-                    }
-
-                    var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
-                    var hasCaptureOptions =
-                        captureOptions.PaddingPx is not null
-                        || captureOptions.Background is not null
-                        || captureOptions.Dpi is not null
-                        || captureOptions.Targets is { Count: > 0 };
-
-                    var shot = screenshot.Target is { } shotTarget
-                        ? (
-                            hasCaptureOptions
-                                ? await session!.GetBy(shotTarget).ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
-                                : await session!.GetBy(shotTarget).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
-                        )
-                        : (
-                            hasCaptureOptions
-                                ? await session!.ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
-                                : await session!.ScreenshotAsync(cancellationToken).ConfigureAwait(false)
-                        );
-
-                    var outputPath = ResolveScreenshotPath(screenshot.Path, options);
-                    if (needsAnnotationWriter)
-                    {
-                        var sidecarPath = string.IsNullOrWhiteSpace(screenshot.SidecarPath)
-                            ? null
-                            : ResolveScreenshotPath(screenshot.SidecarPath, options);
-                        await options!
-                            .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetIds, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await shot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case ExpectScreenshotOperation expectScreenshot:
-                    EnsureSession(session);
-                    var baselinePath = ResolveScreenshotPath(expectScreenshot.BaselinePath, options);
-                    var diffOutputDir = string.IsNullOrWhiteSpace(expectScreenshot.DiffOutputDir)
-                        ? null
-                        : ResolveScreenshotPath(expectScreenshot.DiffOutputDir, options);
-                    var expectCaptureOptions =
-                        expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null || expectScreenshot.Dpi is not null
-                            ? new ScreenshotCaptureOptions
-                            {
-                                PaddingPx = expectScreenshot.PaddingPx,
-                                Background = expectScreenshot.Background,
-                                Dpi = expectScreenshot.Dpi,
-                            }
-                            : null;
-                    var expectOptions = expectScreenshot.MaxDiffPixelRatio is { } maxRatio
-                        ? new ScreenshotExpectOptions
-                        {
-                            ChannelTolerance = expectScreenshot.ChannelTolerance,
-                            MaxDiffPixelRatio = maxRatio,
-                            MaxDiffPixels = expectScreenshot.MaxDiffPixels,
-                            MaskRegions = expectScreenshot.MaskRegions,
-                            UpdateBaseline = expectScreenshot.UpdateBaseline,
-                            DiffOutputDirectory = diffOutputDir,
-                            CaptureOptions = expectCaptureOptions,
-                        }
-                        : new ScreenshotExpectOptions
-                        {
-                            ChannelTolerance = expectScreenshot.ChannelTolerance,
-                            MaxDiffPixels = expectScreenshot.MaxDiffPixels,
-                            MaskRegions = expectScreenshot.MaskRegions,
-                            UpdateBaseline = expectScreenshot.UpdateBaseline,
-                            DiffOutputDirectory = diffOutputDir,
-                            CaptureOptions = expectCaptureOptions,
-                        };
-                    if (expectScreenshot.Target is { } expectShotTarget)
-                    {
-                        _ = await session!
-                            .GetBy(expectShotTarget)
-                            .ExpectScreenshotAsync(baselinePath, expectOptions, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        _ = await session!.ExpectScreenshotAsync(baselinePath, expectOptions, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case ScrollIntoViewOperation scroll:
-                    EnsureSession(session);
-                    if (scroll.Index is { } scrollIndex)
-                    {
-                        await session!.GetBy(scroll.Target).ScrollIntoViewAsync(scrollIndex, cancellationToken).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await session!.GetBy(scroll.Target).ScrollIntoViewAsync(cancellationToken).ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case SelectOperation select:
-                    EnsureSession(session);
-                    if (select.Key is not null)
-                    {
-                        await session!.GetBy(select.Target).SelectAsync(select.Key, cancellationToken).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await session!.GetBy(select.Target).SelectAsync(select.Index!.Value, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case SelectManyOperation selectMany:
-                    EnsureSession(session);
-                    await session!.GetBy(selectMany.Target).SelectManyAsync(selectMany.Indexes, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case SelectMenuOperation selectMenu:
-                    EnsureSession(session);
-                    await session!.GetBy(selectMenu.Target).SelectMenuAsync(selectMenu.Path, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case SelectTreeOperation selectTree:
-                    EnsureSession(session);
-                    await session!.GetBy(selectTree.Target).SelectTreeAsync(selectTree.Path, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpandOperation expand:
-                    EnsureSession(session);
-                    await session!.GetBy(expand.Target).ExpandAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case CollapseOperation collapse:
-                    EnsureSession(session);
-                    await session!.GetBy(collapse.Target).CollapseAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectNameOperation expectName:
-                    EnsureSession(session);
-                    await session!.GetBy(expectName.Target).ExpectNameAsync(expectName.Name, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectSelectedOperation expectSelected:
-                    EnsureSession(session);
-                    await session!.GetBy(expectSelected.Target).ExpectSelectedAsync(expectSelected.Selected, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectExpandedOperation expectExpanded:
-                    EnsureSession(session);
-                    await session!.GetBy(expectExpanded.Target).ExpectExpandedAsync(expectExpanded.Expanded, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectCheckedOperation expectChecked:
-                    EnsureSession(session);
-                    await session!.GetBy(expectChecked.Target).ExpectCheckedAsync(expectChecked.Checked, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectEnabledOperation expectEnabled:
-                    EnsureSession(session);
-                    await session!.GetBy(expectEnabled.Target).ExpectEnabledAsync(expectEnabled.Enabled, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectVisibleOperation expectVisible:
-                    EnsureSession(session);
-                    await session!.GetBy(expectVisible.Target).ExpectVisibleAsync(expectVisible.Visible, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectFocusedOperation expectFocused:
-                    EnsureSession(session);
-                    await session!.GetBy(expectFocused.Target).ExpectFocusedAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectNameContainsOperation expectNameContains:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(expectNameContains.Target)
-                        .ExpectNameContainsAsync(expectNameContains.Substring, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case ExpectNameMatchesOperation expectNameMatches:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(expectNameMatches.Target)
-                        .ExpectNameMatchesAsync(expectNameMatches.Pattern, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case ExpectValueOperation expectValue:
-                    EnsureSession(session);
-                    await session!.GetBy(expectValue.Target).ExpectValueAsync(expectValue.Value, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectToolTipOperation expectToolTip:
-                    EnsureSession(session);
-                    await session!.GetBy(expectToolTip.Target).ExpectToolTipAsync(expectToolTip.ToolTip, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case WaitForOperation waitFor:
-                    EnsureSession(session);
-                    await session!.GetBy(waitFor.Target).WaitForAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case WaitForTransientOperation waitForTransient:
-                    EnsureSession(session);
-                    _ = await session!
-                        .GetBy(waitForTransient.Target)
-                        .WaitForTransientAsync(BuildTransientWaitOptions(waitForTransient, session!.WaitOptions), cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case WaitForStableOperation waitForStable:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(waitForStable.Target)
-                        .WaitForStableAsync(
-                            waitForStable.StableFrames,
-                            waitForStable.FrameIntervalMs is { } fi ? TimeSpan.FromMilliseconds(fi) : null,
-                            waitForStable.CheckOcclusion,
-                            waitForStable.Tolerance,
-                            waitForStable.TimeoutMs is { } tm ? TimeSpan.FromMilliseconds(tm) : null,
-                            cancellationToken
-                        )
-                        .ConfigureAwait(false);
-                    break;
-
-                case HighlightOperation highlight:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(highlight.Target)
-                        .HighlightAsync(highlight.DurationMs, highlight.Label, highlight.Color, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case ClearHighlightOperation:
-                    EnsureSession(session);
-                    await session!.ClearHighlightAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case DropFilesOperation dropFiles:
-                    EnsureSession(session);
-                    await session!.GetBy(dropFiles.Target).DropFilesAsync(dropFiles.Paths, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectGoneOperation expectGone:
-                    EnsureSession(session);
-                    await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectCountOperation expectCount:
-                    EnsureSession(session);
-                    await session!.GetBy(expectCount.Target).ExpectCountAsync(expectCount.Count, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectNoBindingErrorsOperation:
-                    EnsureSession(session);
-                    await session!.ExpectNoBindingErrorsAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case GetCellTextOperation getCellText:
-                    EnsureSession(session);
-                    _ = getCellText.ColumnKey is null
-                        ? await session!
-                            .GetBy(getCellText.Target)
-                            .GetCellTextAsync(getCellText.Row, getCellText.Column!.Value, cancellationToken)
-                            .ConfigureAwait(false)
-                        : await session!
-                            .GetBy(getCellText.Target)
-                            .GetCellTextAsync(getCellText.Row, getCellText.ColumnKey, cancellationToken)
-                            .ConfigureAwait(false);
-                    break;
-
-                case SetCellValueOperation setCellValue:
-                    EnsureSession(session);
-                    if (setCellValue.ColumnKey is null)
-                    {
-                        await session!
-                            .GetBy(setCellValue.Target)
-                            .SetCellValueAsync(
-                                setCellValue.Row,
-                                setCellValue.Column!.Value,
-                                setCellValue.Value,
-                                setCellValue.Redact,
-                                cancellationToken
+                            .StepAsync(
+                                group.Name,
+                                group.Description,
+                                () =>
+                                    ExecuteAsync(group.Steps, holder, launcher, options, childSteps, childGroupPath, counts, scope, cancellationToken)
                             )
                             .ConfigureAwait(false);
                     }
                     else
                     {
-                        await session!
-                            .GetBy(setCellValue.Target)
-                            .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                        await ExecuteAsync(group.Steps, holder, launcher, options, childSteps, childGroupPath, counts, scope, cancellationToken)
                             .ConfigureAwait(false);
                     }
 
-                    break;
+                    stepResults.Add(
+                        new ScenarioStepResult
+                        {
+                            Action = ScenarioActions.Group,
+                            Name = group.Name,
+                            Description = group.Description,
+                            GroupPath = currentGroupPath,
+                            Status = ScenarioRunStatuses.Passed,
+                            DurationMs = ElapsedMs(stepStarted),
+                            Steps = childSteps,
+                        }
+                    );
+                }
+                catch (GraftException ex)
+                {
+                    var childFailed =
+                        childSteps.Count > 0 && string.Equals(childSteps[^1].Status, ScenarioRunStatuses.Failed, StringComparison.Ordinal);
+                    stepResults.Add(
+                        new ScenarioStepResult
+                        {
+                            Action = ScenarioActions.Group,
+                            Name = group.Name,
+                            Description = group.Description,
+                            GroupPath = currentGroupPath,
+                            Status = ScenarioRunStatuses.Failed,
+                            DurationMs = ElapsedMs(stepStarted),
+                            Steps = childSteps,
+                            Error = childFailed ? null : scope.ScrubError(ex).Error,
+                        }
+                    );
+                    throw;
+                }
 
-                case SelectCellOperation selectCell:
-                    EnsureSession(session);
-                    if (selectCell.ColumnKey is null)
-                    {
-                        await session!
-                            .GetBy(selectCell.Target)
-                            .SelectCellAsync(selectCell.Row, selectCell.Column!.Value, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await session!
-                            .GetBy(selectCell.Target)
-                            .SelectCellAsync(selectCell.Row, selectCell.ColumnKey, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case SelectRowOperation selectRow:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(selectRow.Target)
-                        .SelectRowAsync(selectRow.ColumnKey, selectRow.Value, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case ClickColumnHeaderOperation clickColumnHeader:
-                    EnsureSession(session);
-                    await session!
-                        .GetBy(clickColumnHeader.Target)
-                        .ClickColumnHeaderAsync(clickColumnHeader.ColumnKey, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case AddRowOperation addRow:
-                    EnsureSession(session);
-                    await session!.GetBy(addRow.Target).AddRowAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case DeleteSelectedRowsOperation deleteSelectedRows:
-                    EnsureSession(session);
-                    await session!.GetBy(deleteSelectedRows.Target).DeleteSelectedRowsAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ExpectCellTextOperation expectCellText:
-                    EnsureSession(session);
-                    if (expectCellText.ColumnKey is null)
-                    {
-                        await session!
-                            .GetBy(expectCellText.Target)
-                            .ExpectCellTextAsync(expectCellText.Row, expectCellText.Column!.Value, expectCellText.Text, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await session!
-                            .GetBy(expectCellText.Target)
-                            .ExpectCellTextAsync(expectCellText.Row, expectCellText.ColumnKey, expectCellText.Text, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case ArmOpenFileOperation armOpenFile:
-                    EnsureSession(session);
-                    if (armOpenFile.Paths is { Count: > 0 } paths)
-                    {
-                        await session!.ArmOpenFileAsync(paths, cancellationToken).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await session!.ArmOpenFileAsync(armOpenFile.Path, cancellationToken).ConfigureAwait(false);
-                    }
-
-                    break;
-
-                case ArmOpenFileCancelOperation:
-                    EnsureSession(session);
-                    await session!.ArmOpenFileCancelAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ArmSaveFileOperation armSaveFile:
-                    EnsureSession(session);
-                    await session!.ArmSaveFileAsync(armSaveFile.Path, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ArmSaveFileCancelOperation:
-                    EnsureSession(session);
-                    await session!.ArmSaveFileCancelAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ArmOpenFolderOperation armOpenFolder:
-                    EnsureSession(session);
-                    await session!.ArmOpenFolderAsync(armOpenFolder.Path, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ArmOpenFolderCancelOperation:
-                    EnsureSession(session);
-                    await session!.ArmOpenFolderCancelAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ArmMessageBoxOperation armMessageBox:
-                    EnsureSession(session);
-                    await session!.ArmMessageBoxAsync(armMessageBox.Result, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ListWindowsOperation:
-                    EnsureSession(session);
-                    _ = await session!.ListWindowsAsync(cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case SwitchWindowOperation switchWindow:
-                    EnsureSession(session);
-                    await session!.SwitchToWindowAsync(switchWindow.WindowId, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ActivateWindowOperation activateWindow:
-                    EnsureSession(session);
-                    await session!.ActivateWindowAsync(activateWindow.WindowId, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case ResizeWindowOperation resizeWindow:
-                    EnsureSession(session);
-                    await session!
-                        .ResizeWindowAsync(resizeWindow.Width, resizeWindow.Height, resizeWindow.WindowId, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case MoveWindowOperation moveWindow:
-                    EnsureSession(session);
-                    await session!.MoveWindowAsync(moveWindow.Left, moveWindow.Top, moveWindow.WindowId, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case SetWindowStateOperation setWindowState:
-                    EnsureSession(session);
-                    await session!.SetWindowStateAsync(setWindowState.State, setWindowState.WindowId, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case WaitForWindowOperation waitForWindow:
-                    EnsureSession(session);
-                    _ = await session!
-                        .WaitForWindowAsync(waitForWindow.Title, waitForWindow.AutomationId, waitForWindow.SwitchTo, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case WaitForWindowClosedOperation waitForWindowClosed:
-                    EnsureSession(session);
-                    await session!
-                        .WaitForWindowClosedAsync(waitForWindowClosed.Title, waitForWindowClosed.AutomationId, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case InvokeOpeningWindowOperation invokeOpening:
-                    EnsureSession(session);
-                    _ = await session!
-                        .GetBy(invokeOpening.Target)
-                        .InvokeOpeningWindowAsync(invokeOpening.WaitForNewWindow, cancellationToken)
-                        .ConfigureAwait(false);
-                    break;
-
-                case SetFixedTimeOperation setFixedTime:
-                    EnsureSession(session);
-                    await session!.SetFixedTimeAsync(setFixedTime.UtcTime, cancellationToken).ConfigureAwait(false);
-                    break;
-
-                case AdvanceTimeOperation advanceTime:
-                    EnsureSession(session);
-                    await session!.AdvanceTimeAsync(TimeSpan.FromMilliseconds(advanceTime.DeltaMs), cancellationToken).ConfigureAwait(false);
-                    break;
-
-                default:
-                    throw new GraftException(GraftErrorCodes.ActionFailed, $"Unsupported Scenario operation '{operation.Action}'.");
+                continue;
             }
+
+            counts.Total++;
+            var artifactRecorder = new ScenarioExecutionScope.ScenarioStepArtifactRecorder();
+            try
+            {
+                using (scope.EnterStep(artifactRecorder))
+                {
+                    await ExecuteLeafAsync(operation, holder, launcher, options, artifactRecorder, cancellationToken).ConfigureAwait(false);
+                }
+
+                counts.Passed++;
+                stepResults.Add(
+                    new ScenarioStepResult
+                    {
+                        Action = operation.Action,
+                        Description = operation.Description,
+                        GroupPath = currentGroupPath,
+                        Status = ScenarioRunStatuses.Passed,
+                        DurationMs = ElapsedMs(stepStarted),
+                        Artifacts = artifactRecorder.ToArtifacts(),
+                    }
+                );
+            }
+            catch (GraftException ex)
+            {
+                counts.Failed++;
+                stepResults.Add(
+                    new ScenarioStepResult
+                    {
+                        Action = operation.Action,
+                        Description = operation.Description,
+                        GroupPath = currentGroupPath,
+                        Status = ScenarioRunStatuses.Failed,
+                        DurationMs = ElapsedMs(stepStarted),
+                        Artifacts = artifactRecorder.ToArtifacts(),
+                        Error = scope.ScrubError(ex).Error,
+                    }
+                );
+                throw;
+            }
+        }
+    }
+
+    private static async Task ExecuteLeafAsync(
+        ScenarioOperation operation,
+        SessionHolder holder,
+        Func<LaunchOptions, CancellationToken, Task<GraftSession>> launcher,
+        ScenarioRunOptions? options,
+        ScenarioExecutionScope.ScenarioStepArtifactRecorder artifacts,
+        CancellationToken cancellationToken
+    )
+    {
+        var session = holder.Session;
+        switch (operation)
+        {
+            case LaunchOperation launch:
+                if (session is not null)
+                {
+                    throw new GraftException(GraftErrorCodes.ActionFailed, "Scenario may contain only one launch step.");
+                }
+
+                holder.Session = await launcher(ToLaunchOptions(launch, options), cancellationToken).ConfigureAwait(false);
+                break;
+
+            case InvokeOperation invoke:
+                EnsureSession(session);
+                await session!.GetBy(invoke.Target).InvokeAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case RightClickOperation rightClick:
+                EnsureSession(session);
+                await session!.GetBy(rightClick.Target).RightClickAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case DoubleClickOperation doubleClick:
+                EnsureSession(session);
+                await session!.GetBy(doubleClick.Target).DoubleClickAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case HoverOperation hover:
+                EnsureSession(session);
+                await session!.GetBy(hover.Target).HoverAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case DragOperation drag:
+                EnsureSession(session);
+                await session!.GetBy(drag.Target).DragAsync(drag.To, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ClickAtOperation clickAt:
+                EnsureSession(session);
+                await session!.GetBy(clickAt.Target).ClickAtAsync(clickAt.OffsetX, clickAt.OffsetY, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case WheelOperation wheel:
+                EnsureSession(session);
+                await session!.GetBy(wheel.Target).WheelAsync(wheel.Delta, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case MoveHumanOperation moveHuman:
+                EnsureSession(session);
+                await session!
+                    .GetBy(moveHuman.Target)
+                    .MoveHumanAsync(
+                        moveHuman.DurationMs,
+                        new HumanMouseOptions
+                        {
+                            OffsetX = moveHuman.OffsetX,
+                            OffsetY = moveHuman.OffsetY,
+                            Steps = moveHuman.Steps,
+                            Easing = moveHuman.Easing ?? MouseEasings.EaseInOut,
+                            Curvature = moveHuman.Curvature,
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
+
+            case ClickHumanOperation clickHuman:
+                EnsureSession(session);
+                await session!
+                    .GetBy(clickHuman.Target)
+                    .ClickHumanAsync(
+                        clickHuman.DurationMs,
+                        clickHuman.Button ?? MouseButtons.Left,
+                        clickHuman.PressMs ?? 50,
+                        new HumanMouseOptions
+                        {
+                            OffsetX = clickHuman.OffsetX,
+                            OffsetY = clickHuman.OffsetY,
+                            Steps = clickHuman.Steps,
+                            Easing = clickHuman.Easing ?? MouseEasings.EaseInOut,
+                            Curvature = clickHuman.Curvature,
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
+
+            case DoubleClickHumanOperation doubleClickHuman:
+                EnsureSession(session);
+                await session!
+                    .GetBy(doubleClickHuman.Target)
+                    .DoubleClickHumanAsync(
+                        doubleClickHuman.DurationMs,
+                        doubleClickHuman.PressMs ?? 50,
+                        doubleClickHuman.IntervalMs ?? 80,
+                        new HumanMouseOptions
+                        {
+                            OffsetX = doubleClickHuman.OffsetX,
+                            OffsetY = doubleClickHuman.OffsetY,
+                            Steps = doubleClickHuman.Steps,
+                            Easing = doubleClickHuman.Easing ?? MouseEasings.EaseInOut,
+                            Curvature = doubleClickHuman.Curvature,
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
+
+            case DragHumanOperation dragHuman:
+                EnsureSession(session);
+                await session!
+                    .GetBy(dragHuman.Target)
+                    .DragHumanAsync(
+                        dragHuman.To,
+                        dragHuman.DurationMs,
+                        dragHuman.MoveDurationMs,
+                        dragHuman.HoldMs ?? 30,
+                        new HumanMouseOptions
+                        {
+                            Steps = dragHuman.Steps,
+                            Easing = dragHuman.Easing ?? MouseEasings.EaseInOut,
+                            Curvature = dragHuman.Curvature,
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
+
+            case WheelHumanOperation wheelHuman:
+                EnsureSession(session);
+                await session!
+                    .GetBy(wheelHuman.Target)
+                    .WheelHumanAsync(wheelHuman.Delta, wheelHuman.Steps, wheelHuman.IntervalMs, wheelHuman.MoveDurationMs, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case SetValueOperation setValue:
+                EnsureSession(session);
+                await session!.GetBy(setValue.Target).SetValueAsync(setValue.Value, setValue.Redact, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ToggleOperation toggle:
+                EnsureSession(session);
+                await session!.GetBy(toggle.Target).ToggleAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case SendKeysOperation sendKeys:
+                EnsureSession(session);
+                await session!.GetBy(sendKeys.Target).SendKeysAsync(sendKeys.Text, sendKeys.Redact, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case TypeHumanOperation typeHuman:
+                EnsureSession(session);
+                await session!
+                    .GetBy(typeHuman.Target)
+                    .TypeHumanAsync(typeHuman.Text, TimeSpan.FromMilliseconds(typeHuman.DelayMs), typeHuman.Redact, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case PressKeysOperation pressKeys:
+                EnsureSession(session);
+                await session!.GetBy(pressKeys.Target).PressAsync(pressKeys.Keys, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case PasteOperation paste:
+                EnsureSession(session);
+                await session!
+                    .GetBy(paste.Target)
+                    .PasteAsync(paste.Text, new PasteOptions { RestoreClipboard = paste.RestoreClipboard, Redact = paste.Redact }, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case ScreenshotOperation screenshot:
+                EnsureSession(session);
+                var needsAnnotationWriter =
+                    string.Equals(screenshot.Format, ScreenshotOutputFormat.Svg, StringComparison.Ordinal)
+                    || string.Equals(screenshot.Format, ScreenshotOutputFormat.BakedPng, StringComparison.Ordinal)
+                    || !string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                    || screenshot.Annotations is { Count: > 0 };
+
+                if (needsAnnotationWriter && options?.AnnotationWriter is null)
+                {
+                    throw new GraftException(
+                        GraftErrorCodes.ActionFailed,
+                        $"Screenshot step requests annotated output (format='{screenshot.Format ?? ScreenshotOutputFormat.Png}'), but no IScenarioAnnotationWriter / IAnnotationRenderer is registered."
+                    );
+                }
+
+                var (captureOptions, targetIds) = BuildScreenshotCaptureOptions(screenshot);
+                var hasCaptureOptions =
+                    captureOptions.PaddingPx is not null
+                    || captureOptions.Background is not null
+                    || captureOptions.Dpi is not null
+                    || captureOptions.Targets is { Count: > 0 };
+
+                var shot = screenshot.Target is { } shotTarget
+                    ? (
+                        hasCaptureOptions
+                            ? await session!.GetBy(shotTarget).ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
+                            : await session!.GetBy(shotTarget).ScreenshotAsync(cancellationToken).ConfigureAwait(false)
+                    )
+                    : (
+                        hasCaptureOptions
+                            ? await session!.ScreenshotAsync(captureOptions, cancellationToken).ConfigureAwait(false)
+                            : await session!.ScreenshotAsync(cancellationToken).ConfigureAwait(false)
+                    );
+
+                var outputPath = ResolveScreenshotPath(screenshot.Path, options);
+                if (needsAnnotationWriter)
+                {
+                    var sidecarPath = string.IsNullOrWhiteSpace(screenshot.SidecarPath)
+                        ? null
+                        : ResolveScreenshotPath(screenshot.SidecarPath, options);
+                    await options!
+                        .AnnotationWriter!.WriteAsync(shot, screenshot, outputPath, sidecarPath, targetIds, cancellationToken)
+                        .ConfigureAwait(false);
+                    artifacts.RecordScreenshot(outputPath);
+                    if (sidecarPath is not null)
+                    {
+                        artifacts.RecordSidecar(sidecarPath);
+                    }
+                }
+                else
+                {
+                    await shot.SaveAsync(outputPath, cancellationToken).ConfigureAwait(false);
+                    artifacts.RecordScreenshot(outputPath);
+                }
+
+                break;
+
+            case ExpectScreenshotOperation expectScreenshot:
+                EnsureSession(session);
+                var baselinePath = ResolveScreenshotPath(expectScreenshot.BaselinePath, options);
+                var diffOutputDir = string.IsNullOrWhiteSpace(expectScreenshot.DiffOutputDir)
+                    ? null
+                    : ResolveScreenshotPath(expectScreenshot.DiffOutputDir, options);
+                var expectCaptureOptions =
+                    expectScreenshot.PaddingPx is not null || expectScreenshot.Background is not null || expectScreenshot.Dpi is not null
+                        ? new ScreenshotCaptureOptions
+                        {
+                            PaddingPx = expectScreenshot.PaddingPx,
+                            Background = expectScreenshot.Background,
+                            Dpi = expectScreenshot.Dpi,
+                        }
+                        : null;
+                var expectOptions = expectScreenshot.MaxDiffPixelRatio is { } maxRatio
+                    ? new ScreenshotExpectOptions
+                    {
+                        ChannelTolerance = expectScreenshot.ChannelTolerance,
+                        MaxDiffPixelRatio = maxRatio,
+                        MaxDiffPixels = expectScreenshot.MaxDiffPixels,
+                        MaskRegions = expectScreenshot.MaskRegions,
+                        UpdateBaseline = expectScreenshot.UpdateBaseline,
+                        DiffOutputDirectory = diffOutputDir,
+                        CaptureOptions = expectCaptureOptions,
+                    }
+                    : new ScreenshotExpectOptions
+                    {
+                        ChannelTolerance = expectScreenshot.ChannelTolerance,
+                        MaxDiffPixels = expectScreenshot.MaxDiffPixels,
+                        MaskRegions = expectScreenshot.MaskRegions,
+                        UpdateBaseline = expectScreenshot.UpdateBaseline,
+                        DiffOutputDirectory = diffOutputDir,
+                        CaptureOptions = expectCaptureOptions,
+                    };
+                if (expectScreenshot.Target is { } expectShotTarget)
+                {
+                    _ = await session!
+                        .GetBy(expectShotTarget)
+                        .ExpectScreenshotAsync(baselinePath, expectOptions, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    _ = await session!.ExpectScreenshotAsync(baselinePath, expectOptions, cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+
+            case ScrollIntoViewOperation scroll:
+                EnsureSession(session);
+                if (scroll.Index is { } scrollIndex)
+                {
+                    await session!.GetBy(scroll.Target).ScrollIntoViewAsync(scrollIndex, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await session!.GetBy(scroll.Target).ScrollIntoViewAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+
+            case SelectOperation select:
+                EnsureSession(session);
+                if (select.Key is not null)
+                {
+                    await session!.GetBy(select.Target).SelectAsync(select.Key, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await session!.GetBy(select.Target).SelectAsync(select.Index!.Value, cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+
+            case SelectManyOperation selectMany:
+                EnsureSession(session);
+                await session!.GetBy(selectMany.Target).SelectManyAsync(selectMany.Indexes, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case SelectMenuOperation selectMenu:
+                EnsureSession(session);
+                await session!.GetBy(selectMenu.Target).SelectMenuAsync(selectMenu.Path, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case SelectTreeOperation selectTree:
+                EnsureSession(session);
+                await session!.GetBy(selectTree.Target).SelectTreeAsync(selectTree.Path, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpandOperation expand:
+                EnsureSession(session);
+                await session!.GetBy(expand.Target).ExpandAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case CollapseOperation collapse:
+                EnsureSession(session);
+                await session!.GetBy(collapse.Target).CollapseAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectNameOperation expectName:
+                EnsureSession(session);
+                await session!.GetBy(expectName.Target).ExpectNameAsync(expectName.Name, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectSelectedOperation expectSelected:
+                EnsureSession(session);
+                await session!.GetBy(expectSelected.Target).ExpectSelectedAsync(expectSelected.Selected, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectExpandedOperation expectExpanded:
+                EnsureSession(session);
+                await session!.GetBy(expectExpanded.Target).ExpectExpandedAsync(expectExpanded.Expanded, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectCheckedOperation expectChecked:
+                EnsureSession(session);
+                await session!.GetBy(expectChecked.Target).ExpectCheckedAsync(expectChecked.Checked, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectEnabledOperation expectEnabled:
+                EnsureSession(session);
+                await session!.GetBy(expectEnabled.Target).ExpectEnabledAsync(expectEnabled.Enabled, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectVisibleOperation expectVisible:
+                EnsureSession(session);
+                await session!.GetBy(expectVisible.Target).ExpectVisibleAsync(expectVisible.Visible, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectFocusedOperation expectFocused:
+                EnsureSession(session);
+                await session!.GetBy(expectFocused.Target).ExpectFocusedAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectNameContainsOperation expectNameContains:
+                EnsureSession(session);
+                await session!
+                    .GetBy(expectNameContains.Target)
+                    .ExpectNameContainsAsync(expectNameContains.Substring, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case ExpectNameMatchesOperation expectNameMatches:
+                EnsureSession(session);
+                await session!
+                    .GetBy(expectNameMatches.Target)
+                    .ExpectNameMatchesAsync(expectNameMatches.Pattern, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case ExpectValueOperation expectValue:
+                EnsureSession(session);
+                await session!.GetBy(expectValue.Target).ExpectValueAsync(expectValue.Value, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectToolTipOperation expectToolTip:
+                EnsureSession(session);
+                await session!.GetBy(expectToolTip.Target).ExpectToolTipAsync(expectToolTip.ToolTip, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case WaitForOperation waitFor:
+                EnsureSession(session);
+                await session!.GetBy(waitFor.Target).WaitForAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case WaitForTransientOperation waitForTransient:
+                EnsureSession(session);
+                _ = await session!
+                    .GetBy(waitForTransient.Target)
+                    .WaitForTransientAsync(BuildTransientWaitOptions(waitForTransient, session!.WaitOptions), cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case WaitForStableOperation waitForStable:
+                EnsureSession(session);
+                await session!
+                    .GetBy(waitForStable.Target)
+                    .WaitForStableAsync(
+                        waitForStable.StableFrames,
+                        waitForStable.FrameIntervalMs is { } fi ? TimeSpan.FromMilliseconds(fi) : null,
+                        waitForStable.CheckOcclusion,
+                        waitForStable.Tolerance,
+                        waitForStable.TimeoutMs is { } tm ? TimeSpan.FromMilliseconds(tm) : null,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
+
+            case HighlightOperation highlight:
+                EnsureSession(session);
+                await session!
+                    .GetBy(highlight.Target)
+                    .HighlightAsync(highlight.DurationMs, highlight.Label, highlight.Color, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case ClearHighlightOperation:
+                EnsureSession(session);
+                await session!.ClearHighlightAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case DropFilesOperation dropFiles:
+                EnsureSession(session);
+                await session!.GetBy(dropFiles.Target).DropFilesAsync(dropFiles.Paths, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectGoneOperation expectGone:
+                EnsureSession(session);
+                await session!.GetBy(expectGone.Target).ExpectGoneAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectCountOperation expectCount:
+                EnsureSession(session);
+                await session!.GetBy(expectCount.Target).ExpectCountAsync(expectCount.Count, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectNoBindingErrorsOperation:
+                EnsureSession(session);
+                await session!.ExpectNoBindingErrorsAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case GetCellTextOperation getCellText:
+                EnsureSession(session);
+                _ = getCellText.ColumnKey is null
+                    ? await session!
+                        .GetBy(getCellText.Target)
+                        .GetCellTextAsync(getCellText.Row, getCellText.Column!.Value, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await session!
+                        .GetBy(getCellText.Target)
+                        .GetCellTextAsync(getCellText.Row, getCellText.ColumnKey, cancellationToken)
+                        .ConfigureAwait(false);
+                break;
+
+            case SetCellValueOperation setCellValue:
+                EnsureSession(session);
+                if (setCellValue.ColumnKey is null)
+                {
+                    await session!
+                        .GetBy(setCellValue.Target)
+                        .SetCellValueAsync(setCellValue.Row, setCellValue.Column!.Value, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await session!
+                        .GetBy(setCellValue.Target)
+                        .SetCellValueAsync(setCellValue.Row, setCellValue.ColumnKey, setCellValue.Value, setCellValue.Redact, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                break;
+
+            case SelectCellOperation selectCell:
+                EnsureSession(session);
+                if (selectCell.ColumnKey is null)
+                {
+                    await session!
+                        .GetBy(selectCell.Target)
+                        .SelectCellAsync(selectCell.Row, selectCell.Column!.Value, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await session!
+                        .GetBy(selectCell.Target)
+                        .SelectCellAsync(selectCell.Row, selectCell.ColumnKey, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                break;
+
+            case SelectRowOperation selectRow:
+                EnsureSession(session);
+                await session!.GetBy(selectRow.Target).SelectRowAsync(selectRow.ColumnKey, selectRow.Value, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ClickColumnHeaderOperation clickColumnHeader:
+                EnsureSession(session);
+                await session!
+                    .GetBy(clickColumnHeader.Target)
+                    .ClickColumnHeaderAsync(clickColumnHeader.ColumnKey, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case AddRowOperation addRow:
+                EnsureSession(session);
+                await session!.GetBy(addRow.Target).AddRowAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case DeleteSelectedRowsOperation deleteSelectedRows:
+                EnsureSession(session);
+                await session!.GetBy(deleteSelectedRows.Target).DeleteSelectedRowsAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ExpectCellTextOperation expectCellText:
+                EnsureSession(session);
+                if (expectCellText.ColumnKey is null)
+                {
+                    await session!
+                        .GetBy(expectCellText.Target)
+                        .ExpectCellTextAsync(expectCellText.Row, expectCellText.Column!.Value, expectCellText.Text, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                else
+                {
+                    await session!
+                        .GetBy(expectCellText.Target)
+                        .ExpectCellTextAsync(expectCellText.Row, expectCellText.ColumnKey, expectCellText.Text, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                break;
+
+            case ArmOpenFileOperation armOpenFile:
+                EnsureSession(session);
+                if (armOpenFile.Paths is { Count: > 0 } paths)
+                {
+                    await session!.ArmOpenFileAsync(paths, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await session!.ArmOpenFileAsync(armOpenFile.Path, cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+
+            case ArmOpenFileCancelOperation:
+                EnsureSession(session);
+                await session!.ArmOpenFileCancelAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ArmSaveFileOperation armSaveFile:
+                EnsureSession(session);
+                await session!.ArmSaveFileAsync(armSaveFile.Path, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ArmSaveFileCancelOperation:
+                EnsureSession(session);
+                await session!.ArmSaveFileCancelAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ArmOpenFolderOperation armOpenFolder:
+                EnsureSession(session);
+                await session!.ArmOpenFolderAsync(armOpenFolder.Path, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ArmOpenFolderCancelOperation:
+                EnsureSession(session);
+                await session!.ArmOpenFolderCancelAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ArmMessageBoxOperation armMessageBox:
+                EnsureSession(session);
+                await session!.ArmMessageBoxAsync(armMessageBox.Result, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ListWindowsOperation:
+                EnsureSession(session);
+                _ = await session!.ListWindowsAsync(cancellationToken).ConfigureAwait(false);
+                break;
+
+            case SwitchWindowOperation switchWindow:
+                EnsureSession(session);
+                await session!.SwitchToWindowAsync(switchWindow.WindowId, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ActivateWindowOperation activateWindow:
+                EnsureSession(session);
+                await session!.ActivateWindowAsync(activateWindow.WindowId, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case ResizeWindowOperation resizeWindow:
+                EnsureSession(session);
+                await session!
+                    .ResizeWindowAsync(resizeWindow.Width, resizeWindow.Height, resizeWindow.WindowId, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case MoveWindowOperation moveWindow:
+                EnsureSession(session);
+                await session!.MoveWindowAsync(moveWindow.Left, moveWindow.Top, moveWindow.WindowId, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case SetWindowStateOperation setWindowState:
+                EnsureSession(session);
+                await session!.SetWindowStateAsync(setWindowState.State, setWindowState.WindowId, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case WaitForWindowOperation waitForWindow:
+                EnsureSession(session);
+                _ = await session!
+                    .WaitForWindowAsync(waitForWindow.Title, waitForWindow.AutomationId, waitForWindow.SwitchTo, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case WaitForWindowClosedOperation waitForWindowClosed:
+                EnsureSession(session);
+                await session!
+                    .WaitForWindowClosedAsync(waitForWindowClosed.Title, waitForWindowClosed.AutomationId, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case InvokeOpeningWindowOperation invokeOpening:
+                EnsureSession(session);
+                _ = await session!
+                    .GetBy(invokeOpening.Target)
+                    .InvokeOpeningWindowAsync(invokeOpening.WaitForNewWindow, cancellationToken)
+                    .ConfigureAwait(false);
+                break;
+
+            case SetFixedTimeOperation setFixedTime:
+                EnsureSession(session);
+                await session!.SetFixedTimeAsync(setFixedTime.UtcTime, cancellationToken).ConfigureAwait(false);
+                break;
+
+            case AdvanceTimeOperation advanceTime:
+                EnsureSession(session);
+                await session!.AdvanceTimeAsync(TimeSpan.FromMilliseconds(advanceTime.DeltaMs), cancellationToken).ConfigureAwait(false);
+                break;
+
+            default:
+                throw new GraftException(GraftErrorCodes.ActionFailed, $"Unsupported Scenario operation '{operation.Action}'.");
         }
     }
 
@@ -947,6 +1176,15 @@ public static class ScenarioRunner
     private sealed class SessionHolder
     {
         public GraftSession? Session { get; set; }
+    }
+
+    private sealed class StepCounts
+    {
+        public int Total { get; set; }
+
+        public int Passed { get; set; }
+
+        public int Failed { get; set; }
     }
 
     private static string ResolveScreenshotPath(string path, ScenarioRunOptions? options)

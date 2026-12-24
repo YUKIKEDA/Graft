@@ -25,6 +25,11 @@ public sealed class ScenarioRunOptions
     public IScenarioAnnotationWriter? AnnotationWriter { get; init; }
 
     /// <summary>
+    /// Gets an optional path to write the serialized <c>v: 1</c> <see cref="ScenarioRunResult"/> JSON inside a <c>finally</c> block.
+    /// </summary>
+    public string? ResultOutputPath { get; init; }
+
+    /// <summary>
     /// Gets optional extra environment variables merged over <c>launch.environment</c> with case-insensitive precedence.
     /// </summary>
     /// <remarks>
