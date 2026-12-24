@@ -161,6 +161,47 @@ public sealed class ConnectTests : IDisposable
         Assert.Equal(Enumerable.Range(0, 20).Select(i => "Button" + i).Order(), invoker.Seen.Order());
     }
 
+    /// <summary>
+    /// Default GetTreeAsync requests depth 50 and 4000 nodes, and explicit depth 100 round-trips cleanly.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Recording IUiTreeProvider returning a chain matching options.MaxDepth
+    /// - Agent started on a test pipe
+    ///
+    /// Steps:
+    /// - Check AgentConnection.DefaultTreeDepth and DefaultTreeMaxNodes
+    /// - Call GetTreeAsync() with defaults, then GetTreeAsync(100, 4000)
+    ///
+    /// Expected:
+    /// - Default constants are 50 and 4000
+    /// - Default GetTreeAsync sends (50, 4000) and returns the depth-50 leaf
+    /// - Explicit depth 100 round-trips without JsonException and returns the depth-100 leaf
+    /// </remarks>
+    [Fact]
+    public async Task Connect_ThenGetTree_UsesDefault50And4000AndRoundTripsDepth100()
+    {
+        Assert.Equal(50, AgentConnection.DefaultTreeDepth);
+        Assert.Equal(4000, AgentConnection.DefaultTreeMaxNodes);
+
+        var provider = new RecordingDeepTreeProvider();
+        Agent.Use(new AgentBackend { TreeProvider = provider });
+        StartAgent();
+
+        await using var connection = await Application.ConnectAsync(_pipeName, Token, TimeSpan.FromSeconds(5));
+
+        var defaultTree = await connection.GetTreeAsync();
+        Assert.NotNull(provider.LastOptions);
+        Assert.Equal(50, provider.LastOptions.MaxDepth);
+        Assert.Equal(4000, provider.LastOptions.MaxNodes);
+        Assert.Equal((50, "Depth50Leaf"), WalkToDeepestLeaf(defaultTree.Root));
+
+        var deepTree = await connection.GetTreeAsync(depth: 100, maxNodes: 4000);
+        Assert.Equal(100, provider.LastOptions.MaxDepth);
+        Assert.Equal(4000, provider.LastOptions.MaxNodes);
+        Assert.Equal((100, "Depth100Leaf"), WalkToDeepestLeaf(deepTree.Root));
+    }
+
     private void StartAgent()
     {
         Environment.SetEnvironmentVariable(GraftEnvironment.Enable, "1");
@@ -207,5 +248,50 @@ public sealed class ConnectTests : IDisposable
         public void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs) => Invoke(from);
 
         public void WheelHuman(ElementSelector selector, int delta, int steps, int intervalMs, int moveDurationMs) => Invoke(selector);
+    }
+
+    private static (int Depth, string AutomationId) WalkToDeepestLeaf(TreeNode root)
+    {
+        var depth = 0;
+        var current = root;
+        while (current.Children.Count > 0)
+        {
+            current = current.Children[0];
+            depth++;
+        }
+
+        return (depth, current.AutomationId);
+    }
+
+    private sealed class RecordingDeepTreeProvider : IUiTreeProvider
+    {
+        public GetTreeOptions? LastOptions { get; private set; }
+
+        public GetTreeResult GetTree(GetTreeOptions options)
+        {
+            LastOptions = options;
+            var current = new TreeNode
+            {
+                ControlType = "Button",
+                Name = $"Leaf {options.MaxDepth}",
+                AutomationId = $"Depth{options.MaxDepth}Leaf",
+                Bounds = new ElementBounds(),
+                Children = [],
+            };
+
+            for (var level = options.MaxDepth - 1; level >= 0; level--)
+            {
+                current = new TreeNode
+                {
+                    ControlType = level == 0 ? "Window" : "Border",
+                    Name = $"Level {level}",
+                    AutomationId = $"Level{level}",
+                    Bounds = new ElementBounds(),
+                    Children = [current],
+                };
+            }
+
+            return new GetTreeResult { Root = current, Truncated = false };
+        }
     }
 }
