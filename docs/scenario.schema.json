@@ -1856,7 +1856,7 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
             },
             "spotlight": {
               "type": "boolean"
@@ -1904,7 +1904,7 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
             },
             "label": {
               "type": "string",
@@ -1965,7 +1965,7 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
             },
             "step": {
               "type": "integer",
@@ -2046,14 +2046,14 @@
               "minLength": 1
             },
             "from": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
             },
             "toAutomationId": {
               "type": "string",
               "minLength": 1
             },
             "to": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
             },
             "label": {
               "type": "string"
@@ -2128,7 +2128,7 @@
               "minLength": 1
             },
             "target": {
-              "$ref": "#/$defs/target"
+              "$ref": "#/$defs/wireTarget"
             },
             "mode": {
               "type": "string",
@@ -3831,8 +3831,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "action",
-        "row"
+        "action"
       ],
       "properties": {
         "action": {
@@ -3856,6 +3855,9 @@
           "type": "integer",
           "minimum": 0
         },
+        "rowWhere": {
+          "$ref": "#/$defs/rowWhere"
+        },
         "column": {
           "type": "integer",
           "minimum": 0
@@ -3869,6 +3871,30 @@
         }
       },
       "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "row"
+              ],
+              "not": {
+                "required": [
+                  "rowWhere"
+                ]
+              }
+            },
+            {
+              "required": [
+                "rowWhere"
+              ],
+              "not": {
+                "required": [
+                  "row"
+                ]
+              }
+            }
+          ]
+        },
         {
           "oneOf": [
             {
@@ -3924,7 +3950,6 @@
       "additionalProperties": false,
       "required": [
         "action",
-        "row",
         "value"
       ],
       "properties": {
@@ -3949,6 +3974,9 @@
           "type": "integer",
           "minimum": 0
         },
+        "rowWhere": {
+          "$ref": "#/$defs/rowWhere"
+        },
         "column": {
           "type": "integer",
           "minimum": 0
@@ -3968,6 +3996,30 @@
         }
       },
       "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "row"
+              ],
+              "not": {
+                "required": [
+                  "rowWhere"
+                ]
+              }
+            },
+            {
+              "required": [
+                "rowWhere"
+              ],
+              "not": {
+                "required": [
+                  "row"
+                ]
+              }
+            }
+          ]
+        },
         {
           "oneOf": [
             {
@@ -4022,8 +4074,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "action",
-        "row"
+        "action"
       ],
       "properties": {
         "action": {
@@ -4047,6 +4098,9 @@
           "type": "integer",
           "minimum": 0
         },
+        "rowWhere": {
+          "$ref": "#/$defs/rowWhere"
+        },
         "column": {
           "type": "integer",
           "minimum": 0
@@ -4060,6 +4114,30 @@
         }
       },
       "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "row"
+              ],
+              "not": {
+                "required": [
+                  "rowWhere"
+                ]
+              }
+            },
+            {
+              "required": [
+                "rowWhere"
+              ],
+              "not": {
+                "required": [
+                  "row"
+                ]
+              }
+            }
+          ]
+        },
         {
           "oneOf": [
             {
@@ -4142,6 +4220,13 @@
         },
         "value": {
           "type": "string"
+        },
+        "match": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "contains"
+          ]
         },
         "target": {
           "$ref": "#/$defs/target"
@@ -4333,7 +4418,6 @@
       "additionalProperties": false,
       "required": [
         "action",
-        "row",
         "text"
       ],
       "properties": {
@@ -4358,6 +4442,9 @@
           "type": "integer",
           "minimum": 0
         },
+        "rowWhere": {
+          "$ref": "#/$defs/rowWhere"
+        },
         "column": {
           "type": "integer",
           "minimum": 0
@@ -4374,6 +4461,30 @@
         }
       },
       "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "row"
+              ],
+              "not": {
+                "required": [
+                  "rowWhere"
+                ]
+              }
+            },
+            {
+              "required": [
+                "rowWhere"
+              ],
+              "not": {
+                "required": [
+                  "row"
+                ]
+              }
+            }
+          ]
+        },
         {
           "oneOf": [
             {
@@ -4906,10 +5017,36 @@
         }
       }
     },
-    "target": {
+    "rowWhere": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Public element selector. Sets at least one string criterion.",
+      "description": "DataGrid text-condition row matcher.",
+      "required": [
+        "columnKey",
+        "value"
+      ],
+      "properties": {
+        "columnKey": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "value": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string",
+          "enum": [
+            "exact",
+            "contains"
+          ]
+        }
+      }
+    },
+    "wireTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Flat wire-compatible element selector for screenshot annotations. Sets at least one string criterion.",
       "properties": {
         "automationId": {
           "type": "string",
@@ -4931,6 +5068,75 @@
           "type": "integer",
           "minimum": 0
         }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "automationId"
+          ]
+        },
+        {
+          "required": [
+            "name"
+          ]
+        },
+        {
+          "required": [
+            "controlType"
+          ]
+        },
+        {
+          "required": [
+            "nearAutomationId"
+          ]
+        }
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Public element selector. Sets at least one string criterion and optional Core-side filters/narrowing.",
+      "properties": {
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "controlType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nearAutomationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has": {
+          "$ref": "#/$defs/target"
+        },
+        "hasText": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "child": {
+          "$ref": "#/$defs/target"
+        },
+        "descendant": {
+          "$ref": "#/$defs/target"
+        }
+      },
+      "not": {
+        "required": [
+          "child",
+          "descendant"
+        ]
       },
       "anyOf": [
         {

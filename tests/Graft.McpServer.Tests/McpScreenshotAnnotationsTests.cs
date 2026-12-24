@@ -232,6 +232,47 @@ public sealed class McpScreenshotAnnotationsTests : IDisposable
         );
         Assert.Equal(GraftErrorCodes.SelectorInvalid, dualSelectorEx.Code);
 
+        Selector[] filteredAnnotationTargets =
+        [
+            new Selector { ControlType = "Button", HasText = "Save" },
+            new Selector { ControlType = "Panel", Has = Selector.ByName("Save") },
+            new Selector { ControlType = "Panel", Child = Selector.ByName("Save") },
+            new Selector { ControlType = "Panel", Descendant = Selector.ByName("Save") },
+        ];
+        foreach (var filteredTarget in filteredAnnotationTargets)
+        {
+            var filteredEx = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare(
+                    [new McpScreenshotAnnotation { Type = "highlight", Target = filteredTarget }],
+                    paddingPx: null,
+                    background: null,
+                    ScreenshotOutputFormat.Svg,
+                    outputPath,
+                    null
+                )
+            );
+            Assert.Equal(GraftErrorCodes.SelectorInvalid, filteredEx.Code);
+
+            var filteredArrowEx = Assert.Throws<GraftException>(() =>
+                McpScreenshotAnnotationHelper.Prepare(
+                    [
+                        new McpScreenshotAnnotation
+                        {
+                            Type = "arrow",
+                            FromAutomationId = "A",
+                            To = filteredTarget,
+                        },
+                    ],
+                    paddingPx: null,
+                    background: null,
+                    ScreenshotOutputFormat.Svg,
+                    outputPath,
+                    null
+                )
+            );
+            Assert.Equal(GraftErrorCodes.SelectorInvalid, filteredArrowEx.Code);
+        }
+
         var pngEx = await Assert.ThrowsAsync<GraftException>(() =>
         {
             var (_, op, ids) = McpScreenshotAnnotationHelper.Prepare(

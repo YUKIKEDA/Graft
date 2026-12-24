@@ -78,13 +78,13 @@ internal static class McpScreenshotAnnotationHelper
 
                 if (string.Equals(entry.Type, AnnotationSpec.ArrowType, StringComparison.Ordinal))
                 {
-                    var from = McpSelectors.RequireSide(entry.FromAutomationId, entry.From, "fromAutomationId", "from");
-                    var to = McpSelectors.RequireSide(entry.ToAutomationId, entry.To, "toAutomationId", "to");
+                    var from = McpSelectors.RequireWireSide(entry.FromAutomationId, entry.From, "fromAutomationId", "from");
+                    var to = McpSelectors.RequireWireSide(entry.ToAutomationId, entry.To, "toAutomationId", "to");
                     specs.Add(fieldSpec with { From = from, To = to });
                 }
                 else
                 {
-                    var target = McpSelectors.Require(entry.AutomationId, entry.Target);
+                    var target = McpSelectors.RequireWire(entry.AutomationId, entry.Target);
                     specs.Add(fieldSpec with { Target = target });
                 }
             }

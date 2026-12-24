@@ -19,6 +19,14 @@ internal static class McpSelectors
     public static Selector Require(string? automationId, Selector? target) => RequireSide(automationId, target, "automationId", "target");
 
     /// <summary>
+    /// Returns a flat wire-compatible selector from exactly one of <paramref name="automationId"/> or <paramref name="target"/>.
+    /// </summary>
+    /// <param name="automationId">Short-form automation id.</param>
+    /// <param name="target">Nested public selector without Core-side filters.</param>
+    /// <returns>The wire-compatible selector.</returns>
+    public static Selector RequireWire(string? automationId, Selector? target) => RequireWireSide(automationId, target, "automationId", "target");
+
+    /// <summary>
     /// Returns the selector from exactly one side, or <see langword="null"/> when both are omitted.
     /// </summary>
     /// <param name="automationId">Short-form automation id.</param>
@@ -88,6 +96,28 @@ internal static class McpSelectors
     }
 
     /// <summary>
+    /// Returns a flat wire-compatible selector from exactly one of the named short form or object, rejecting Core-side filters.
+    /// </summary>
+    /// <param name="automationId">Short-form automation id.</param>
+    /// <param name="target">Nested public selector without Core-side filters.</param>
+    /// <param name="idName">Short-form argument name.</param>
+    /// <param name="objectName">Object argument name.</param>
+    /// <returns>The wire-compatible selector.</returns>
+    public static Selector RequireWireSide(string? automationId, Selector? target, string idName, string objectName)
+    {
+        var selector = RequireSide(automationId, target, idName, objectName);
+        if (selector.Has is not null || selector.HasText is not null || selector.Child is not null || selector.Descendant is not null)
+        {
+            throw new GraftException(
+                GraftErrorCodes.SelectorInvalid,
+                "Selectors with has, hasText, child, or descendant filters cannot be used as screenshot annotation targets."
+            );
+        }
+
+        return selector;
+    }
+
+    /// <summary>
     /// Builds a JSON summary object containing the specified criteria of <paramref name="selector"/>.
     /// </summary>
     /// <param name="selector">Resolved selector.</param>
@@ -122,6 +152,26 @@ internal static class McpSelectors
             summary["nth"] = nth;
         }
 
+        if (selector.Has is { } has)
+        {
+            summary["has"] = ToSummary(has);
+        }
+
+        if (!string.IsNullOrWhiteSpace(selector.HasText))
+        {
+            summary["hasText"] = selector.HasText;
+        }
+
+        if (selector.Child is { } child)
+        {
+            summary["child"] = ToSummary(child);
+        }
+
+        if (selector.Descendant is { } descendant)
+        {
+            summary["descendant"] = ToSummary(descendant);
+        }
+
         return summary;
     }
 
@@ -149,6 +199,17 @@ internal static class McpSelectors
 
     private static Selector RequireObject(Selector target)
     {
+        ValidateObject(target, depth: 0);
+        return target;
+    }
+
+    private static void ValidateObject(Selector target, int depth)
+    {
+        if (depth > Selector.MaxNestingDepth)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, $"Selector nesting depth exceeds maximum of {Selector.MaxNestingDepth}.");
+        }
+
         if (target.Nth is < 0)
         {
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector nth must be >= 0.");
@@ -164,6 +225,29 @@ internal static class McpSelectors
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must set automationId, name, controlType, or nearAutomationId.");
         }
 
-        return target;
+        if (target.HasText is not null && string.IsNullOrWhiteSpace(target.HasText))
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector hasText must be non-empty when specified.");
+        }
+
+        if (target.Child is not null && target.Descendant is not null)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector cannot set both 'child' and 'descendant'.");
+        }
+
+        if (target.Has is not null)
+        {
+            ValidateObject(target.Has, depth + 1);
+        }
+
+        if (target.Child is not null)
+        {
+            ValidateObject(target.Child, depth + 1);
+        }
+
+        if (target.Descendant is not null)
+        {
+            ValidateObject(target.Descendant, depth + 1);
+        }
     }
 }
