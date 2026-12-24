@@ -88,6 +88,9 @@ public static class ScenarioActions
     /// <summary>Capture the target window screenshot to a path.</summary>
     public const string Screenshot = FailureSteps.Screenshot;
 
+    /// <summary>Capture a window or element screenshot and compare it against a baseline PNG.</summary>
+    public const string ExpectScreenshot = FailureSteps.ExpectScreenshot;
+
     /// <summary>Scroll an element or list item into view.</summary>
     public const string ScrollIntoView = FailureSteps.ScrollIntoView;
 

@@ -11,6 +11,4 @@
 | Issue                                                | 内容                                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | [#103](https://github.com/YUKIKEDA/Graft/issues/103) | Codegen / レコーダー（X03）                                                                |
-| [#93](https://github.com/YUKIKEDA/Graft/issues/93)   | WebView2 / `HwndHost` の中身はビジュアルツリーの外。CDP は後回し。制限自体は文書にしてある |
 | [#118](https://github.com/YUKIKEDA/Graft/issues/118) | Inspector / Spy 相当の Id 採取（F08）                                                      |
-| [#119](https://github.com/YUKIKEDA/Graft/issues/119) | スクリーンショットの expect / diff（P03）                                                  |

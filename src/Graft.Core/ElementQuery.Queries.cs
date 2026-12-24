@@ -1,5 +1,6 @@
 using System.Globalization;
 using Graft.Core.Diagnostics;
+using Graft.Core.Imaging;
 using Graft.Protocol;
 using Graft.Protocol.Messages;
 
@@ -282,5 +283,73 @@ public sealed partial class ElementQuery
             throw await CreateFailureAsync(ex.Code, ex.Message, FailureSteps.Screenshot, cancellationToken: cancellationToken, innerException: ex)
                 .ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Waits until the element is present, captures a PNG clip of it, and compares it against <paramref name="baselinePath"/>.
+    /// </summary>
+    /// <param name="baselinePath">Path to the baseline PNG file.</param>
+    /// <param name="options">Optional pixel-diff thresholds, mask regions, baseline-update mode, artifact directory, and capture options.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Pixel comparison result.</returns>
+    /// <exception cref="ArgumentException"><paramref name="baselinePath"/> or <see cref="ScreenshotExpectOptions.DiffOutputDirectory"/> is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">One or more option values are out of range or non-finite.</exception>
+    /// <exception cref="GraftException">
+    /// Thrown with <see cref="GraftErrorCodes.ExpectFailed"/> when the baseline is missing, dimensions differ, or pixel diff exceeds the configured threshold.
+    /// </exception>
+    public async Task<ScreenshotDiffResult> ExpectScreenshotAsync(
+        string baselinePath,
+        ScreenshotExpectOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var validated = ScreenshotExpectEvaluator.ValidateAndNormalizeOptions(baselinePath, options);
+        if (_call.Value is null)
+        {
+            return await InCallAsync(() => ExpectScreenshotAsync(baselinePath, validated, cancellationToken)).ConfigureAwait(false);
+        }
+
+        var node = await WaitForCoreAsync(recordSuccess: false, cancellationToken).ConfigureAwait(false);
+        var target = TargetFor(node);
+        byte[] pngBytes;
+        try
+        {
+            (_, pngBytes) = await _session.Connection.ScreenshotAsync(target, validated.CaptureOptions, cancellationToken).ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await CreateFailureAsync(
+                    ex.Code,
+                    ex.Message,
+                    FailureSteps.ExpectScreenshot,
+                    cancellationToken: cancellationToken,
+                    innerException: ex
+                )
+                .ConfigureAwait(false);
+        }
+
+        var evaluation = await ScreenshotExpectEvaluator.EvaluateAsync(baselinePath, pngBytes, validated, cancellationToken).ConfigureAwait(false);
+        if (evaluation.Success is { } result)
+        {
+            var detail = result.BaselineUpdated
+                ? $"updated:{result.Width}x{result.Height}"
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{result.Width}x{result.Height};diff={result.DiffPixelCount}/{result.TotalPixelCount}"
+                );
+            await RecordSuccessAsync(FailureSteps.ExpectScreenshot, detail, cancellationToken, pngBytes).ConfigureAwait(false);
+            return result;
+        }
+
+        throw await CreateFailureAsync(
+                evaluation.FailureCode!,
+                evaluation.FailureMessage!,
+                FailureSteps.ExpectScreenshot,
+                expected: evaluation.Expected,
+                actual: evaluation.Actual,
+                innerException: evaluation.InnerException,
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 }

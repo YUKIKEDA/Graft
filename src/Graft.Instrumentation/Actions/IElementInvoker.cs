@@ -18,6 +18,20 @@ public interface IElementInvoker
     void Invoke(ElementSelector selector);
 
     /// <summary>
+    /// Invokes the element matched by <paramref name="selector"/> asynchronously, allowing off-dispatcher work such as WebView2 CDP actions.
+    /// </summary>
+    /// <param name="selector">Element selector.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when the invoke finishes.</returns>
+    /// <exception cref="ElementResolveException">Selector / resolve failures.</exception>
+    /// <exception cref="ElementActionException">Not actionable or invoke failed.</exception>
+    Task InvokeAsync(ElementSelector selector, CancellationToken cancellationToken = default)
+    {
+        Invoke(selector);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
     /// Queues an invoke on the UI dispatcher without waiting for completion.
     /// </summary>
     /// <remarks>

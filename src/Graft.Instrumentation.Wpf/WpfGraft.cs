@@ -1,5 +1,6 @@
 using Graft.Instrumentation;
 using Graft.Instrumentation.Wpf.Dialogs;
+using Graft.Instrumentation.Wpf.WebView2;
 
 namespace Graft.Instrumentation.Wpf;
 
@@ -37,17 +38,20 @@ public static class WpfGraft
             var windows = new WpfWindowHost();
             var resolver = new WpfElementResolver(windows);
             var diagnostics = new WpfAppDiagnostics();
+            var cdpBridge = ReflectionWebView2CdpBridge.Instance;
+            var domRegistry = new WebView2DomRegistry();
+            var treeProvider = new WpfUiTreeProvider(windows, cdpBridge, domRegistry);
             _diagnostics = diagnostics;
             Agent.Use(
                 new AgentBackend
                 {
                     WindowCatalog = windows,
                     AppDiagnostics = diagnostics,
-                    TreeProvider = new WpfUiTreeProvider(windows),
+                    TreeProvider = treeProvider,
                     ScreenshotProvider = new WpfScreenshotProvider(windows),
                     ElementResolver = resolver,
-                    ElementInvoker = new WpfElementInvoker(resolver),
-                    ElementValueSetter = new WpfElementValueSetter(resolver),
+                    ElementInvoker = new WpfElementInvoker(resolver, treeProvider, cdpBridge, domRegistry),
+                    ElementValueSetter = new WpfElementValueSetter(resolver, treeProvider, cdpBridge, domRegistry),
                     ElementToggler = new WpfElementToggler(resolver),
                     ElementKeySender = new WpfElementKeySender(resolver),
                     ElementPaster = new WpfElementPaster(resolver),

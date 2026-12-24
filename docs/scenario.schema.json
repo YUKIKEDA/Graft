@@ -95,6 +95,9 @@
           "$ref": "#/$defs/screenshot"
         },
         {
+          "$ref": "#/$defs/expectScreenshot"
+        },
+        {
           "$ref": "#/$defs/scrollIntoView"
         },
         {
@@ -1429,6 +1432,100 @@
           "items": {
             "$ref": "#/$defs/screenshotAnnotation"
           }
+        }
+      },
+      "not": {
+        "required": [
+          "automationId",
+          "target"
+        ]
+      }
+    },
+    "expectScreenshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "baselinePath"
+      ],
+      "properties": {
+        "action": {
+          "const": "expectScreenshot"
+        },
+        "baselinePath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "automationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "channelTolerance": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "maxDiffPixelRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "maxDiffPixels": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maskRegions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y",
+              "width",
+              "height"
+            ],
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "y": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "updateBaseline": {
+          "type": "boolean"
+        },
+        "diffOutputDir": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paddingPx": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "background": {
+          "type": "string",
+          "enum": [
+            "transparent",
+            "theme",
+            "white"
+          ]
         }
       },
       "not": {
