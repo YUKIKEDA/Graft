@@ -59,7 +59,11 @@ public sealed class NonGraftTestSurfaceTests
         var assembly = Assembly.Load("Graft.Instrumentation.Wpf");
 
         Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.WpfGraft"));
+        Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.DialogHookResult"));
+        Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.WpfDialogHooks"));
         Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.Dialogs.MessageBoxPatch"));
+        Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.Dialogs.CommonFileDialogPatch"));
+        Assert.Null(assembly.GetType("Graft.Instrumentation.Wpf.Dialogs.WinFormsDialogPatch"));
         Assert.DoesNotContain(assembly.GetReferencedAssemblies(), name => name.Name == "0Harmony");
         Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "0Harmony.dll")));
     }

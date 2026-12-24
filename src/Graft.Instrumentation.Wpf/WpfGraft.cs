@@ -18,18 +18,23 @@ public static class WpfGraft
     /// </summary>
     /// <remarks>
     /// Call once before <see cref="Agent.Start"/> (typically from <c>OnStartup</c>).
-    /// Also installs CommonItemDialog and MessageBox seams (Harmony) once per process.
+    /// Also installs CommonItemDialog, MessageBox, Windows API Code Pack, and WinForms dialog
+    /// seams (Harmony) once per process, and subscribes to lazy assembly loads.
     /// The patches are intentionally never removed (there is no <c>Unuse()</c>, and
     /// <see cref="Agent.Stop"/> does not unpatch): the agent targets one test process per app
     /// launch, and an un-armed seam falls through to the original dialog.
     /// </remarks>
     public static void Use()
     {
+        // Apply Harmony patches and subscribe to AssemblyLoad outside Gate so CLR assembly-load
+        // callbacks cannot deadlock on lock ordering with WpfGraft.Gate.
+        CommonItemDialogPatch.Apply();
+        MessageBoxPatch.Apply();
+        CommonFileDialogPatch.Apply();
+        WinFormsDialogPatch.Apply();
+
         lock (Gate)
         {
-            CommonItemDialogPatch.Apply();
-            MessageBoxPatch.Apply();
-
             if (_registered)
             {
                 return;
@@ -84,7 +89,9 @@ public static class WpfGraft
             WpfControlActions.Clear();
         }
 
-        // Clear highlights outside Gate so UI-thread marshaling cannot deadlock with WpfGraft.Use.
+        // Clear custom dialog hooks and highlights outside Gate so Harmony unpatching and
+        // UI-thread marshaling cannot deadlock with WpfGraft.Use.
+        WpfDialogHooks.Clear();
         Agent.Reset();
     }
 }
