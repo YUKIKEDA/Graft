@@ -305,7 +305,17 @@ public static class ScenarioJson
         [ScenarioActions.ExpectGone] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "description", "target", "timeoutMs"),
         [ScenarioActions.ExpectNoBindingErrors] = Props("action", "description"),
-        [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "timeoutMs"),
+        [ScenarioActions.GetCellText] = Props(
+            "action",
+            "automationId",
+            "column",
+            "columnKey",
+            "description",
+            "row",
+            "rowWhere",
+            "target",
+            "timeoutMs"
+        ),
         [ScenarioActions.SetCellValue] = Props(
             "action",
             "automationId",
@@ -314,12 +324,23 @@ public static class ScenarioJson
             "description",
             "redact",
             "row",
+            "rowWhere",
             "target",
             "timeoutMs",
             "value"
         ),
-        [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "timeoutMs"),
-        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "description", "target", "timeoutMs", "value"),
+        [ScenarioActions.SelectCell] = Props(
+            "action",
+            "automationId",
+            "column",
+            "columnKey",
+            "description",
+            "row",
+            "rowWhere",
+            "target",
+            "timeoutMs"
+        ),
+        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "description", "match", "target", "timeoutMs", "value"),
         [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "description", "target", "timeoutMs"),
         [ScenarioActions.AddRow] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.DeleteSelectedRows] = Props("action", "automationId", "description", "target", "timeoutMs"),
@@ -330,6 +351,7 @@ public static class ScenarioJson
             "columnKey",
             "description",
             "row",
+            "rowWhere",
             "target",
             "text",
             "timeoutMs"
@@ -1457,7 +1479,7 @@ public static class ScenarioJson
             return ScreenshotAvoidSpec.FromRect(new ScreenshotRect(x, y, width, height));
         }
 
-        var selector = ParseSelectorObject(entry, context);
+        var selector = ParseTargetObject(entry, context, allowFilters: false, depth: 0);
         return ScreenshotAvoidSpec.FromTarget(selector);
     }
 
@@ -1617,7 +1639,7 @@ public static class ScenarioJson
             case "highlight":
             {
                 EnsureAllowedProperties(entry, Props("type", "automationId", "target", "spotlight", "style"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true, allowFilters: false);
                 var spotlight = false;
                 if (entry.TryGetProperty("spotlight", out var spotlightEl))
                 {
@@ -1636,7 +1658,7 @@ public static class ScenarioJson
             case "callout":
             {
                 EnsureAllowedProperties(entry, Props("type", "automationId", "target", "label", "placement", "calloutStyle", "style"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true, allowFilters: false);
                 var label = RequireNonEmptyString(entry, "label", stepIndex);
                 string? placement = null;
                 if (entry.TryGetProperty("placement", out var placementEl))
@@ -1665,7 +1687,7 @@ public static class ScenarioJson
             case "badge":
             {
                 EnsureAllowedProperties(entry, Props("type", "automationId", "target", "step", "label", "style"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true, allowFilters: false);
                 var hasStep = entry.TryGetProperty("step", out var stepEl);
                 var hasLabel = entry.TryGetProperty("label", out var labelEl);
                 if (hasStep && hasLabel)
@@ -1707,8 +1729,8 @@ public static class ScenarioJson
             case "arrow":
             {
                 EnsureAllowedProperties(entry, Props("type", "fromAutomationId", "from", "toAutomationId", "to", "label", "style"), context);
-                var from = RequireSide(entry, stepIndex, "fromAutomationId", "from", required: true);
-                var to = RequireSide(entry, stepIndex, "toAutomationId", "to", required: true);
+                var from = RequireSide(entry, stepIndex, "fromAutomationId", "from", required: true, allowFilters: false);
+                var to = RequireSide(entry, stepIndex, "toAutomationId", "to", required: true, allowFilters: false);
                 string? label = null;
                 if (entry.TryGetProperty("label", out var labelEl))
                 {
@@ -1727,7 +1749,7 @@ public static class ScenarioJson
             case "redact":
             {
                 EnsureAllowedProperties(entry, Props("type", "automationId", "target", "mode", "style"), context);
-                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true);
+                var target = RequireSide(entry, stepIndex, "automationId", "target", required: true, allowFilters: false);
                 string? mode = null;
                 if (entry.TryGetProperty("mode", out var modeEl))
                 {
@@ -2175,8 +2197,9 @@ public static class ScenarioJson
     private static GetCellTextOperation CompileGetCellText(JsonElement step, int index)
     {
         var automationId = RequireTarget(step, index);
+        var (row, rowWhere) = RequireRowOrRowWhere(step, index, ScenarioActions.GetCellText);
         var (column, columnKey) = RequireColumnOrColumnKey(step, index, ScenarioActions.GetCellText);
-        return new GetCellTextOperation(automationId, RequireNonNegativeInt(step, "row", index), column, columnKey);
+        return new GetCellTextOperation(automationId, row, column, columnKey, rowWhere);
     }
 
     private static SetCellValueOperation CompileSetCellValue(JsonElement step, int index)
@@ -2187,22 +2210,25 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] {ScenarioActions.SetCellValue} requires string property 'value'.");
         }
 
+        var (row, rowWhere) = RequireRowOrRowWhere(step, index, ScenarioActions.SetCellValue);
         var (column, columnKey) = RequireColumnOrColumnKey(step, index, ScenarioActions.SetCellValue);
         return new SetCellValueOperation(
             automationId,
-            RequireNonNegativeInt(step, "row", index),
+            row,
             column,
             columnKey,
             valueElement.GetString() ?? string.Empty,
-            TryReadOptionalBoolean(step, "redact", index)
+            TryReadOptionalBoolean(step, "redact", index),
+            rowWhere
         );
     }
 
     private static SelectCellOperation CompileSelectCell(JsonElement step, int index)
     {
         var automationId = RequireTarget(step, index);
+        var (row, rowWhere) = RequireRowOrRowWhere(step, index, ScenarioActions.SelectCell);
         var (column, columnKey) = RequireColumnOrColumnKey(step, index, ScenarioActions.SelectCell);
-        return new SelectCellOperation(automationId, RequireNonNegativeInt(step, "row", index), column, columnKey);
+        return new SelectCellOperation(automationId, row, column, columnKey, rowWhere);
     }
 
     private static SelectRowOperation CompileSelectRow(JsonElement step, int index)
@@ -2214,7 +2240,9 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] {ScenarioActions.SelectRow} requires string property 'value'.");
         }
 
-        return new SelectRowOperation(automationId, columnKey, valueElement.GetString() ?? string.Empty);
+        var value = valueElement.GetString() ?? string.Empty;
+        var match = ReadOptionalRowMatchMode(step, value, $"steps[{index}].match", $"steps[{index}].value");
+        return new SelectRowOperation(automationId, columnKey, value, match);
     }
 
     private static ClickColumnHeaderOperation CompileClickColumnHeader(JsonElement step, int index)
@@ -2236,14 +2264,76 @@ public static class ScenarioJson
             throw Invalid($"steps[{index}] expectCellText requires string property 'text'.");
         }
 
+        var (row, rowWhere) = RequireRowOrRowWhere(step, index, ScenarioActions.ExpectCellText);
         var (column, columnKey) = RequireColumnOrColumnKey(step, index, ScenarioActions.ExpectCellText);
-        return new ExpectCellTextOperation(
-            automationId,
-            RequireNonNegativeInt(step, "row", index),
-            column,
-            columnKey,
-            textElement.GetString() ?? string.Empty
-        );
+        return new ExpectCellTextOperation(automationId, row, column, columnKey, textElement.GetString() ?? string.Empty, rowWhere);
+    }
+
+    private static (int? Row, DataGridRowCondition? RowWhere) RequireRowOrRowWhere(JsonElement step, int index, string action)
+    {
+        var hasRow = step.TryGetProperty("row", out var rowElement);
+        var hasRowWhere = step.TryGetProperty("rowWhere", out var rowWhereElement);
+        if (hasRow == hasRowWhere)
+        {
+            throw Invalid($"steps[{index}] {action} requires exactly one of 'row' or 'rowWhere'.");
+        }
+
+        if (hasRow)
+        {
+            if (rowElement.ValueKind != JsonValueKind.Number || !rowElement.TryGetInt32(out var rowValue) || rowValue < 0)
+            {
+                throw Invalid($"steps[{index}] {action}.row must be a non-negative integer.");
+            }
+
+            return (rowValue, null);
+        }
+
+        var context = $"steps[{index}].rowWhere";
+        if (rowWhereElement.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        EnsureAllowedProperties(rowWhereElement, Props("columnKey", "value", "match"), context);
+
+        if (
+            !rowWhereElement.TryGetProperty("columnKey", out var columnKeyElement)
+            || columnKeyElement.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(columnKeyElement.GetString())
+        )
+        {
+            throw Invalid($"{context}.columnKey must be a non-empty string.");
+        }
+
+        if (!rowWhereElement.TryGetProperty("value", out var valueElement) || valueElement.ValueKind != JsonValueKind.String)
+        {
+            throw Invalid($"{context} requires string property 'value'.");
+        }
+
+        var value = valueElement.GetString() ?? string.Empty;
+        var match = ReadOptionalRowMatchMode(rowWhereElement, value, $"{context}.match", $"{context}.value");
+        return (null, new DataGridRowCondition(columnKeyElement.GetString()!, value, match));
+    }
+
+    private static string ReadOptionalRowMatchMode(JsonElement container, string value, string matchContext, string valueContext)
+    {
+        var match = DataGridRowMatchModes.Exact;
+        if (container.TryGetProperty("match", out var matchElement))
+        {
+            if (matchElement.ValueKind != JsonValueKind.String || !DataGridRowMatchModes.IsValid(matchElement.GetString()))
+            {
+                throw Invalid($"{matchContext} must be '{DataGridRowMatchModes.Exact}' or '{DataGridRowMatchModes.Contains}'.");
+            }
+
+            match = matchElement.GetString()!;
+        }
+
+        if (string.Equals(match, DataGridRowMatchModes.Contains, StringComparison.Ordinal) && value.Length == 0)
+        {
+            throw Invalid($"{valueContext} must be non-empty when {matchContext} is '{DataGridRowMatchModes.Contains}'.");
+        }
+
+        return match;
     }
 
     private static (int? Column, string? ColumnKey) RequireColumnOrColumnKey(JsonElement step, int index, string action)
@@ -2533,7 +2623,7 @@ public static class ScenarioJson
 
     private static Selector RequireTarget(JsonElement step, int index) => RequireSide(step, index, "automationId", "target", required: true)!;
 
-    private static Selector? RequireSide(JsonElement step, int index, string idName, string objectName, bool required)
+    private static Selector? RequireSide(JsonElement step, int index, string idName, string objectName, bool required, bool allowFilters = true)
     {
         var hasId = step.TryGetProperty(idName, out var idElement);
         var hasObject = step.TryGetProperty(objectName, out var objectElement);
@@ -2562,36 +2652,45 @@ public static class ScenarioJson
             return Selector.ByAutomationId(idElement.GetString()!);
         }
 
-        if (objectElement.ValueKind != JsonValueKind.Object)
-        {
-            throw Invalid($"steps[{index}].{objectName} must be an object.");
-        }
-
-        return ParseSelectorObject(objectElement, $"steps[{index}].{objectName}");
+        return ParseTargetObject(objectElement, $"steps[{index}].{objectName}", allowFilters, depth: 0);
     }
 
-    private static Selector ParseSelectorObject(JsonElement objectElement, string context)
+    private static Selector ParseTargetObject(JsonElement objectElement, string context, bool allowFilters, int depth)
     {
+        if (depth > Selector.MaxNestingDepth)
+        {
+            throw Invalid($"{context} exceeds maximum selector nesting depth of {Selector.MaxNestingDepth}.");
+        }
+
+        if (objectElement.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be an object.");
+        }
+
         string? automationId = null;
         string? name = null;
         string? controlType = null;
         string? nearAutomationId = null;
         int? nth = null;
+        Selector? has = null;
+        string? hasText = null;
+        Selector? child = null;
+        Selector? descendant = null;
         foreach (var property in objectElement.EnumerateObject())
         {
             switch (property.Name)
             {
                 case "automationId":
-                    automationId = RequireSelectorString(property.Value, context, property.Name);
+                    automationId = RequireTargetString(property.Value, context, property.Name);
                     break;
                 case "name":
-                    name = RequireSelectorString(property.Value, context, property.Name);
+                    name = RequireTargetString(property.Value, context, property.Name);
                     break;
                 case "controlType":
-                    controlType = RequireSelectorString(property.Value, context, property.Name);
+                    controlType = RequireTargetString(property.Value, context, property.Name);
                     break;
                 case "nearAutomationId":
-                    nearAutomationId = RequireSelectorString(property.Value, context, property.Name);
+                    nearAutomationId = RequireTargetString(property.Value, context, property.Name);
                     break;
                 case "nth":
                     if (property.Value.ValueKind != JsonValueKind.Number || !property.Value.TryGetInt32(out var nthValue))
@@ -2606,9 +2705,26 @@ public static class ScenarioJson
 
                     nth = nthValue;
                     break;
+                case "has" when allowFilters:
+                    has = ParseTargetObject(property.Value, $"{context}.has", allowFilters: true, depth: depth + 1);
+                    break;
+                case "hasText" when allowFilters:
+                    hasText = RequireTargetString(property.Value, context, property.Name);
+                    break;
+                case "child" when allowFilters:
+                    child = ParseTargetObject(property.Value, $"{context}.child", allowFilters: true, depth: depth + 1);
+                    break;
+                case "descendant" when allowFilters:
+                    descendant = ParseTargetObject(property.Value, $"{context}.descendant", allowFilters: true, depth: depth + 1);
+                    break;
                 default:
                     throw Invalid($"{context} has unknown property '{property.Name}'.");
             }
+        }
+
+        if (child is not null && descendant is not null)
+        {
+            throw Invalid($"{context} cannot set both 'child' and 'descendant'.");
         }
 
         if (
@@ -2628,10 +2744,14 @@ public static class ScenarioJson
             ControlType = controlType,
             NearAutomationId = nearAutomationId,
             Nth = nth,
+            Has = has,
+            HasText = hasText,
+            Child = child,
+            Descendant = descendant,
         };
     }
 
-    private static string RequireSelectorString(JsonElement element, string context, string propertyName)
+    private static string RequireTargetString(JsonElement element, string context, string propertyName)
     {
         if (element.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(element.GetString()))
         {

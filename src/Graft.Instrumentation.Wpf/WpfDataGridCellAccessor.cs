@@ -37,6 +37,14 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
     }
 
     /// <inheritdoc />
+    public string GetCellText(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        return InvokeOnUi(() => GetCellTextByConditionOnUiThread(selector, rowWhere, column, columnKey));
+    }
+
+    /// <inheritdoc />
     public void SetCellValue(ElementSelector selector, int row, int? column, string? columnKey, string value)
     {
         ArgumentNullException.ThrowIfNull(selector);
@@ -44,6 +52,19 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         InvokeOnUi(() =>
         {
             SetCellValueOnUiThread(selector, row, column, columnKey, value);
+            return 0;
+        });
+    }
+
+    /// <inheritdoc />
+    public void SetCellValue(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey, string value)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(rowWhere);
+        ArgumentNullException.ThrowIfNull(value);
+        InvokeOnUi(() =>
+        {
+            SetCellValueByConditionOnUiThread(selector, rowWhere, column, columnKey, value);
             return 0;
         });
     }
@@ -59,6 +80,25 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
         var dataGrid = (DataGrid)host;
         var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
         WpfDataGridCells.EnsureRowIndex(dataGrid, row);
+        return GetDataGridCellTextOnUiThread(dataGrid, row, columnIndex);
+    }
+
+    private string GetCellTextByConditionOnUiThread(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string? columnKey)
+    {
+        var host = ResolveCellHost(selector);
+        if (host is ListView)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "rowWhere requires a DataGrid (got ListView).");
+        }
+
+        var dataGrid = (DataGrid)host;
+        var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
+        var row = WpfDataGridCells.ResolveRowByCondition(dataGrid, rowWhere.ColumnKey, rowWhere.Value, rowWhere.MatchMode);
+        return GetDataGridCellTextOnUiThread(dataGrid, row, columnIndex);
+    }
+
+    private static string GetDataGridCellTextOnUiThread(DataGrid dataGrid, int row, int columnIndex)
+    {
         var dataColumn = dataGrid.Columns[columnIndex];
         _ = WpfElementScroller.ScrollListItem(dataGrid, row);
         var rowContainer = WpfDataGridCells.RequireRow(dataGrid, row);
@@ -72,18 +112,7 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
             throw new ElementActionException(GraftErrorCodes.ActionFailed, $"Failed to get cell content at row {row}, column {columnIndex}.");
         }
 
-        return dataColumn switch
-        {
-            DataGridTextColumn => WpfDataGridCells.ReadDisplayText(content),
-            DataGridCheckBoxColumn => WpfDataGridCells.ReadCheckBoxText(content),
-            DataGridComboBoxColumn => WpfDataGridCells.ReadComboBoxText(content),
-            DataGridHyperlinkColumn => WpfDataGridCells.ReadHyperlinkText(content),
-            DataGridTemplateColumn => WpfDataGridCells.ReadTemplateText(content),
-            _ => throw new ElementActionException(
-                GraftErrorCodes.ActionFailed,
-                $"Column {columnIndex} is '{dataColumn.GetType().Name}'; only DataGridTextColumn, DataGridCheckBoxColumn, DataGridComboBoxColumn, DataGridHyperlinkColumn, and DataGridTemplateColumn are supported."
-            ),
-        };
+        return WpfDataGridCells.ReadCellDisplayText(dataColumn, content, columnIndex);
     }
 
     private static string GetListViewCellText(ListView listView, int row, int? column, string? columnKey)
@@ -304,6 +333,38 @@ internal sealed class WpfDataGridCellAccessor : IElementCellAccessor
 
         var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
         WpfDataGridCells.EnsureRowIndex(dataGrid, row);
+        SetDataGridCellValueOnUiThread(dataGrid, row, columnIndex, value);
+    }
+
+    private void SetCellValueByConditionOnUiThread(
+        ElementSelector selector,
+        DataGridRowCondition rowWhere,
+        int? column,
+        string? columnKey,
+        string value
+    )
+    {
+        var host = ResolveCellHost(selector);
+        if (host is ListView)
+        {
+            throw new ElementActionException(GraftErrorCodes.ActionFailed, "rowWhere requires a DataGrid (got ListView).");
+        }
+
+        var dataGrid = (DataGrid)host;
+        WpfElementResolve.RequireActionable(dataGrid, selector.AutomationId ?? string.Empty, "DataGrid");
+
+        var columnIndex = WpfDataGridCells.ResolveColumnIndex(dataGrid, column, columnKey);
+        if (dataGrid.IsReadOnly || dataGrid.Columns[columnIndex].IsReadOnly)
+        {
+            throw new ElementActionException(GraftErrorCodes.ElementNotActionable, $"DataGrid cell at column {columnIndex} is read-only.");
+        }
+
+        var row = WpfDataGridCells.ResolveRowByCondition(dataGrid, rowWhere.ColumnKey, rowWhere.Value, rowWhere.MatchMode);
+        SetDataGridCellValueOnUiThread(dataGrid, row, columnIndex, value);
+    }
+
+    private static void SetDataGridCellValueOnUiThread(DataGrid dataGrid, int row, int columnIndex, string value)
+    {
         var dataColumn = dataGrid.Columns[columnIndex];
 
         if (dataGrid.IsReadOnly || dataColumn.IsReadOnly)

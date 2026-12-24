@@ -203,9 +203,9 @@ public sealed class McpSecretRedactionTests
 
         try
         {
-            AssertRedacted(await tools.SetCellValue(0, secret, automationId: "SecretGrid", column: 0, redact: true), "value", secret);
+            AssertRedacted(await tools.SetCellValue(secret, row: 0, automationId: "SecretGrid", column: 0, redact: true), "value", secret);
 
-            var plainResult = await tools.SetCellValue(0, visible, automationId: "SecretGrid", column: 0, redact: false);
+            var plainResult = await tools.SetCellValue(visible, row: 0, automationId: "SecretGrid", column: 0, redact: false);
             Assert.False(plainResult.IsError, GetText(plainResult));
             using var doc = JsonDocument.Parse(GetText(plainResult));
             Assert.Equal(visible, doc.RootElement.GetProperty("value").GetString());
@@ -251,7 +251,7 @@ public sealed class McpSecretRedactionTests
         {
             var apiError = await tools.SetValue(apiSecret, automationId: "ApiKeyBox", redact: true);
             var pwdError = await tools.SetValue(pwdSecret, automationId: "PwdBox", redact: false);
-            var cellError = await tools.SetCellValue(0, cellSecret, automationId: "SecretGrid", column: 0, redact: true);
+            var cellError = await tools.SetCellValue(cellSecret, row: 0, automationId: "SecretGrid", column: 0, redact: true);
 
             AssertErrorRedacted(apiError, apiSecret);
             AssertErrorRedacted(pwdError, pwdSecret);

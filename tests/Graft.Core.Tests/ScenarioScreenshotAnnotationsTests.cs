@@ -101,6 +101,18 @@ public sealed class ScenarioScreenshotAnnotationsTests
     [InlineData(
         """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.png", "annotations": [ { "type": "highlight", "automationId": "A", "target": { "automationId": "B" } } ] } ] }"""
     )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "highlight", "target": { "controlType": "Button", "hasText": "Save" } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "callout", "label": "Hi", "target": { "controlType": "Panel", "has": { "name": "Save" } } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "badge", "step": 1, "target": { "controlType": "Panel", "child": { "name": "Save" } } } ] } ] }"""
+    )]
+    [InlineData(
+        """{ "v": 1, "steps": [ { "action": "screenshot", "path": "a.svg", "format": "svg", "annotations": [ { "type": "arrow", "fromAutomationId": "A", "to": { "controlType": "Panel", "descendant": { "name": "Save" } } } ] } ] }"""
+    )]
     public void Parse_InvalidAnnotatedScreenshot_ThrowsGraftException(string json)
     {
         var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
@@ -314,6 +326,23 @@ public sealed class ScenarioScreenshotAnnotationsTests
             Annotations: [new ScreenshotAnnotationSpec("highlight", Target: Selector.ByControlType("Row").Filter(has: Selector.ByName("Edit")))]
         );
         Assert.Throws<ArgumentException>(() => ScenarioRunner.BuildScreenshotCaptureOptions(hasOp));
+
+        var childOp = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations: [new ScreenshotAnnotationSpec("highlight", Target: new Selector { ControlType = "Row", Child = Selector.ByName("Edit") })]
+        );
+        Assert.Throws<ArgumentException>(() => ScenarioRunner.BuildScreenshotCaptureOptions(childOp));
+
+        var descendantOp = new ScreenshotOperation(
+            "out.svg",
+            Format: ScreenshotOutputFormat.Svg,
+            Annotations:
+            [
+                new ScreenshotAnnotationSpec("highlight", Target: new Selector { ControlType = "Row", Descendant = Selector.ByName("Edit") }),
+            ]
+        );
+        Assert.Throws<ArgumentException>(() => ScenarioRunner.BuildScreenshotCaptureOptions(descendantOp));
 
         var emptyOp = new ScreenshotOperation(
             "out.svg",

@@ -439,10 +439,11 @@ public sealed class WireParamsDispatchTests : IDisposable
     {
         using var doc = JsonDocument.Parse("""{"automationId":"Grid","columnKey":"Name","value":""}""");
 
-        var (_, columnKey, value) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadSelectRow(doc.RootElement);
+        var (_, columnKey, value, matchMode) = Graft.Instrumentation.Pipe.RequestParamsReader.ReadSelectRow(doc.RootElement);
 
         Assert.Equal("Name", columnKey);
         Assert.Equal(string.Empty, value);
+        Assert.Equal(DataGridRowMatchModes.Exact, matchMode);
     }
 
     /// <summary>
@@ -746,6 +747,239 @@ public sealed class WireParamsDispatchTests : IDisposable
 
         Assert.False(response.Ok);
         Assert.Equal(GraftErrorCodes.ActionFailed, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// selectRow validates match modes and delegates exact mode to legacy 3-argument IDataGridOperator implementations.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Recording fakes registered (GridFake implements only 3-arg SelectRow; default 4-arg method delegates exact and fails on contains)
+    ///
+    /// Steps:
+    /// - Send selectRow with exact match (explicit and omitted), contains match on GridFake, unknown match, and contains with empty value
+    ///
+    /// Expected:
+    /// - Exact match succeeds through the default interface method
+    /// - Contains match on legacy GridFake returns action.failed
+    /// - Unknown match and empty value with contains return selector.invalid
+    /// </remarks>
+    [Theory]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"Ada"}""", true, null)]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"Ada","match":"exact"}""", true, null)]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"","match":"exact"}""", true, null)]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"Ada","match":"contains"}""", false, GraftErrorCodes.ActionFailed)]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"","match":"contains"}""", false, GraftErrorCodes.SelectorInvalid)]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"Ada","match":"regex"}""", false, GraftErrorCodes.SelectorInvalid)]
+    [InlineData("""{"automationId":"Grid","columnKey":"Name","value":"Ada","match":"Exact"}""", false, GraftErrorCodes.SelectorInvalid)]
+    public async Task SelectRow_MatchModesAndDefaultInterfaceFallback_ReturnExpectedResult(string json, bool expectOk, string? expectedCode)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.SelectRow, doc.RootElement.Clone(), "2"));
+
+        Assert.Equal(expectOk, response.Ok);
+        if (!expectOk)
+        {
+            Assert.Equal(expectedCode, response.Error?.Code);
+        }
+    }
+
+    /// <summary>
+    /// Cell wire methods enforce row XOR rowWhere, validate rowWhere fields, and fail with action.failed on legacy backends lacking rowWhere overrides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Recording fakes registered (CellFake and GridFake use default interface methods for rowWhere)
+    ///
+    /// Steps:
+    /// - Send getCellText, setCellValue, and selectCell with invalid row/rowWhere combinations and with valid rowWhere against legacy fakes
+    ///
+    /// Expected:
+    /// - Dual row + rowWhere, missing both, blank columnKey, null value, unknown match, and empty value with contains return selector.invalid
+    /// - Valid rowWhere on legacy CellFake / GridFake returns action.failed
+    /// </remarks>
+    [Theory]
+    [InlineData(
+        ProtocolMethods.GetCellText,
+        """{"automationId":"Grid","row":0,"rowWhere":{"columnKey":"Name","value":"Ada"},"column":0}""",
+        GraftErrorCodes.SelectorInvalid
+    )]
+    [InlineData(ProtocolMethods.GetCellText, """{"automationId":"Grid","column":0}""", GraftErrorCodes.SelectorInvalid)]
+    [InlineData(
+        ProtocolMethods.GetCellText,
+        """{"automationId":"Grid","rowWhere":{"columnKey":" ","value":"Ada"},"column":0}""",
+        GraftErrorCodes.SelectorInvalid
+    )]
+    [InlineData(
+        ProtocolMethods.GetCellText,
+        """{"automationId":"Grid","rowWhere":{"columnKey":"Name"},"column":0}""",
+        GraftErrorCodes.SelectorInvalid
+    )]
+    [InlineData(
+        ProtocolMethods.GetCellText,
+        """{"automationId":"Grid","rowWhere":{"columnKey":"Name","value":"Ada","match":"regex"},"column":0}""",
+        GraftErrorCodes.SelectorInvalid
+    )]
+    [InlineData(
+        ProtocolMethods.GetCellText,
+        """{"automationId":"Grid","rowWhere":{"columnKey":"Name","value":"","match":"contains"},"column":0}""",
+        GraftErrorCodes.SelectorInvalid
+    )]
+    [InlineData(
+        ProtocolMethods.GetCellText,
+        """{"automationId":"Grid","rowWhere":{"columnKey":"Name","value":"Ada"},"column":0}""",
+        GraftErrorCodes.ActionFailed
+    )]
+    [InlineData(
+        ProtocolMethods.SetCellValue,
+        """{"automationId":"Grid","rowWhere":{"columnKey":"Name","value":"Ada","match":"contains"},"columnKey":"Status","value":"Done"}""",
+        GraftErrorCodes.ActionFailed
+    )]
+    [InlineData(
+        ProtocolMethods.SelectCell,
+        """{"automationId":"Grid","rowWhere":{"columnKey":"Name","value":"Ada"},"columnKey":"Status"}""",
+        GraftErrorCodes.ActionFailed
+    )]
+    public async Task CellMethods_RowWhereValidationAndDefaultInterfaceFallback_ReturnExpectedCode(string method, string json, string expectedCode)
+    {
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var doc = JsonDocument.Parse(json);
+        var response = await PipeTestClient.SendAsync(client, Request(method, doc.RootElement.Clone(), "2"));
+
+        Assert.False(response.Ok);
+        Assert.Equal(expectedCode, response.Error?.Code);
+    }
+
+    /// <summary>
+    /// AgentPipeServer dispatches rowWhere cell operations and selectRow match modes to backends that implement the new interface methods.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Agent backend configured with a recording IElementCellAccessor and IDataGridOperator overriding rowWhere and 4-arg SelectRow
+    ///
+    /// Steps:
+    /// - Send getCellText, setCellValue, selectCell with rowWhere and selectRow with match="contains" over the named pipe
+    ///
+    /// Expected:
+    /// - All four RPC calls succeed and pass the expected DataGridRowCondition and matchMode to the backend
+    /// </remarks>
+    [Fact]
+    public async Task CellAndSelectRowMethods_WithRowWhereBackend_DispatchConditionAndMatchMode()
+    {
+        var cellRecorder = new RowWhereCellAccessor();
+        var gridRecorder = new RowWhereGridOperator();
+        Agent.Stop();
+        Agent.Use(new AgentBackend { ElementCellAccessor = cellRecorder, DataGridOperator = gridRecorder });
+        PipeTestClient.Start(_pipeName);
+
+        await using var client = await PipeTestClient.ConnectAsync(_pipeName);
+        Assert.True((await PipeTestClient.HandshakeAsync(client)).Ok);
+
+        using var getDoc = JsonDocument.Parse(
+            """{"automationId":"Grid","rowWhere":{"columnKey":"Title","value":"Inv","match":"contains"},"columnKey":"Status"}"""
+        );
+        var getResp = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.GetCellText, getDoc.RootElement.Clone(), "2"));
+        Assert.True(getResp.Ok, getResp.Error?.Message);
+        Assert.Equal("Paid", getResp.Result!.Value.GetProperty("text").GetString());
+        Assert.Equal(
+            new Graft.Instrumentation.Actions.DataGridRowCondition("Title", "Inv", DataGridRowMatchModes.Contains),
+            cellRecorder.LastGetCondition
+        );
+
+        using var setDoc = JsonDocument.Parse(
+            """{"automationId":"Grid","rowWhere":{"columnKey":"Title","value":"Invoice-1"},"column":2,"value":"Archived"}"""
+        );
+        var setResp = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.SetCellValue, setDoc.RootElement.Clone(), "3"));
+        Assert.True(setResp.Ok, setResp.Error?.Message);
+        Assert.Equal(
+            new Graft.Instrumentation.Actions.DataGridRowCondition("Title", "Invoice-1", DataGridRowMatchModes.Exact),
+            cellRecorder.LastSetCondition
+        );
+        Assert.Equal("Archived", cellRecorder.LastSetValue);
+
+        using var selCellDoc = JsonDocument.Parse(
+            """{"automationId":"Grid","rowWhere":{"columnKey":"Title","value":"Inv","match":"contains"},"columnKey":"Amount"}"""
+        );
+        var selCellResp = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.SelectCell, selCellDoc.RootElement.Clone(), "4"));
+        Assert.True(selCellResp.Ok, selCellResp.Error?.Message);
+        Assert.Equal(
+            new Graft.Instrumentation.Actions.DataGridRowCondition("Title", "Inv", DataGridRowMatchModes.Contains),
+            gridRecorder.LastSelectCellCondition
+        );
+
+        using var selRowDoc = JsonDocument.Parse("""{"automationId":"Grid","columnKey":"Title","value":"Inv","match":"contains"}""");
+        var selRowResp = await PipeTestClient.SendAsync(client, Request(ProtocolMethods.SelectRow, selRowDoc.RootElement.Clone(), "5"));
+        Assert.True(selRowResp.Ok, selRowResp.Error?.Message);
+        Assert.Equal(DataGridRowMatchModes.Contains, gridRecorder.LastSelectRowMatchMode);
+    }
+
+    private sealed class RowWhereCellAccessor : Graft.Instrumentation.Actions.IElementCellAccessor
+    {
+        public Graft.Instrumentation.Actions.DataGridRowCondition? LastGetCondition { get; private set; }
+
+        public Graft.Instrumentation.Actions.DataGridRowCondition? LastSetCondition { get; private set; }
+
+        public string? LastSetValue { get; private set; }
+
+        public string GetCellText(Graft.Instrumentation.Elements.ElementSelector selector, int row, int? column, string? columnKey) => string.Empty;
+
+        public string GetCellText(
+            Graft.Instrumentation.Elements.ElementSelector selector,
+            Graft.Instrumentation.Actions.DataGridRowCondition rowWhere,
+            int? column,
+            string? columnKey
+        )
+        {
+            LastGetCondition = rowWhere;
+            return "Paid";
+        }
+
+        public void SetCellValue(Graft.Instrumentation.Elements.ElementSelector selector, int row, int? column, string? columnKey, string value) { }
+
+        public void SetCellValue(
+            Graft.Instrumentation.Elements.ElementSelector selector,
+            Graft.Instrumentation.Actions.DataGridRowCondition rowWhere,
+            int? column,
+            string? columnKey,
+            string value
+        )
+        {
+            LastSetCondition = rowWhere;
+            LastSetValue = value;
+        }
+    }
+
+    private sealed class RowWhereGridOperator : Graft.Instrumentation.Actions.IDataGridOperator
+    {
+        public Graft.Instrumentation.Actions.DataGridRowCondition? LastSelectCellCondition { get; private set; }
+
+        public string? LastSelectRowMatchMode { get; private set; }
+
+        public void SelectCell(Graft.Instrumentation.Elements.ElementSelector selector, int row, int? column, string? columnKey) { }
+
+        public void SelectCell(
+            Graft.Instrumentation.Elements.ElementSelector selector,
+            Graft.Instrumentation.Actions.DataGridRowCondition rowWhere,
+            int? column,
+            string? columnKey
+        ) => LastSelectCellCondition = rowWhere;
+
+        public void SelectRow(Graft.Instrumentation.Elements.ElementSelector selector, string columnKey, string value) =>
+            LastSelectRowMatchMode = DataGridRowMatchModes.Exact;
+
+        public void SelectRow(Graft.Instrumentation.Elements.ElementSelector selector, string columnKey, string value, string matchMode) =>
+            LastSelectRowMatchMode = matchMode;
+
+        public void ClickColumnHeader(Graft.Instrumentation.Elements.ElementSelector selector, string columnKey) { }
+
+        public void AddRow(Graft.Instrumentation.Elements.ElementSelector selector) { }
+
+        public void DeleteSelectedRows(Graft.Instrumentation.Elements.ElementSelector selector) { }
     }
 
     private static RequestMessage Request(string method, JsonElement? parameters, string id) =>

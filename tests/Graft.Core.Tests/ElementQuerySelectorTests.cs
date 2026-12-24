@@ -161,6 +161,92 @@ public sealed class ElementQuerySelectorTests
         Assert.False(capturedRow.TryGetProperty("hasText", out _));
     }
 
+    /// <summary>
+    /// ElementQuery.Descendant and Selector.Descendant on drag targets disambiguate to flat wire fields without sending child or descendant.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Fake agent serves a tree with two ListBoxItems wrapping inner Delete buttons and DropZone targets inside Borders
+    ///
+    /// Steps:
+    /// - Invoke Delete button via ElementQuery.Descendant(Selector.ByName("Delete"))
+    /// - Drag from a HasText + Descendant source selector to a HasText + Descendant destination selector
+    /// - Round-trip FailureReportSelector with Child, Descendant, and a descendant relative step
+    ///
+    /// Expected:
+    /// - Wire invoke and drag payloads use only flat fields (no has, hasText, child, or descendant)
+    /// - FailureReportSelector preserves Child, Descendant, and kind="descendant" relative steps
+    /// </remarks>
+    [Fact]
+    public async Task ElementQuery_DescendantAndDragDestination_DisambiguateToFlatWireFields()
+    {
+        var tree = Node(
+            "Window",
+            "Sample",
+            "Main",
+            [
+                Node(
+                    "ListBoxItem",
+                    string.Empty,
+                    "Row1",
+                    [Node("Border", string.Empty, "Card1", [Node("TextBlock", "Milk", string.Empty, []), Node("Button", "Delete", string.Empty, [])])]
+                ),
+                Node(
+                    "ListBoxItem",
+                    string.Empty,
+                    "Row2",
+                    [Node("Border", string.Empty, "Card2", [Node("TextBlock", "Eggs", string.Empty, []), Node("Button", "Delete", string.Empty, [])])]
+                ),
+            ]
+        );
+
+        var capturedInvoke = await RunWithFakeAgentAsync(
+            tree,
+            ProtocolMethods.Invoke,
+            session => session.GetByControlType("ListBoxItem").HasText("Eggs").Descendant(Selector.ByName("Delete")).InvokeAsync()
+        );
+        Assert.Equal("Delete", capturedInvoke.GetProperty("name").GetString());
+        Assert.Equal("Card2", capturedInvoke.GetProperty("nearAutomationId").GetString());
+        Assert.False(capturedInvoke.TryGetProperty("child", out _));
+        Assert.False(capturedInvoke.TryGetProperty("descendant", out _));
+
+        var sourceSelector = new Selector
+        {
+            ControlType = "ListBoxItem",
+            HasText = "Milk",
+            Descendant = Selector.ByName("Delete"),
+        };
+        var destSelector = new Selector
+        {
+            ControlType = "ListBoxItem",
+            HasText = "Eggs",
+            Descendant = Selector.ByName("Delete"),
+        };
+        var capturedDrag = await RunWithFakeAgentAsync(tree, ProtocolMethods.Drag, session => session.GetBy(sourceSelector).DragAsync(destSelector));
+        Assert.Equal("Delete", capturedDrag.GetProperty("name").GetString());
+        Assert.Equal("Card1", capturedDrag.GetProperty("nearAutomationId").GetString());
+        Assert.Equal("Delete", capturedDrag.GetProperty("toName").GetString());
+        Assert.Equal("Card2", capturedDrag.GetProperty("toNearAutomationId").GetString());
+        Assert.False(capturedDrag.TryGetProperty("descendant", out _));
+
+        var reportSelector = Graft.Core.Diagnostics.FailureReportSelector.FromSelector(
+            new Selector
+            {
+                ControlType = "ListBoxItem",
+                HasText = "Eggs",
+                Child = new Selector { ControlType = "Border", Descendant = Selector.ByName("Delete") },
+            }
+        );
+        var roundTripped = JsonSerializer
+            .Deserialize<Graft.Core.Diagnostics.FailureReportSelector>(
+                JsonSerializer.Serialize(reportSelector, Graft.Core.Diagnostics.FailureReportJson.Options),
+                Graft.Core.Diagnostics.FailureReportJson.Options
+            )!
+            .ToSelector();
+        Assert.Equal("Border", roundTripped.Child?.ControlType);
+        Assert.Equal("Delete", roundTripped.Child?.Descendant?.Name);
+    }
+
     private static async Task<JsonElement> RunWithFakeAgentAsync(TreeNode root, string expectedMethod, Func<GraftSession, Task> action)
     {
         var pipeName = "graft-sel-" + Guid.NewGuid().ToString("N");

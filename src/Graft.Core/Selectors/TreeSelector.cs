@@ -35,28 +35,44 @@ public static class TreeSelector
         }
 
         ValidateSelector(selector);
-        var tied = FindBestTies([root], [], selector);
-        if (tied.Count == 0)
+        if (selector.Child is null && selector.Descendant is null)
+        {
+            var tied = FindBestTies(root, [root], [], selector);
+            if (tied.Count == 0)
+            {
+                throw new GraftException(GraftErrorCodes.ElementNotFound, "No element scored at or above the selector threshold.");
+            }
+
+            if (selector.Nth is { } nth)
+            {
+                if (nth >= tied.Count)
+                {
+                    throw new GraftException(GraftErrorCodes.ElementNotFound, $"Selector.Nth {nth} is out of range (count={tied.Count}).");
+                }
+
+                return tied[nth];
+            }
+
+            if (tied.Count > 1)
+            {
+                throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple elements tied for best selector score ({tied.Count} matches).");
+            }
+
+            return tied[0];
+        }
+
+        var matches = ResolveFromRoots(root, [root], [], selector);
+        if (matches.Count == 0)
         {
             throw new GraftException(GraftErrorCodes.ElementNotFound, "No element scored at or above the selector threshold.");
         }
 
-        if (selector.Nth is { } nth)
+        if (matches.Count > 1)
         {
-            if (nth >= tied.Count)
-            {
-                throw new GraftException(GraftErrorCodes.ElementNotFound, $"Selector.Nth {nth} is out of range (count={tied.Count}).");
-            }
-
-            return tied[nth];
+            throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple elements matched selector ({matches.Count}).");
         }
 
-        if (tied.Count > 1)
-        {
-            throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple elements tied for best selector score ({tied.Count} matches).");
-        }
-
-        return tied[0];
+        return matches[0];
     }
 
     /// <summary>
@@ -84,18 +100,7 @@ public static class TreeSelector
         }
 
         ValidateSelector(selector);
-        var tied = FindBestTies([root], [], selector);
-        if (tied.Count == 0)
-        {
-            return [];
-        }
-
-        if (selector.Nth is { } nth)
-        {
-            return nth < tied.Count ? [tied[nth]] : [];
-        }
-
-        return tied;
+        return ResolveFromRoots(root, [root], [], selector);
     }
 
     /// <summary>
@@ -109,7 +114,8 @@ public static class TreeSelector
     {
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(selector);
-        return ResolveAmong(parent.Children, selector, nth, "child", []);
+        var ancestors = selector.HasFilter ? (IReadOnlyList<string>)[parent.AutomationId] : [];
+        return ResolveAmong(parent, parent.Children, selector, nth, "child", ancestors);
     }
 
     /// <summary>
@@ -132,8 +138,8 @@ public static class TreeSelector
         }
 
         var siblings = parent.Children.Where(c => !SameNode(c, node)).ToList();
-        var ancestors = selector.Has is null ? [] : WithParent(FindAncestors(root, parent), parent);
-        return ResolveAmong(siblings, selector, nth, "sibling", ancestors);
+        var ancestors = selector.HasFilter ? WithParent(FindAncestors(root, parent), parent) : [];
+        return ResolveAmong(root, siblings, selector, nth, "sibling", ancestors);
     }
 
     /// <summary>
@@ -156,8 +162,23 @@ public static class TreeSelector
         ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(selector);
-        var ancestors = selector.Has is null ? [] : WithParent(FindAncestors(root, parent), parent);
-        return FilterAmong(parent.Children, selector, nth, ancestors);
+        var ancestors = selector.HasFilter ? WithParent(FindAncestors(root, parent), parent) : [];
+        return FilterAmong(root, parent.Children, selector, nth, ancestors);
+    }
+
+    internal static IReadOnlyList<TreeNode> ResolveDescendants(TreeNode root, TreeNode parent, Selector selector)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(selector);
+        ValidateSelector(selector);
+        if (parent.Children.Count == 0)
+        {
+            return [];
+        }
+
+        var ancestors = WithParent(FindAncestors(root, parent), parent);
+        return ResolveFromRoots(root, parent.Children, ancestors, selector);
     }
 
     internal static IReadOnlyList<TreeNode> ResolveSiblings(TreeNode root, TreeNode node, Selector selector, int? nth = null)
@@ -172,11 +193,11 @@ public static class TreeSelector
         }
 
         var siblings = parent.Children.Where(c => !SameNode(c, node)).ToList();
-        var ancestors = selector.Has is null ? [] : WithParent(FindAncestors(root, parent), parent);
-        return FilterAmong(siblings, selector, nth, ancestors);
+        var ancestors = selector.HasFilter ? WithParent(FindAncestors(root, parent), parent) : [];
+        return FilterAmong(root, siblings, selector, nth, ancestors);
     }
 
-    internal static void ValidateFilter(Selector? has, string? hasText)
+    internal static void ValidateFilter(Selector? has, string? hasText, int depth = 0)
     {
         if (hasText is not null && string.IsNullOrWhiteSpace(hasText))
         {
@@ -185,7 +206,7 @@ public static class TreeSelector
 
         if (has is not null)
         {
-            ValidateSelector(has);
+            ValidateSelector(has, depth + 1);
         }
     }
 
@@ -193,7 +214,7 @@ public static class TreeSelector
     {
         ValidateFilter(has, hasText);
         var ancestors = has is null ? [] : (FindAncestors(root, candidate) ?? []);
-        return MatchesFilterCore(candidate, has, hasText, ancestors);
+        return MatchesFilterCore(root, candidate, has, hasText, ancestors);
     }
 
     internal static IReadOnlyList<string>? FindAncestors(TreeNode root, TreeNode target)
@@ -227,8 +248,34 @@ public static class TreeSelector
         ReferenceEquals(a, b)
         || (a.RuntimeId != 0 && a.RuntimeId == b.RuntimeId && string.Equals(a.AutomationId, b.AutomationId, StringComparison.Ordinal));
 
-    internal static void ValidateSelector(Selector selector)
+    internal static List<TreeNode> OrderByTreeOrder(TreeNode root, List<TreeNode> matches)
     {
+        var ordered = new List<TreeNode>(matches.Count);
+        Walk(root);
+        return ordered;
+
+        void Walk(TreeNode node)
+        {
+            if (ordered.Count == matches.Count)
+            {
+                return;
+            }
+
+            if (matches.Any(match => SameNode(match, node)))
+            {
+                ordered.Add(node);
+            }
+
+            foreach (var child in node.Children)
+            {
+                Walk(child);
+            }
+        }
+    }
+
+    internal static void ValidateSelector(Selector selector, int depth = 0)
+    {
+        EnsureNestingDepth(depth);
         if (!HasMatchCriterion(selector))
         {
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
@@ -239,11 +286,12 @@ public static class TreeSelector
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector.Nth must be >= 0 when specified.");
         }
 
-        ValidateFilter(selector.Has, selector.HasText);
+        ValidateRelationsAndFilters(selector, depth);
     }
 
-    internal static void ValidateRelativeSelector(Selector selector, int? nth = null)
+    internal static void ValidateRelativeSelector(Selector selector, int? nth = null, int depth = 0)
     {
+        EnsureNestingDepth(depth);
         if (selector.Nth is < 0 || nth is < 0)
         {
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector.Nth must be >= 0 when specified.");
@@ -254,18 +302,121 @@ public static class TreeSelector
             throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector must specify at least one criterion.");
         }
 
-        ValidateFilter(selector.Has, selector.HasText);
+        ValidateRelationsAndFilters(selector, depth);
+    }
+
+    private static void ValidateRelationsAndFilters(Selector selector, int depth)
+    {
+        if (selector.Child is not null && selector.Descendant is not null)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, "Selector cannot set both 'child' and 'descendant'.");
+        }
+
+        ValidateFilter(selector.Has, selector.HasText, depth);
+        if (selector.Child is not null)
+        {
+            ValidateRelativeSelector(selector.Child, nth: null, depth: depth + 1);
+        }
+
+        if (selector.Descendant is not null)
+        {
+            ValidateSelector(selector.Descendant, depth + 1);
+        }
+    }
+
+    private static void EnsureNestingDepth(int depth)
+    {
+        if (depth > Selector.MaxNestingDepth)
+        {
+            throw new GraftException(GraftErrorCodes.SelectorInvalid, $"Selector nesting depth exceeds maximum of {Selector.MaxNestingDepth}.");
+        }
     }
 
     private static IReadOnlyList<string> WithParent(IReadOnlyList<string>? parentAncestors, TreeNode parent) =>
         parentAncestors is null ? [parent.AutomationId] : [.. parentAncestors, parent.AutomationId];
 
-    private static List<TreeNode> FindBestTies(IReadOnlyList<TreeNode> roots, IReadOnlyList<string> initialAncestors, Selector selector)
+    private static IReadOnlyList<TreeNode> ResolveFromRoots(
+        TreeNode root,
+        IReadOnlyList<TreeNode> searchRoots,
+        IReadOnlyList<string> initialAncestors,
+        Selector selector
+    )
+    {
+        var tied = FindBestTies(root, searchRoots, initialAncestors, selector);
+        if (tied.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyList<TreeNode> parents = selector.Nth is { } nth ? (nth < tied.Count ? [tied[nth]] : []) : tied;
+        if (parents.Count == 0)
+        {
+            return [];
+        }
+
+        return ApplySelectorContinuation(root, parents, selector);
+    }
+
+    private static IReadOnlyList<TreeNode> ApplySelectorContinuation(TreeNode root, IReadOnlyList<TreeNode> parents, Selector selector)
+    {
+        if (selector.Child is { } childSelector)
+        {
+            return NarrowToChildren(root, parents, childSelector);
+        }
+
+        if (selector.Descendant is { } descendantSelector)
+        {
+            return NarrowToDescendants(root, parents, descendantSelector);
+        }
+
+        return parents;
+    }
+
+    private static IReadOnlyList<TreeNode> NarrowToChildren(TreeNode root, IReadOnlyList<TreeNode> parents, Selector childSelector)
+    {
+        var matches = new List<TreeNode>();
+        foreach (var parent in parents)
+        {
+            foreach (var match in ResolveChildren(root, parent, childSelector))
+            {
+                if (!matches.Any(existing => SameNode(existing, match)))
+                {
+                    matches.Add(match);
+                }
+            }
+        }
+
+        return matches.Count > 1 ? OrderByTreeOrder(root, matches) : matches;
+    }
+
+    private static IReadOnlyList<TreeNode> NarrowToDescendants(TreeNode root, IReadOnlyList<TreeNode> parents, Selector descendantSelector)
+    {
+        var matches = new List<TreeNode>();
+        foreach (var parent in parents)
+        {
+            foreach (var match in ResolveDescendants(root, parent, descendantSelector))
+            {
+                if (!matches.Any(existing => SameNode(existing, match)))
+                {
+                    matches.Add(match);
+                }
+            }
+        }
+
+        return matches.Count > 1 ? OrderByTreeOrder(root, matches) : matches;
+    }
+
+    private static List<TreeNode> FindBestTies(
+        TreeNode root,
+        IReadOnlyList<TreeNode> searchRoots,
+        IReadOnlyList<string> initialAncestors,
+        Selector selector
+    )
     {
         var candidates = new List<(TreeNode Node, int Score)>();
-        foreach (var root in roots)
+        foreach (var searchRoot in searchRoots)
         {
-            WalkFiltered(root, initialAncestors, selector, candidates);
+            WalkFiltered(root, searchRoot, initialAncestors, selector, candidates);
         }
 
         if (candidates.Count == 0)
@@ -277,10 +428,16 @@ public static class TreeSelector
         return candidates.Where(c => c.Score == bestScore).Select(c => c.Node).ToList();
     }
 
-    private static void WalkFiltered(TreeNode node, IReadOnlyList<string> ancestors, Selector selector, List<(TreeNode Node, int Score)> candidates)
+    private static void WalkFiltered(
+        TreeNode root,
+        TreeNode node,
+        IReadOnlyList<string> ancestors,
+        Selector selector,
+        List<(TreeNode Node, int Score)> candidates
+    )
     {
         var score = SelectorScoring.Score(node, selector.ToQuery(), ancestors);
-        if (score >= SelectorWeights.Threshold && MatchesFilterCore(node, selector.Has, selector.HasText, ancestors))
+        if (score >= SelectorWeights.Threshold && MatchesFilterCore(root, node, selector.Has, selector.HasText, ancestors))
         {
             candidates.Add((node, score));
         }
@@ -293,11 +450,11 @@ public static class TreeSelector
         var nextAncestors = new List<string>(ancestors) { node.AutomationId };
         foreach (var child in node.Children)
         {
-            WalkFiltered(child, nextAncestors, selector, candidates);
+            WalkFiltered(root, child, nextAncestors, selector, candidates);
         }
     }
 
-    private static bool MatchesFilterCore(TreeNode candidate, Selector? has, string? hasText, IReadOnlyList<string> ancestors)
+    private static bool MatchesFilterCore(TreeNode root, TreeNode candidate, Selector? has, string? hasText, IReadOnlyList<string> ancestors)
     {
         if (hasText is not null && !ContainsText(candidate, hasText))
         {
@@ -312,13 +469,8 @@ public static class TreeSelector
             }
 
             var descendantAncestors = new List<string>(ancestors) { candidate.AutomationId };
-            var tied = FindBestTies(candidate.Children, descendantAncestors, has);
-            if (has.Nth is { } nth)
-            {
-                return nth < tied.Count;
-            }
-
-            return tied.Count > 0;
+            var matched = ResolveFromRoots(root, candidate.Children, descendantAncestors, has);
+            return matched.Count > 0;
         }
 
         return true;
@@ -342,54 +494,89 @@ public static class TreeSelector
         return false;
     }
 
-    private static IReadOnlyList<TreeNode> FilterAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth, IReadOnlyList<string> ancestors)
+    private static IReadOnlyList<TreeNode> FilterAmong(
+        TreeNode root,
+        IReadOnlyList<TreeNode> nodes,
+        Selector selector,
+        int? nth,
+        IReadOnlyList<string> ancestors
+    )
     {
         ValidateRelativeSelector(selector, nth);
 
         var index = nth ?? selector.Nth;
         var filtered = HasMatchCriterion(selector);
         var matches = filtered
-            ? nodes.Where(node => Score(node, selector) > 0 && MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList()
-            : nodes.Where(node => MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList();
-        if (index is { } i)
+            ? nodes
+                .Where(node => Score(node, selector, ancestors) > 0 && MatchesFilterCore(root, node, selector.Has, selector.HasText, ancestors))
+                .ToList()
+            : nodes.Where(node => MatchesFilterCore(root, node, selector.Has, selector.HasText, ancestors)).ToList();
+        IReadOnlyList<TreeNode> selected = index is { } i ? (i < matches.Count ? [matches[i]] : []) : matches;
+        if (selected.Count == 0)
         {
-            return i < matches.Count ? [matches[i]] : [];
+            return [];
         }
 
-        return matches;
+        return ApplySelectorContinuation(root, selected, selector);
     }
 
-    private static TreeNode ResolveAmong(IReadOnlyList<TreeNode> nodes, Selector selector, int? nth, string label, IReadOnlyList<string> ancestors)
+    private static TreeNode ResolveAmong(
+        TreeNode root,
+        IReadOnlyList<TreeNode> nodes,
+        Selector selector,
+        int? nth,
+        string label,
+        IReadOnlyList<string> ancestors
+    )
     {
         ValidateRelativeSelector(selector, nth);
 
         var index = nth ?? selector.Nth;
         var filtered = HasMatchCriterion(selector);
         var matches = filtered
-            ? nodes.Where(node => Score(node, selector) > 0 && MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList()
-            : nodes.Where(node => MatchesFilterCore(node, selector.Has, selector.HasText, ancestors)).ToList();
+            ? nodes
+                .Where(node => Score(node, selector, ancestors) > 0 && MatchesFilterCore(root, node, selector.Has, selector.HasText, ancestors))
+                .ToList()
+            : nodes.Where(node => MatchesFilterCore(root, node, selector.Has, selector.HasText, ancestors)).ToList();
 
-        if (index is { } i)
+        if (selector.Child is null && selector.Descendant is null)
         {
-            if (i >= matches.Count)
+            if (index is { } i)
             {
-                throw new GraftException(GraftErrorCodes.ElementNotFound, $"No {label} at Nth {i} (count={matches.Count}).");
+                if (i >= matches.Count)
+                {
+                    throw new GraftException(GraftErrorCodes.ElementNotFound, $"No {label} at Nth {i} (count={matches.Count}).");
+                }
+
+                return matches[i];
             }
 
-            return matches[i];
+            if (matches.Count == 0)
+            {
+                throw new GraftException(GraftErrorCodes.ElementNotFound, $"No matching {label} element.");
+            }
+
+            if (matches.Count > 1)
+            {
+                throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple matching {label} elements ({matches.Count}).");
+            }
+
+            return matches[0];
         }
 
-        if (matches.Count == 0)
+        IReadOnlyList<TreeNode> selected = index is { } selectedIndex ? (selectedIndex < matches.Count ? [matches[selectedIndex]] : []) : matches;
+        var finalMatches = selected.Count == 0 ? [] : ApplySelectorContinuation(root, selected, selector);
+        if (finalMatches.Count == 0)
         {
             throw new GraftException(GraftErrorCodes.ElementNotFound, $"No matching {label} element.");
         }
 
-        if (matches.Count > 1)
+        if (finalMatches.Count > 1)
         {
-            throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple matching {label} elements ({matches.Count}).");
+            throw new GraftException(GraftErrorCodes.ElementAmbiguous, $"Multiple matching {label} elements ({finalMatches.Count}).");
         }
 
-        return matches[0];
+        return finalMatches[0];
     }
 
     private static bool HasMatchCriterion(Selector selector) =>
