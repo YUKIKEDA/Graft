@@ -41,6 +41,7 @@ public static class ScenarioJson
             "arguments",
             "configuration",
             "description",
+            "environment",
             "initialWindowHeight",
             "initialWindowWidth",
             "initialWindowX",
@@ -544,6 +545,28 @@ public static class ScenarioJson
             }
         }
 
+        Dictionary<string, string>? environment = null;
+        if (step.TryGetProperty("environment", out var envElement))
+        {
+            if (envElement.ValueKind != JsonValueKind.Object)
+            {
+                throw Invalid($"steps[{index}].environment must be a JSON object.");
+            }
+
+            var envContext = $"steps[{index}].environment";
+            environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in envElement.EnumerateObject())
+            {
+                LaunchEnvironment.ValidateKey(property.Name, envContext);
+                if (property.Value.ValueKind != JsonValueKind.String)
+                {
+                    throw Invalid($"{envContext}['{property.Name}'] must be a string.");
+                }
+
+                LaunchEnvironment.AddUniqueEntry(environment, property.Name, property.Value.GetString()!, envContext);
+            }
+        }
+
         var noBuild = false;
         if (step.TryGetProperty("noBuild", out var noBuildElement))
         {
@@ -580,7 +603,8 @@ public static class ScenarioJson
             initialWindowWidth,
             initialWindowHeight,
             initialWindowX,
-            initialWindowY
+            initialWindowY,
+            environment
         );
     }
 

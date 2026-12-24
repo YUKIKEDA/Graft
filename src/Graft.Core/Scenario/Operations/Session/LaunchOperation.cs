@@ -13,6 +13,7 @@ namespace Graft.Core.Scenario;
 /// <param name="InitialWindowHeight">Optional initial window height in device-independent pixels (DIP). Must be specified together with <paramref name="InitialWindowWidth"/>.</param>
 /// <param name="InitialWindowX">Optional initial window left (X) coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="InitialWindowY"/>.</param>
 /// <param name="InitialWindowY">Optional initial window top (Y) coordinate in device-independent pixels (DIP). Must be specified together with <paramref name="InitialWindowX"/>.</param>
+/// <param name="Environment">Optional extra environment variables passed to the launched process. Keys are matched case-insensitively and must not override reserved Graft variables.</param>
 public sealed record LaunchOperation(
     string AppPath,
     string? Configuration = null,
@@ -23,5 +24,6 @@ public sealed record LaunchOperation(
     int? InitialWindowWidth = null,
     int? InitialWindowHeight = null,
     int? InitialWindowX = null,
-    int? InitialWindowY = null
+    int? InitialWindowY = null,
+    IReadOnlyDictionary<string, string>? Environment = null
 ) : ScenarioOperation(ScenarioActions.Launch);
