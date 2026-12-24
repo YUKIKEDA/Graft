@@ -27,4 +27,11 @@ public sealed class ScreenshotParams : ElementTargetParams
     [JsonPropertyName("background")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Background { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional fixed capture DPI override (<c>24.0</c>–<c>960.0</c>), applied to both axes.
+    /// </summary>
+    [JsonPropertyName("dpi")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Dpi { get; set; }
 }

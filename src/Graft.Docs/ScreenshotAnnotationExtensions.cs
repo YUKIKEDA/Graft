@@ -47,6 +47,7 @@ public static class ScreenshotAnnotationExtensions
         {
             PaddingPx = annotator.PaddingPx,
             Background = annotator.Background,
+            Dpi = annotator.Dpi,
             Targets = annotator.Targets,
         };
 

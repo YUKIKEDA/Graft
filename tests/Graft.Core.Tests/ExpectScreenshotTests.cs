@@ -426,6 +426,152 @@ public sealed class ExpectScreenshotTests : IDisposable
         await ScenarioRunner.RunAsync(doc, options: null, (_, _) => Task.FromResult(harness.DetachSession()));
     }
 
+    /// <summary>
+    /// ExpectScreenshotAsync rejects invalid CaptureOptions.Dpi values with ArgumentOutOfRangeException before IPC.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Connected session backed by a mock agent that records screenshot RPCs
+    /// - Invalid CaptureOptions.Dpi values covering NaN, infinities, below 24.0, above 960.0, zero, and negative
+    ///
+    /// Steps:
+    /// - Call session.ExpectScreenshotAsync and ElementQuery.ExpectScreenshotAsync with each invalid Dpi
+    ///
+    /// Expected:
+    /// - Every call throws ArgumentOutOfRangeException and sends zero screenshot RPCs
+    /// </remarks>
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(23.9)]
+    [InlineData(960.1)]
+    [InlineData(0.0)]
+    [InlineData(-96.0)]
+    public async Task ExpectScreenshotAsync_InvalidCaptureDpi_ThrowsArgumentOutOfRangeBeforeIpc(double invalidDpi)
+    {
+        var png = CreateSolidPng(4, 4, 10, 20, 30, 255);
+        var baseline = Path.Combine(_tempDir, "dpi-invalid.png");
+        await File.WriteAllBytesAsync(baseline, png);
+
+        await using var harness = await MockSessionHarness.StartAsync(png, width: 4, height: 4);
+        var options = new ScreenshotExpectOptions { CaptureOptions = new ScreenshotCaptureOptions { Dpi = invalidDpi } };
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => harness.Session.ExpectScreenshotAsync(baseline, options));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            harness.Session.GetByAutomationId("Hero").ExpectScreenshotAsync(baseline, options)
+        );
+        Assert.Empty(harness.CapturedScreenshotParams);
+    }
+
+    /// <summary>
+    /// ScenarioJson rejects invalid dpi values on screenshot and expectScreenshot with GraftException action.failed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Scenario JSON snippets containing out-of-range, zero, negative, non-numeric, or null dpi values
+    ///
+    /// Steps:
+    /// - Call ScenarioJson.Parse for both screenshot and expectScreenshot actions
+    ///
+    /// Expected:
+    /// - Throws GraftException with code GraftErrorCodes.ActionFailed
+    /// </remarks>
+    [Theory]
+    [InlineData("screenshot", "path", "23.9")]
+    [InlineData("screenshot", "path", "960.1")]
+    [InlineData("screenshot", "path", "0")]
+    [InlineData("screenshot", "path", "-96")]
+    [InlineData("screenshot", "path", "\"144\"")]
+    [InlineData("screenshot", "path", "null")]
+    [InlineData("expectScreenshot", "baselinePath", "23.9")]
+    [InlineData("expectScreenshot", "baselinePath", "960.1")]
+    [InlineData("expectScreenshot", "baselinePath", "0")]
+    [InlineData("expectScreenshot", "baselinePath", "-96")]
+    [InlineData("expectScreenshot", "baselinePath", "\"192\"")]
+    [InlineData("expectScreenshot", "baselinePath", "null")]
+    public void ScenarioJson_InvalidDpi_ThrowsActionFailed(string action, string pathProp, string dpiLiteral)
+    {
+        var json =
+            $$"""{"v":1,"steps":[{"action":"launch","appPath":"Fake.exe"},{"action":"{{action}}","{{pathProp}}":"out.png","dpi":{{dpiLiteral}}}]}""";
+        var ex = Assert.Throws<GraftException>(() => ScenarioJson.Parse(json));
+        Assert.Equal(GraftErrorCodes.ActionFailed, ex.Code);
+        Assert.Contains("dpi", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// ScenarioJson, ScenarioRunner, ScreenshotAsync, and ExpectScreenshotAsync forward dpi over the wire and omit it when unset.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Baseline PNG on disk and a Scenario JSON with screenshot (dpi=144) and expectScreenshot (dpi=192)
+    /// - Mock named-pipe agent recording raw screenshot request params
+    ///
+    /// Steps:
+    /// - Parse and execute the scenario with ScenarioRunner.RunAsync
+    /// - Call session.ScreenshotAsync without dpi and with Dpi=120
+    /// - Call session.ExpectScreenshotAsync with CaptureOptions.Dpi=240
+    ///
+    /// Expected:
+    /// - Scenario operations preserve Dpi=144 and Dpi=192
+    /// - Wire requests carry dpi=144, 192, omitted, 120, and 240 in order
+    /// </remarks>
+    [Fact]
+    public async Task ScenarioRunner_And_Session_ForwardDpiOverWire()
+    {
+        var png = CreateSolidPng(4, 4, 80, 90, 100, 255);
+        var baseline = Path.Combine(_tempDir, "dpi-base.png");
+        var shotPath = Path.Combine(_tempDir, "dpi-shot.png");
+        await File.WriteAllBytesAsync(baseline, png);
+
+        var json = JsonSerializer.Serialize(
+            new
+            {
+                v = 1,
+                steps = new object[]
+                {
+                    new { action = "launch", appPath = "Fake.exe" },
+                    new
+                    {
+                        action = "screenshot",
+                        path = shotPath,
+                        dpi = 144.0,
+                    },
+                    new
+                    {
+                        action = "expectScreenshot",
+                        baselinePath = baseline,
+                        dpi = 192.0,
+                    },
+                },
+            }
+        );
+
+        var doc = ScenarioJson.Parse(json);
+        Assert.Equal(144.0, Assert.IsType<ScreenshotOperation>(doc.Operations[1]).Dpi);
+        Assert.Equal(192.0, Assert.IsType<ExpectScreenshotOperation>(doc.Operations[2]).Dpi);
+
+        await using var scenarioHarness = await MockSessionHarness.StartAsync(png, width: 4, height: 4);
+        await ScenarioRunner.RunAsync(doc, options: null, (_, _) => Task.FromResult(scenarioHarness.DetachSession()));
+
+        await using var sessionHarness = await MockSessionHarness.StartAsync(png, width: 4, height: 4);
+        _ = await sessionHarness.Session.ScreenshotAsync();
+        _ = await sessionHarness.Session.ScreenshotAsync(new ScreenshotCaptureOptions { Dpi = 120.0 });
+        _ = await sessionHarness.Session.ExpectScreenshotAsync(
+            baseline,
+            new ScreenshotExpectOptions { CaptureOptions = new ScreenshotCaptureOptions { Dpi = 240.0 } }
+        );
+
+        Assert.Equal(2, scenarioHarness.CapturedScreenshotParams.Count);
+        Assert.Equal(144.0, scenarioHarness.CapturedScreenshotParams[0]!.Value.GetProperty("dpi").GetDouble());
+        Assert.Equal(192.0, scenarioHarness.CapturedScreenshotParams[1]!.Value.GetProperty("dpi").GetDouble());
+
+        Assert.Equal(3, sessionHarness.CapturedScreenshotParams.Count);
+        Assert.False(sessionHarness.CapturedScreenshotParams[0] is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("dpi", out _));
+        Assert.Equal(120.0, sessionHarness.CapturedScreenshotParams[1]!.Value.GetProperty("dpi").GetDouble());
+        Assert.Equal(240.0, sessionHarness.CapturedScreenshotParams[2]!.Value.GetProperty("dpi").GetDouble());
+    }
+
     private static byte[] CreateSolidRgba(int width, int height, byte r, byte g, byte b, byte a)
     {
         var rgba = new byte[width * height * 4];
@@ -447,13 +593,17 @@ public sealed class ExpectScreenshotTests : IDisposable
     private sealed class MockSessionHarness : IAsyncDisposable
     {
         private readonly Task _serverTask;
+        private readonly List<JsonElement?> _capturedScreenshotParams;
         private GraftSession? _session;
 
-        private MockSessionHarness(GraftSession session, Task serverTask)
+        private MockSessionHarness(GraftSession session, Task serverTask, List<JsonElement?> capturedScreenshotParams)
         {
             _session = session;
             _serverTask = serverTask;
+            _capturedScreenshotParams = capturedScreenshotParams;
         }
+
+        public IReadOnlyList<JsonElement?> CapturedScreenshotParams => _capturedScreenshotParams;
 
         public GraftSession Session => _session ?? throw new ObjectDisposedException(nameof(MockSessionHarness));
 
@@ -467,11 +617,12 @@ public sealed class ExpectScreenshotTests : IDisposable
         public static async Task<MockSessionHarness> StartAsync(byte[] pngBytes, int width, int height)
         {
             var pipeName = "graft-es-" + Guid.NewGuid().ToString("N");
-            var serverTask = RunAgentAsync(pipeName, pngBytes, width, height);
+            var captured = new List<JsonElement?>();
+            var serverTask = RunAgentAsync(pipeName, pngBytes, width, height, captured);
             var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
             var dummyProcess = new Process();
             var session = new GraftSession(dummyProcess, connection);
-            return new MockSessionHarness(session, serverTask);
+            return new MockSessionHarness(session, serverTask, captured);
         }
 
         public async ValueTask DisposeAsync()
@@ -485,7 +636,7 @@ public sealed class ExpectScreenshotTests : IDisposable
             await _serverTask.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
-        private static async Task RunAgentAsync(string pipeName, byte[] pngBytes, int width, int height)
+        private static async Task RunAgentAsync(string pipeName, byte[] pngBytes, int width, int height, List<JsonElement?> capturedScreenshotParams)
         {
             await using var server = new NamedPipeServerStream(
                 pipeName,
@@ -577,6 +728,7 @@ public sealed class ExpectScreenshotTests : IDisposable
                     }
                     else if (req.Method == ProtocolMethods.Screenshot)
                     {
+                        capturedScreenshotParams.Add(req.Params?.Clone());
                         var meta = new ScreenshotResult
                         {
                             Format = "png",

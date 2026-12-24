@@ -319,4 +319,142 @@ public sealed class SessionScreenshotAnnotatorTests
         Assert.Equal(3, annotated.Annotations.Count);
         Assert.Equal(2, annotated.Bounds.Count);
     }
+
+    /// <summary>
+    /// CaptureAnnotatedScreenshotAsync forwards WithDpi alongside WithPaddingPx, WithBackground, and Selector overloads.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In-memory named-pipe fake agent recording incoming screenshot RPC params and echoing dpiX/dpiY
+    /// - Annotator configured with WithPaddingPx(6), WithBackground("white"), WithDpi(144.0), and Selector overloads
+    ///
+    /// Steps:
+    /// - Call session.CaptureAnnotatedScreenshotAsync
+    /// - Build sidecar metadata from the returned AnnotatedScreenshot
+    ///
+    /// Expected:
+    /// - RPC params contain paddingPx=6, background="white", dpi=144.0, and deduplicated targets ["SaveButton", "target-1"]
+    /// - Returned AnnotatedScreenshot and ToSidecar() preserve DpiX=144.0 and DpiY=144.0
+    /// </remarks>
+    [Fact]
+    public async Task CaptureAnnotatedScreenshotAsync_ForwardsWithDpiAlongsidePaddingPxAndSelectorOverloads()
+    {
+        var pipeName = "graft-docs-annot-dpi-" + Guid.NewGuid().ToString("N");
+        int? receivedPaddingPx = null;
+        string? receivedBackground = null;
+        double? receivedDpi = null;
+        List<string> receivedTargetIds = [];
+
+        var agentTask = Task.Run(async () =>
+        {
+            await using var server = new NamedPipeServerStream(
+                pipeName,
+                PipeDirection.InOut,
+                1,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly
+            );
+            await server.WaitForConnectionAsync();
+
+            var handshake = await JsonMessageCodec.ReadRequestAsync(server);
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = handshake.Id,
+                    Ok = true,
+                }
+            );
+
+            var shotRequest = await JsonMessageCodec.ReadRequestAsync(server);
+            var bounds = new List<ScreenshotElementBounds>();
+            if (shotRequest.Params is { } paramsEl)
+            {
+                if (paramsEl.TryGetProperty("paddingPx", out var paddingEl))
+                {
+                    receivedPaddingPx = paddingEl.GetInt32();
+                }
+
+                if (paramsEl.TryGetProperty("background", out var bgEl))
+                {
+                    receivedBackground = bgEl.GetString();
+                }
+
+                if (paramsEl.TryGetProperty("dpi", out var dpiEl))
+                {
+                    receivedDpi = dpiEl.GetDouble();
+                }
+
+                if (paramsEl.TryGetProperty("targets", out var targetsEl))
+                {
+                    var x = 10;
+                    foreach (var target in targetsEl.EnumerateArray())
+                    {
+                        var id = target.GetProperty("id").GetString()!;
+                        receivedTargetIds.Add(id);
+                        bounds.Add(
+                            new ScreenshotElementBounds
+                            {
+                                Id = id,
+                                X = x,
+                                Y = 20,
+                                Width = 80,
+                                Height = 30,
+                            }
+                        );
+                        x += 100;
+                    }
+                }
+            }
+
+            var result = new ScreenshotResult
+            {
+                Format = "png",
+                Width = 300,
+                Height = 120,
+                PixelWidth = 300,
+                PixelHeight = 120,
+                DpiX = receivedDpi,
+                DpiY = receivedDpi,
+                ByteLength = MinimalPng.Length,
+                Bounds = bounds,
+            };
+            await JsonMessageCodec.WriteResponseAsync(
+                server,
+                new ResponseMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = shotRequest.Id,
+                    Ok = true,
+                    Result = JsonSerializer.SerializeToElement(result, JsonMessageCodec.Options),
+                }
+            );
+            await FrameIO.WriteAsync(server, MinimalPng);
+        });
+
+        await using var connection = await AgentConnection.ConnectAsync(pipeName, "test-token", TimeSpan.FromSeconds(5));
+        using var process = new Process();
+        var session = new GraftSession(process, connection);
+
+        var annotated = await session.CaptureAnnotatedScreenshotAsync(a =>
+            a.WithPaddingPx(6)
+                .WithBackground("white")
+                .WithDpi(144.0)
+                .Highlight(Selector.ByAutomationId("SaveButton"), spotlight: true)
+                .Callout(new Selector { Name = "Submit", ControlType = "Button" }, "Submit form", CalloutPlacement.Bottom)
+        );
+
+        await agentTask;
+
+        Assert.Equal(6, receivedPaddingPx);
+        Assert.Equal("white", receivedBackground);
+        Assert.Equal(144.0, receivedDpi);
+        Assert.Equal(["SaveButton", "target-1"], receivedTargetIds);
+        Assert.Equal(144.0, annotated.Screenshot.DpiX);
+        Assert.Equal(144.0, annotated.Screenshot.DpiY);
+        var sidecar = annotated.ToSidecar();
+        Assert.Equal(144.0, sidecar.Image.DpiX);
+        Assert.Equal(144.0, sidecar.Image.DpiY);
+    }
 }

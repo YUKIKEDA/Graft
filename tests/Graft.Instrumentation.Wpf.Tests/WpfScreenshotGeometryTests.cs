@@ -232,6 +232,60 @@ public sealed class WpfScreenshotGeometryTests
         Assert.Null(mapped);
     }
 
+    /// <summary>
+    /// WpfScreenshotProvider.Capture throws ElementActionException(action.failed) for invalid direct DPI overrides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WpfScreenshotProvider instance called directly in-process
+    /// - Invalid DPI values covering NaN, infinities, below 24.0, above 960.0, zero, and negative
+    ///
+    /// Steps:
+    /// - Call provider.Capture with each invalid ScreenshotOptions.Dpi value
+    ///
+    /// Expected:
+    /// - Throws ElementActionException with code GraftErrorCodes.ActionFailed
+    /// </remarks>
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(23.9)]
+    [InlineData(960.1)]
+    [InlineData(0.0)]
+    [InlineData(-96.0)]
+    public void Capture_InvalidDpi_ThrowsElementActionExceptionWithActionFailed(double invalidDpi)
+    {
+        var provider = new WpfScreenshotProvider(new WpfWindowHost());
+        var ex = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            provider.Capture(new ScreenshotOptions { Dpi = invalidDpi })
+        );
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
+    /// <summary>
+    /// ValidateBitmapSize still rejects pixel dimensions exceeding MaxBitmapDimensionPx when scaled by high DPI.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Logical width 1700 DIPs at the maximum allowed 960 DPI (scale 10.0, producing 17000px > 16384px)
+    ///
+    /// Steps:
+    /// - Call WpfScreenshotProvider.ValidateBitmapSize with the effective-DPI pixel dimensions
+    ///
+    /// Expected:
+    /// - Throws ElementActionException with code GraftErrorCodes.ActionFailed
+    /// </remarks>
+    [Fact]
+    public void ValidateBitmapSize_AtHighEffectiveDpi_EnforcesDimensionLimit()
+    {
+        var scale = ScreenshotDpi.MaxDpi / ScreenshotDpi.DefaultDpi;
+        var ex = Assert.Throws<Graft.Instrumentation.Actions.ElementActionException>(() =>
+            WpfScreenshotProvider.ValidateBitmapSize(1700 * scale, 100 * scale, "Screenshot")
+        );
+        Assert.Equal(Graft.Protocol.GraftErrorCodes.ActionFailed, ex.Code);
+    }
+
     internal static void Exercise()
     {
         var windows = new WpfWindowHost();
@@ -368,6 +422,214 @@ public sealed class WpfScreenshotGeometryTests
         }
 
         ExerciseCompositeAlignmentLogicalAncestorsAndTargets(windows, provider, originalId);
+        ExerciseFixedCaptureDpi(windows, provider, originalId);
+    }
+
+    private static void ExerciseFixedCaptureDpi(WpfWindowHost windows, WpfScreenshotProvider provider, int originalId)
+    {
+        var host = new Window
+        {
+            Title = "Fixed Capture DPI Test Window",
+            Width = 320,
+            Height = 220,
+            Left = 80,
+            Top = 80,
+            Background = Brushes.White,
+            WindowStyle = WindowStyle.None,
+            AllowsTransparency = true,
+        };
+
+        var panel = new Canvas
+        {
+            Width = 320,
+            Height = 220,
+            Background = Brushes.Transparent,
+        };
+        var button = new Button
+        {
+            Width = 100,
+            Height = 36,
+            Content = "DpiTarget",
+            Background = Brushes.SteelBlue,
+        };
+        AutomationProperties.SetAutomationId(button, "FixedDpiButton");
+        Canvas.SetLeft(button, 50);
+        Canvas.SetTop(button, 40);
+        panel.Children.Add(button);
+
+        var popupChild = new Border
+        {
+            Width = 80,
+            Height = 40,
+            Background = Brushes.MediumSeaGreen,
+        };
+        AutomationProperties.SetAutomationId(popupChild, "FixedDpiPopup");
+        var popup = new Popup
+        {
+            PlacementTarget = button,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = true,
+            Child = popupChild,
+        };
+        panel.Children.Add(popup);
+        host.Content = panel;
+
+        try
+        {
+            host.Show();
+            host.UpdateLayout();
+            var hostId = windows.ListWindows().Windows.Single(w => w.Title == host.Title).WindowId;
+            windows.SwitchWindow(hostId);
+
+            // Omitted DPI preserves VisualTreeHelper.GetDpi.
+            var nativeDpi = VisualTreeHelper.GetDpi(host);
+            var nativeShot = provider.Capture(ScreenshotOptions.Default);
+            Assert.Equal(nativeDpi.PixelsPerInchX, nativeShot.Meta.DpiX);
+            Assert.Equal(nativeDpi.PixelsPerInchY, nativeShot.Meta.DpiY);
+
+            // Lower boundary (24 DPI) and common fixed values (96, 144) scale dimensions, metadata, and bounds together.
+            foreach (var targetDpi in new[] { ScreenshotDpi.MinDpi, 96.0, 144.0 })
+            {
+                var scale = targetDpi / ScreenshotDpi.DefaultDpi;
+                var shot = provider.Capture(
+                    new ScreenshotOptions
+                    {
+                        Dpi = targetDpi,
+                        Targets =
+                        [
+                            new ScreenshotTargetSpec
+                            {
+                                Id = "btn",
+                                Selector = new ElementSelector { AutomationId = "FixedDpiButton" },
+                            },
+                        ],
+                    }
+                );
+
+                var expectedW = (int)Math.Ceiling(Math.Max(host.ActualWidth * scale, 1));
+                var expectedH = (int)Math.Ceiling(Math.Max(host.ActualHeight * scale, 1));
+                Assert.Equal(expectedW, shot.Meta.PixelWidth);
+                Assert.Equal(expectedH, shot.Meta.PixelHeight);
+                Assert.Equal(targetDpi, shot.Meta.DpiX);
+                Assert.Equal(targetDpi, shot.Meta.DpiY);
+
+                using (var stream = new MemoryStream(shot.PngBytes))
+                {
+                    var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                    Assert.Equal(expectedW, frame.PixelWidth);
+                    Assert.Equal(expectedH, frame.PixelHeight);
+
+                    // PNG pHYs stores pixels per meter as an integer, so allow small rounding error.
+                    Assert.InRange(Math.Abs(frame.DpiX - targetDpi), 0, 0.5);
+                    Assert.InRange(Math.Abs(frame.DpiY - targetDpi), 0, 0.5);
+                }
+
+                var btnBounds = Assert.Single(shot.Meta.Bounds!);
+                Assert.InRange(Math.Abs(btnBounds.X - (50 * scale)), 0, 1);
+                Assert.InRange(Math.Abs(btnBounds.Y - (40 * scale)), 0, 1);
+                Assert.InRange(Math.Abs(btnBounds.Width - (100 * scale)), 0, 1);
+                Assert.InRange(Math.Abs(btnBounds.Height - (36 * scale)), 0, 1);
+            }
+
+            // Element clip + paddingPx + white background at 192 DPI (2.0x).
+            var clipDpi = 192.0;
+            var clipScale = clipDpi / ScreenshotDpi.DefaultDpi;
+            var clipShot = provider.Capture(
+                new ScreenshotOptions
+                {
+                    Selector = new ElementSelector { AutomationId = "FixedDpiButton" },
+                    PaddingPx = 10,
+                    Background = ScreenshotBackground.White,
+                    Dpi = clipDpi,
+                }
+            );
+            Assert.Equal(clipDpi, clipShot.Meta.DpiX);
+            Assert.Equal(clipDpi, clipShot.Meta.DpiY);
+            Assert.Equal(220, clipShot.Meta.PixelWidth);
+            Assert.Equal(92, clipShot.Meta.PixelHeight);
+            var clipBounds = Assert.Single(clipShot.Meta.Bounds!);
+            Assert.InRange(Math.Abs(clipBounds.X - 10), 0, 1);
+            Assert.InRange(Math.Abs(clipBounds.Y - 10), 0, 1);
+            Assert.InRange(Math.Abs(clipBounds.Width - (100 * clipScale)), 0, 1);
+            Assert.InRange(Math.Abs(clipBounds.Height - (36 * clipScale)), 0, 1);
+
+            using (var clipStream = new MemoryStream(clipShot.PngBytes))
+            {
+                var clipFrame = BitmapDecoder.Create(clipStream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+                var corner = new byte[4];
+                clipFrame.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, 4, 0);
+                Assert.Equal(255, corner[0]);
+                Assert.Equal(255, corner[1]);
+                Assert.Equal(255, corner[2]);
+                Assert.Equal(255, corner[3]);
+            }
+
+            // Composite window + open Popup at fixed 192 DPI stays in the shared effective-DPI coordinate space.
+            popup.IsOpen = true;
+            host.UpdateLayout();
+            var compositeShot = provider.Capture(
+                new ScreenshotOptions
+                {
+                    Dpi = clipDpi,
+                    Background = ScreenshotBackground.White,
+                    Targets =
+                    [
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "btn",
+                            Selector = new ElementSelector { AutomationId = "FixedDpiButton" },
+                        },
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "pop",
+                            Selector = new ElementSelector { AutomationId = "FixedDpiPopup" },
+                        },
+                    ],
+                }
+            );
+            Assert.Equal(clipDpi, compositeShot.Meta.DpiX);
+            Assert.Equal(clipDpi, compositeShot.Meta.DpiY);
+            Assert.Equal((int)Math.Ceiling(host.ActualWidth * clipScale), compositeShot.Meta.PixelWidth);
+            Assert.Equal((int)Math.Ceiling(host.ActualHeight * clipScale), compositeShot.Meta.PixelHeight);
+            Assert.NotNull(compositeShot.Meta.Bounds);
+            var compBtn = compositeShot.Meta.Bounds.Single(b => b.Id == "btn");
+            var compPop = compositeShot.Meta.Bounds.Single(b => b.Id == "pop");
+            Assert.InRange(Math.Abs(compBtn.X - (50 * clipScale)), 0, 1);
+            Assert.InRange(Math.Abs(compBtn.Y - (40 * clipScale)), 0, 1);
+            Assert.InRange(Math.Abs(compBtn.Width - (100 * clipScale)), 0, 1);
+            Assert.InRange(Math.Abs(compBtn.Height - (36 * clipScale)), 0, 1);
+            Assert.InRange(Math.Abs(compPop.Width - (80 * clipScale)), 0, 1);
+            Assert.InRange(Math.Abs(compPop.Height - (40 * clipScale)), 0, 1);
+
+            // Composite window + open Popup at 96 DPI also uses 96 DPI consistently.
+            var lowComposite = provider.Capture(
+                new ScreenshotOptions
+                {
+                    Dpi = 96.0,
+                    Targets =
+                    [
+                        new ScreenshotTargetSpec
+                        {
+                            Id = "btn",
+                            Selector = new ElementSelector { AutomationId = "FixedDpiButton" },
+                        },
+                    ],
+                }
+            );
+            Assert.Equal(96.0, lowComposite.Meta.DpiX);
+            Assert.Equal(96.0, lowComposite.Meta.DpiY);
+            Assert.Equal((int)Math.Ceiling(host.ActualWidth), lowComposite.Meta.PixelWidth);
+            Assert.Equal((int)Math.Ceiling(host.ActualHeight), lowComposite.Meta.PixelHeight);
+            var lowBtn = Assert.Single(lowComposite.Meta.Bounds!);
+            Assert.InRange(Math.Abs(lowBtn.X - 50), 0, 1);
+            Assert.InRange(Math.Abs(lowBtn.Y - 40), 0, 1);
+        }
+        finally
+        {
+            popup.IsOpen = false;
+            windows.SwitchWindow(originalId);
+            host.Close();
+        }
     }
 
     private static void ExerciseCompositeAlignmentLogicalAncestorsAndTargets(WpfWindowHost windows, WpfScreenshotProvider provider, int originalId)

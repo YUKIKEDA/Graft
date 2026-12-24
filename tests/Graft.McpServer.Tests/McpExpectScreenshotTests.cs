@@ -211,6 +211,87 @@ public sealed class McpExpectScreenshotTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// graft_screenshot and graft_expect_screenshot reject invalid dpi with action.failed and forward valid dpi overrides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Open GraftSessionHub backed by a recording mock agent returning a 2x2 PNG
+    /// - GRAFT_MCP_ALLOWED_ROOTS restricted to temp root
+    ///
+    /// Steps:
+    /// - Call Screenshot and ExpectScreenshot with invalid dpi values (23.9, 960.1, 0, -96, NaN, infinities)
+    /// - Call Screenshot with dpi=144.0 (no other options), Screenshot with dpi omitted, and ExpectScreenshot with dpi=192.0
+    ///
+    /// Expected:
+    /// - Invalid calls return IsError=true with action.failed and send zero screenshot RPCs
+    /// - Valid calls forward dpi=144.0, omit dpi, and forward dpi=192.0 respectively
+    /// </remarks>
+    [Fact]
+    public async Task ScreenshotAndExpectScreenshotTools_ValidateAndForwardDpi()
+    {
+        var png = Create2x2Png(10, 20, 30, 255);
+        var baseline = Path.Combine(_root, "dpi-base.png");
+        var shotPath = Path.Combine(_root, "dpi-shot.png");
+        var omittedPath = Path.Combine(_root, "dpi-omitted.png");
+        await File.WriteAllBytesAsync(baseline, png);
+
+        var captured = new List<JsonElement?>();
+        await using var hub = new GraftSessionHub();
+        var pipeName = "graft-mcp-dpi-" + Guid.NewGuid().ToString("N");
+        var serverTask = RunMockAgentAsync(pipeName, png, captured);
+        var connection = await Application.ConnectAsync(pipeName, "secret", TimeSpan.FromSeconds(5));
+        var sessionCtor = typeof(GraftSession).GetConstructor(
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            [typeof(Process), typeof(AgentConnection), typeof(TimelineOptions)],
+            modifiers: null
+        )!;
+        hub.SetSession((GraftSession)sessionCtor.Invoke([new Process(), connection, null]));
+
+        try
+        {
+            var tools = new GraftAtomicTools(hub);
+            foreach (var badDpi in new[] { 23.9, 960.1, 0.0, -96.0, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+            {
+                var shotErr = await tools.Screenshot(shotPath, dpi: badDpi);
+                Assert.True(shotErr.IsError);
+                Assert.Contains(GraftErrorCodes.ActionFailed, ExtractText(shotErr), StringComparison.Ordinal);
+
+                var expectErr = await tools.ExpectScreenshot(baseline, dpi: badDpi);
+                Assert.True(expectErr.IsError);
+                Assert.Contains(GraftErrorCodes.ActionFailed, ExtractText(expectErr), StringComparison.Ordinal);
+            }
+
+            Assert.Empty(captured);
+            Assert.False(File.Exists(shotPath));
+
+            var shotRes = await tools.Screenshot(shotPath, dpi: 144.0);
+            Assert.False(shotRes.IsError ?? false);
+            using (var doc = JsonDocument.Parse(ExtractText(shotRes)))
+            {
+                Assert.Equal(144.0, doc.RootElement.GetProperty("dpiX").GetDouble());
+                Assert.Equal(144.0, doc.RootElement.GetProperty("dpiY").GetDouble());
+            }
+
+            var omittedRes = await tools.Screenshot(omittedPath);
+            Assert.False(omittedRes.IsError ?? false);
+
+            var expectRes = await tools.ExpectScreenshot(baseline, dpi: 192.0);
+            Assert.False(expectRes.IsError ?? false);
+
+            Assert.Equal(3, captured.Count);
+            Assert.Equal(144.0, captured[0]!.Value.GetProperty("dpi").GetDouble());
+            Assert.False(captured[1] is { ValueKind: JsonValueKind.Object } obj && obj.TryGetProperty("dpi", out _));
+            Assert.Equal(192.0, captured[2]!.Value.GetProperty("dpi").GetDouble());
+        }
+        finally
+        {
+            await hub.DisposeAsync();
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
     private static string ExtractText(CallToolResult result) => string.Join("\n", result.Content.OfType<TextContentBlock>().Select(b => b.Text));
 
     private static byte[] Create2x2Png(byte r, byte g, byte b, byte a)
@@ -264,7 +345,7 @@ public sealed class McpExpectScreenshotTests : IDisposable
         output.Write(buf);
     }
 
-    private static async Task RunMockAgentAsync(string pipeName, byte[] pngBytes)
+    private static async Task RunMockAgentAsync(string pipeName, byte[] pngBytes, List<JsonElement?>? capturedParams = null)
     {
         await using var server = new NamedPipeServerStream(
             pipeName,
@@ -356,6 +437,13 @@ public sealed class McpExpectScreenshotTests : IDisposable
                 }
                 else if (req.Method == ProtocolMethods.Screenshot)
                 {
+                    capturedParams?.Add(req.Params?.Clone());
+                    double? echoDpi =
+                        req.Params is { ValueKind: JsonValueKind.Object } paramObj
+                        && paramObj.TryGetProperty("dpi", out var dpiProp)
+                        && dpiProp.TryGetDouble(out var parsedDpi)
+                            ? parsedDpi
+                            : null;
                     var meta = new ScreenshotResult
                     {
                         Format = "png",
@@ -363,6 +451,8 @@ public sealed class McpExpectScreenshotTests : IDisposable
                         Height = 2,
                         PixelWidth = 2,
                         PixelHeight = 2,
+                        DpiX = echoDpi,
+                        DpiY = echoDpi,
                         ByteLength = pngBytes.Length,
                     };
                     await JsonMessageCodec.WriteResponseAsync(
