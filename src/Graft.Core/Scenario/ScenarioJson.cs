@@ -113,6 +113,20 @@ public static class ScenarioJson
             "sidecarPath",
             "target"
         ),
+        [ScenarioActions.ExpectScreenshot] = Props(
+            "action",
+            "automationId",
+            "background",
+            "baselinePath",
+            "channelTolerance",
+            "diffOutputDir",
+            "maskRegions",
+            "maxDiffPixelRatio",
+            "maxDiffPixels",
+            "paddingPx",
+            "target",
+            "updateBaseline"
+        ),
         [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "index", "target"),
         [ScenarioActions.Select] = Props("action", "automationId", "index", "key", "target"),
         [ScenarioActions.SelectMany] = Props("action", "automationId", "indexes", "target"),
@@ -335,6 +349,7 @@ public static class ScenarioJson
             ScenarioActions.TypeHuman => CompileTypeHuman(step, index),
             ScenarioActions.PressKeys => CompilePressKeys(step, index),
             ScenarioActions.Screenshot => CompileScreenshot(step, index),
+            ScenarioActions.ExpectScreenshot => CompileExpectScreenshot(step, index),
             ScenarioActions.ScrollIntoView => CompileScrollIntoView(step, index),
             ScenarioActions.Select => CompileSelect(step, index),
             ScenarioActions.SelectMany => CompileSelectMany(step, index),
@@ -943,6 +958,125 @@ public static class ScenarioJson
         }
 
         return new ScreenshotOperation(path, target, paddingPx, background, format, sidecarPath, annotations);
+    }
+
+    private static ExpectScreenshotOperation CompileExpectScreenshot(JsonElement step, int index)
+    {
+        var baselinePath = RequireNonEmptyString(step, "baselinePath", index);
+        var target = RequireSide(step, index, "automationId", "target", required: false);
+
+        var channelTolerance = TryReadOptionalInt(step, "channelTolerance", index) ?? 0;
+        if (channelTolerance is < 0 or > 255)
+        {
+            throw Invalid($"steps[{index}] expectScreenshot.channelTolerance must be an integer between 0 and 255.");
+        }
+
+        var maxDiffPixelRatio = TryReadFiniteDouble(step, "maxDiffPixelRatio", index);
+        if (maxDiffPixelRatio is < 0.0 or > 1.0)
+        {
+            throw Invalid($"steps[{index}] expectScreenshot.maxDiffPixelRatio must be a finite number between 0.0 and 1.0.");
+        }
+
+        var maxDiffPixels = TryReadOptionalInt(step, "maxDiffPixels", index);
+        if (maxDiffPixels is < 0)
+        {
+            throw Invalid($"steps[{index}] expectScreenshot.maxDiffPixels must be a non-negative integer.");
+        }
+
+        IReadOnlyList<ScreenshotMaskRegion>? maskRegions = null;
+        if (step.TryGetProperty("maskRegions", out var maskRegionsElement))
+        {
+            if (maskRegionsElement.ValueKind != JsonValueKind.Array)
+            {
+                throw Invalid($"steps[{index}] expectScreenshot.maskRegions must be an array.");
+            }
+
+            var list = new List<ScreenshotMaskRegion>(maskRegionsElement.GetArrayLength());
+            var entryIndex = 0;
+            foreach (var entry in maskRegionsElement.EnumerateArray())
+            {
+                list.Add(CompileScreenshotMaskRegion(entry, index, entryIndex));
+                entryIndex++;
+            }
+
+            maskRegions = list;
+        }
+
+        var updateBaseline = TryReadOptionalBoolean(step, "updateBaseline", index);
+
+        string? diffOutputDir = null;
+        if (step.TryGetProperty("diffOutputDir", out _))
+        {
+            diffOutputDir = RequireNonEmptyString(step, "diffOutputDir", index);
+        }
+
+        int? paddingPx = null;
+        if (step.TryGetProperty("paddingPx", out var paddingElement))
+        {
+            if (paddingElement.ValueKind != JsonValueKind.Number || !paddingElement.TryGetInt32(out var parsedPadding) || parsedPadding < 0)
+            {
+                throw Invalid($"steps[{index}] expectScreenshot.paddingPx must be a non-negative integer.");
+            }
+
+            paddingPx = parsedPadding;
+        }
+
+        string? background = null;
+        if (step.TryGetProperty("background", out var bgElement))
+        {
+            if (
+                bgElement.ValueKind != JsonValueKind.String
+                || !Graft.Protocol.Messages.ScreenshotBackground.TryNormalize(bgElement.GetString(), out background)
+                || background is null
+            )
+            {
+                throw Invalid($"steps[{index}] expectScreenshot.background must be 'transparent', 'theme', or 'white'.");
+            }
+        }
+
+        return new ExpectScreenshotOperation(
+            baselinePath,
+            target,
+            channelTolerance,
+            maxDiffPixelRatio,
+            maxDiffPixels,
+            maskRegions,
+            updateBaseline,
+            diffOutputDir,
+            paddingPx,
+            background
+        );
+    }
+
+    private static ScreenshotMaskRegion CompileScreenshotMaskRegion(JsonElement entry, int stepIndex, int entryIndex)
+    {
+        var context = $"steps[{stepIndex}].maskRegions[{entryIndex}]";
+        if (entry.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid($"{context} must be a JSON object.");
+        }
+
+        EnsureAllowedProperties(entry, Props("x", "y", "width", "height"), context);
+        var x = RequireMaskRegionInt(entry, "x", context, minimum: 0);
+        var y = RequireMaskRegionInt(entry, "y", context, minimum: 0);
+        var width = RequireMaskRegionInt(entry, "width", context, minimum: 1);
+        var height = RequireMaskRegionInt(entry, "height", context, minimum: 1);
+        return new ScreenshotMaskRegion(x, y, width, height);
+    }
+
+    private static int RequireMaskRegionInt(JsonElement entry, string propertyName, string context, int minimum)
+    {
+        if (
+            !entry.TryGetProperty(propertyName, out var element)
+            || element.ValueKind != JsonValueKind.Number
+            || !element.TryGetInt32(out var value)
+            || value < minimum
+        )
+        {
+            throw Invalid($"{context}.{propertyName} must be an integer >= {minimum}.");
+        }
+
+        return value;
     }
 
     private static ScreenshotAnnotationSpec CompileScreenshotAnnotation(JsonElement entry, int stepIndex, int entryIndex)

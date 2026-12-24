@@ -160,6 +160,13 @@ public static class McpPathPolicy
                             ? screenshot.SidecarPath
                             : EnsureAllowed(screenshot.SidecarPath, "screenshot.sidecarPath"),
                     },
+                    ExpectScreenshotOperation expectScreenshot => expectScreenshot with
+                    {
+                        BaselinePath = EnsureAllowed(expectScreenshot.BaselinePath, "expectScreenshot.baselinePath"),
+                        DiffOutputDir = string.IsNullOrWhiteSpace(expectScreenshot.DiffOutputDir)
+                            ? expectScreenshot.DiffOutputDir
+                            : EnsureAllowed(expectScreenshot.DiffOutputDir, "expectScreenshot.diffOutputDir"),
+                    },
                     ArmOpenFileOperation armOpenFile => CanonicalizeArmOpenFile(armOpenFile),
                     ArmSaveFileOperation armSaveFile => armSaveFile with { Path = EnsureAllowed(armSaveFile.Path, "armSaveFile.path") },
                     ArmOpenFolderOperation armOpenFolder => armOpenFolder with { Path = EnsureAllowed(armOpenFolder.Path, "armOpenFolder.path") },
