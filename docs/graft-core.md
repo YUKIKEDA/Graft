@@ -152,6 +152,25 @@ Lifetime and caveats:
 - **SendInput serialization:** `DisableParallelization = true` turns off parallelization within that test assembly so tests in the collection do not fight over the foreground window or input. It does not serialize other test projects; running across assemblies still requires `dotnet test Graft.slnx -m:1`.
 - **Shared state:** UI state, persisted data files, open modal windows, the active target window (`SwitchToWindowAsync`), the `treeDiff` baseline, and any unconsumed dialog arms remain in place across tests in the same collection. Reset app state between tests, or launch a separate session for destructive tests.
 
+## Wait for a toast or transient notification
+
+Use `WaitForTransientAsync` to capture a short-lived notification node when it appears and then wait for it to disappear (no extra wire method; built on `getTree` polling):
+
+```csharp
+var toast = await app.GetByAutomationId("ToastBanner").WaitForTransientAsync(
+    new TransientWaitOptions
+    {
+        Appear = new WaitOptions { ExpectTimeout = TimeSpan.FromSeconds(5), PollInterval = TimeSpan.FromMilliseconds(50) },
+        Disappear = new WaitOptions { ExpectTimeout = TimeSpan.FromSeconds(5), PollInterval = TimeSpan.FromMilliseconds(50) },
+        Predicate = node => node.Name.Contains("Saved", StringComparison.Ordinal),
+    }
+);
+
+Assert.Equal("Saved successfully", toast.Name);
+```
+
+Set `ExpectDisappear = false` to return immediately after the appearance phase. Exposed via Scenario JSON (`waitForTransient`) and MCP (`graft_wait_for_transient`).
+
 ## Run
 
 ```bash
@@ -178,7 +197,7 @@ dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
 - Scroll: `ScrollIntoViewAsync()` (already realized) / `ScrollIntoViewAsync(index)` (list, virtualization-aware, returns identity)
 - Select: `SelectAsync(index)` (single; scrolls and realizes internally). Hosts: ListBox / **ListView** / ComboBox / **DataGrid (row)** / **TabControl**. Multi-select: `SelectManyAsync(indexes)` (wire `selectMany`. **ListBox** Multiple/Extended, **DataGrid** Extended+FullRow. Replaces. An empty array clears)
 - Expand: `ExpandAsync()` / `CollapseAsync()` (TreeViewItem / Expander / **ComboBox** `IsDropDownOpen`)
-- Tree state (Phase 6/8/24/29a/29b): `TreeNode.selected` / `expanded` / `checked` (`bool?`, CheckBox/Radio/Toggle), `enabled` / `visible` / `focused`, optional `value` (Slider/ProgressBar/RichText plain text/DatePicker and similar. Password is omitted), optional `toolTip` (only while open). `ExpectSelectedAsync` / `ExpectExpandedAsync` / `ExpectCheckedAsync` / `ExpectEnabledAsync` / `ExpectVisibleAsync` / `ExpectFocusedAsync` / `ExpectValueAsync` / `ExpectToolTipAsync` / `ExpectNameContainsAsync` / `ExpectNameMatchesAsync`. Appear with `WaitForAsync`, disappear with `ExpectGoneAsync`, window with `WaitForWindowClosedAsync`
+- Tree state (Phase 6/8/24/29a/29b): `TreeNode.selected` / `expanded` / `checked` (`bool?`, CheckBox/Radio/Toggle), `enabled` / `visible` / `focused`, optional `value` (Slider/ProgressBar/RichText plain text/DatePicker and similar. Password is omitted), optional `toolTip` (only while open). `ExpectSelectedAsync` / `ExpectExpandedAsync` / `ExpectCheckedAsync` / `ExpectEnabledAsync` / `ExpectVisibleAsync` / `ExpectFocusedAsync` / `ExpectValueAsync` / `ExpectToolTipAsync` / `ExpectNameContainsAsync` / `ExpectNameMatchesAsync`. Appear with `WaitForAsync`, disappear with `ExpectGoneAsync`, transient toast appear+disappear with `WaitForTransientAsync` (Scenario `waitForTransient`, MCP `graft_wait_for_transient`), window with `WaitForWindowClosedAsync`
 - DataGrid row (Phase 8): host plus index for `ScrollIntoViewAsync` / `SelectAsync`. A realized `DataGridRow` has `selected`
 - DataGrid / ListView cell (Phase 9/21/28/29b/#279): host plus `(row, column)` or `(row, columnKey)` (Header string) for `GetCellTextAsync` / `ExpectCellTextAsync`. DataGrid can read and write `DataGridTextColumn`, `DataGridCheckBoxColumn`, `DataGridComboBoxColumn`, `DataGridHyperlinkColumn`, and `DataGridTemplateColumn`. **ListView+GridView is read-only**. Cells are not emitted on the tree
 - DataGrid advanced (Phase 28): `SelectCellAsync(row, column|columnKey)` (SelectionUnit Cell/CellOrRowHeader). `SelectRowAsync(columnKey, value)` (independent of display order; ambiguity is `element.ambiguous`). `ClickColumnHeaderAsync(columnKey)` (sort UI). `AddRowAsync` / `DeleteSelectedRowsAsync`

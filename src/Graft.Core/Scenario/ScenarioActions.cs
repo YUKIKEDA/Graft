@@ -142,6 +142,9 @@ public static class ScenarioActions
     /// <summary>Wait until an element is present.</summary>
     public const string WaitFor = FailureSteps.WaitFor;
 
+    /// <summary>Wait for a transient element to appear and optionally disappear.</summary>
+    public const string WaitForTransient = FailureSteps.WaitForTransient;
+
     /// <summary>Wait until an element is gone or not visible.</summary>
     public const string ExpectGone = FailureSteps.ExpectGone;
 

@@ -428,6 +428,12 @@ public sealed partial class ElementQuery
         return ApplyRelativeSteps(root, nodes);
     }
 
+    private IReadOnlyList<TreeNode> ResolveAllEffectiveNodes(TreeNode root)
+    {
+        var nodes = TreeSelector.ResolveAll(root, Call.EffectiveSelector);
+        return ApplyRelativeSteps(root, nodes);
+    }
+
     private IReadOnlyList<TreeNode> ApplyRelativeSteps(TreeNode root, IReadOnlyList<TreeNode> initialNodes)
     {
         // Validate relative steps upfront so invalid selectors fail even when the base query matches nothing.

@@ -137,6 +137,9 @@ public static class FailureSteps
     /// <summary>Wait until element is present failed or timed out.</summary>
     public const string WaitFor = "waitFor";
 
+    /// <summary>Wait for a transient element to appear and optionally disappear failed or timed out.</summary>
+    public const string WaitForTransient = "waitForTransient";
+
     /// <summary>Wait until element is gone / not visible failed or timed out.</summary>
     public const string ExpectGone = "expectGone";
 

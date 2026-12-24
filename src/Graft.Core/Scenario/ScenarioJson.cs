@@ -132,6 +132,16 @@ public static class ScenarioJson
         [ScenarioActions.ExpectValue] = Props("action", "automationId", "target", "value"),
         [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "target", "toolTip"),
         [ScenarioActions.WaitFor] = Props("action", "automationId", "target"),
+        [ScenarioActions.WaitForTransient] = Props(
+            "action",
+            "appearTimeoutMs",
+            "automationId",
+            "disappearTimeoutMs",
+            "expectDisappear",
+            "expectedName",
+            "expectedNameContains",
+            "target"
+        ),
         [ScenarioActions.WaitForStable] = Props(
             "action",
             "automationId",
@@ -354,6 +364,7 @@ public static class ScenarioJson
             ScenarioActions.ExpectValue => CompileExpectValue(step, index),
             ScenarioActions.ExpectToolTip => CompileExpectToolTip(step, index),
             ScenarioActions.WaitFor => CompileWaitFor(step, index),
+            ScenarioActions.WaitForTransient => CompileWaitForTransient(step, index),
             ScenarioActions.WaitForStable => CompileWaitForStable(step, index),
             ScenarioActions.Highlight => CompileHighlight(step, index),
             ScenarioActions.ClearHighlight => new ClearHighlightOperation(),
@@ -1259,6 +1270,48 @@ public static class ScenarioJson
     }
 
     private static WaitForOperation CompileWaitFor(JsonElement step, int index) => new(RequireTarget(step, index));
+
+    private static WaitForTransientOperation CompileWaitForTransient(JsonElement step, int index)
+    {
+        var target = RequireTarget(step, index);
+        var appearTimeoutMs = TryReadPositiveOptionalInt(step, "appearTimeoutMs", index);
+        var disappearTimeoutMs = TryReadPositiveOptionalInt(step, "disappearTimeoutMs", index);
+
+        var expectDisappear = true;
+        if (step.TryGetProperty("expectDisappear", out var expectDisappearElement))
+        {
+            if (expectDisappearElement.ValueKind != JsonValueKind.True && expectDisappearElement.ValueKind != JsonValueKind.False)
+            {
+                throw Invalid($"steps[{index}].expectDisappear must be a boolean.");
+            }
+
+            expectDisappear = expectDisappearElement.GetBoolean();
+        }
+
+        string? expectedName = null;
+        if (step.TryGetProperty("expectedName", out var expectedNameElement))
+        {
+            if (expectedNameElement.ValueKind != JsonValueKind.String)
+            {
+                throw Invalid($"steps[{index}].expectedName must be a string.");
+            }
+
+            expectedName = expectedNameElement.GetString();
+        }
+
+        string? expectedNameContains = null;
+        if (step.TryGetProperty("expectedNameContains", out var expectedNameContainsElement))
+        {
+            if (expectedNameContainsElement.ValueKind != JsonValueKind.String || string.IsNullOrEmpty(expectedNameContainsElement.GetString()))
+            {
+                throw Invalid($"steps[{index}].expectedNameContains must be a non-empty string.");
+            }
+
+            expectedNameContains = expectedNameContainsElement.GetString();
+        }
+
+        return new WaitForTransientOperation(target, appearTimeoutMs, disappearTimeoutMs, expectDisappear, expectedName, expectedNameContains);
+    }
 
     private static ExpectGoneOperation CompileExpectGone(JsonElement step, int index) => new(RequireTarget(step, index));
 
