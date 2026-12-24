@@ -23,7 +23,24 @@ public static class ScenarioJson
     /// <summary>
     /// Allowed root-level properties matching <c>docs/scenario.schema.json</c>.
     /// </summary>
-    internal static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal) { "v", "name", "description", "steps" };
+    internal static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal)
+    {
+        "v",
+        "name",
+        "description",
+        "waitOptions",
+        "steps",
+    };
+
+    /// <summary>
+    /// Allowed root <c>waitOptions</c> properties matching <c>docs/scenario.schema.json</c>.
+    /// </summary>
+    internal static readonly HashSet<string> AllowedWaitOptionsProperties = new(StringComparer.Ordinal)
+    {
+        "actionTimeoutMs",
+        "expectTimeoutMs",
+        "pollIntervalMs",
+    };
 
     /// <summary>
     /// Allowed <c>armMessageBox.result</c> enum values matching <c>docs/scenario.schema.json</c>.
@@ -55,13 +72,13 @@ public static class ScenarioJson
             "workingDirectory"
         ),
         [ScenarioActions.Group] = Props("action", "description", "name", "steps"),
-        [ScenarioActions.Invoke] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.RightClick] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.DoubleClick] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.Hover] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.Drag] = Props("action", "automationId", "description", "target", "to", "toAutomationId"),
-        [ScenarioActions.ClickAt] = Props("action", "automationId", "description", "offsetX", "offsetY", "target"),
-        [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "description", "target"),
+        [ScenarioActions.Invoke] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.RightClick] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.DoubleClick] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.Hover] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.Drag] = Props("action", "automationId", "description", "target", "timeoutMs", "to", "toAutomationId"),
+        [ScenarioActions.ClickAt] = Props("action", "automationId", "description", "offsetX", "offsetY", "target", "timeoutMs"),
+        [ScenarioActions.Wheel] = Props("action", "automationId", "delta", "description", "target", "timeoutMs"),
         [ScenarioActions.MoveHuman] = Props(
             "action",
             "automationId",
@@ -72,7 +89,8 @@ public static class ScenarioJson
             "offsetX",
             "offsetY",
             "steps",
-            "target"
+            "target",
+            "timeoutMs"
         ),
         [ScenarioActions.ClickHuman] = Props(
             "action",
@@ -86,7 +104,8 @@ public static class ScenarioJson
             "offsetY",
             "pressMs",
             "steps",
-            "target"
+            "target",
+            "timeoutMs"
         ),
         [ScenarioActions.DoubleClickHuman] = Props(
             "action",
@@ -100,7 +119,8 @@ public static class ScenarioJson
             "offsetY",
             "pressMs",
             "steps",
-            "target"
+            "target",
+            "timeoutMs"
         ),
         [ScenarioActions.DragHuman] = Props(
             "action",
@@ -113,16 +133,27 @@ public static class ScenarioJson
             "moveDurationMs",
             "steps",
             "target",
+            "timeoutMs",
             "to",
             "toAutomationId"
         ),
-        [ScenarioActions.WheelHuman] = Props("action", "automationId", "delta", "description", "intervalMs", "moveDurationMs", "steps", "target"),
-        [ScenarioActions.SetValue] = Props("action", "automationId", "description", "redact", "target", "value"),
-        [ScenarioActions.Toggle] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.SendKeys] = Props("action", "automationId", "description", "redact", "target", "text"),
-        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "description", "redact", "target", "text"),
-        [ScenarioActions.PressKeys] = Props("action", "automationId", "description", "keys", "target"),
-        [ScenarioActions.Paste] = Props("action", "automationId", "description", "redact", "restoreClipboard", "target", "text"),
+        [ScenarioActions.WheelHuman] = Props(
+            "action",
+            "automationId",
+            "delta",
+            "description",
+            "intervalMs",
+            "moveDurationMs",
+            "steps",
+            "target",
+            "timeoutMs"
+        ),
+        [ScenarioActions.SetValue] = Props("action", "automationId", "description", "redact", "target", "timeoutMs", "value"),
+        [ScenarioActions.Toggle] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.SendKeys] = Props("action", "automationId", "description", "redact", "target", "text", "timeoutMs"),
+        [ScenarioActions.TypeHuman] = Props("action", "automationId", "delayMs", "description", "redact", "target", "text", "timeoutMs"),
+        [ScenarioActions.PressKeys] = Props("action", "automationId", "description", "keys", "target", "timeoutMs"),
+        [ScenarioActions.Paste] = Props("action", "automationId", "description", "redact", "restoreClipboard", "target", "text", "timeoutMs"),
         [ScenarioActions.Screenshot] = Props(
             "action",
             "annotations",
@@ -134,7 +165,8 @@ public static class ScenarioJson
             "paddingPx",
             "path",
             "sidecarPath",
-            "target"
+            "target",
+            "timeoutMs"
         ),
         [ScenarioActions.ExpectScreenshot] = Props(
             "action",
@@ -150,27 +182,28 @@ public static class ScenarioJson
             "maxDiffPixels",
             "paddingPx",
             "target",
+            "timeoutMs",
             "updateBaseline"
         ),
-        [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "description", "index", "target"),
-        [ScenarioActions.Select] = Props("action", "automationId", "description", "index", "key", "target"),
-        [ScenarioActions.SelectMany] = Props("action", "automationId", "description", "indexes", "target"),
-        [ScenarioActions.SelectMenu] = Props("action", "automationId", "description", "path", "target"),
-        [ScenarioActions.SelectTree] = Props("action", "automationId", "description", "path", "target"),
-        [ScenarioActions.Expand] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.Collapse] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.ExpectName] = Props("action", "automationId", "description", "name", "target"),
-        [ScenarioActions.ExpectSelected] = Props("action", "automationId", "description", "selected", "target"),
-        [ScenarioActions.ExpectExpanded] = Props("action", "automationId", "description", "expanded", "target"),
-        [ScenarioActions.ExpectChecked] = Props("action", "automationId", "checked", "description", "target"),
-        [ScenarioActions.ExpectEnabled] = Props("action", "automationId", "description", "enabled", "target"),
-        [ScenarioActions.ExpectVisible] = Props("action", "automationId", "description", "target", "visible"),
-        [ScenarioActions.ExpectFocused] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.ExpectNameContains] = Props("action", "automationId", "description", "substring", "target"),
-        [ScenarioActions.ExpectNameMatches] = Props("action", "automationId", "description", "pattern", "target"),
-        [ScenarioActions.ExpectValue] = Props("action", "automationId", "description", "target", "value"),
-        [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "description", "target", "toolTip"),
-        [ScenarioActions.WaitFor] = Props("action", "automationId", "description", "target"),
+        [ScenarioActions.ScrollIntoView] = Props("action", "automationId", "description", "index", "target", "timeoutMs"),
+        [ScenarioActions.Select] = Props("action", "automationId", "description", "index", "key", "target", "timeoutMs"),
+        [ScenarioActions.SelectMany] = Props("action", "automationId", "description", "indexes", "target", "timeoutMs"),
+        [ScenarioActions.SelectMenu] = Props("action", "automationId", "description", "path", "target", "timeoutMs"),
+        [ScenarioActions.SelectTree] = Props("action", "automationId", "description", "path", "target", "timeoutMs"),
+        [ScenarioActions.Expand] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.Collapse] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.ExpectName] = Props("action", "automationId", "description", "name", "target", "timeoutMs"),
+        [ScenarioActions.ExpectSelected] = Props("action", "automationId", "description", "selected", "target", "timeoutMs"),
+        [ScenarioActions.ExpectExpanded] = Props("action", "automationId", "description", "expanded", "target", "timeoutMs"),
+        [ScenarioActions.ExpectChecked] = Props("action", "automationId", "checked", "description", "target", "timeoutMs"),
+        [ScenarioActions.ExpectEnabled] = Props("action", "automationId", "description", "enabled", "target", "timeoutMs"),
+        [ScenarioActions.ExpectVisible] = Props("action", "automationId", "description", "target", "timeoutMs", "visible"),
+        [ScenarioActions.ExpectFocused] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.ExpectNameContains] = Props("action", "automationId", "description", "substring", "target", "timeoutMs"),
+        [ScenarioActions.ExpectNameMatches] = Props("action", "automationId", "description", "pattern", "target", "timeoutMs"),
+        [ScenarioActions.ExpectValue] = Props("action", "automationId", "description", "target", "timeoutMs", "value"),
+        [ScenarioActions.ExpectToolTip] = Props("action", "automationId", "description", "target", "timeoutMs", "toolTip"),
+        [ScenarioActions.WaitFor] = Props("action", "automationId", "description", "target", "timeoutMs"),
         [ScenarioActions.WaitForTransient] = Props(
             "action",
             "appearTimeoutMs",
@@ -193,28 +226,49 @@ public static class ScenarioJson
             "timeoutMs",
             "tolerance"
         ),
-        [ScenarioActions.Highlight] = Props("action", "automationId", "color", "description", "durationMs", "label", "target"),
+        [ScenarioActions.Highlight] = Props("action", "automationId", "color", "description", "durationMs", "label", "target", "timeoutMs"),
         [ScenarioActions.ClearHighlight] = Props("action", "description"),
-        [ScenarioActions.DropFiles] = Props("action", "automationId", "description", "paths", "target"),
-        [ScenarioActions.ExpectGone] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "description", "target"),
+        [ScenarioActions.DropFiles] = Props("action", "automationId", "description", "paths", "target", "timeoutMs"),
+        [ScenarioActions.ExpectGone] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.ExpectCount] = Props("action", "automationId", "count", "description", "target", "timeoutMs"),
         [ScenarioActions.ExpectNoBindingErrors] = Props("action", "description"),
-        [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target"),
-        [ScenarioActions.SetCellValue] = Props("action", "automationId", "column", "columnKey", "description", "redact", "row", "target", "value"),
-        [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "description", "row", "target"),
-        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "description", "target", "value"),
-        [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "description", "target"),
-        [ScenarioActions.AddRow] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.DeleteSelectedRows] = Props("action", "automationId", "description", "target"),
-        [ScenarioActions.ExpectCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "text"),
+        [ScenarioActions.GetCellText] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "timeoutMs"),
+        [ScenarioActions.SetCellValue] = Props(
+            "action",
+            "automationId",
+            "column",
+            "columnKey",
+            "description",
+            "redact",
+            "row",
+            "target",
+            "timeoutMs",
+            "value"
+        ),
+        [ScenarioActions.SelectCell] = Props("action", "automationId", "column", "columnKey", "description", "row", "target", "timeoutMs"),
+        [ScenarioActions.SelectRow] = Props("action", "automationId", "columnKey", "description", "target", "timeoutMs", "value"),
+        [ScenarioActions.ClickColumnHeader] = Props("action", "automationId", "columnKey", "description", "target", "timeoutMs"),
+        [ScenarioActions.AddRow] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.DeleteSelectedRows] = Props("action", "automationId", "description", "target", "timeoutMs"),
+        [ScenarioActions.ExpectCellText] = Props(
+            "action",
+            "automationId",
+            "column",
+            "columnKey",
+            "description",
+            "row",
+            "target",
+            "text",
+            "timeoutMs"
+        ),
         [ScenarioActions.ListWindows] = Props("action", "description"),
         [ScenarioActions.SwitchWindow] = Props("action", "description", "windowId"),
         [ScenarioActions.ActivateWindow] = Props("action", "description", "windowId"),
         [ScenarioActions.ResizeWindow] = Props("action", "description", "height", "width", "windowId"),
         [ScenarioActions.MoveWindow] = Props("action", "description", "left", "top", "windowId"),
         [ScenarioActions.SetWindowState] = Props("action", "description", "state", "windowId"),
-        [ScenarioActions.WaitForWindow] = Props("action", "automationId", "description", "switchTo", "title"),
-        [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "description", "title"),
+        [ScenarioActions.WaitForWindow] = Props("action", "automationId", "description", "switchTo", "timeoutMs", "title"),
+        [ScenarioActions.WaitForWindowClosed] = Props("action", "automationId", "description", "timeoutMs", "title"),
         [ScenarioActions.ArmOpenFile] = Props("action", "description", "path", "paths"),
         [ScenarioActions.ArmOpenFileCancel] = Props("action", "description"),
         [ScenarioActions.ArmSaveFile] = Props("action", "description", "path"),
@@ -222,7 +276,7 @@ public static class ScenarioJson
         [ScenarioActions.ArmOpenFolder] = Props("action", "description", "path"),
         [ScenarioActions.ArmOpenFolderCancel] = Props("action", "description"),
         [ScenarioActions.ArmMessageBox] = Props("action", "description", "result"),
-        [ScenarioActions.InvokeOpeningWindow] = Props("action", "automationId", "description", "target", "waitForNewWindow"),
+        [ScenarioActions.InvokeOpeningWindow] = Props("action", "automationId", "description", "target", "timeoutMs", "waitForNewWindow"),
         [ScenarioActions.SetFixedTime] = Props("action", "description", "utcTime"),
         [ScenarioActions.AdvanceTime] = Props("action", "deltaMs", "description"),
     };
@@ -308,6 +362,7 @@ public static class ScenarioJson
 
         string? name = TryReadOptionalNonEmptyString(root, "name", "Scenario 'name'");
         string? description = TryReadOptionalNonEmptyString(root, "description", "Scenario 'description'");
+        ScenarioWaitOptions? waitOptions = TryCompileWaitOptions(root);
 
         if (!root.TryGetProperty("steps", out var stepsElement) || stepsElement.ValueKind != JsonValueKind.Array)
         {
@@ -332,8 +387,34 @@ public static class ScenarioJson
             Version = version,
             Name = name,
             Description = description,
+            WaitOptions = waitOptions,
             Operations = operations,
         };
+    }
+
+    private static ScenarioWaitOptions? TryCompileWaitOptions(JsonElement root)
+    {
+        if (!root.TryGetProperty("waitOptions", out var element))
+        {
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw Invalid("Scenario 'waitOptions' must be a JSON object.");
+        }
+
+        EnsureAllowedProperties(element, AllowedWaitOptionsProperties, "Scenario 'waitOptions'");
+
+        var actionTimeoutMs = TryReadPositiveOptionalInt(element, "actionTimeoutMs", "Scenario 'waitOptions'");
+        var expectTimeoutMs = TryReadPositiveOptionalInt(element, "expectTimeoutMs", "Scenario 'waitOptions'");
+        var pollIntervalMs = TryReadPositiveOptionalInt(element, "pollIntervalMs", "Scenario 'waitOptions'");
+
+        return new ScenarioWaitOptions(
+            actionTimeoutMs is { } actionMs ? TimeSpan.FromMilliseconds(actionMs) : null,
+            expectTimeoutMs is { } expectMs ? TimeSpan.FromMilliseconds(expectMs) : null,
+            pollIntervalMs is { } pollMs ? TimeSpan.FromMilliseconds(pollMs) : null
+        );
     }
 
     private static ScenarioOperation CompileStep(JsonElement step, int index)
@@ -435,6 +516,15 @@ public static class ScenarioJson
             ScenarioActions.Group => CompileGroup(step, index),
             _ => throw Invalid($"steps[{index}] has unknown action '{action}'."),
         };
+        if (operation is TimedScenarioOperation timed)
+        {
+            var timeoutMs = TryReadPositiveOptionalInt(step, "timeoutMs", index);
+            if (timeoutMs is not null)
+            {
+                operation = timed with { TimeoutMs = timeoutMs };
+            }
+        }
+
         return description is null ? operation : operation with { Description = description };
     }
 
@@ -672,12 +762,24 @@ public static class ScenarioJson
         return value;
     }
 
-    private static int? TryReadPositiveOptionalInt(JsonElement step, string propertyName, int index)
+    private static int? TryReadPositiveOptionalInt(JsonElement step, string propertyName, int index) =>
+        TryReadPositiveOptionalInt(step, propertyName, $"steps[{index}]");
+
+    private static int? TryReadPositiveOptionalInt(JsonElement obj, string propertyName, string context)
     {
-        var value = TryReadOptionalInt(step, propertyName, index);
-        if (value is <= 0)
+        if (!obj.TryGetProperty(propertyName, out var element))
         {
-            throw Invalid($"steps[{index}].{propertyName} must be positive.");
+            return null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number || !element.TryGetInt32(out var value))
+        {
+            throw Invalid($"{context}.{propertyName} must be an integer.");
+        }
+
+        if (value <= 0)
+        {
+            throw Invalid($"{context}.{propertyName} must be positive.");
         }
 
         return value;

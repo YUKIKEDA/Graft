@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Scenario step: add a DataGrid row.
 /// </summary>
 /// <param name="Target">DataGrid automation id.</param>
-public sealed record AddRowOperation(Selector Target) : ScenarioOperation(ScenarioActions.AddRow);
+public sealed record AddRowOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.AddRow);

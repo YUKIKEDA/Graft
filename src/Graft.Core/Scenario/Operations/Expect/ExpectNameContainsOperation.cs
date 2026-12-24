@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Substring">Expected ordinal substring.</param>
-public sealed record ExpectNameContainsOperation(Selector Target, string Substring) : ScenarioOperation(ScenarioActions.ExpectNameContains);
+public sealed record ExpectNameContainsOperation(Selector Target, string Substring) : TimedScenarioOperation(ScenarioActions.ExpectNameContains);

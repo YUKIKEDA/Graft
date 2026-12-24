@@ -70,4 +70,15 @@ internal sealed class SessionContext
     /// Gets the shared failure-report factory.
     /// </summary>
     internal FailureReportFactory Reports { get; }
+
+    /// <summary>
+    /// Returns a new <see cref="SessionContext"/> sharing all session collaborators with <paramref name="waitOptions"/>.
+    /// </summary>
+    /// <param name="waitOptions">Replacement wait and polling options.</param>
+    /// <returns>A context bound to <paramref name="waitOptions"/>.</returns>
+    internal SessionContext WithWaitOptions(WaitOptions waitOptions)
+    {
+        ArgumentNullException.ThrowIfNull(waitOptions);
+        return new SessionContext(Connection, waitOptions, OperationLog, TreeBaseline, Timeline, Reports, TimelineOptions);
+    }
 }

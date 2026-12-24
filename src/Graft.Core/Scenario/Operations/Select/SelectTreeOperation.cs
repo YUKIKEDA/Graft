@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">TreeView automation id.</param>
 /// <param name="Path">Slash-separated AutomationId segments (root not included).</param>
-public sealed record SelectTreeOperation(Selector Target, string Path) : ScenarioOperation(ScenarioActions.SelectTree);
+public sealed record SelectTreeOperation(Selector Target, string Path) : TimedScenarioOperation(ScenarioActions.SelectTree);

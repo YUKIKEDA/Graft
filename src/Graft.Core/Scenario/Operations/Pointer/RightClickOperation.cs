@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Scenario step: right-click an element.
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record RightClickOperation(Selector Target) : ScenarioOperation(ScenarioActions.RightClick);
+public sealed record RightClickOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.RightClick);

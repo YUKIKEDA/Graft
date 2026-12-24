@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target selector.</param>
 /// <param name="Paths">Non-empty list of file paths.</param>
-public sealed record DropFilesOperation(Selector Target, IReadOnlyList<string> Paths) : ScenarioOperation(ScenarioActions.DropFiles);
+public sealed record DropFilesOperation(Selector Target, IReadOnlyList<string> Paths) : TimedScenarioOperation(ScenarioActions.DropFiles);

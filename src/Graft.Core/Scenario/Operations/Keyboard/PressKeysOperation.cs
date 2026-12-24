@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Keys">Chord DSL (e.g. <c>Control+A</c>).</param>
-public sealed record PressKeysOperation(Selector Target, string Keys) : ScenarioOperation(ScenarioActions.PressKeys);
+public sealed record PressKeysOperation(Selector Target, string Keys) : TimedScenarioOperation(ScenarioActions.PressKeys);

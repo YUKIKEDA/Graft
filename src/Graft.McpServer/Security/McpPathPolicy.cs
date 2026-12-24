@@ -132,6 +132,7 @@ public static class McpPathPolicy
             Version = document.Version,
             Name = document.Name,
             Description = document.Description,
+            WaitOptions = document.WaitOptions,
             Operations = CanonicalizeOperations(document.Operations, appPathOverride),
         };
     }

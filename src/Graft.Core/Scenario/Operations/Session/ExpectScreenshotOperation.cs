@@ -28,4 +28,4 @@ public sealed record ExpectScreenshotOperation(
     int? PaddingPx = null,
     string? Background = null,
     double? Dpi = null
-) : ScenarioOperation(ScenarioActions.ExpectScreenshot);
+) : TimedScenarioOperation(ScenarioActions.ExpectScreenshot);

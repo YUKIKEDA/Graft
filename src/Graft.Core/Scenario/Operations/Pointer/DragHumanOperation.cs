@@ -22,4 +22,4 @@ public sealed record DragHumanOperation(
     int? Steps = null,
     string? Easing = null,
     double Curvature = 0
-) : ScenarioOperation(ScenarioActions.DragHuman);
+) : TimedScenarioOperation(ScenarioActions.DragHuman);

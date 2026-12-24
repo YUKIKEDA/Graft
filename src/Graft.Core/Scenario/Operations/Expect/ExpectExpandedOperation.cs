@@ -7,4 +7,4 @@ namespace Graft.Core.Scenario;
 /// </summary>
 /// <param name="Target">Target automation id.</param>
 /// <param name="Expanded">Expected expand state.</param>
-public sealed record ExpectExpandedOperation(Selector Target, bool Expanded) : ScenarioOperation(ScenarioActions.ExpectExpanded);
+public sealed record ExpectExpandedOperation(Selector Target, bool Expanded) : TimedScenarioOperation(ScenarioActions.ExpectExpanded);

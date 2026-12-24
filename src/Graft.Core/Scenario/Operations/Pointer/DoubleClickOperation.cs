@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Scenario step: double-click an element (SendInput).
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record DoubleClickOperation(Selector Target) : ScenarioOperation(ScenarioActions.DoubleClick);
+public sealed record DoubleClickOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.DoubleClick);

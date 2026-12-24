@@ -6,4 +6,4 @@ namespace Graft.Core.Scenario;
 /// Expect an element's tree <c>focused</c> state to be true.
 /// </summary>
 /// <param name="Target">Target automation id.</param>
-public sealed record ExpectFocusedOperation(Selector Target) : ScenarioOperation(ScenarioActions.ExpectFocused);
+public sealed record ExpectFocusedOperation(Selector Target) : TimedScenarioOperation(ScenarioActions.ExpectFocused);

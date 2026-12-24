@@ -20,4 +20,4 @@ public sealed record MoveHumanOperation(
     int? Steps = null,
     string? Easing = null,
     double Curvature = 0
-) : ScenarioOperation(ScenarioActions.MoveHuman);
+) : TimedScenarioOperation(ScenarioActions.MoveHuman);

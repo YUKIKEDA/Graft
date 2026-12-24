@@ -11,4 +11,4 @@ namespace Graft.Core.Scenario;
 /// <param name="IntervalMs">Pause between wheel steps in milliseconds.</param>
 /// <param name="MoveDurationMs">Optional duration in milliseconds to move to the target before scrolling.</param>
 public sealed record WheelHumanOperation(Selector Target, int Delta, int Steps, int IntervalMs, int MoveDurationMs = 0)
-    : ScenarioOperation(ScenarioActions.WheelHuman);
+    : TimedScenarioOperation(ScenarioActions.WheelHuman);

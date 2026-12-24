@@ -22,4 +22,4 @@ public sealed record ScreenshotOperation(
     string? SidecarPath = null,
     IReadOnlyList<ScreenshotAnnotationSpec>? Annotations = null,
     double? Dpi = null
-) : ScenarioOperation(ScenarioActions.Screenshot);
+) : TimedScenarioOperation(ScenarioActions.Screenshot);
