@@ -211,6 +211,9 @@ public static class ScenarioActions
     /// <summary>Switch the agent target window.</summary>
     public const string SwitchWindow = FailureSteps.SwitchWindow;
 
+    /// <summary>Perform best-effort activation on a window without changing the target window.</summary>
+    public const string ActivateWindow = FailureSteps.ActivateWindow;
+
     /// <summary>Resize a window in device-independent pixels.</summary>
     public const string ResizeWindow = FailureSteps.ResizeWindow;
 

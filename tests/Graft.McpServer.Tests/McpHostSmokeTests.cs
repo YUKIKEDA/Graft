@@ -42,6 +42,7 @@ public sealed class McpHostSmokeTests
         Assert.Contains(tools, t => t.Name == "graft_ping");
         Assert.Contains(tools, t => t.Name == "graft_get_tree");
         Assert.Contains(tools, t => t.Name == "graft_run_scenario");
+        Assert.Contains(tools, t => t.Name == "graft_activate_window");
         Assert.Contains(tools, t => t.Name == "graft_resize_window");
         Assert.Contains(tools, t => t.Name == "graft_move_window");
         Assert.Contains(tools, t => t.Name == "graft_set_window_state");

@@ -17,6 +17,7 @@ public static class ProtocolMethodCatalog
             [ProtocolMethods.GetTree] = typeof(GetTreeParams),
             [ProtocolMethods.ListWindows] = typeof(EmptyParams),
             [ProtocolMethods.SwitchWindow] = typeof(WindowIdParams),
+            [ProtocolMethods.ActivateWindow] = typeof(WindowIdParams),
             [ProtocolMethods.ResizeWindow] = typeof(ResizeWindowParams),
             [ProtocolMethods.MoveWindow] = typeof(MoveWindowParams),
             [ProtocolMethods.SetWindowState] = typeof(SetWindowStateParams),

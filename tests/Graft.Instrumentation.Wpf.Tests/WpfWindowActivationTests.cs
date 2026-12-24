@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Threading;
 using Graft.Instrumentation;
 using Graft.Instrumentation.Elements;
+using Graft.Protocol;
 
 namespace Graft.Instrumentation.Wpf.Tests;
 
@@ -225,6 +226,8 @@ public sealed class WpfWindowActivationTests
             secondary.Dispatcher.Invoke(static () => { }, DispatcherPriority.ContextIdle);
             Assert.Equal(WindowState.Normal, secondary.WindowState);
             Assert.Equal(2, linkClicks);
+
+            ExerciseHostActivateWindow(originalWindow, secondary);
         }
         finally
         {
@@ -234,6 +237,42 @@ public sealed class WpfWindowActivationTests
                 secondary.Close();
             }
         }
+    }
+
+    private static void ExerciseHostActivateWindow(Window originalWindow, Window secondary)
+    {
+        var host = new WpfWindowHost();
+        var windows = host.ListWindows().Windows;
+        var originalId = windows.Single(w => w.Title == originalWindow.Title).WindowId;
+        var secondaryId = windows.Single(w => w.Title == secondary.Title).WindowId;
+
+        host.SwitchWindow(originalId);
+        Assert.Same(originalWindow, host.GetTargetWindow());
+
+        // Activating secondary by explicit id restores it from Minimized without changing the target window.
+        secondary.WindowState = WindowState.Minimized;
+        host.ActivateWindow(secondaryId);
+        Assert.Equal(WindowState.Normal, secondary.WindowState);
+        Assert.Same(originalWindow, host.GetTargetWindow());
+
+        // Activating with windowId == null targets the current target window.
+        host.SwitchWindow(secondaryId);
+        secondary.WindowState = WindowState.Minimized;
+        host.ActivateWindow(null);
+        Assert.Equal(WindowState.Normal, secondary.WindowState);
+        Assert.Same(secondary, host.GetTargetWindow());
+
+        // Closing secondary makes both explicit-id and closed-target ActivateWindow throw window.notFound.
+        secondary.Close();
+
+        var explicitClosed = Assert.Throws<ElementResolveException>(() => host.ActivateWindow(secondaryId));
+        Assert.Equal(GraftErrorCodes.WindowNotFound, explicitClosed.Code);
+
+        var targetClosed = Assert.Throws<ElementResolveException>(() => host.ActivateWindow(null));
+        Assert.Equal(GraftErrorCodes.WindowNotFound, targetClosed.Code);
+
+        host.SwitchWindow(originalId);
+        host.ActivateWindow(null);
     }
 
     private static void RunOnSta(Action action)

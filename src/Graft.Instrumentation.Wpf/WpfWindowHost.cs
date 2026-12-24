@@ -71,14 +71,17 @@ internal sealed class WpfWindowHost : IWindowCatalog
     }
 
     /// <inheritdoc />
+    public void ActivateWindow(int? windowId = null) => InvokeWindowActionOnUi(windowId, WpfInputInjection.TryActivateWindow);
+
+    /// <inheritdoc />
     public void ResizeWindow(int? windowId, double width, double height) =>
-        InvokeGeometryOnUi(windowId, window => ApplyResize(window, width, height));
+        InvokeWindowActionOnUi(windowId, window => ApplyResize(window, width, height));
 
     /// <inheritdoc />
-    public void MoveWindow(int? windowId, double left, double top) => InvokeGeometryOnUi(windowId, window => ApplyMove(window, left, top));
+    public void MoveWindow(int? windowId, double left, double top) => InvokeWindowActionOnUi(windowId, window => ApplyMove(window, left, top));
 
     /// <inheritdoc />
-    public void SetWindowState(int? windowId, string state) => InvokeGeometryOnUi(windowId, window => ApplyWindowState(window, state));
+    public void SetWindowState(int? windowId, string state) => InvokeWindowActionOnUi(windowId, window => ApplyWindowState(window, state));
 
     /// <summary>
     /// Gets the current target window (defaults to <see cref="Application.MainWindow"/>).
@@ -218,7 +221,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
         });
     }
 
-    private void InvokeGeometryOnUi(int? windowId, Action<Window> apply)
+    private void InvokeWindowActionOnUi(int? windowId, Action<Window> apply)
     {
         var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
         dispatcher.InvokeWithTimeout(() =>
@@ -229,7 +232,7 @@ internal sealed class WpfWindowHost : IWindowCatalog
                 window = ResolveWindow_NoLock(windowId);
             }
 
-            // Run layout, events, and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
+            // Run layout, activation, events, and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
             apply(window);
         });
     }

@@ -227,6 +227,9 @@ public static class FailureSteps
     /// <summary>switchWindow failed.</summary>
     public const string SwitchWindow = ProtocolMethods.SwitchWindow;
 
+    /// <summary>activateWindow failed.</summary>
+    public const string ActivateWindow = ProtocolMethods.ActivateWindow;
+
     /// <summary>resizeWindow failed.</summary>
     public const string ResizeWindow = ProtocolMethods.ResizeWindow;
 

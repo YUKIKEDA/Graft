@@ -254,6 +254,31 @@ public sealed class GraftSession : IAsyncDisposable
     }
 
     /// <summary>
+    /// Performs best-effort activation on a window without changing the current target window.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when activation finishes.</returns>
+    /// <exception cref="GraftException">RPC failed (may include <see cref="GraftException.Report"/>).</exception>
+    public async Task ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await _connection.ActivateWindowAsync(windowId, cancellationToken).ConfigureAwait(false);
+            await RecordSuccessAsync(
+                    FailureSteps.ActivateWindow,
+                    windowId is { } id ? string.Create(CultureInfo.InvariantCulture, $"windowId={id}") : null,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (GraftException ex) when (ex.Report is null)
+        {
+            throw await FailAsync(ex.Code, ex.Message, FailureSteps.ActivateWindow, cancellationToken, innerException: ex).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Resizes a window to the specified dimensions in device-independent pixels.
     /// </summary>
     /// <param name="width">Positive target width in DIP.</param>

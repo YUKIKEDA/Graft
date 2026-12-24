@@ -79,6 +79,7 @@ public sealed class WireParamsDispatchTests : IDisposable
         [ProtocolMethods.GetTree] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ListWindows] = (null, null),
         [ProtocolMethods.SwitchWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
+        [ProtocolMethods.ActivateWindow] = (null, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.ResizeWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.MoveWindow] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),
         [ProtocolMethods.SetWindowState] = (GraftErrorCodes.SelectorInvalid, GraftErrorCodes.SelectorInvalid),

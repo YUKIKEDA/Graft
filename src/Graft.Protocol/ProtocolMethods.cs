@@ -27,6 +27,11 @@ public static class ProtocolMethods
     public const string SwitchWindow = "switchWindow";
 
     /// <summary>
+    /// Performs best-effort activation on a window via optional <c>params.windowId</c> (defaults to the current target window).
+    /// </summary>
+    public const string ActivateWindow = "activateWindow";
+
+    /// <summary>
     /// Resizes a window in device-independent pixels via <c>params.width</c>, <c>params.height</c>, and optional <c>params.windowId</c>.
     /// </summary>
     public const string ResizeWindow = "resizeWindow";

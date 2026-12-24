@@ -32,6 +32,8 @@ public sealed class RequestParamsRoundTripTests
         AssertRoundTrip(new GetTreeParams { Depth = 25, MaxNodes = 2000 }, "maxNodes", covered);
         AssertRoundTrip(new EmptyParams(), "{}", covered);
         AssertRoundTrip(new WindowIdParams { WindowId = 3 }, "windowId", covered);
+        AssertRoundTrip(new WindowIdParams(), "{}", covered);
+        Assert.Null(JsonSerializer.Deserialize<WindowIdParams>("{}", JsonMessageCodec.Options)!.WindowId);
         AssertRoundTrip(
             new ResizeWindowParams
             {

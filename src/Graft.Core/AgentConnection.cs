@@ -1508,6 +1508,31 @@ public sealed partial class AgentConnection : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls <c>activateWindow</c> to perform best-effort activation on a window without changing the target window.
+    /// </summary>
+    /// <param name="windowId">Optional session-local window id; defaults to the current target window when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task that completes when activation finishes.</returns>
+    /// <exception cref="GraftException">RPC failed.</exception>
+    public async Task ActivateWindowAsync(int? windowId = null, CancellationToken cancellationToken = default)
+    {
+        ThrowIfDisposed();
+        var response = await SendAsync(
+                new RequestMessage
+                {
+                    V = ProtocolVersion.Current,
+                    Id = NextId(),
+                    Method = ProtocolMethods.ActivateWindow,
+                    Params = JsonMessageCodec.SerializeParams(new WindowIdParams { WindowId = windowId }),
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        EnsureOk(response, "activateWindow failed.");
+    }
+
+    /// <summary>
     /// Calls <c>resizeWindow</c> to resize a window in device-independent pixels.
     /// </summary>
     /// <param name="width">Positive target width in DIP.</param>

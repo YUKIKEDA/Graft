@@ -236,6 +236,9 @@
           "$ref": "#/$defs/switchWindow"
         },
         {
+          "$ref": "#/$defs/activateWindow"
+        },
+        {
           "$ref": "#/$defs/resizeWindow"
         },
         {
@@ -3889,6 +3892,26 @@
       "properties": {
         "action": {
           "const": "switchWindow"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "windowId": {
+          "type": "integer"
+        }
+      }
+    },
+    "activateWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "const": "activateWindow"
         },
         "description": {
           "type": "string",
