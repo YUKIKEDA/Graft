@@ -1231,7 +1231,7 @@ The helper shared by #389 and #390 enforces all of the following guards:
 - Bound traversal to a maximum depth of `16` and a maximum of `128` visited nodes per element.
 - Apply `StripAccessKey` when reading `AccessText`.
 - Trim each non-empty text segment and join multiple distinct segments with a single space (`" "`).
-- Never return un-overridden CLR type names (including custom `struct` types that inherit `System.ValueType.ToString()`). Call `ToString()` only when `declaringType` from `type.GetMethod(nameof(object.ToString), Type.EmptyTypes)?.DeclaringType` satisfies `declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`.
+- Never return un-overridden CLR type names (including custom `struct` types that inherit `System.ValueType.ToString()`). Call `ToString()` only when `method` from `type.GetMethod(nameof(object.ToString), BindingFlags.Public | BindingFlags.Instance, binder: null, types: Type.EmptyTypes, modifiers: null)` satisfies `method is not null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType) && method.GetBaseDefinition().DeclaringType == typeof(object)`.
 
 ### Display-text resolution for list, tab, and tree items (#390)
 
@@ -1251,9 +1251,9 @@ For an item `(ItemsControl? owner, FrameworkElement? container, object? item)`:
 
 1. `AutomationProperties.GetName(container)` when `container` is non-null and non-empty (or `AutomationProperties.GetName(item as DependencyObject)` when `container` is null).
 2. Direct `string` or `AccessText` on `Header` (`HeaderedContentControl` / `HeaderedItemsControl`, including `TabItem` and `TreeViewItem`) or `Content` (`ContentControl`, including `ListBoxItem`, `ListViewItem`, and `ComboBoxItem`), keeping existing `StripAccessKey` rules.
-3. `owner?.DisplayMemberPath` when non-empty and `item` is non-null. Walk dotted property segments via reflection and format the resolved non-null value only if it is a `string` or a type that passes the #389 `ToString()` override predicate (`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`, which allows built-in primitives and enums while rejecting un-overridden `class` and `struct` CLR type names). If a segment is missing or resolves to null, continue to step 4.
+3. `owner?.DisplayMemberPath` when non-empty and `item` is non-null. Walk dotted property segments via reflection and format the resolved non-null value only if it is a `string` or a type that passes the #389 `ToString()` override predicate (`method is not null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType) && method.GetBaseDefinition().DeclaringType == typeof(object)`, which allows built-in primitives and enums while rejecting un-overridden `class` and `struct` CLR type names and hiding `new ToString()` methods). If a segment is missing or resolves to null, continue to step 4.
 4. Visible `TextBlock` and `AccessText` text from the realized `container` visual tree using the #389 guards (skip non-visible visuals, skip `PasswordBox`, cycle guard, depth cap `16`, node cap `128`). For `HeaderedContentControl` and `HeaderedItemsControl`, walk only the `Header` / header presenter subtree so body `Content` and child `Items` are never concatenated into the item's label.
-5. `item as string`, or `item.ToString()` only when the runtime type passes the #389 override predicate (`declaringType is not null && declaringType != typeof(object) && declaringType != typeof(ValueType)`). Never return un-overridden CLR type names.
+5. `item as string`, or `item.ToString()` only when the runtime type passes the #389 override predicate (`method is not null && method.DeclaringType != typeof(object) && method.DeclaringType != typeof(ValueType) && method.GetBaseDefinition().DeclaringType == typeof(object)`). Never return un-overridden CLR type names.
 6. Otherwise `string.Empty`.
 
 **Tree and selector matching semantics**

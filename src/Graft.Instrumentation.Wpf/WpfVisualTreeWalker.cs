@@ -1038,12 +1038,48 @@ internal static class WpfVisualTreeWalker
             HeaderedItemsControl or HeaderedContentControl => ResolveOrElementName(WpfDisplayText.ResolveHeaderedDisplayText(element), element),
 
             // Only controls whose default templates set RecognizesAccessKey=True strip single underscores.
-            ButtonBase { Content: string buttonContent } => WpfDisplayText.StripAccessKey(buttonContent),
+            ButtonBase button => ResolveButtonBaseName(button),
             Label { Content: string labelContent } => WpfDisplayText.StripAccessKey(labelContent),
-            ContentControl { Content: AccessText accessText } => WpfDisplayText.StripAccessKey(accessText.Text),
+            ContentControl { Content: AccessText accessText } when accessText.Visibility == Visibility.Visible => WpfDisplayText.StripAccessKey(
+                accessText.Text
+            ),
             ContentControl { Content: string content } => content,
             _ => element.Name ?? string.Empty,
         };
+    }
+
+    private static string ResolveButtonBaseName(ButtonBase button)
+    {
+        if (button.Content is string buttonContent)
+        {
+            var stripped = WpfDisplayText.StripAccessKey(buttonContent);
+            if (!string.IsNullOrWhiteSpace(stripped))
+            {
+                return stripped;
+            }
+        }
+        else if (button.Content is AccessText accessText && accessText.Visibility == Visibility.Visible)
+        {
+            var stripped = WpfDisplayText.StripAccessKey(accessText.Text);
+            if (!string.IsNullOrWhiteSpace(stripped))
+            {
+                return stripped;
+            }
+        }
+
+        var visibleText = WpfVisibleText.ExtractControlText(button, button.Content);
+        if (!string.IsNullOrWhiteSpace(visibleText))
+        {
+            return visibleText;
+        }
+
+        var toolTipText = WpfVisibleText.ExtractStaticToolTipText(button.ToolTip);
+        if (!string.IsNullOrWhiteSpace(toolTipText))
+        {
+            return toolTipText;
+        }
+
+        return button.Name ?? string.Empty;
     }
 
     private static string ResolveOrElementName(string resolved, FrameworkElement element) =>
