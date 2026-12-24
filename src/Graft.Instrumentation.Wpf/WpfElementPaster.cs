@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Graft.Instrumentation.Actions;
 using Graft.Instrumentation.Elements;
 using Graft.Protocol;
@@ -14,7 +15,9 @@ namespace Graft.Instrumentation.Wpf;
 /// </summary>
 internal sealed class WpfElementPaster : IElementPaster
 {
-    private const int MaxClipboardAttempts = 10;
+    internal const int MaxClipboardAttempts = 10;
+    internal const int ClipboardCantOpenHResult = unchecked((int)0x800401D0);
+
     private const int ClipboardRetryDelayMs = 15;
 
     private readonly IElementResolver _resolver;
@@ -50,6 +53,116 @@ internal sealed class WpfElementPaster : IElementPaster
         dispatcher.InvokeWithTimeout(() => PasteOnUiThread(selector, text, restoreClipboard));
     }
 
+    internal static DataObject? SnapshotClipboardWithRetry(Func<IDataObject?> getDataObject, string automationId, Action<int>? sleep = null)
+    {
+        try
+        {
+            return RetryClipboard(
+                () =>
+                {
+                    var current = getDataObject();
+                    if (current is null)
+                    {
+                        return null;
+                    }
+
+                    var formats = current.GetFormats(autoConvert: false);
+                    if (formats is null || formats.Length == 0)
+                    {
+                        return null;
+                    }
+
+                    var copy = new DataObject();
+                    var copiedAny = false;
+                    foreach (var format in formats)
+                    {
+                        if (string.IsNullOrEmpty(format))
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            var data = current.GetData(format, autoConvert: false);
+                            if (data is not null)
+                            {
+                                copy.SetData(format, data, autoConvert: false);
+                                copiedAny = true;
+                            }
+                        }
+                        catch (Exception ex) when (IsClipboardCantOpen(ex))
+                        {
+                            // Re-throw transient clipboard lock errors so RetryClipboard retries instead of dropping formats or clearing the clipboard.
+                            throw;
+                        }
+                        catch
+                        {
+                            // Best-effort snapshot: skip delayed-rendering or non-serializable formats.
+                        }
+                    }
+
+                    return copiedAny ? copy : null;
+                },
+                sleep
+            );
+        }
+        catch (Exception ex) when (ex is COMException or ExternalException)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"paste for '{automationId}' could not snapshot the Windows clipboard after {MaxClipboardAttempts} attempts: {ex.Message}"
+            );
+        }
+        catch (Exception ex)
+        {
+            throw new ElementActionException(
+                GraftErrorCodes.ActionFailed,
+                $"paste for '{automationId}' could not snapshot the Windows clipboard: {ex.Message}"
+            );
+        }
+    }
+
+    internal static bool IsClipboardCantOpen(Exception ex) => ex is ExternalException { ErrorCode: ClipboardCantOpenHResult };
+
+    internal static T RetryClipboard<T>(Func<T> operation, Action<int>? sleep = null)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return operation();
+            }
+            catch (Exception ex) when ((ex is COMException or ExternalException) && attempt < MaxClipboardAttempts)
+            {
+                (sleep ?? DelayWithMessagePump)(ClipboardRetryDelayMs);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Waits on a WPF UI thread while pumping pending Win32/COM messages so external clipboard listeners (such as Windows Clipboard History) can release the lock.
+    /// </summary>
+    /// <param name="delayMs">Delay duration in milliseconds.</param>
+    internal static void DelayWithMessagePump(int delayMs)
+    {
+        var dispatcher = Dispatcher.FromThread(Thread.CurrentThread);
+        if (dispatcher is null || dispatcher.HasShutdownStarted)
+        {
+            Thread.Sleep(delayMs);
+            return;
+        }
+
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = TimeSpan.FromMilliseconds(delayMs) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
     private void PasteOnUiThread(ElementSelector selector, string text, bool restoreClipboard)
     {
         var (element, automationId) = WpfElementResolve.ResolveActionable(_resolver, selector);
@@ -62,10 +175,10 @@ internal sealed class WpfElementPaster : IElementPaster
         var pasteTarget = ResolvePasteTarget(element);
 
         DataObject? snapshot = null;
-        var capturedSnapshot = false;
         if (restoreClipboard)
         {
-            capturedSnapshot = TrySnapshotClipboard(out snapshot);
+            // Fail before writing to the clipboard so an uncaptured clipboard is never clobbered without restoration (docs/design.md Q155).
+            snapshot = SnapshotClipboardWithRetry(Clipboard.GetDataObject, automationId);
         }
 
         var clipboardModified = false;
@@ -113,7 +226,7 @@ internal sealed class WpfElementPaster : IElementPaster
         {
             if (restoreClipboard && clipboardModified)
             {
-                TryRestoreClipboard(snapshot, capturedSnapshot);
+                TryRestoreClipboard(snapshot);
             }
         }
     }
@@ -129,60 +242,6 @@ internal sealed class WpfElementPaster : IElementPaster
         }
 
         return element;
-    }
-
-    private static bool TrySnapshotClipboard(out DataObject? snapshot)
-    {
-        snapshot = null;
-        try
-        {
-            snapshot = RetryClipboard(() =>
-            {
-                var current = Clipboard.GetDataObject();
-                if (current is null)
-                {
-                    return null;
-                }
-
-                var formats = current.GetFormats(autoConvert: false);
-                if (formats is null || formats.Length == 0)
-                {
-                    return null;
-                }
-
-                var copy = new DataObject();
-                var copiedAny = false;
-                foreach (var format in formats)
-                {
-                    if (string.IsNullOrEmpty(format))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        var data = current.GetData(format, autoConvert: false);
-                        if (data is not null)
-                        {
-                            copy.SetData(format, data, autoConvert: false);
-                            copiedAny = true;
-                        }
-                    }
-                    catch
-                    {
-                        // Best-effort snapshot: skip delayed-rendering or non-serializable formats.
-                    }
-                }
-
-                return copiedAny ? copy : null;
-            });
-            return true;
-        }
-        catch
-        {
-            // Best-effort snapshot: proceed with paste even if reading prior clipboard contents fails.
-            return false;
-        }
     }
 
     private static void SetClipboardTextWithRetry(string text, string automationId)
@@ -204,7 +263,7 @@ internal sealed class WpfElementPaster : IElementPaster
         }
     }
 
-    private static void TryRestoreClipboard(DataObject? snapshot, bool capturedSnapshot)
+    private static void TryRestoreClipboard(DataObject? snapshot)
     {
         try
         {
@@ -216,7 +275,7 @@ internal sealed class WpfElementPaster : IElementPaster
                     return true;
                 });
             }
-            else if (capturedSnapshot)
+            else
             {
                 _ = RetryClipboard(() =>
                 {
@@ -228,21 +287,6 @@ internal sealed class WpfElementPaster : IElementPaster
         catch
         {
             // Best-effort restore: never mask the paste outcome if the clipboard is locked during restore.
-        }
-    }
-
-    private static T RetryClipboard<T>(Func<T> operation)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                return operation();
-            }
-            catch (Exception ex) when ((ex is COMException or ExternalException) && attempt < MaxClipboardAttempts)
-            {
-                Thread.Sleep(ClipboardRetryDelayMs);
-            }
         }
     }
 }
