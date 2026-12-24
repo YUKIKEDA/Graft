@@ -10,10 +10,6 @@ using Graft.Protocol;
 
 namespace Graft.Instrumentation.Wpf.Tests;
 
-/// <summary>
-/// Unit tests for best-effort window activation via <see cref="WpfInputInjection.TryActivateWindow"/>,
-/// <see cref="WpfWindowHost.SwitchWindow"/>, and <see cref="WpfElementInvoker"/>.
-/// </summary>
 public sealed class WpfWindowActivationTests
 {
     /// <summary>
@@ -249,20 +245,17 @@ public sealed class WpfWindowActivationTests
         host.SwitchWindow(originalId);
         Assert.Same(originalWindow, host.GetTargetWindow());
 
-        // Activating secondary by explicit id restores it from Minimized without changing the target window.
         secondary.WindowState = WindowState.Minimized;
         host.ActivateWindow(secondaryId);
         Assert.Equal(WindowState.Normal, secondary.WindowState);
         Assert.Same(originalWindow, host.GetTargetWindow());
 
-        // Activating with windowId == null targets the current target window.
         host.SwitchWindow(secondaryId);
         secondary.WindowState = WindowState.Minimized;
         host.ActivateWindow(null);
         Assert.Equal(WindowState.Normal, secondary.WindowState);
         Assert.Same(secondary, host.GetTargetWindow());
 
-        // Closing secondary makes both explicit-id and closed-target ActivateWindow throw window.notFound.
         secondary.Close();
 
         var explicitClosed = Assert.Throws<ElementResolveException>(() => host.ActivateWindow(secondaryId));

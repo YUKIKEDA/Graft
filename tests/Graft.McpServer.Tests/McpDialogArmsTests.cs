@@ -13,9 +13,6 @@ using ModelContextProtocol.Protocol;
 
 namespace Graft.McpServer.Tests;
 
-/// <summary>
-/// Non-UI unit tests for <c>graft_get_dialog_arms</c>.
-/// </summary>
 public sealed class McpDialogArmsTests
 {
     /// <summary>
@@ -195,7 +192,7 @@ public sealed class McpDialogArmsTests
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-            // Client disconnected.
+            return;
         }
     }
 

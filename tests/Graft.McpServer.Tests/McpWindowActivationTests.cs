@@ -13,9 +13,6 @@ using ModelContextProtocol.Protocol;
 
 namespace Graft.McpServer.Tests;
 
-/// <summary>
-/// Non-UI unit tests for <c>graft_activate_window</c>.
-/// </summary>
 public sealed class McpWindowActivationTests
 {
     /// <summary>
@@ -174,7 +171,7 @@ public sealed class McpWindowActivationTests
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-            // Client disconnected.
+            return;
         }
     }
 

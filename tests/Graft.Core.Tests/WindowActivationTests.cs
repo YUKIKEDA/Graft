@@ -9,10 +9,6 @@ using Graft.Protocol.Messages;
 
 namespace Graft.Core.Tests;
 
-/// <summary>
-/// Unit tests for <c>activateWindow</c> across <see cref="AgentConnection"/>, <see cref="GraftSession"/>,
-/// <see cref="ScenarioJson"/>, and <see cref="ScenarioRunner"/>.
-/// </summary>
 public sealed class WindowActivationTests
 {
     /// <summary>
@@ -275,7 +271,7 @@ public sealed class WindowActivationTests
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-            // Client disconnected.
+            return;
         }
     }
 }

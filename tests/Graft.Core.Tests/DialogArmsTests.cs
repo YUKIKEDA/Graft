@@ -8,10 +8,6 @@ using Graft.Protocol.Messages;
 
 namespace Graft.Core.Tests;
 
-/// <summary>
-/// Unit tests for <see cref="AgentConnection.GetPendingDialogArmsAsync"/>,
-/// <see cref="GraftSession.GetPendingDialogArmsAsync"/>, and <see cref="GraftSession.ExpectDialogConsumedAsync"/>.
-/// </summary>
 public sealed class DialogArmsTests
 {
     /// <summary>
@@ -265,7 +261,7 @@ public sealed class DialogArmsTests
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-            // Client disconnected.
+            return;
         }
     }
 

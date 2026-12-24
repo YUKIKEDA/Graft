@@ -8,9 +8,6 @@ using Graft.Protocol.Messages;
 
 namespace Graft.Instrumentation.Tests;
 
-/// <summary>
-/// Pipe dispatch and default interface tests for <see cref="ProtocolMethods.ActivateWindow"/>.
-/// </summary>
 public sealed class WindowActivationDispatchTests : IDisposable
 {
     private readonly string _pipeName = "graft-activate-win-" + Guid.NewGuid().ToString("N");

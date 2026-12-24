@@ -47,30 +47,23 @@ internal sealed class WpfWindowHost : IWindowCatalog
         });
 
     /// <inheritdoc />
-    public void SwitchWindow(int windowId)
-    {
-        var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
-        dispatcher.InvokeWithTimeout(() =>
-        {
-            Window window;
-            lock (_gate)
+    public void SwitchWindow(int windowId) =>
+        InvokeLockedThenOnUi(
+            () =>
             {
                 PruneClosed_NoLock();
-                if (!_windowsById.TryGetValue(windowId, out window!))
+                if (!_windowsById.TryGetValue(windowId, out var window))
                 {
                     throw new ElementResolveException(GraftErrorCodes.WindowNotFound, $"Window id {windowId} was not found.");
                 }
 
                 _target = window;
                 _targetWindowId = windowId;
-            }
+                return window;
+            },
+            WpfInputInjection.TryActivateWindow
+        );
 
-            // Run activation and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
-            WpfInputInjection.TryActivateWindow(window);
-        });
-    }
-
-    /// <inheritdoc />
     public void ActivateWindow(int? windowId = null) => InvokeWindowActionOnUi(windowId, WpfInputInjection.TryActivateWindow);
 
     /// <inheritdoc />
@@ -221,7 +214,9 @@ internal sealed class WpfWindowHost : IWindowCatalog
         });
     }
 
-    private void InvokeWindowActionOnUi(int? windowId, Action<Window> apply)
+    private void InvokeWindowActionOnUi(int? windowId, Action<Window> apply) => InvokeLockedThenOnUi(() => ResolveWindow_NoLock(windowId), apply);
+
+    private void InvokeLockedThenOnUi(Func<Window> resolveUnderGate, Action<Window> applyOutsideGate)
     {
         var dispatcher = Application.Current?.Dispatcher ?? throw new InvalidOperationException("WPF Application.Current is not available.");
         dispatcher.InvokeWithTimeout(() =>
@@ -229,11 +224,10 @@ internal sealed class WpfWindowHost : IWindowCatalog
             Window window;
             lock (_gate)
             {
-                window = ResolveWindow_NoLock(windowId);
+                window = resolveUnderGate();
             }
 
-            // Run layout, activation, events, and PushFrame idle pump outside _gate to avoid re-entrant lock coupling.
-            apply(window);
+            applyOutsideGate(window);
         });
     }
 

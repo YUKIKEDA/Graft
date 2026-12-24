@@ -7,9 +7,6 @@ using Graft.Protocol.Messages;
 
 namespace Graft.Instrumentation.Tests;
 
-/// <summary>
-/// Pipe dispatch tests for <see cref="ProtocolMethods.GetDialogArms"/>.
-/// </summary>
 public sealed class DialogArmsDispatchTests : IDisposable
 {
     private readonly string _pipeName = "graft-dialog-arms-" + Guid.NewGuid().ToString("N");
