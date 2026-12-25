@@ -1,5 +1,3 @@
-English | [日本語](CONTRIBUTING.ja.md)
-
 # Contributing
 
 Thanks for contributing to Graft. The design source is [`docs/design.md`](docs/design.md). Agent notes are in [`AGENTS.md`](AGENTS.md).

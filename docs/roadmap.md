@@ -1,5 +1,3 @@
-English | [日本語](roadmap.ja.md)
-
 # Roadmap
 
 Open product work. The matrix of what Graft already covers is [`docs/competitive-gap.md`](competitive-gap.md). Completed phases are not listed here.

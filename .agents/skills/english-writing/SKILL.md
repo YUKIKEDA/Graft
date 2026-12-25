@@ -4,8 +4,7 @@ description: >-
   Write Graft comments, XML docs, test names and Preconditions/Steps/Expected remarks,
   exception messages, and docs in English, with the repository's terminology.
   Use when writing or editing XML docs, inline comments, test names or remarks,
-  exception messages, README or design wording, when translating between the English
-  docs and their *.ja.md translations, or when a human or bot review flags wording.
+  exception messages, README or design wording, or when a human or bot review flags wording.
 ---
 
 # Writing English in Graft
@@ -60,10 +59,6 @@ Words to avoid:
 | ---------------------------------------------- | ------------------------------------------------ |
 | "fails" for throwing                           | "throws `GraftException`" (or the concrete type) |
 | "the UI" when the tree or one element is meant | "visual tree" or "element"                       |
-
-## Writing the Japanese translations
-
-The Japanese `*.ja.md` files use the Japanese column of the terminology table above. Use plain form (常体), natural Japanese, and keep identifiers and code in English. The vendored skill [`.agents/skills/natural-japanese`](../natural-japanese/SKILL.md) can check the wording.
 
 ## After a review
 

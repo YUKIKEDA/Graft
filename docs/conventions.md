@@ -1,5 +1,3 @@
-English | [日本語](conventions.ja.md)
-
 # Conventions
 
 Coding details that agents also enforce live in [`.agents/rules/csharp-tooling.md`](../.agents/rules/csharp-tooling.md) and [`.agents/rules/testing.md`](../.agents/rules/testing.md). Product behavior lives in [`docs/design.md`](design.md).

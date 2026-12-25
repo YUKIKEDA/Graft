@@ -15,7 +15,6 @@ labels: ["type:docs"]
 ## Acceptance
 
 - [ ] The sections of `docs/design.md` are updated
-- [ ] `docs/design.ja.md` is updated to match (or a follow-up Issue is linked)
 - [ ] No implementation code in this Issue's PR
 
 ## Out of scope
