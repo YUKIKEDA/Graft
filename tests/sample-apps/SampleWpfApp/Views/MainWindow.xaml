@@ -8,13 +8,20 @@
   xmlns:hx="http://helix-toolkit.org/wpf"
   xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
   xmlns:controls="clr-namespace:SampleWpfApp.Controls"
+  xmlns:themes="clr-namespace:SampleWpfApp.Themes"
   Title="Surrogate AI Workbench"
   AutomationProperties.AutomationId="Main"
-  Width="1280"
-  Height="820"
+  Width="1320"
+  Height="840"
+  MinWidth="980"
+  MinHeight="640"
   WindowStartupLocation="CenterScreen"
   ExtendsContentIntoTitleBar="True"
   WindowBackdropType="Mica"
+  Background="{DynamicResource Wb.Brush.Surface.Canvas}"
+  Foreground="{DynamicResource Wb.Brush.Text.Primary}"
+  FontFamily="{DynamicResource WorkbenchFontFamily}"
+  FontSize="{DynamicResource Wb.FontSize.M}"
   Loaded="MainWindow_OnLoaded"
   Closed="MainWindow_OnClosed"
 >
@@ -27,9 +34,13 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ui:TitleBar x:Name="MainTitleBar" AutomationProperties.AutomationId="TitleBar" Grid.Row="0" Title="Surrogate AI Workbench" />
+    <ui:TitleBar x:Name="MainTitleBar" AutomationProperties.AutomationId="TitleBar" Grid.Row="0" Height="36" Title="Surrogate AI Workbench">
+      <ui:TitleBar.Icon>
+        <ui:SymbolIcon Symbol="DataTrending24" />
+      </ui:TitleBar.Icon>
+    </ui:TitleBar>
 
-    <Menu x:Name="MainMenu" AutomationProperties.AutomationId="MainMenu" Grid.Row="1">
+    <Menu x:Name="MainMenu" AutomationProperties.AutomationId="MainMenu" Grid.Row="1" Style="{StaticResource Wb.Menu}">
       <MenuItem x:Name="MenuFile" AutomationProperties.AutomationId="MenuFile" Header="File">
         <MenuItem x:Name="MenuFileNew" AutomationProperties.AutomationId="MenuFileNew" Header="New Dataset (48 rows)" Click="MenuFileNew_OnClick" />
         <MenuItem x:Name="MenuFileImportCsv" AutomationProperties.AutomationId="MenuFileImportCsv" Header="Import CSV..." Click="ImportCsv_OnClick" />
@@ -96,730 +107,896 @@
       </MenuItem>
     </Menu>
 
-    <ToolBarTray Grid.Row="2">
-      <ToolBar x:Name="MainToolBar" AutomationProperties.AutomationId="MainToolBar">
-        <Button
-          x:Name="ToolBarImportButton"
-          AutomationProperties.AutomationId="ToolBarImportButton"
-          Content="Import CSV"
-          Padding="8,2"
-          Click="ImportCsv_OnClick"
-        />
-        <Button
-          x:Name="ToolBarTrainButton"
-          AutomationProperties.AutomationId="ToolBarTrainButton"
-          Content="Train"
-          Padding="8,2"
-          Click="TrainButton_OnClick"
-        />
-        <Button
-          x:Name="ToolBarCancelButton"
-          AutomationProperties.AutomationId="ToolBarCancelButton"
-          Content="Cancel"
-          Padding="8,2"
-          Click="CancelTrainButton_OnClick"
-        />
-        <Button
-          x:Name="ToolBarResetViewButton"
-          AutomationProperties.AutomationId="ToolBarResetViewButton"
-          Content="Reset View"
-          Padding="8,2"
-          Click="ResetViews_OnClick"
-        />
-        <Separator />
-        <Grid>
-          <Button
-            x:Name="ToolBarQuickInfoButton"
-            AutomationProperties.AutomationId="ToolBarQuickInfoButton"
-            Content="Quick Info"
-            Padding="8,2"
-            Click="OpenQuickInfoPopup_OnClick"
-          >
-            <Button.ToolTip>
-              <ToolTip Content="Quick workbench summary" />
-            </Button.ToolTip>
-          </Button>
-          <Popup
-            x:Name="QuickInfoPopup"
-            AutomationProperties.AutomationId="QuickInfoPopup"
-            Placement="Bottom"
-            PlacementTarget="{Binding ElementName=ToolBarQuickInfoButton}"
-            StaysOpen="True"
-          >
-            <Border Background="White" BorderBrush="#FF888888" BorderThickness="1" Padding="10">
-              <StackPanel>
-                <TextBlock Text="Workbench Quick Summary" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock Text="{Binding MetricsR2Text.Value, Mode=OneWay}" Margin="0,0,0,4" />
-                <Button
-                  x:Name="QuickInfoPopupActionButton"
-                  AutomationProperties.AutomationId="QuickInfoPopupActionButton"
-                  Content="Notify Summary"
-                  Click="QuickInfoPopupActionButton_OnClick"
-                />
-              </StackPanel>
-            </Border>
-          </Popup>
-        </Grid>
-        <TextBlock VerticalAlignment="Center" Margin="10,0,4,0">
-          <Hyperlink x:Name="ToolBarHelpLink" AutomationProperties.AutomationId="ToolBarHelpLink" Click="ToolBarHelpLink_OnClick">
-            Documentation
-          </Hyperlink>
-        </TextBlock>
-      </ToolBar>
-    </ToolBarTray>
+    <Border
+      Grid.Row="2"
+      Background="{DynamicResource Wb.Brush.Surface.Window}"
+      BorderBrush="{DynamicResource Wb.Brush.Border.Default}"
+      BorderThickness="0,0,0,1"
+    >
+      <ToolBarTray Style="{StaticResource Wb.ToolBarTray}">
+        <ToolBar x:Name="MainToolBar" AutomationProperties.AutomationId="MainToolBar" Style="{StaticResource Wb.ToolBar}">
+          <ui:Button
+            x:Name="ToolBarImportButton"
+            AutomationProperties.AutomationId="ToolBarImportButton"
+            Appearance="Transparent"
+            BorderThickness="0"
+            Icon="{ui:SymbolIcon ArrowUpload20}"
+            Content="Import CSV"
+            Padding="10,4"
+            Margin="0,0,2,0"
+            Click="ImportCsv_OnClick"
+          />
+          <ui:Button
+            x:Name="ToolBarTrainButton"
+            AutomationProperties.AutomationId="ToolBarTrainButton"
+            Appearance="Transparent"
+            BorderThickness="0"
+            Icon="{ui:SymbolIcon Play20}"
+            Content="Train"
+            Padding="10,4"
+            Margin="0,0,2,0"
+            Click="TrainButton_OnClick"
+          />
+          <ui:Button
+            x:Name="ToolBarCancelButton"
+            AutomationProperties.AutomationId="ToolBarCancelButton"
+            Appearance="Transparent"
+            BorderThickness="0"
+            Icon="{ui:SymbolIcon Stop20}"
+            Content="Cancel"
+            Padding="10,4"
+            Margin="0,0,2,0"
+            Click="CancelTrainButton_OnClick"
+          />
+          <ui:Button
+            x:Name="ToolBarResetViewButton"
+            AutomationProperties.AutomationId="ToolBarResetViewButton"
+            Appearance="Transparent"
+            BorderThickness="0"
+            Icon="{ui:SymbolIcon ArrowReset20}"
+            Content="Reset View"
+            Padding="10,4"
+            Margin="0,0,6,0"
+            Click="ResetViews_OnClick"
+          />
+          <Border Width="1" Height="18" Background="{DynamicResource Wb.Brush.Border.Default}" Margin="2,0,8,0" />
+          <Grid>
+            <ui:Button
+              x:Name="ToolBarQuickInfoButton"
+              AutomationProperties.AutomationId="ToolBarQuickInfoButton"
+              Appearance="Transparent"
+              BorderThickness="0"
+              Icon="{ui:SymbolIcon Info20}"
+              Content="Quick Info"
+              Padding="10,4"
+              Click="OpenQuickInfoPopup_OnClick"
+            >
+              <ui:Button.ToolTip>
+                <ToolTip Content="Quick workbench summary" />
+              </ui:Button.ToolTip>
+            </ui:Button>
+            <Popup
+              x:Name="QuickInfoPopup"
+              AutomationProperties.AutomationId="QuickInfoPopup"
+              Placement="Bottom"
+              PlacementTarget="{Binding ElementName=ToolBarQuickInfoButton}"
+              StaysOpen="True"
+              AllowsTransparency="True"
+            >
+              <Border
+                Background="{DynamicResource Wb.Brush.Surface.Window}"
+                BorderBrush="{DynamicResource Wb.Brush.Border.Strong}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="14"
+                Margin="4"
+              >
+                <Border.Effect>
+                  <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.14" Color="#FF000000" />
+                </Border.Effect>
+                <StackPanel MinWidth="200">
+                  <TextBlock Style="{StaticResource Wb.SectionLabel}" Text="Workbench Quick Summary" Margin="0,0,0,6" />
+                  <TextBlock
+                    Text="{Binding MetricsR2Text.Value, Mode=OneWay}"
+                    FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                    Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
+                    Margin="0,0,0,10"
+                  />
+                  <ui:Button
+                    x:Name="QuickInfoPopupActionButton"
+                    AutomationProperties.AutomationId="QuickInfoPopupActionButton"
+                    Appearance="Primary"
+                    Content="Notify Summary"
+                    HorizontalAlignment="Stretch"
+                    Click="QuickInfoPopupActionButton_OnClick"
+                  />
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Grid>
+          <TextBlock VerticalAlignment="Center" Margin="10,0,4,0">
+            <Hyperlink
+              x:Name="ToolBarHelpLink"
+              AutomationProperties.AutomationId="ToolBarHelpLink"
+              Foreground="{DynamicResource Wb.Brush.Accent.Default}"
+              Click="ToolBarHelpLink_OnClick"
+            >
+              Documentation
+            </Hyperlink>
+          </TextBlock>
+        </ToolBar>
+      </ToolBarTray>
+    </Border>
 
-    <avalonDock:DockingManager x:Name="WorkbenchDockManager" AutomationProperties.AutomationId="WorkbenchDockManager" Grid.Row="3">
+    <avalonDock:DockingManager
+      x:Name="WorkbenchDockManager"
+      AutomationProperties.AutomationId="WorkbenchDockManager"
+      Grid.Row="3"
+      Background="{DynamicResource Wb.Brush.Surface.Panel}"
+    >
+      <avalonDock:DockingManager.Theme>
+        <themes:WorkbenchDockTheme />
+      </avalonDock:DockingManager.Theme>
+
       <avalonDock:LayoutRoot>
         <avalonDock:LayoutPanel Orientation="Vertical">
           <avalonDock:LayoutPanel Orientation="Horizontal">
-            <avalonDock:LayoutAnchorablePane DockWidth="230">
+            <avalonDock:LayoutAnchorablePane DockWidth="240">
               <avalonDock:LayoutAnchorable Title="Project Explorer" ContentId="ProjectExplorerPane">
-                <TreeView x:Name="ProjectExplorerTree" AutomationProperties.AutomationId="ProjectExplorerTree" ItemsSource="{Binding ExplorerNodes}">
-                  <TreeView.ContextMenu>
-                    <ContextMenu x:Name="ExplorerContextMenu" AutomationProperties.AutomationId="ExplorerContextMenu">
-                      <MenuItem
-                        x:Name="ContextMenuRefresh"
-                        AutomationProperties.AutomationId="ContextMenuRefresh"
-                        Header="Refresh Explorer"
-                        Click="ContextMenuRefresh_OnClick"
-                      />
-                      <MenuItem
-                        x:Name="ContextMenuDatasetActions"
-                        AutomationProperties.AutomationId="ContextMenuDatasetActions"
-                        Header="Dataset Actions"
-                      >
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}">
+                  <TreeView
+                    x:Name="ProjectExplorerTree"
+                    AutomationProperties.AutomationId="ProjectExplorerTree"
+                    Style="{StaticResource Wb.TreeView}"
+                    ItemsSource="{Binding ExplorerNodes}"
+                  >
+                    <TreeView.ContextMenu>
+                      <ContextMenu x:Name="ExplorerContextMenu" AutomationProperties.AutomationId="ExplorerContextMenu">
                         <MenuItem
-                          x:Name="ContextMenuGenerateSmall"
-                          AutomationProperties.AutomationId="ContextMenuGenerateSmall"
-                          Header="Generate 48 Rows"
-                          Click="GenerateSmallButton_OnClick"
+                          x:Name="ContextMenuRefresh"
+                          AutomationProperties.AutomationId="ContextMenuRefresh"
+                          Header="Refresh Explorer"
+                          Click="ContextMenuRefresh_OnClick"
                         />
                         <MenuItem
-                          x:Name="ContextMenuGenerateLarge"
-                          AutomationProperties.AutomationId="ContextMenuGenerateLarge"
-                          Header="Generate 5,000 Rows"
-                          Click="GenerateLargeButton_OnClick"
-                        />
-                      </MenuItem>
-                    </ContextMenu>
-                  </TreeView.ContextMenu>
-                  <TreeView.ItemContainerStyle>
-                    <Style TargetType="TreeViewItem">
-                      <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                      <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                      <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
-                    </Style>
-                  </TreeView.ItemContainerStyle>
-                  <TreeView.ItemTemplate>
-                    <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                      <TextBlock Text="{Binding Name}" />
-                    </HierarchicalDataTemplate>
-                  </TreeView.ItemTemplate>
-                </TreeView>
+                          x:Name="ContextMenuDatasetActions"
+                          AutomationProperties.AutomationId="ContextMenuDatasetActions"
+                          Header="Dataset Actions"
+                        >
+                          <MenuItem
+                            x:Name="ContextMenuGenerateSmall"
+                            AutomationProperties.AutomationId="ContextMenuGenerateSmall"
+                            Header="Generate 48 Rows"
+                            Click="GenerateSmallButton_OnClick"
+                          />
+                          <MenuItem
+                            x:Name="ContextMenuGenerateLarge"
+                            AutomationProperties.AutomationId="ContextMenuGenerateLarge"
+                            Header="Generate 5,000 Rows"
+                            Click="GenerateLargeButton_OnClick"
+                          />
+                        </MenuItem>
+                      </ContextMenu>
+                    </TreeView.ContextMenu>
+                    <TreeView.ItemContainerStyle>
+                      <Style TargetType="TreeViewItem">
+                        <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                        <Setter Property="Padding" Value="4,3" />
+                      </Style>
+                    </TreeView.ItemContainerStyle>
+                    <TreeView.ItemTemplate>
+                      <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                        <TextBlock Text="{Binding Name}" />
+                      </HierarchicalDataTemplate>
+                    </TreeView.ItemTemplate>
+                  </TreeView>
+                </Border>
               </avalonDock:LayoutAnchorable>
             </avalonDock:LayoutAnchorablePane>
 
             <avalonDock:LayoutDocumentPane x:Name="CenterDocumentPane">
               <avalonDock:LayoutDocument x:Name="TabDataset" Title="Dataset" ContentId="TabDataset">
-                <Grid Margin="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                  <WrapPanel Grid.Row="0" Margin="0,0,0,6">
-                    <TextBlock Text="Project:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox
-                      x:Name="ProjectNameBox"
-                      AutomationProperties.AutomationId="ProjectNameBox"
-                      Width="160"
-                      Margin="0,0,8,0"
-                      Text="{Binding ProjectName.Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                    />
-                    <TextBlock
-                      x:Name="ProjectNameMirror"
-                      AutomationProperties.AutomationId="ProjectNameMirror"
-                      VerticalAlignment="Center"
-                      Margin="0,0,12,0"
-                      Text="{Binding ProjectName.Value, Mode=OneWay}"
-                    />
-                    <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox
-                      x:Name="DatasetSearchBox"
-                      AutomationProperties.AutomationId="DatasetSearchBox"
-                      Width="160"
-                      Margin="0,0,8,0"
-                      Text="{Binding SearchText.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    />
-                  </WrapPanel>
-
-                  <WrapPanel Grid.Row="1" Margin="0,0,0,6">
-                    <Button
-                      x:Name="GenerateSmallButton"
-                      AutomationProperties.AutomationId="GenerateSmallButton"
-                      Content="Generate 48"
-                      Padding="8,3"
-                      Margin="0,0,6,0"
-                      Click="GenerateSmallButton_OnClick"
-                    />
-                    <Button
-                      x:Name="GenerateLargeButton"
-                      AutomationProperties.AutomationId="GenerateLargeButton"
-                      Content="Generate 5000"
-                      Padding="8,3"
-                      Margin="0,0,6,0"
-                      Click="GenerateLargeButton_OnClick"
-                    />
-                    <Button
-                      x:Name="AddRowButton"
-                      AutomationProperties.AutomationId="AddRowButton"
-                      Content="Add Row"
-                      Padding="8,3"
-                      Margin="0,0,6,0"
-                      Click="AddRowButton_OnClick"
-                    />
-                    <Button
-                      x:Name="DeleteRowsButton"
-                      AutomationProperties.AutomationId="DeleteRowsButton"
-                      Content="Delete Selected"
-                      Padding="8,3"
-                      Margin="0,0,6,0"
-                      Click="DeleteRowsButton_OnClick"
-                    />
-                    <Button
-                      x:Name="ClearDatasetButton"
-                      AutomationProperties.AutomationId="ClearDatasetButton"
-                      Content="Clear Dataset"
-                      Padding="8,3"
-                      Click="ClearDatasetButton_OnClick"
-                    />
-                  </WrapPanel>
-
-                  <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
-                    <Border
-                      x:Name="FeatureDragSource"
-                      AutomationProperties.AutomationId="FeatureDragSource"
-                      Background="#FFBBDEFB"
-                      MinWidth="110"
-                      MinHeight="30"
-                      Padding="8,3"
-                      Margin="0,0,12,0"
-                      Cursor="Hand"
-                      MouseLeftButtonDown="FeatureDragSource_OnMouseLeftButtonDown"
-                      MouseLeftButtonUp="FeatureDragSource_OnMouseLeftButtonUp"
-                      MouseMove="FeatureDragSource_OnMouseMove"
-                    >
-                      <TextBlock Text="Feature:X1" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                    </Border>
-                    <Border
-                      x:Name="FeatureDropTarget"
-                      AutomationProperties.AutomationId="FeatureDropTarget"
-                      Background="#FFC8E6C9"
-                      MinWidth="180"
-                      MinHeight="30"
-                      Padding="8,3"
-                      AllowDrop="True"
-                      DragOver="FeatureDropTarget_OnDragOver"
-                      Drop="FeatureDropTarget_OnDrop"
-                    >
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,8" VerticalAlignment="Center">
+                      <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Project" VerticalAlignment="Center" Margin="0,0,6,0" />
+                      <TextBox
+                        x:Name="ProjectNameBox"
+                        AutomationProperties.AutomationId="ProjectNameBox"
+                        Width="168"
+                        Margin="0,0,8,0"
+                        Text="{Binding ProjectName.Value, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                      />
                       <TextBlock
-                        x:Name="FeatureDropStatusText"
-                        AutomationProperties.AutomationId="FeatureDropStatusText"
+                        x:Name="ProjectNameMirror"
+                        AutomationProperties.AutomationId="ProjectNameMirror"
                         VerticalAlignment="Center"
-                        HorizontalAlignment="Center"
-                        Text="{Binding FeatureDropStatus.Value, Mode=OneWay}"
+                        Foreground="{DynamicResource Wb.Brush.Text.Muted}"
+                        FontSize="{DynamicResource Wb.FontSize.S}"
+                        Margin="0,0,16,0"
+                        Text="{Binding ProjectName.Value, Mode=OneWay}"
                       />
-                    </Border>
-                  </StackPanel>
+                      <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Search" VerticalAlignment="Center" Margin="0,0,6,0" />
+                      <TextBox
+                        x:Name="DatasetSearchBox"
+                        AutomationProperties.AutomationId="DatasetSearchBox"
+                        Width="180"
+                        Text="{Binding SearchText.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                      />
+                    </WrapPanel>
 
-                  <DataGrid
-                    x:Name="DatasetGrid"
-                    AutomationProperties.AutomationId="DatasetGrid"
-                    Grid.Row="3"
-                    ItemsSource="{Binding DatasetRows}"
-                    AutoGenerateColumns="False"
-                    CanUserAddRows="True"
-                    CanUserDeleteRows="True"
-                    CanUserSortColumns="True"
-                    SelectionMode="Extended"
-                    SelectionUnit="FullRow"
-                    EnableRowVirtualization="True"
-                    VirtualizingPanel.IsVirtualizing="True"
-                    VirtualizingPanel.VirtualizationMode="Recycling"
-                    ScrollViewer.CanContentScroll="True"
-                    AllowDrop="True"
-                    DragOver="DatasetGrid_OnDragOver"
-                    Drop="DatasetGrid_OnDrop"
-                  >
-                    <DataGrid.Columns>
-                      <DataGridTextColumn
-                        Header="Id"
-                        Binding="{Binding Id, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        SortMemberPath="Id"
-                        Width="60"
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                      <ui:Button
+                        x:Name="GenerateSmallButton"
+                        AutomationProperties.AutomationId="GenerateSmallButton"
+                        Appearance="Secondary"
+                        Content="Generate 48"
+                        Padding="10,4"
+                        Margin="0,0,6,0"
+                        Click="GenerateSmallButton_OnClick"
                       />
-                      <DataGridTextColumn
-                        Header="X1"
-                        Binding="{Binding X1, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                        SortMemberPath="X1"
-                        Width="90"
+                      <ui:Button
+                        x:Name="GenerateLargeButton"
+                        AutomationProperties.AutomationId="GenerateLargeButton"
+                        Appearance="Secondary"
+                        Content="Generate 5000"
+                        Padding="10,4"
+                        Margin="0,0,6,0"
+                        Click="GenerateLargeButton_OnClick"
                       />
-                      <DataGridTextColumn
-                        Header="X2"
-                        Binding="{Binding X2, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                        SortMemberPath="X2"
-                        Width="90"
+                      <ui:Button
+                        x:Name="AddRowButton"
+                        AutomationProperties.AutomationId="AddRowButton"
+                        Appearance="Secondary"
+                        Icon="{ui:SymbolIcon Add16}"
+                        Content="Add Row"
+                        Padding="10,4"
+                        Margin="0,0,6,0"
+                        Click="AddRowButton_OnClick"
                       />
-                      <DataGridTextColumn
-                        Header="Y"
-                        Binding="{Binding Y, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
-                        SortMemberPath="Y"
-                        Width="90"
+                      <ui:Button
+                        x:Name="DeleteRowsButton"
+                        AutomationProperties.AutomationId="DeleteRowsButton"
+                        Appearance="Secondary"
+                        Icon="{ui:SymbolIcon Delete16}"
+                        Content="Delete Selected"
+                        Padding="10,4"
+                        Margin="0,0,6,0"
+                        Click="DeleteRowsButton_OnClick"
                       />
-                      <DataGridCheckBoxColumn
-                        Header="Active"
-                        Binding="{Binding IsActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        SortMemberPath="IsActive"
-                        Width="64"
+                      <ui:Button
+                        x:Name="ClearDatasetButton"
+                        AutomationProperties.AutomationId="ClearDatasetButton"
+                        Appearance="Secondary"
+                        Content="Clear Dataset"
+                        Padding="10,4"
+                        Click="ClearDatasetButton_OnClick"
                       />
-                      <DataGridTextColumn
-                        Header="Label"
-                        Binding="{Binding Label, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        SortMemberPath="Label"
-                        Width="140"
-                      />
-                      <DataGridTemplateColumn Header="Notes" SortMemberPath="Notes" Width="*">
-                        <DataGridTemplateColumn.CellTemplate>
-                          <DataTemplate>
-                            <TextBlock Text="{Binding Notes, Mode=OneWay}" />
-                          </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                        <DataGridTemplateColumn.CellEditingTemplate>
-                          <DataTemplate>
-                            <TextBox Text="{Binding Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                          </DataTemplate>
-                        </DataGridTemplateColumn.CellEditingTemplate>
-                      </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                    <DataGrid.RowStyle>
-                      <Style TargetType="DataGridRow">
-                        <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                        <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
-                      </Style>
-                    </DataGrid.RowStyle>
-                  </DataGrid>
-                </Grid>
+                    </WrapPanel>
+
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8">
+                      <Border
+                        x:Name="FeatureDragSource"
+                        AutomationProperties.AutomationId="FeatureDragSource"
+                        Background="{DynamicResource Wb.Brush.Accent.Soft}"
+                        BorderBrush="{DynamicResource Wb.Brush.Accent.Default}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        MinWidth="112"
+                        MinHeight="28"
+                        Padding="10,4"
+                        Margin="0,0,10,0"
+                        Cursor="Hand"
+                        MouseLeftButtonDown="FeatureDragSource_OnMouseLeftButtonDown"
+                        MouseLeftButtonUp="FeatureDragSource_OnMouseLeftButtonUp"
+                        MouseMove="FeatureDragSource_OnMouseMove"
+                      >
+                        <TextBlock
+                          Text="Feature:X1"
+                          Foreground="{DynamicResource Wb.Brush.Accent.Default}"
+                          FontWeight="SemiBold"
+                          FontSize="{DynamicResource Wb.FontSize.S}"
+                          VerticalAlignment="Center"
+                          HorizontalAlignment="Center"
+                        />
+                      </Border>
+                      <Border
+                        x:Name="FeatureDropTarget"
+                        AutomationProperties.AutomationId="FeatureDropTarget"
+                        Background="{DynamicResource Wb.Brush.Surface.Canvas}"
+                        BorderBrush="{DynamicResource Wb.Brush.Border.Strong}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        MinWidth="190"
+                        MinHeight="28"
+                        Padding="10,4"
+                        AllowDrop="True"
+                        DragOver="FeatureDropTarget_OnDragOver"
+                        Drop="FeatureDropTarget_OnDrop"
+                      >
+                        <TextBlock
+                          x:Name="FeatureDropStatusText"
+                          AutomationProperties.AutomationId="FeatureDropStatusText"
+                          Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
+                          FontSize="{DynamicResource Wb.FontSize.S}"
+                          VerticalAlignment="Center"
+                          HorizontalAlignment="Center"
+                          Text="{Binding FeatureDropStatus.Value, Mode=OneWay}"
+                        />
+                      </Border>
+                    </StackPanel>
+
+                    <DataGrid
+                      x:Name="DatasetGrid"
+                      AutomationProperties.AutomationId="DatasetGrid"
+                      Grid.Row="3"
+                      Style="{StaticResource Wb.DataGrid}"
+                      ItemsSource="{Binding DatasetRows}"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="True"
+                      CanUserDeleteRows="True"
+                      CanUserSortColumns="True"
+                      SelectionMode="Extended"
+                      SelectionUnit="FullRow"
+                      EnableRowVirtualization="True"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.VirtualizationMode="Recycling"
+                      ScrollViewer.CanContentScroll="True"
+                      AllowDrop="True"
+                      DragOver="DatasetGrid_OnDragOver"
+                      Drop="DatasetGrid_OnDrop"
+                    >
+                      <DataGrid.Columns>
+                        <DataGridTextColumn
+                          Header="Id"
+                          Binding="{Binding Id, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          SortMemberPath="Id"
+                          Width="60"
+                        />
+                        <DataGridTextColumn
+                          Header="X1"
+                          Binding="{Binding X1, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                          SortMemberPath="X1"
+                          Width="90"
+                        />
+                        <DataGridTextColumn
+                          Header="X2"
+                          Binding="{Binding X2, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                          SortMemberPath="X2"
+                          Width="90"
+                        />
+                        <DataGridTextColumn
+                          Header="Y"
+                          Binding="{Binding Y, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"
+                          SortMemberPath="Y"
+                          Width="90"
+                        />
+                        <DataGridCheckBoxColumn
+                          Header="Active"
+                          Binding="{Binding IsActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          SortMemberPath="IsActive"
+                          Width="64"
+                        />
+                        <DataGridTextColumn
+                          Header="Label"
+                          Binding="{Binding Label, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          SortMemberPath="Label"
+                          Width="140"
+                        />
+                        <DataGridTemplateColumn Header="Notes" SortMemberPath="Notes" Width="*">
+                          <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                              <TextBlock Text="{Binding Notes, Mode=OneWay}" VerticalAlignment="Center" />
+                            </DataTemplate>
+                          </DataGridTemplateColumn.CellTemplate>
+                          <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                              <TextBox Text="{Binding Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                          </DataGridTemplateColumn.CellEditingTemplate>
+                        </DataGridTemplateColumn>
+                      </DataGrid.Columns>
+                      <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                          <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                          <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                        </Style>
+                      </DataGrid.RowStyle>
+                    </DataGrid>
+                  </Grid>
+                </Border>
               </avalonDock:LayoutDocument>
 
               <avalonDock:LayoutDocument x:Name="TabPlot2D" Title="2D Plot" ContentId="TabPlot2D">
-                <Grid Margin="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
-                  <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                    <RadioButton
-                      x:Name="PlotModeScatterRadio"
-                      AutomationProperties.AutomationId="PlotModeScatterRadio"
-                      GroupName="PlotMode"
-                      Content="Actual vs Predicted"
-                      IsChecked="True"
-                      Margin="0,0,12,0"
-                      Checked="PlotOption_OnChanged"
-                    />
-                    <RadioButton
-                      x:Name="PlotModeLossRadio"
-                      AutomationProperties.AutomationId="PlotModeLossRadio"
-                      GroupName="PlotMode"
-                      Content="Loss Curve"
-                      Margin="0,0,12,0"
-                      Checked="PlotOption_OnChanged"
-                    />
-                    <ToggleButton
-                      x:Name="PlotGridToggle"
-                      AutomationProperties.AutomationId="PlotGridToggle"
-                      Content="Show Grid"
-                      IsChecked="True"
-                      Padding="8,2"
-                      Checked="PlotOption_OnChanged"
-                      Unchecked="PlotOption_OnChanged"
-                    />
-                  </StackPanel>
-                  <sp:WpfPlot x:Name="Plot2DView" AutomationProperties.AutomationId="Plot2DView" Grid.Row="1" />
-                </Grid>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                      <RadioButton
+                        x:Name="PlotModeScatterRadio"
+                        AutomationProperties.AutomationId="PlotModeScatterRadio"
+                        GroupName="PlotMode"
+                        Content="Actual vs Predicted"
+                        IsChecked="True"
+                        Margin="0,0,14,0"
+                        Checked="PlotOption_OnChanged"
+                      />
+                      <RadioButton
+                        x:Name="PlotModeLossRadio"
+                        AutomationProperties.AutomationId="PlotModeLossRadio"
+                        GroupName="PlotMode"
+                        Content="Loss Curve"
+                        Margin="0,0,14,0"
+                        Checked="PlotOption_OnChanged"
+                      />
+                      <ToggleButton
+                        x:Name="PlotGridToggle"
+                        AutomationProperties.AutomationId="PlotGridToggle"
+                        Content="Show Grid"
+                        IsChecked="True"
+                        Padding="10,4"
+                        Checked="PlotOption_OnChanged"
+                        Unchecked="PlotOption_OnChanged"
+                      />
+                    </StackPanel>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource Wb.Brush.Border.Default}" BorderThickness="1" CornerRadius="4">
+                      <sp:WpfPlot x:Name="Plot2DView" AutomationProperties.AutomationId="Plot2DView" />
+                    </Border>
+                  </Grid>
+                </Border>
               </avalonDock:LayoutDocument>
 
               <avalonDock:LayoutDocument x:Name="TabSurface3D" Title="3D Surface" ContentId="TabSurface3D">
-                <Grid Margin="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
-                  <DockPanel Grid.Row="0" Margin="0,0,0,6">
-                    <Button
-                      x:Name="ResetCameraButton"
-                      AutomationProperties.AutomationId="ResetCameraButton"
-                      Content="Reset Camera"
-                      Padding="8,3"
-                      DockPanel.Dock="Right"
-                      Click="ResetCameraButton_OnClick"
-                    />
-                    <TextBlock
-                      x:Name="CameraPositionText"
-                      AutomationProperties.AutomationId="CameraPositionText"
-                      Text="{Binding CameraPositionText.Value, Mode=OneWay}"
-                      VerticalAlignment="Center"
-                    />
-                  </DockPanel>
-                  <hx:HelixViewport3D
-                    x:Name="Surface3DViewport"
-                    AutomationProperties.AutomationId="Surface3DViewport"
-                    Grid.Row="1"
-                    ShowCoordinateSystem="True"
-                    ShowFrameRate="False"
-                    CameraChanged="Surface3DViewport_OnCameraChanged"
-                  >
-                    <hx:DefaultLights />
-                    <ModelVisual3D x:Name="SurfaceModelVisual" />
-                  </hx:HelixViewport3D>
-                </Grid>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                      <ui:Button
+                        x:Name="ResetCameraButton"
+                        AutomationProperties.AutomationId="ResetCameraButton"
+                        Appearance="Secondary"
+                        Content="Reset Camera"
+                        Padding="10,4"
+                        DockPanel.Dock="Right"
+                        Click="ResetCameraButton_OnClick"
+                      />
+                      <TextBlock
+                        x:Name="CameraPositionText"
+                        AutomationProperties.AutomationId="CameraPositionText"
+                        FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                        FontSize="{DynamicResource Wb.FontSize.S}"
+                        Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
+                        Text="{Binding CameraPositionText.Value, Mode=OneWay}"
+                        VerticalAlignment="Center"
+                      />
+                    </DockPanel>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource Wb.Brush.Border.Default}" BorderThickness="1" CornerRadius="4">
+                      <hx:HelixViewport3D
+                        x:Name="Surface3DViewport"
+                        AutomationProperties.AutomationId="Surface3DViewport"
+                        ShowCoordinateSystem="True"
+                        ShowFrameRate="False"
+                        CameraChanged="Surface3DViewport_OnCameraChanged"
+                      >
+                        <hx:DefaultLights />
+                        <ModelVisual3D x:Name="SurfaceModelVisual" />
+                      </hx:HelixViewport3D>
+                    </Border>
+                  </Grid>
+                </Border>
               </avalonDock:LayoutDocument>
 
               <avalonDock:LayoutDocument x:Name="TabNativeHeatmap" Title="Native Heatmap" ContentId="TabNativeHeatmap">
-                <Grid Margin="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
-                  <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock
-                      x:Name="HeatmapStatusText"
-                      AutomationProperties.AutomationId="HeatmapStatusText"
-                      Text="{Binding HeatmapStatusText.Value, Mode=OneWay}"
-                      Margin="0,0,16,0"
-                    />
-                    <TextBlock
-                      x:Name="HeatmapZoomText"
-                      AutomationProperties.AutomationId="HeatmapZoomText"
-                      Text="{Binding HeatmapZoomText.Value, Mode=OneWay}"
-                    />
-                  </StackPanel>
-                  <Border
-                    x:Name="NativeHeatmapBorder"
-                    AutomationProperties.AutomationId="NativeHeatmapBorder"
-                    Grid.Row="1"
-                    BorderBrush="#FF666666"
-                    BorderThickness="1"
-                  >
-                    <controls:NativeHeatmapHost x:Name="NativeHeatmapHost" AutomationProperties.AutomationId="NativeHeatmapHost" />
-                  </Border>
-                </Grid>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock
+                        x:Name="HeatmapStatusText"
+                        AutomationProperties.AutomationId="HeatmapStatusText"
+                        FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                        FontSize="{DynamicResource Wb.FontSize.S}"
+                        Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
+                        Text="{Binding HeatmapStatusText.Value, Mode=OneWay}"
+                        Margin="0,0,16,0"
+                      />
+                      <TextBlock
+                        x:Name="HeatmapZoomText"
+                        AutomationProperties.AutomationId="HeatmapZoomText"
+                        FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                        FontSize="{DynamicResource Wb.FontSize.S}"
+                        Foreground="{DynamicResource Wb.Brush.Accent.Default}"
+                        Text="{Binding HeatmapZoomText.Value, Mode=OneWay}"
+                      />
+                    </StackPanel>
+                    <Border
+                      x:Name="NativeHeatmapBorder"
+                      AutomationProperties.AutomationId="NativeHeatmapBorder"
+                      Grid.Row="1"
+                      BorderBrush="{DynamicResource Wb.Brush.Border.Strong}"
+                      BorderThickness="1"
+                      CornerRadius="4"
+                    >
+                      <controls:NativeHeatmapHost x:Name="NativeHeatmapHost" AutomationProperties.AutomationId="NativeHeatmapHost" />
+                    </Border>
+                  </Grid>
+                </Border>
               </avalonDock:LayoutDocument>
 
               <avalonDock:LayoutDocument x:Name="TabReport" Title="Report" ContentId="TabReport">
-                <Grid Margin="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
-                  <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,6">
-                    <TextBlock
-                      x:Name="ReportStatusText"
-                      AutomationProperties.AutomationId="ReportStatusText"
-                      Text="{Binding ReportStatusText.Value, Mode=OneWay}"
-                      Margin="0,0,16,0"
-                    />
-                    <TextBlock x:Name="ReportFallbackText" AutomationProperties.AutomationId="ReportFallbackText" Text="" Foreground="#FFB00020" />
-                  </StackPanel>
-                  <wv2:WebView2 x:Name="ReportWebView" AutomationProperties.AutomationId="ReportWebView" Grid.Row="1" />
-                </Grid>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10">
+                      <TextBlock
+                        x:Name="ReportStatusText"
+                        AutomationProperties.AutomationId="ReportStatusText"
+                        Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
+                        Text="{Binding ReportStatusText.Value, Mode=OneWay}"
+                        Margin="0,0,16,0"
+                      />
+                      <TextBlock x:Name="ReportFallbackText" AutomationProperties.AutomationId="ReportFallbackText" Text="" Foreground="#FFB00020" />
+                    </StackPanel>
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource Wb.Brush.Border.Default}" BorderThickness="1" CornerRadius="4">
+                      <wv2:WebView2 x:Name="ReportWebView" AutomationProperties.AutomationId="ReportWebView" />
+                    </Border>
+                  </Grid>
+                </Border>
               </avalonDock:LayoutDocument>
 
               <avalonDock:LayoutDocument x:Name="TabNotesGuide" Title="Notes &amp; Guide" ContentId="TabNotesGuide">
-                <Grid Margin="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="*" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                  <DockPanel Grid.Row="0" Grid.Column="0" Margin="0,0,6,6">
-                    <TextBlock Text="Experiment Notes" FontWeight="SemiBold" DockPanel.Dock="Top" Margin="0,0,0,4" />
-                    <TextBox
-                      x:Name="NotesFocusAnchorBox"
-                      AutomationProperties.AutomationId="NotesFocusAnchorBox"
-                      DockPanel.Dock="Bottom"
-                      Margin="0,6,0,0"
-                      Text="FocusAnchor"
-                      TabIndex="101"
-                    />
-                    <RichTextBox
-                      x:Name="ExperimentNotesBox"
-                      AutomationProperties.AutomationId="ExperimentNotesBox"
-                      AcceptsReturn="True"
-                      TabIndex="100"
-                    />
-                  </DockPanel>
+                    <DockPanel Grid.Row="0" Grid.Column="0" Margin="0,0,8,8">
+                      <TextBlock Style="{StaticResource Wb.SectionLabel}" Text="Experiment Notes" DockPanel.Dock="Top" Margin="0,0,0,6" />
+                      <TextBox
+                        x:Name="NotesFocusAnchorBox"
+                        AutomationProperties.AutomationId="NotesFocusAnchorBox"
+                        DockPanel.Dock="Bottom"
+                        Margin="0,6,0,0"
+                        Text="FocusAnchor"
+                        TabIndex="101"
+                      />
+                      <RichTextBox
+                        x:Name="ExperimentNotesBox"
+                        AutomationProperties.AutomationId="ExperimentNotesBox"
+                        AcceptsReturn="True"
+                        TabIndex="100"
+                      />
+                    </DockPanel>
 
-                  <DockPanel Grid.Row="0" Grid.Column="1" Margin="6,0,0,6">
-                    <TextBlock Text="Feature Statistics" FontWeight="SemiBold" DockPanel.Dock="Top" Margin="0,0,0,4" />
-                    <ListView
-                      x:Name="FeatureStatsListView"
-                      AutomationProperties.AutomationId="FeatureStatsListView"
-                      ItemsSource="{Binding FeatureStats}"
-                    >
-                      <ListView.View>
-                        <GridView>
-                          <GridViewColumn Header="Feature" DisplayMemberBinding="{Binding FeatureName, Mode=OneWay}" Width="64" />
-                          <GridViewColumn Header="Count" DisplayMemberBinding="{Binding Count, Mode=OneWay}" Width="56" />
-                          <GridViewColumn Header="Min" DisplayMemberBinding="{Binding Min, Mode=OneWay}" Width="68" />
-                          <GridViewColumn Header="Max" DisplayMemberBinding="{Binding Max, Mode=OneWay}" Width="68" />
-                          <GridViewColumn Header="Mean" DisplayMemberBinding="{Binding Mean, Mode=OneWay}" Width="68" />
-                          <GridViewColumn Header="StdDev" DisplayMemberBinding="{Binding StdDev, Mode=OneWay}" Width="68" />
-                        </GridView>
-                      </ListView.View>
-                    </ListView>
-                  </DockPanel>
+                    <DockPanel Grid.Row="0" Grid.Column="1" Margin="8,0,0,8">
+                      <TextBlock Style="{StaticResource Wb.SectionLabel}" Text="Feature Statistics" DockPanel.Dock="Top" Margin="0,0,0,6" />
+                      <ListView
+                        x:Name="FeatureStatsListView"
+                        AutomationProperties.AutomationId="FeatureStatsListView"
+                        ItemsSource="{Binding FeatureStats}"
+                        BorderBrush="{DynamicResource Wb.Brush.Border.Default}"
+                        BorderThickness="1"
+                      >
+                        <ListView.View>
+                          <GridView>
+                            <GridViewColumn Header="Feature" DisplayMemberBinding="{Binding FeatureName, Mode=OneWay}" Width="64" />
+                            <GridViewColumn Header="Count" DisplayMemberBinding="{Binding Count, Mode=OneWay}" Width="56" />
+                            <GridViewColumn Header="Min" DisplayMemberBinding="{Binding Min, Mode=OneWay}" Width="68" />
+                            <GridViewColumn Header="Max" DisplayMemberBinding="{Binding Max, Mode=OneWay}" Width="68" />
+                            <GridViewColumn Header="Mean" DisplayMemberBinding="{Binding Mean, Mode=OneWay}" Width="68" />
+                            <GridViewColumn Header="StdDev" DisplayMemberBinding="{Binding StdDev, Mode=OneWay}" Width="68" />
+                          </GridView>
+                        </ListView.View>
+                      </ListView>
+                    </DockPanel>
 
-                  <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0">
-                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,6">
-                      <Button
-                        x:Name="GuideOverviewButton"
-                        AutomationProperties.AutomationId="GuideOverviewButton"
-                        Content="Overview"
-                        Padding="8,3"
-                        Margin="0,0,6,0"
-                        Click="GuideOverviewButton_OnClick"
-                      />
-                      <Button
-                        x:Name="GuideSolverButton"
-                        AutomationProperties.AutomationId="GuideSolverButton"
-                        Content="Solver"
-                        Padding="8,3"
-                        Margin="0,0,6,0"
-                        Click="GuideSolverButton_OnClick"
-                      />
-                      <Button
-                        x:Name="GuideShortcutsButton"
-                        AutomationProperties.AutomationId="GuideShortcutsButton"
-                        Content="Shortcuts"
-                        Padding="8,3"
-                        Click="GuideShortcutsButton_OnClick"
-                      />
-                    </StackPanel>
-                    <Frame
-                      x:Name="WorkbenchGuideFrame"
-                      AutomationProperties.AutomationId="WorkbenchGuideFrame"
-                      JournalOwnership="OwnsJournal"
-                      NavigationUIVisibility="Hidden"
-                      BorderBrush="#FFCCCCCC"
-                      BorderThickness="1"
-                    />
-                  </DockPanel>
-                </Grid>
+                    <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
+                      <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <ui:Button
+                          x:Name="GuideOverviewButton"
+                          AutomationProperties.AutomationId="GuideOverviewButton"
+                          Appearance="Secondary"
+                          Content="Overview"
+                          Padding="10,4"
+                          Margin="0,0,6,0"
+                          Click="GuideOverviewButton_OnClick"
+                        />
+                        <ui:Button
+                          x:Name="GuideSolverButton"
+                          AutomationProperties.AutomationId="GuideSolverButton"
+                          Appearance="Secondary"
+                          Content="Solver"
+                          Padding="10,4"
+                          Margin="0,0,6,0"
+                          Click="GuideSolverButton_OnClick"
+                        />
+                        <ui:Button
+                          x:Name="GuideShortcutsButton"
+                          AutomationProperties.AutomationId="GuideShortcutsButton"
+                          Appearance="Secondary"
+                          Content="Shortcuts"
+                          Padding="10,4"
+                          Click="GuideShortcutsButton_OnClick"
+                        />
+                      </StackPanel>
+                      <Border
+                        BorderBrush="{DynamicResource Wb.Brush.Border.Default}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Background="{DynamicResource Wb.Brush.Surface.Canvas}"
+                      >
+                        <Frame
+                          x:Name="WorkbenchGuideFrame"
+                          AutomationProperties.AutomationId="WorkbenchGuideFrame"
+                          JournalOwnership="OwnsJournal"
+                          NavigationUIVisibility="Hidden"
+                        />
+                      </Border>
+                    </DockPanel>
+                  </Grid>
+                </Border>
               </avalonDock:LayoutDocument>
             </avalonDock:LayoutDocumentPane>
 
-            <avalonDock:LayoutAnchorablePane DockWidth="290">
+            <avalonDock:LayoutAnchorablePane DockWidth="310">
               <avalonDock:LayoutAnchorable Title="Model &amp; Solver" ContentId="ModelSolverPane">
-                <DockPanel Margin="8">
-                  <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                      <Button
-                        x:Name="TrainButton"
-                        AutomationProperties.AutomationId="TrainButton"
-                        Content="Train Model"
-                        Padding="12,6"
-                        Margin="0,0,8,0"
-                        Click="TrainButton_OnClick"
-                      />
-                      <Button
-                        x:Name="CancelTrainButton"
-                        AutomationProperties.AutomationId="CancelTrainButton"
-                        Content="Cancel"
-                        Padding="12,6"
-                        Click="CancelTrainButton_OnClick"
-                      />
-                    </StackPanel>
+                <Border Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="12">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                      <Border Height="1" Background="{DynamicResource Wb.Brush.Border.Subtle}" Margin="0,0,0,10" />
+                      <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="8" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button
+                          x:Name="TrainButton"
+                          AutomationProperties.AutomationId="TrainButton"
+                          Grid.Column="0"
+                          Appearance="Primary"
+                          Icon="{ui:SymbolIcon Play24}"
+                          Content="Train Model"
+                          HorizontalAlignment="Stretch"
+                          Padding="12,7"
+                          Click="TrainButton_OnClick"
+                        />
+                        <ui:Button
+                          x:Name="CancelTrainButton"
+                          AutomationProperties.AutomationId="CancelTrainButton"
+                          Grid.Column="2"
+                          Appearance="Secondary"
+                          Content="Cancel"
+                          Padding="12,7"
+                          Click="CancelTrainButton_OnClick"
+                        />
+                      </Grid>
 
-                    <ProgressBar
-                      x:Name="TrainingProgressBar"
-                      AutomationProperties.AutomationId="TrainingProgressBar"
-                      Minimum="0"
-                      Maximum="100"
-                      Height="16"
-                      Margin="0,0,0,8"
-                      Value="{Binding TrainingProgress.Value, Mode=OneWay}"
-                    />
-
-                    <TextBlock
-                      x:Name="MetricsR2Text"
-                      AutomationProperties.AutomationId="MetricsR2Text"
-                      Text="{Binding MetricsR2Text.Value, Mode=OneWay}"
-                      FontWeight="SemiBold"
-                      Margin="0,0,0,4"
-                    />
-                    <TextBlock
-                      x:Name="MetricsRmseText"
-                      AutomationProperties.AutomationId="MetricsRmseText"
-                      Text="{Binding MetricsRmseText.Value, Mode=OneWay}"
-                      FontWeight="SemiBold"
-                    />
-                  </StackPanel>
-                  <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                      <TabControl x:Name="ModelConfigTabs" AutomationProperties.AutomationId="ModelConfigTabs" Margin="0,0,0,10">
-                        <TabItem x:Name="ModelConfigTab" AutomationProperties.AutomationId="ModelConfigTab" Header="Model">
-                          <StackPanel Margin="6">
-                            <TextBlock Text="Model Kind" Margin="0,0,0,2" />
-                            <ComboBox
-                              x:Name="ModelKindCombo"
-                              AutomationProperties.AutomationId="ModelKindCombo"
-                              ItemsSource="{Binding AvailableModelKinds}"
-                              SelectedItem="{Binding SelectedModelKind.Value, Mode=TwoWay}"
-                              Margin="0,0,0,8"
-                            />
-
-                            <TextBlock Text="Solver Backend" Margin="0,0,0,2" />
-                            <ComboBox
-                              x:Name="SolverBackendCombo"
-                              AutomationProperties.AutomationId="SolverBackendCombo"
-                              ItemsSource="{Binding AvailableBackends}"
-                              SelectedItem="{Binding SelectedBackend.Value, Mode=TwoWay}"
-                              Margin="0,0,0,8"
-                            />
-
-                            <TextBlock Text="Regularization" Margin="0,0,0,2" />
-                            <Slider
-                              x:Name="RegularizationSlider"
-                              AutomationProperties.AutomationId="RegularizationSlider"
-                              Minimum="0.001"
-                              Maximum="1.0"
-                              TickFrequency="0.01"
-                              Value="{Binding Regularization.Value, Mode=TwoWay}"
-                              Margin="0,0,0,8"
-                            />
-
-                            <TextBlock Text="Epochs" Margin="0,0,0,2" />
-                            <Slider
-                              x:Name="EpochsSlider"
-                              AutomationProperties.AutomationId="EpochsSlider"
-                              Minimum="2"
-                              Maximum="60"
-                              TickFrequency="1"
-                              IsSnapToTickEnabled="True"
-                              Value="{Binding Epochs.Value, Mode=TwoWay}"
-                              Margin="0,0,0,8"
-                            />
-
-                            <CheckBox
-                              x:Name="StandardizeCheckBox"
-                              AutomationProperties.AutomationId="StandardizeCheckBox"
-                              Content="Standardize Inputs"
-                              IsChecked="{Binding StandardizeInputs.Value, Mode=TwoWay}"
-                              Margin="0,0,0,8"
-                            />
-
-                            <TextBlock Text="Experiment Date" Margin="0,0,0,2" />
-                            <DatePicker
-                              x:Name="ExperimentDatePicker"
-                              AutomationProperties.AutomationId="ExperimentDatePicker"
-                              SelectedDate="{Binding ExperimentDate.Value, Mode=TwoWay}"
-                            />
-                          </StackPanel>
-                        </TabItem>
-
-                        <TabItem x:Name="FeaturesConfigTab" AutomationProperties.AutomationId="FeaturesConfigTab" Header="Features">
-                          <StackPanel Margin="6">
-                            <TextBlock Text="Select Input Features" Margin="0,0,0,4" />
-                            <ListBox
-                              x:Name="FeatureSelectionList"
-                              AutomationProperties.AutomationId="FeatureSelectionList"
-                              Height="90"
-                              ItemsSource="{Binding AvailableFeatures}"
-                              DisplayMemberPath="Name"
-                              SelectionMode="Extended"
-                              SelectionChanged="FeatureSelectionList_OnSelectionChanged"
-                            >
-                              <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                  <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                                  <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                                </Style>
-                              </ListBox.ItemContainerStyle>
-                            </ListBox>
-                          </StackPanel>
-                        </TabItem>
-                      </TabControl>
-
-                      <Expander
-                        x:Name="AdvancedOptionsExpander"
-                        AutomationProperties.AutomationId="AdvancedOptionsExpander"
-                        Header="Advanced / Edge-Case Options"
+                      <ProgressBar
+                        x:Name="TrainingProgressBar"
+                        AutomationProperties.AutomationId="TrainingProgressBar"
+                        Minimum="0"
+                        Maximum="100"
+                        Height="6"
                         Margin="0,0,0,10"
-                      >
-                        <StackPanel Margin="6">
-                          <CheckBox
-                            x:Name="SpawnGrandchildCheckBox"
-                            AutomationProperties.AutomationId="SpawnGrandchildCheckBox"
-                            Content="Spawn Grandchild Process"
-                            IsChecked="{Binding SpawnGrandchildProcess.Value, Mode=TwoWay}"
-                            Margin="0,0,0,6"
+                        Value="{Binding TrainingProgress.Value, Mode=OneWay}"
+                      />
+
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="8" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource Wb.MetricTile}">
+                          <TextBlock
+                            x:Name="MetricsR2Text"
+                            AutomationProperties.AutomationId="MetricsR2Text"
+                            FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                            FontSize="{DynamicResource Wb.FontSize.M}"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource Wb.Brush.Text.Primary}"
+                            Text="{Binding MetricsR2Text.Value, Mode=OneWay}"
                           />
-                          <CheckBox
-                            x:Name="FailAtEpochCheckBox"
-                            AutomationProperties.AutomationId="FailAtEpochCheckBox"
-                            Content="Simulate Mid-Run Failure"
-                            IsChecked="{Binding SimulateFailure.Value, Mode=TwoWay}"
-                            Margin="0,0,0,6"
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Wb.MetricTile}">
+                          <TextBlock
+                            x:Name="MetricsRmseText"
+                            AutomationProperties.AutomationId="MetricsRmseText"
+                            FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                            FontSize="{DynamicResource Wb.FontSize.M}"
+                            FontWeight="SemiBold"
+                            Foreground="{DynamicResource Wb.Brush.Text.Primary}"
+                            Text="{Binding MetricsRmseText.Value, Mode=OneWay}"
                           />
-                          <TextBlock Text="Step Delay (ms)" Margin="0,0,0,2" />
-                          <TextBox
-                            x:Name="StepDelayBox"
-                            AutomationProperties.AutomationId="StepDelayBox"
-                            Text="{Binding StepDelayMs.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                          />
-                        </StackPanel>
-                      </Expander>
+                        </Border>
+                      </Grid>
                     </StackPanel>
-                  </ScrollViewer>
-                </DockPanel>
+
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                      <StackPanel Margin="0,0,10,0">
+                        <TabControl x:Name="ModelConfigTabs" AutomationProperties.AutomationId="ModelConfigTabs" Margin="0,0,0,10">
+                          <TabItem x:Name="ModelConfigTab" AutomationProperties.AutomationId="ModelConfigTab" Header="Model">
+                            <StackPanel Margin="6,10,6,6">
+                              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Model Kind" />
+                              <ComboBox
+                                x:Name="ModelKindCombo"
+                                AutomationProperties.AutomationId="ModelKindCombo"
+                                ItemsSource="{Binding AvailableModelKinds}"
+                                SelectedItem="{Binding SelectedModelKind.Value, Mode=TwoWay}"
+                                Margin="0,0,0,10"
+                              />
+
+                              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Solver Backend" />
+                              <ComboBox
+                                x:Name="SolverBackendCombo"
+                                AutomationProperties.AutomationId="SolverBackendCombo"
+                                ItemsSource="{Binding AvailableBackends}"
+                                SelectedItem="{Binding SelectedBackend.Value, Mode=TwoWay}"
+                                Margin="0,0,0,10"
+                              />
+
+                              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Regularization" />
+                              <Slider
+                                x:Name="RegularizationSlider"
+                                AutomationProperties.AutomationId="RegularizationSlider"
+                                Minimum="0.001"
+                                Maximum="1.0"
+                                TickFrequency="0.01"
+                                Value="{Binding Regularization.Value, Mode=TwoWay}"
+                                Margin="0,0,0,10"
+                              />
+
+                              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Epochs" />
+                              <Slider
+                                x:Name="EpochsSlider"
+                                AutomationProperties.AutomationId="EpochsSlider"
+                                Minimum="2"
+                                Maximum="60"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding Epochs.Value, Mode=TwoWay}"
+                                Margin="0,0,0,10"
+                              />
+
+                              <CheckBox
+                                x:Name="StandardizeCheckBox"
+                                AutomationProperties.AutomationId="StandardizeCheckBox"
+                                Content="Standardize Inputs"
+                                IsChecked="{Binding StandardizeInputs.Value, Mode=TwoWay}"
+                                Margin="0,0,0,10"
+                              />
+
+                              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Experiment Date" />
+                              <DatePicker
+                                x:Name="ExperimentDatePicker"
+                                AutomationProperties.AutomationId="ExperimentDatePicker"
+                                SelectedDate="{Binding ExperimentDate.Value, Mode=TwoWay}"
+                              />
+                            </StackPanel>
+                          </TabItem>
+
+                          <TabItem x:Name="FeaturesConfigTab" AutomationProperties.AutomationId="FeaturesConfigTab" Header="Features">
+                            <StackPanel Margin="6,10,6,6">
+                              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Select Input Features" />
+                              <ListBox
+                                x:Name="FeatureSelectionList"
+                                AutomationProperties.AutomationId="FeatureSelectionList"
+                                Height="96"
+                                ItemsSource="{Binding AvailableFeatures}"
+                                DisplayMemberPath="Name"
+                                SelectionMode="Extended"
+                                BorderBrush="{DynamicResource Wb.Brush.Border.Default}"
+                                BorderThickness="1"
+                                SelectionChanged="FeatureSelectionList_OnSelectionChanged"
+                              >
+                                <ListBox.ItemContainerStyle>
+                                  <Style TargetType="ListBoxItem">
+                                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                    <Setter Property="Padding" Value="8,4" />
+                                  </Style>
+                                </ListBox.ItemContainerStyle>
+                              </ListBox>
+                            </StackPanel>
+                          </TabItem>
+                        </TabControl>
+
+                        <Expander
+                          x:Name="AdvancedOptionsExpander"
+                          AutomationProperties.AutomationId="AdvancedOptionsExpander"
+                          Header="Advanced / Edge-Case Options"
+                          Margin="0,0,0,4"
+                        >
+                          <StackPanel Margin="6,8,6,4">
+                            <CheckBox
+                              x:Name="SpawnGrandchildCheckBox"
+                              AutomationProperties.AutomationId="SpawnGrandchildCheckBox"
+                              Content="Spawn Grandchild Process"
+                              IsChecked="{Binding SpawnGrandchildProcess.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+                            <CheckBox
+                              x:Name="FailAtEpochCheckBox"
+                              AutomationProperties.AutomationId="FailAtEpochCheckBox"
+                              Content="Simulate Mid-Run Failure"
+                              IsChecked="{Binding SimulateFailure.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+                            <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Step Delay (ms)" />
+                            <TextBox
+                              x:Name="StepDelayBox"
+                              AutomationProperties.AutomationId="StepDelayBox"
+                              Text="{Binding StepDelayMs.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            />
+                          </StackPanel>
+                        </Expander>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </DockPanel>
+                </Border>
               </avalonDock:LayoutAnchorable>
             </avalonDock:LayoutAnchorablePane>
           </avalonDock:LayoutPanel>
 
-          <avalonDock:LayoutAnchorablePane DockHeight="160">
+          <avalonDock:LayoutAnchorablePane DockHeight="156">
             <avalonDock:LayoutAnchorable Title="Solver Console" ContentId="SolverConsolePane">
-              <ListBox
-                x:Name="SolverConsoleList"
-                AutomationProperties.AutomationId="SolverConsoleList"
-                ItemsSource="{Binding ConsoleLogs}"
-                DisplayMemberPath="Text"
-                SelectionMode="Single"
-                VirtualizingStackPanel.IsVirtualizing="True"
-                VirtualizingStackPanel.VirtualizationMode="Recycling"
-                ScrollViewer.CanContentScroll="True"
-              >
-                <ListBox.ItemContainerStyle>
-                  <Style TargetType="ListBoxItem">
-                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                    <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
-                  </Style>
-                </ListBox.ItemContainerStyle>
-              </ListBox>
+              <Border Background="{DynamicResource Wb.Brush.Surface.Window}">
+                <ListBox
+                  x:Name="SolverConsoleList"
+                  AutomationProperties.AutomationId="SolverConsoleList"
+                  Style="{StaticResource Wb.ConsoleList}"
+                  ItemsSource="{Binding ConsoleLogs}"
+                  DisplayMemberPath="Text"
+                  SelectionMode="Single"
+                  VirtualizingStackPanel.IsVirtualizing="True"
+                  VirtualizingStackPanel.VirtualizationMode="Recycling"
+                  ScrollViewer.CanContentScroll="True"
+                >
+                  <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                      <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                      <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
+                      <Setter Property="Padding" Value="6,2" />
+                    </Style>
+                  </ListBox.ItemContainerStyle>
+                </ListBox>
+              </Border>
             </avalonDock:LayoutAnchorable>
           </avalonDock:LayoutAnchorablePane>
         </avalonDock:LayoutPanel>
       </avalonDock:LayoutRoot>
     </avalonDock:DockingManager>
 
-    <StatusBar x:Name="MainStatusBar" AutomationProperties.AutomationId="MainStatusBar" Grid.Row="4">
+    <StatusBar x:Name="MainStatusBar" AutomationProperties.AutomationId="MainStatusBar" Grid.Row="4" Style="{StaticResource Wb.StatusBar}">
       <StatusBarItem>
         <TextBlock x:Name="StatusText" AutomationProperties.AutomationId="StatusText" Text="{Binding StatusText.Value, Mode=OneWay}" />
       </StatusBarItem>
@@ -838,13 +1015,24 @@
       x:Name="TrainingOverlay"
       AutomationProperties.AutomationId="TrainingOverlay"
       Grid.Row="3"
-      Background="#55000000"
+      Background="#400F172A"
       Visibility="{Binding IsTraining.Value, Converter={StaticResource BoolToVisibility}, Mode=OneWay}"
     >
-      <Border Background="White" CornerRadius="6" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Border
+        Background="{DynamicResource Wb.Brush.Surface.Window}"
+        BorderBrush="{DynamicResource Wb.Brush.Border.Default}"
+        BorderThickness="1"
+        CornerRadius="8"
+        Padding="24,20"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+      >
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.18" Color="#FF000000" />
+        </Border.Effect>
         <StackPanel>
-          <TextBlock Text="Training surrogate model..." FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
-          <ProgressBar Width="220" Height="12" IsIndeterminate="True" />
+          <TextBlock Style="{StaticResource Wb.SectionLabel}" Text="Training surrogate model..." Margin="0,0,0,10" />
+          <ProgressBar Width="240" Height="6" IsIndeterminate="True" />
         </StackPanel>
       </Border>
     </Grid>
@@ -854,18 +1042,22 @@
       x:Name="ToastBanner"
       AutomationProperties.AutomationId="ToastBanner"
       Grid.Row="3"
-      Background="#FF323232"
-      CornerRadius="4"
-      Padding="14,8"
+      Background="{DynamicResource Wb.Brush.Toast.Background}"
+      CornerRadius="6"
+      Padding="14,9"
       Margin="0,0,20,16"
       HorizontalAlignment="Right"
       VerticalAlignment="Bottom"
       Visibility="{Binding IsToastVisible.Value, Converter={StaticResource BoolToVisibility}, Mode=OneWay}"
     >
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.22" Color="#FF000000" />
+      </Border.Effect>
       <TextBlock
         x:Name="ToastMessageText"
         AutomationProperties.AutomationId="ToastMessageText"
         Foreground="White"
+        FontSize="{DynamicResource Wb.FontSize.M}"
         Text="{Binding ToastMessage.Value, Mode=OneWay}"
       />
     </Border>
