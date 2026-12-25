@@ -1,0 +1,88 @@
+<Window
+  x:Class="SampleWpfApp.Views.SettingsWindow"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  Title="Workbench Settings"
+  AutomationProperties.AutomationId="SettingsWindow"
+  Width="520"
+  Height="310"
+  WindowStartupLocation="CenterOwner"
+  ResizeMode="NoResize"
+>
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="140" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+
+    <TextBlock Grid.Row="0" Grid.Column="0" Text="API Token:" VerticalAlignment="Center" Margin="0,0,8,10" />
+    <PasswordBox
+      x:Name="SettingsApiTokenBox"
+      AutomationProperties.AutomationId="SettingsApiTokenBox"
+      Grid.Row="0"
+      Grid.Column="1"
+      Grid.ColumnSpan="2"
+      Margin="0,0,0,10"
+    />
+
+    <TextBlock Grid.Row="1" Grid.Column="0" Text="Custom Solver Path:" VerticalAlignment="Center" Margin="0,0,8,10" />
+    <TextBox
+      x:Name="SettingsSolverPathBox"
+      AutomationProperties.AutomationId="SettingsSolverPathBox"
+      Grid.Row="1"
+      Grid.Column="1"
+      Margin="0,0,8,10"
+    />
+    <Button
+      x:Name="SettingsBrowseSolverButton"
+      AutomationProperties.AutomationId="SettingsBrowseSolverButton"
+      Grid.Row="1"
+      Grid.Column="2"
+      Content="Browse..."
+      Padding="10,4"
+      Margin="0,0,0,10"
+      Click="SettingsBrowseSolverButton_OnClick"
+    />
+
+    <TextBlock Grid.Row="2" Grid.Column="0" Text="Workspace Folder:" VerticalAlignment="Center" Margin="0,0,8,10" />
+    <TextBox x:Name="SettingsWorkspaceBox" AutomationProperties.AutomationId="SettingsWorkspaceBox" Grid.Row="2" Grid.Column="1" Margin="0,0,8,10" />
+    <Button
+      x:Name="SettingsBrowseWorkspaceButton"
+      AutomationProperties.AutomationId="SettingsBrowseWorkspaceButton"
+      Grid.Row="2"
+      Grid.Column="2"
+      Content="Browse..."
+      Padding="10,4"
+      Margin="0,0,0,10"
+      Click="SettingsBrowseWorkspaceButton_OnClick"
+    />
+
+    <StackPanel Grid.Row="4" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right">
+      <Button
+        x:Name="SettingsSaveButton"
+        AutomationProperties.AutomationId="SettingsSaveButton"
+        Content="Save"
+        Width="88"
+        Margin="0,0,8,0"
+        IsDefault="True"
+        Click="SettingsSaveButton_OnClick"
+      />
+      <Button
+        x:Name="SettingsCancelButton"
+        AutomationProperties.AutomationId="SettingsCancelButton"
+        Content="Cancel"
+        Width="88"
+        IsCancel="True"
+        Click="SettingsCancelButton_OnClick"
+      />
+    </StackPanel>
+  </Grid>
+</Window>

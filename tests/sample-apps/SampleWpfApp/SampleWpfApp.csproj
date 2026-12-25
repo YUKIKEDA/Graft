@@ -3,7 +3,7 @@
   <Import Project="..\..\..\src\Graft.Instrumentation.Wpf\build\Graft.props" />
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
@@ -11,7 +11,36 @@
     <AssemblyName>SampleWpfApp</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\Graft.Instrumentation.Wpf\Graft.Instrumentation.Wpf.csproj" />
+    <PackageReference Include="Dirkster.AvalonDock" />
+    <PackageReference Include="HelixToolkit.Wpf" />
+    <PackageReference Include="MessagePipe" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" />
+    <PackageReference Include="ObservableCollections" />
+    <PackageReference Include="R3" />
+    <PackageReference Include="R3Extensions.WPF" />
+    <PackageReference Include="ScottPlot.WPF" />
+    <PackageReference Include="WPF-UI" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Graft.Instrumentation.Wpf\Graft.Instrumentation.Wpf.csproj" />
+    <ProjectReference Include="..\SampleApp.Core\SampleApp.Core.csproj" />
+    <ProjectReference Include="..\SampleCliApp\SampleCliApp.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopySampleCliSolver" AfterTargets="Build">
+    <PropertyGroup>
+      <_SolverOutputDir>..\SampleCliApp\bin\$(Configuration)\net8.0</_SolverOutputDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_SolverFiles Include="$(_SolverOutputDir)\**\*.*" Condition="Exists('$(_SolverOutputDir)')" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_SolverFiles)"
+      DestinationFiles="@(_SolverFiles->'$(OutDir)solver\%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true"
+      Condition="'@(_SolverFiles)' != ''"
+    />
+  </Target>
   <Import Project="..\..\..\src\Graft.Instrumentation.Wpf\build\Graft.targets" />
 </Project>
