@@ -7,7 +7,7 @@ description: Design doc location and change process to prevent drift
 
 ## Locations
 
-- Canonical design: `docs/design.md` (Japanese pair `docs/design.ja.md`). English is the source of truth; update both in the same PR
+- Canonical design: `docs/design.md`
 - Roadmap: `docs/roadmap.md` (open work only)
 - Conventions: `docs/conventions.md`
 - Language: `docs/language.md`

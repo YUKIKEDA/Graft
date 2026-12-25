@@ -1,5 +1,3 @@
-English | [日本語](README.ja.md)
-
 # Graft — In-process UI testing for WPF
 
 [![CI](https://github.com/YUKIKEDA/Graft/actions/workflows/ci.yml/badge.svg)](https://github.com/YUKIKEDA/Graft/actions/workflows/ci.yml)

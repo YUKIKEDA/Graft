@@ -1,5 +1,3 @@
-English | [日本語](design.ja.md)
-
 # Graft — development overview for a WPF GUI test tool
 
 ## 1. Purpose
@@ -390,7 +388,6 @@ GitHub Actions:
 | Phase 33   | Action timeline (D06)                                        | PNG sequence + HTML. Must. No GIF/FFmpeg                                                                                 |
 | Phase 34   | SampleTodoApp (canonical caller guide)                       | MVVM/DI/theme + real JSON E2E                                                                                            |
 | Phase 35   | Element-clipped screenshot (P02)                             | Must. Window clip + popup RTB + ToolTip node. An open overlay is composited on the host                                  |
-| (parallel) | Deepest WPF UI Gallery E2E                                   | Local `tests/wpfui` + `WpfUi.Gallery.Graft.Tests` |
 
 ## 9. Open questions
 
