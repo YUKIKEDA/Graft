@@ -41,12 +41,4 @@ jobs:
         run: dotnet tool restore
 
       - name: Test solution
-        run: |
-          $gallery = "tests/wpfui/src/Wpf.Ui.Gallery/Wpf.Ui.Gallery.csproj"
-          if (Test-Path $gallery) {
-            dotnet test Graft.slnx -m:1 -c Debug --logger "trx;LogFileName=ui.trx"
-          }
-          else {
-            Write-Host "tests/wpfui Gallery missing — excluding WpfUi.Gallery.Graft.Tests"
-            dotnet test Graft.slnx -m:1 -c Debug --filter "FullyQualifiedName!~WpfUi.Gallery.Graft.Tests" --logger "trx;LogFileName=ui.trx"
-          }
+        run: dotnet test Graft.slnx -m:1 -c Debug --logger "trx;LogFileName=ui.trx"

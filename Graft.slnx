@@ -23,14 +23,10 @@
     <Project Path="tests/Graft.Protocol.Tests/Graft.Protocol.Tests.csproj" />
     <Project Path="tests/Graft.TestSupport/Graft.TestSupport.csproj" />
     <Project Path="tests/Graft.TestUtilities.Tests/Graft.TestUtilities.Tests.csproj" />
-    <Project Path="tests/WpfUi.Gallery.Graft.Tests/WpfUi.Gallery.Graft.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/sample-apps/">
     <Project Path="tests/sample-apps/SampleApp.Core/SampleApp.Core.csproj" />
     <Project Path="tests/sample-apps/SampleCliApp/SampleCliApp.csproj" />
-    <Project Path="tests/sample-apps/SampleTodoApp/SampleTodoApp.csproj" />
-    <Project Path="tests/sample-apps/SampleTodoApp.Tests/SampleTodoApp.Tests.csproj" />
-    <Project Path="tests/sample-apps/SampleTodoApp.FlaUI.Tests/SampleTodoApp.FlaUI.Tests.csproj" />
     <Project Path="tests/sample-apps/SampleWpfApp/SampleWpfApp.csproj" />
     <Project Path="tests/sample-apps/SampleWpfApp.FlaUI.Tests/SampleWpfApp.FlaUI.Tests.csproj" />
     <Project Path="tests/sample-apps/SampleWpfApp.Tests/SampleWpfApp.Tests.csproj" />
