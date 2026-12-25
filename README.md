@@ -35,11 +35,11 @@ Graft does not inject a process (`CreateRemoteThread` + `LoadLibrary`). The app 
 dotnet tool restore
 dotnet build Graft.slnx
 
-# Canonical usage example (story E2E)
-dotnet test tests/sample-apps/SampleTodoApp.Tests
-
-# Control coverage and phase regression
+# Canonical usage example (multi-flow E2E + contracts)
 dotnet test tests/sample-apps/SampleWpfApp.Tests
+
+# Optional FlaUI comparison mirror (interactive desktop required)
+dotnet test tests/sample-apps/SampleWpfApp.FlaUI.Tests
 
 # Full solution. SendInput flakes when apps launch in parallel, so -m:1 is required
 dotnet test Graft.slnx -m:1
@@ -47,11 +47,13 @@ dotnet test Graft.slnx -m:1
 
 Samples:
 
-| Project                                 | Role                                                              |
-| --------------------------------------- | ----------------------------------------------------------------- |
-| `tests/sample-apps/SampleTodoApp`       | Real MVVM/DI/themed app (canonical embed side)                    |
-| `tests/sample-apps/SampleTodoApp.Tests` | Story E2E with the fluent API (**canonical way to write a test**) |
-| `tests/sample-apps/SampleWpfApp.Tests`  | Feature matrix                                                    |
+| Project                                       | Role                                                                                    |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `tests/sample-apps/SampleApp.Core`            | Shared domain models, deterministic surrogate solver, CSV codec, and JSONL IPC DTOs     |
+| `tests/sample-apps/SampleCliApp`              | External solver CLI (JSONL streaming, cancellation, simulated failure, grandchild mode) |
+| `tests/sample-apps/SampleWpfApp`              | Production-grade Surrogate AI Workbench (WPF-UI, AvalonDock, ScottPlot, Helix, WebView2, `HwndHost`) |
+| `tests/sample-apps/SampleWpfApp.Tests`        | 6-flow E2E suite, contract tests, and Core/CLI tests (**canonical way to write tests**) |
+| `tests/sample-apps/SampleWpfApp.FlaUI.Tests`  | FlaUI (UIA3) mirror for supported workflows                                             |
 
 The API notes are in [`docs/graft-core.md`](docs/graft-core.md).
 
@@ -343,7 +345,7 @@ src/
   Graft.Core/                    launch, selectors, Wait/Expect, scenario
   Graft.TestUtilities/           shared xUnit app fixture
   Graft.McpServer/               MCP host (stdio; graft-mcp .NET tool)
-tests/sample-apps/               SampleTodoApp / SampleWpfApp
+tests/sample-apps/               SampleApp.Core / SampleCliApp / SampleWpfApp (+ .Tests / .FlaUI.Tests)
 tools/Graft.SmokeClient/         manual Handshake + GetTree check
 ```
 

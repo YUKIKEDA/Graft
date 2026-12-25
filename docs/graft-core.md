@@ -4,11 +4,12 @@
 
 | Side                           | Example project           | Package                     | What it does                                                                          |
 | ------------------------------ | ------------------------- | --------------------------- | ------------------------------------------------------------------------------------- |
-| **App under test (canonical)** | `SampleTodoApp`           | `Graft.Instrumentation.Wpf` | Real MVVM/DI/themed app. Agent when `GRAFT_TEST` is defined                           |
-| **E2E (canonical)**            | `SampleTodoApp.Tests`     | **`Graft.Core` only**       | One story E2E (data directory → add → Import → filter → theme → edit/delete → Export) |
-| **Feature matrix**             | `SampleWpfApp` / `.Tests` | same                        | Control coverage and phase regression                                                 |
+| **App under test (canonical)** | `SampleWpfApp`            | `Graft.Instrumentation.Wpf` | Surrogate AI Workbench (WPF-UI, AvalonDock, ScottPlot, Helix, WebView2, `HwndHost`, R3/DI/MessagePipe). Agent when `GRAFT_TEST` is defined |
+| **Shared core / CLI solver**   | `SampleApp.Core` / `SampleCliApp` | —                   | Shared domain models, deterministic surrogate solver, CSV codec, JSONL IPC DTOs, and external solver CLI                                  |
+| **E2E (canonical)**            | `SampleWpfApp.Tests`      | **`Graft.Core` only**       | 6 user-flow E2E suites, contract tests, and Core/CLI tests                                                                                |
+| **FlaUI mirror**               | `SampleWpfApp.FlaUI.Tests`| `FlaUI.UIA3`                | UIA3 mirror of supported workflows (Graft-only capabilities noted in test remarks)                                                        |
 
-SmokeClient and `Graft.Core.Tests` verify the library itself. **The canonical way to write a product test is `tests/sample-apps/SampleTodoApp.Tests`.**
+SmokeClient and `Graft.Core.Tests` verify the library itself. **The canonical way to write a product test is `tests/sample-apps/SampleWpfApp.Tests`.**
 
 ## App under test (embed)
 
@@ -21,7 +22,7 @@ Graft.Instrumentation.Agent.Start();
 #endif
 ```
 
-(Example: `tests/sample-apps/SampleTodoApp/App.xaml.cs`)
+(Example: `tests/sample-apps/SampleWpfApp/App.xaml.cs`)
 
 For a control the built-in map does not know, register `WpfControlActions.RegisterInvoke` / `RegisterSetValue` / `RegisterToggle` under the same `#if GRAFT_TEST`. `true` finishes the action. `false` continues with native, then Peer, then SendInput. The registration closest to the runtime type wins. Disabled or hidden elements are not passed to a handler. Telerik, DevExpress, and Syncfusion implementations are not shipped. `WpfGraft.ResetForTests` clears the registrations too.
 
@@ -37,7 +38,7 @@ var timelineDir = Path.Combine(Path.GetTempPath(), "my-todo-timeline");
 await using var app = await Application.LaunchAsync(
     new LaunchOptions
     {
-        AppPath = @"path\to\SampleTodoApp.csproj",
+        AppPath = @"path\to\SampleWpfApp.csproj",
         Configuration = "GraftTest",
         Timeout = TimeSpan.FromSeconds(90),
         // Optional action timeline. After dispose: index.html / frames/*.png
@@ -67,8 +68,7 @@ await app.GetByAutomationId("StatusText").ExpectNameAsync("ItemAdded");
 await app.GetByAutomationId("TodoGrid").SelectRowAsync("Title", "Graft E2E Task");
 ```
 
-The real file is [`TodoStoryE2ETests.cs`](../tests/sample-apps/SampleTodoApp.Tests/TodoStoryE2ETests.cs).
-A feature-matrix example is [`MainWindowE2ETests.cs`](../tests/sample-apps/SampleWpfApp.Tests/Windows/MainWindowE2ETests.cs).
+The real files live under [`tests/sample-apps/SampleWpfApp.Tests/Flows/`](../tests/sample-apps/SampleWpfApp.Tests/Flows/) and [`tests/sample-apps/SampleWpfApp.Tests/Contracts/`](../tests/sample-apps/SampleWpfApp.Tests/Contracts/).
 
 Additional optional `LaunchOptions` properties (also exposed in Scenario JSON `launch` and MCP `graft_launch`):
 
@@ -125,7 +125,7 @@ public sealed class TodoAppFixture : GraftAppFixture
 {
     protected override LaunchOptions CreateLaunchOptions() => new()
     {
-        AppPath = @"path\to\SampleTodoApp.csproj",
+        AppPath = @"path\to\SampleWpfApp.csproj",
         Configuration = LaunchOptions.DefaultConfiguration,
     };
 }
@@ -176,11 +176,9 @@ Set `ExpectDisappear = false` to return immediately after the appearance phase. 
 ## Run
 
 ```bash
-dotnet test tests/sample-apps/SampleTodoApp.Tests
-# Feature matrix:
 dotnet test tests/sample-apps/SampleWpfApp.Tests
 # Optional and manual (FlaUI comparison. Needs an interactive desktop):
-dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
+dotnet test tests/sample-apps/SampleWpfApp.FlaUI.Tests
 ```
 
 ## Notes
@@ -230,7 +228,7 @@ dotnet test tests/sample-apps/SampleTodoApp.FlaUI.Tests
 - Whole-solution test parallelism (Phase 31 / X04): the canonical command is `dotnet test Graft.slnx -m:1` (inside an assembly, `SampleUiCollection` / `McpUiCollection`; the caller template is `Graft.TestUtilities.GraftAppFixture`). A process mutex was not adopted because it still could not keep the SendInput foreground. X04 is Done as a practice
 - Frame navigation (Phase 32 / H02): sample `SampleFrame` plus page navigation. No dedicated DSL (existing WaitFor / Expect). Done
 - Action timeline (Phase 33 / D06): `LaunchOptions.Timeline` (`OutputDirectory` required, `Always`/`OnFailure`). After each action, a PNG plus `index.html` (pace and captions). `ScreenshotAsync` (window or element clip) uses the PNG it already took as the frame (it does not recapture the window). `SaveTimeline()` / dispose finalizes it. Done
-- SampleTodoApp (Phase 34): canonical caller guide. R3 + ObservableCollections + MS.DI, real JSON (settings UserControl overlay for the data directory / `OpenFolderDialog` and the theme. LocalAppData `settings.json`), a detail Window, Export/Import seams. E2E isolation is the Settings overlay plus `ArmOpenFolder`. One story E2E (including filter / theme / checked edit and delete) plus `Timeline` Always (`%TEMP%\graft-sample-todo-timeline\{leaf}\index.html`). `LaunchOptions.Environment` is a general Core option (optional). Done
+- Consolidated sample workbench (`SampleApp.Core` + `SampleCliApp` + `SampleWpfApp` + `SampleWpfApp.Tests` + `SampleWpfApp.FlaUI.Tests`): replaces `SampleTodoApp*`, the flat-sheet `SampleWpfApp`, and the external `tests/wpfui` (`WpfUi.Gallery.Graft.Tests`) dependency with a single production-grade Surrogate AI Workbench covering 6 user flows, contract tests, and FlaUI mirrors. Done
 - Not implemented yet: Inspector (F08) and other optional items remain tracked in [`docs/roadmap.md`](roadmap.md). The matrix is [`docs/competitive-gap.md`](competitive-gap.md)
 
 ## Documentation screenshots and annotations (planned)

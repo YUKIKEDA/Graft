@@ -35,11 +35,11 @@ WPF 向けの **in-process GUI E2E テスト** ツールです。
 dotnet tool restore
 dotnet build Graft.slnx
 
-# 利用例の正本（ストーリー E2E）
-dotnet test tests/sample-apps/SampleTodoApp.Tests
-
-# コントロール網羅・Phase 回帰
+# 利用例の正本（複数ユーザーフロー E2E + 契約テスト）
 dotnet test tests/sample-apps/SampleWpfApp.Tests
+
+# 任意の FlaUI 比較ミラー（対話デスクトップ必須）
+dotnet test tests/sample-apps/SampleWpfApp.FlaUI.Tests
 
 # ソリューション全体。SendInput 系は並列起動でフレークするため -m:1 必須
 dotnet test Graft.slnx -m:1
@@ -47,11 +47,13 @@ dotnet test Graft.slnx -m:1
 
 サンプル:
 
-| プロジェクト                            | 役割                                                        |
-| --------------------------------------- | ----------------------------------------------------------- |
-| `tests/sample-apps/SampleTodoApp`       | MVVM/DI/テーマ付き実アプリ（組み込み側の正本）              |
-| `tests/sample-apps/SampleTodoApp.Tests` | Fluent API によるストーリー E2E（**テストの書き方の正本**） |
-| `tests/sample-apps/SampleWpfApp.Tests`  | 機能マトリクス                                              |
+| プロジェクト                                  | 役割                                                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `tests/sample-apps/SampleApp.Core`            | 共有ドメインモデル・決定的サロゲートソルバー・CSV コーデック・JSONL IPC DTO                 |
+| `tests/sample-apps/SampleCliApp`              | 外部ソルバー CLI（JSONL ストリーミング・キャンセル・途中失敗模擬・孫プロセスモード）        |
+| `tests/sample-apps/SampleWpfApp`              | 実務相当の Surrogate AI Workbench（WPF-UI / AvalonDock / ScottPlot / Helix / WebView2 / `HwndHost`） |
+| `tests/sample-apps/SampleWpfApp.Tests`        | 6 ユーザーフロー E2E・契約テスト・Core/CLI テスト（**テストの書き方の正本**）               |
+| `tests/sample-apps/SampleWpfApp.FlaUI.Tests`  | 対応ワークフローの FlaUI（UIA3）ミラー                                                      |
 
 詳細な API 一覧は [`docs/graft-core.md`](docs/graft-core.md) を見てください。
 
@@ -343,7 +345,7 @@ src/
   Graft.Core/                    Launch、セレクタ、Wait/Expect、Scenario
   Graft.TestUtilities/           xUnit の共有アプリフィクスチャ
   Graft.McpServer/               MCP ホスト（stdio、`graft-mcp` .NET ツール）
-tests/sample-apps/               SampleTodoApp / SampleWpfApp
+tests/sample-apps/               SampleApp.Core / SampleCliApp / SampleWpfApp (+ .Tests / .FlaUI.Tests)
 tools/Graft.SmokeClient/         Handshake + GetTree の手動検証
 ```
 
