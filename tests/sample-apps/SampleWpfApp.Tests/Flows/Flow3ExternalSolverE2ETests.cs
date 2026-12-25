@@ -29,6 +29,7 @@ public sealed class Flow3ExternalSolverE2ETests
         {
             await using var app = await SampleWpfLaunch.LaunchAsync(workspace);
 
+            await app.GetByAutomationId("StageStepTrainMonitor").InvokeAsync();
             await app.GetByAutomationId("SolverBackendCombo").SelectAsync(1);
             await app.GetByAutomationId("EpochsSlider").SetValueAsync("6");
             await app.GetByAutomationId("AdvancedOptionsExpander").ExpandAsync();

@@ -5,6 +5,7 @@
   <ItemGroup>
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Dirkster.AvalonDock" Version="4.74.0" />
+    <PackageVersion Include="Dirkster.AvalonDock.Themes.VS2013" Version="4.74.0" />
     <PackageVersion Include="FlaUI.UIA3" Version="5.0.0" />
     <PackageVersion Include="HelixToolkit.Wpf" Version="3.1.2" />
     <PackageVersion Include="Lib.Harmony" Version="2.4.3" />

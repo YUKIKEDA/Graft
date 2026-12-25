@@ -7,7 +7,7 @@ namespace SampleWpfApp.Tests.Flows;
 public sealed class Flow1DatasetWorkflowE2ETests
 {
     /// <summary>
-    /// Flow 1 covers dataset generation, CSV import/export (OK and cancel), LostFocus flush, search, DataGrid edits, and MessageBox clear confirmation.
+    /// Flow 1 covers dataset generation, CSV import/export (OK and cancel), file drop, LostFocus flush, search, DataGrid edits, and MessageBox clear confirmation.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -16,8 +16,9 @@ public sealed class Flow1DatasetWorkflowE2ETests
     ///
     /// Steps:
     /// - Generate 48 synthetic rows
-    /// - Edit ProjectNameBox (LostFocus binding) and assert ProjectNameMirror updates
+    /// - Edit StudyNameTextBox (LostFocus binding) and assert ProjectNameStatusText updates
     /// - Export CSV (cancel then OK) and Import CSV (cancel then OK) via ArmSaveFile/ArmOpenFile
+    /// - Drop the CSV file onto FileDropZone and verify ImportDone status
     /// - Filter rows with DatasetSearchBox and clear the filter
     /// - Read/write cells, add row, select multiple rows, delete selected row
     /// - Click ClearDatasetButton with ArmMessageBox(No) then ArmMessageBox(Yes)
@@ -40,8 +41,8 @@ public sealed class Flow1DatasetWorkflowE2ETests
             await app.GetByAutomationId("GenerateSmallButton").InvokeAsync();
             await app.GetByAutomationId("StatusText").ExpectNameAsync("Generated:48");
 
-            await app.GetByAutomationId("ProjectNameBox").SetValueAsync("Flow1Study");
-            await app.GetByAutomationId("ProjectNameMirror").ExpectNameAsync("Flow1Study");
+            await app.GetByAutomationId("StudyNameTextBox").SetValueAsync("Flow1Study");
+            await app.GetByAutomationId("ProjectNameStatusText").ExpectNameAsync("Flow1Study");
 
             await app.ArmSaveFileCancelAsync();
             await app.GetByAutomationId("MainMenu").SelectMenuAsync("MenuFile/MenuFileExportCsv");
@@ -58,6 +59,9 @@ public sealed class Flow1DatasetWorkflowE2ETests
 
             await app.ArmOpenFileAsync(importPath);
             await app.GetByAutomationId("MainMenu").SelectMenuAsync("MenuFile/MenuFileImportCsv");
+            await app.GetByAutomationId("StatusText").ExpectNameAsync($"ImportDone:{importPath}");
+
+            await app.GetByAutomationId("FileDropZone").DropFilesAsync([importPath]);
             await app.GetByAutomationId("StatusText").ExpectNameAsync($"ImportDone:{importPath}");
 
             await app.GetByAutomationId("DatasetSearchBox").SetValueAsync("Sample-0005");

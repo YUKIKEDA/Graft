@@ -6,7 +6,7 @@ namespace SampleWpfApp.Tests.Flows;
 public sealed class Flow4WorkspaceSettingsDocsE2ETests
 {
     /// <summary>
-    /// Flow 4 covers nested menus, TreeView + ContextMenu, ToolBar/Popup/ToolTip/Hyperlink, Settings modal (PasswordBox + OpenFolder), and Notes & Guide.
+    /// Flow 4 covers nested menus, TreeView + ContextMenu, TitleBar Summary/Guide/Theme actions, Settings modal (PasswordBox + OpenFolder), and Notes & Guide.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -16,8 +16,9 @@ public sealed class Flow4WorkspaceSettingsDocsE2ETests
     /// - Select nested recent project menu item
     /// - Expand/collapse/select deep path in ProjectExplorerTree and invoke ContextMenu submenu
     /// - Verify ToolTip on ToolBarQuickInfoButton, open QuickInfoPopup, click notification button
+    /// - Toggle Dark and Light theme via TitleBar ThemeToggleButton
     /// - Open Settings modal via InvokeOpeningWindowAsync, enter PasswordBox with redact=true, arm OpenFolder, save
-    /// - Click ToolBarHelpLink to open Notes & Guide, navigate Frame pages, edit RichTextBox, press Ctrl+A/Delete, Tab to anchor
+    /// - Click ToolBarHelpLink to open Stage 4 Guide, navigate Frame pages, switch to Notes tab, edit RichTextBox, press Ctrl+A/Delete, Tab to anchor
     ///
     /// Expected:
     /// - StatusText reflects each operation and GuidePageTitle changes across Frame navigations
@@ -48,12 +49,18 @@ public sealed class Flow4WorkspaceSettingsDocsE2ETests
             await app.GetByAutomationId("StatusText").ExpectNameAsync("Generated:48");
 
             await app.GetByAutomationId("ToolBarQuickInfoButton").HoverAsync();
-            await app.GetByAutomationId("ToolBarQuickInfoButton").ExpectToolTipAsync("Quick workbench summary");
+            await app.GetByAutomationId("ToolBarQuickInfoButton").ExpectToolTipAsync("Show quick workbench summary");
             await app.GetByAutomationId("ToolBarQuickInfoButton").InvokeAsync();
             await app.GetByAutomationId("QuickInfoPopupActionButton").InvokeAsync();
             await app.GetByAutomationId("StatusText").ExpectNameAsync("QuickInfoTriggered");
 
-            await app.GetByAutomationId("MenuWorkspace").InvokeAsync();
+            await app.GetByAutomationId("ThemeToggleButton").InvokeAsync();
+            await app.GetByAutomationId("StatusText").ExpectNameAsync("Theme:Dark");
+            await app.GetByAutomationId("ThemeToggleButton").InvokeAsync();
+            await app.GetByAutomationId("StatusText").ExpectNameAsync("Theme:Light");
+
+            await app.GetByAutomationId("MenuWorkspace").ExpandAsync();
+            await app.GetByAutomationId("MenuWorkspaceSettings").WaitForAsync();
             await app.GetByAutomationId("MenuWorkspaceSettings").InvokeOpeningWindowAsync();
             await app.WaitForWindowAsync(automationId: "SettingsWindow");
             await app.GetByAutomationId("SettingsApiTokenBox").SetValueAsync("super-secret-token", redact: true);
@@ -76,6 +83,7 @@ public sealed class Flow4WorkspaceSettingsDocsE2ETests
             await app.GetByAutomationId("GuideShortcutsButton").InvokeAsync();
             await app.GetByAutomationId("GuidePageTitle").ExpectNameAsync("Shortcuts Guide");
 
+            await app.GetByAutomationId("ReportSideTabs").SelectAsync(1);
             await app.GetByAutomationId("ExperimentNotesBox").SendKeysAsync("Experiment note entry");
             await app.GetByAutomationId("ExperimentNotesBox").PressAsync("Control+A");
             await app.GetByAutomationId("ExperimentNotesBox").PressAsync("Delete");

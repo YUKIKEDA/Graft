@@ -1,10 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using SampleWpfApp.ViewModels;
+using Wpf.Ui.Controls;
 
 namespace SampleWpfApp.Views;
 
-public partial class ModelComparisonWindow : Window
+public partial class ModelComparisonWindow : FluentWindow
 {
     public ModelComparisonWindow(MainWindowViewModel viewModel)
     {

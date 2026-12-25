@@ -1,10 +1,11 @@
 using System.Windows;
 using Microsoft.Win32;
 using SampleWpfApp.Services;
+using Wpf.Ui.Controls;
 
 namespace SampleWpfApp.Views;
 
-public partial class SettingsWindow : Window
+public partial class SettingsWindow : FluentWindow
 {
     private readonly AppSettings _settings;
 

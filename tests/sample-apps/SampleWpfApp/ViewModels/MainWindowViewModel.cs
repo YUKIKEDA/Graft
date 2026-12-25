@@ -107,6 +107,16 @@ public sealed class MainWindowViewModel : IDisposable
 
         StatusText = new BindableReactiveProperty<string>("Ready").AddTo(_disposables);
         ProjectName = new BindableReactiveProperty<string>("SurrogateStudy-01").AddTo(_disposables);
+        StudyName = new BindableReactiveProperty<string>("Thermal-Surrogate-Study").AddTo(_disposables);
+        ActiveStage = new BindableReactiveProperty<WorkbenchStage>(WorkbenchStage.DataStudy).AddTo(_disposables);
+        ActiveVisualization = new BindableReactiveProperty<VisualizationMode>(VisualizationMode.Plot2D).AddTo(_disposables);
+        IsResultsStale = new BindableReactiveProperty<bool>(false).AddTo(_disposables);
+        IsDataReady = new BindableReactiveProperty<bool>(true).AddTo(_disposables);
+        IsDarkTheme = new BindableReactiveProperty<bool>(false).AddTo(_disposables);
+        RowCountText = new BindableReactiveProperty<string>("48 rows").AddTo(_disposables);
+        WorkflowBadgeText = new BindableReactiveProperty<string>("Ready").AddTo(_disposables);
+        MetricsMaeText = new BindableReactiveProperty<string>("MAE: -").AddTo(_disposables);
+        ElapsedText = new BindableReactiveProperty<string>("Elapsed: -").AddTo(_disposables);
         SearchText = new BindableReactiveProperty<string>(string.Empty).AddTo(_disposables);
         SelectedModelKind = new BindableReactiveProperty<ModelKind>(ModelKind.Polynomial).AddTo(_disposables);
         SelectedBackend = new BindableReactiveProperty<SolverBackend>(SolverBackend.InProcess).AddTo(_disposables);
@@ -122,6 +132,10 @@ public sealed class MainWindowViewModel : IDisposable
         TrainingProgress = new BindableReactiveProperty<double>(0.0).AddTo(_disposables);
         MetricsR2Text = new BindableReactiveProperty<string>("R2: -").AddTo(_disposables);
         MetricsRmseText = new BindableReactiveProperty<string>("RMSE: -").AddTo(_disposables);
+        MetricsR2Value = new BindableReactiveProperty<string>("-").AddTo(_disposables);
+        MetricsRmseValue = new BindableReactiveProperty<string>("-").AddTo(_disposables);
+        MetricsMaeValue = new BindableReactiveProperty<string>("-").AddTo(_disposables);
+        ElapsedValue = new BindableReactiveProperty<string>("-").AddTo(_disposables);
         HasTrainedModel = new BindableReactiveProperty<bool>(false).AddTo(_disposables);
 
         IsToastVisible = new BindableReactiveProperty<bool>(false).AddTo(_disposables);
@@ -141,6 +155,31 @@ public sealed class MainWindowViewModel : IDisposable
             .Skip(1)
             .Debounce(TimeSpan.FromMilliseconds(200), _timeProvider)
             .Subscribe(filter => RunOnUiThread(() => ApplySearchFilter(filter)))
+            .AddTo(_disposables);
+
+        SelectedModelKind.Skip(1).Subscribe(_ => MarkResultsStaleIfTrained()).AddTo(_disposables);
+        Regularization.Skip(1).Subscribe(_ => MarkResultsStaleIfTrained()).AddTo(_disposables);
+        Epochs.Skip(1).Subscribe(_ => MarkResultsStaleIfTrained()).AddTo(_disposables);
+        StandardizeInputs.Skip(1).Subscribe(_ => MarkResultsStaleIfTrained()).AddTo(_disposables);
+        ProjectName
+            .Skip(1)
+            .Subscribe(name =>
+            {
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    StudyName.Value = name;
+                }
+            })
+            .AddTo(_disposables);
+        StudyName
+            .Skip(1)
+            .Subscribe(name =>
+            {
+                if (!string.IsNullOrWhiteSpace(name) && ProjectName.Value != name)
+                {
+                    ProjectName.Value = name;
+                }
+            })
             .AddTo(_disposables);
 
         GenerateDataset(48, announce: false);
@@ -173,6 +212,26 @@ public sealed class MainWindowViewModel : IDisposable
 
     public BindableReactiveProperty<string> ProjectName { get; }
 
+    public BindableReactiveProperty<string> StudyName { get; }
+
+    public BindableReactiveProperty<WorkbenchStage> ActiveStage { get; }
+
+    public BindableReactiveProperty<VisualizationMode> ActiveVisualization { get; }
+
+    public BindableReactiveProperty<bool> IsResultsStale { get; }
+
+    public BindableReactiveProperty<bool> IsDataReady { get; }
+
+    public BindableReactiveProperty<bool> IsDarkTheme { get; }
+
+    public BindableReactiveProperty<string> RowCountText { get; }
+
+    public BindableReactiveProperty<string> WorkflowBadgeText { get; }
+
+    public BindableReactiveProperty<string> MetricsMaeText { get; }
+
+    public BindableReactiveProperty<string> ElapsedText { get; }
+
     public BindableReactiveProperty<string> SearchText { get; }
 
     public BindableReactiveProperty<ModelKind> SelectedModelKind { get; }
@@ -200,6 +259,14 @@ public sealed class MainWindowViewModel : IDisposable
     public BindableReactiveProperty<string> MetricsR2Text { get; }
 
     public BindableReactiveProperty<string> MetricsRmseText { get; }
+
+    public BindableReactiveProperty<string> MetricsR2Value { get; }
+
+    public BindableReactiveProperty<string> MetricsRmseValue { get; }
+
+    public BindableReactiveProperty<string> MetricsMaeValue { get; }
+
+    public BindableReactiveProperty<string> ElapsedValue { get; }
 
     public BindableReactiveProperty<bool> HasTrainedModel { get; }
 
@@ -241,6 +308,7 @@ public sealed class MainWindowViewModel : IDisposable
         ApplySearchFilter(SearchText.Value);
         RecomputeFeatureStats();
         UpdateDatasetTreeNode();
+        MarkResultsStaleIfTrained();
         StatusText.Value = $"RowAdded:{id}";
     }
 
@@ -256,6 +324,7 @@ public sealed class MainWindowViewModel : IDisposable
         ApplySearchFilter(SearchText.Value);
         RecomputeFeatureStats();
         UpdateDatasetTreeNode();
+        MarkResultsStaleIfTrained();
         StatusText.Value = $"RowsDeleted:{toRemove.Count}";
     }
 
@@ -265,6 +334,7 @@ public sealed class MainWindowViewModel : IDisposable
         _visibleRows.Clear();
         RecomputeFeatureStats();
         UpdateDatasetTreeNode();
+        MarkResultsStaleIfTrained();
         StatusText.Value = "DatasetCleared";
         _toastPublisher.Publish(new ToastNotificationMessage("Dataset cleared."));
     }
@@ -327,10 +397,12 @@ public sealed class MainWindowViewModel : IDisposable
         var ct = _trainingCts.Token;
 
         IsTraining.Value = true;
+        WorkflowBadgeText.Value = "Training...";
         TrainingProgress.Value = 0.0;
         _consoleLogs.Clear();
         _logIndex = 1;
         StatusText.Value = "TrainingStarted";
+        var startedAt = _timeProvider.GetUtcNow();
 
         var selectedFeatures = SelectedFeatures.Count > 0 ? SelectedFeatures.ToArray() : ["X1", "X2"];
         var request = new TrainingRequest
@@ -359,11 +431,21 @@ public sealed class MainWindowViewModel : IDisposable
 
             RunOnUiThread(() =>
             {
+                var elapsed = _timeProvider.GetUtcNow() - startedAt;
                 LatestResult = result;
                 HasTrainedModel.Value = true;
+                IsResultsStale.Value = false;
+                WorkflowBadgeText.Value = "Trained";
                 TrainingProgress.Value = 100.0;
                 MetricsR2Text.Value = $"R2: {result.Metrics.R2:F4}";
                 MetricsRmseText.Value = $"RMSE: {result.Metrics.Rmse:F4}";
+                var mae = ComputeMae(result);
+                MetricsMaeText.Value = $"MAE: {mae:F4}";
+                ElapsedText.Value = $"Elapsed: {elapsed.TotalSeconds:F2}s";
+                MetricsR2Value.Value = $"{result.Metrics.R2:F4}";
+                MetricsRmseValue.Value = $"{result.Metrics.Rmse:F4}";
+                MetricsMaeValue.Value = $"{mae:F4}";
+                ElapsedValue.Value = $"{elapsed.TotalSeconds:F2}s";
 
                 var runItem = new RunHistoryItem
                 {
@@ -396,6 +478,7 @@ public sealed class MainWindowViewModel : IDisposable
             RunOnUiThread(() =>
             {
                 _logPublisher.Publish(new SolverLogMessage("Training cancelled by user."));
+                WorkflowBadgeText.Value = HasTrainedModel.Value ? (IsResultsStale.Value ? "Stale" : "Trained") : "Cancelled";
                 StatusText.Value = "TrainingCancelled";
                 _toastPublisher.Publish(new ToastNotificationMessage("Training cancelled."));
             });
@@ -405,6 +488,7 @@ public sealed class MainWindowViewModel : IDisposable
             RunOnUiThread(() =>
             {
                 _logPublisher.Publish(new SolverLogMessage($"ERROR: {ex.Message}"));
+                WorkflowBadgeText.Value = "Failed";
                 StatusText.Value = $"TrainingFailed:{ex.Message}";
                 _toastPublisher.Publish(new ToastNotificationMessage($"Training failed: {ex.Message}"));
             });
@@ -464,7 +548,18 @@ public sealed class MainWindowViewModel : IDisposable
     {
         SelectedFeatures.Clear();
         SelectedFeatures.AddRange(features);
+        MarkResultsStaleIfTrained();
         StatusText.Value = $"FeaturesSelected:{SelectedFeatures.Count}";
+    }
+
+    public void SelectStage(WorkbenchStage stage)
+    {
+        ActiveStage.Value = stage;
+    }
+
+    public void SelectVisualization(VisualizationMode mode)
+    {
+        ActiveVisualization.Value = mode;
     }
 
     public void ApplySearchImmediately()
@@ -511,6 +606,7 @@ public sealed class MainWindowViewModel : IDisposable
         ApplySearchFilter(SearchText.Value);
         RecomputeFeatureStats();
         UpdateDatasetTreeNode();
+        MarkResultsStaleIfTrained();
         _datasetPublisher.Publish(new DatasetUpdatedMessage(_allRows.Count, reason));
     }
 
@@ -564,6 +660,8 @@ public sealed class MainWindowViewModel : IDisposable
 
     private void UpdateDatasetTreeNode()
     {
+        IsDataReady.Value = _allRows.Count >= 3;
+        RowCountText.Value = $"{_allRows.Count:N0} rows";
         _datasetsNode.Children.Clear();
         _datasetsNode.Children.Add(
             new ExplorerNodeViewModel
@@ -583,6 +681,35 @@ public sealed class MainWindowViewModel : IDisposable
                 },
             }
         );
+    }
+
+    private void MarkResultsStaleIfTrained()
+    {
+        if (HasTrainedModel.Value)
+        {
+            IsResultsStale.Value = true;
+            if (!IsTraining.Value)
+            {
+                WorkflowBadgeText.Value = "Stale";
+            }
+        }
+    }
+
+    private double ComputeMae(TrainingResult result)
+    {
+        var count = Math.Min(_allRows.Count, result.PredictedY.Count);
+        if (count == 0)
+        {
+            return 0.0;
+        }
+
+        var sum = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            sum += Math.Abs(_allRows[i].Y - result.PredictedY[i]);
+        }
+
+        return sum / count;
     }
 
     private void HandleSolverEvent(SolverEvent ev)

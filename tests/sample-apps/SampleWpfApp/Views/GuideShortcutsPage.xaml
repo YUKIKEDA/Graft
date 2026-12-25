@@ -3,20 +3,25 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   Title="Guide Shortcuts"
+  Background="{DynamicResource Wb.Brush.Surface.Canvas}"
+  FontFamily="{DynamicResource WorkbenchFontFamily}"
 >
-  <StackPanel Margin="12">
+  <StackPanel Margin="16,14">
     <TextBlock
       x:Name="GuidePageTitle"
       AutomationProperties.AutomationId="GuidePageTitle"
       Text="Shortcuts Guide"
-      FontSize="16"
+      FontSize="{DynamicResource Wb.FontSize.L}"
       FontWeight="SemiBold"
+      Foreground="{DynamicResource Wb.Brush.Text.Primary}"
       Margin="0,0,0,6"
     />
     <TextBlock
       x:Name="GuidePageBody"
       AutomationProperties.AutomationId="GuidePageBody"
       Text="Use Tab to navigate controls, Ctrl+A and Delete to clear text editors, and mouse wheel on the native heatmap to zoom."
+      FontSize="{DynamicResource Wb.FontSize.M}"
+      Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
       TextWrapping="Wrap"
     />
   </StackPanel>
