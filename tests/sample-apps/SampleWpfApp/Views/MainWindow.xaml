@@ -226,6 +226,7 @@
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                   </Grid.RowDefinitions>
 
@@ -293,25 +294,32 @@
                       AutomationProperties.AutomationId="ClearDatasetButton"
                       Content="Clear Dataset"
                       Padding="8,3"
-                      Margin="0,0,12,0"
                       Click="ClearDatasetButton_OnClick"
                     />
+                  </WrapPanel>
+
+                  <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,6">
                     <Border
                       x:Name="FeatureDragSource"
                       AutomationProperties.AutomationId="FeatureDragSource"
                       Background="#FFBBDEFB"
+                      MinWidth="110"
+                      MinHeight="30"
                       Padding="8,3"
-                      Margin="0,0,6,0"
+                      Margin="0,0,12,0"
                       Cursor="Hand"
                       MouseLeftButtonDown="FeatureDragSource_OnMouseLeftButtonDown"
+                      MouseLeftButtonUp="FeatureDragSource_OnMouseLeftButtonUp"
                       MouseMove="FeatureDragSource_OnMouseMove"
                     >
-                      <TextBlock Text="Feature:X1" />
+                      <TextBlock Text="Feature:X1" VerticalAlignment="Center" HorizontalAlignment="Center" />
                     </Border>
                     <Border
                       x:Name="FeatureDropTarget"
                       AutomationProperties.AutomationId="FeatureDropTarget"
                       Background="#FFC8E6C9"
+                      MinWidth="180"
+                      MinHeight="30"
                       Padding="8,3"
                       AllowDrop="True"
                       DragOver="FeatureDropTarget_OnDragOver"
@@ -320,22 +328,24 @@
                       <TextBlock
                         x:Name="FeatureDropStatusText"
                         AutomationProperties.AutomationId="FeatureDropStatusText"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
                         Text="{Binding FeatureDropStatus.Value, Mode=OneWay}"
                       />
                     </Border>
-                  </WrapPanel>
+                  </StackPanel>
 
                   <DataGrid
                     x:Name="DatasetGrid"
                     AutomationProperties.AutomationId="DatasetGrid"
-                    Grid.Row="2"
+                    Grid.Row="3"
                     ItemsSource="{Binding DatasetRows}"
                     AutoGenerateColumns="False"
                     CanUserAddRows="True"
                     CanUserDeleteRows="True"
                     CanUserSortColumns="True"
                     SelectionMode="Extended"
-                    SelectionUnit="CellOrRowHeader"
+                    SelectionUnit="FullRow"
                     EnableRowVirtualization="True"
                     VirtualizingPanel.IsVirtualizing="True"
                     VirtualizingPanel.VirtualizationMode="Recycling"
@@ -618,122 +628,8 @@
 
             <avalonDock:LayoutAnchorablePane DockWidth="290">
               <avalonDock:LayoutAnchorable Title="Model &amp; Solver" ContentId="ModelSolverPane">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                  <StackPanel Margin="8">
-                    <TabControl x:Name="ModelConfigTabs" AutomationProperties.AutomationId="ModelConfigTabs" Margin="0,0,0,10">
-                      <TabItem x:Name="ModelConfigTab" AutomationProperties.AutomationId="ModelConfigTab" Header="Model">
-                        <StackPanel Margin="6">
-                          <TextBlock Text="Model Kind" Margin="0,0,0,2" />
-                          <ComboBox
-                            x:Name="ModelKindCombo"
-                            AutomationProperties.AutomationId="ModelKindCombo"
-                            ItemsSource="{Binding AvailableModelKinds}"
-                            SelectedItem="{Binding SelectedModelKind.Value, Mode=TwoWay}"
-                            Margin="0,0,0,8"
-                          />
-
-                          <TextBlock Text="Solver Backend" Margin="0,0,0,2" />
-                          <ComboBox
-                            x:Name="SolverBackendCombo"
-                            AutomationProperties.AutomationId="SolverBackendCombo"
-                            ItemsSource="{Binding AvailableBackends}"
-                            SelectedItem="{Binding SelectedBackend.Value, Mode=TwoWay}"
-                            Margin="0,0,0,8"
-                          />
-
-                          <TextBlock Text="Regularization" Margin="0,0,0,2" />
-                          <Slider
-                            x:Name="RegularizationSlider"
-                            AutomationProperties.AutomationId="RegularizationSlider"
-                            Minimum="0.001"
-                            Maximum="1.0"
-                            TickFrequency="0.01"
-                            Value="{Binding Regularization.Value, Mode=TwoWay}"
-                            Margin="0,0,0,8"
-                          />
-
-                          <TextBlock Text="Epochs" Margin="0,0,0,2" />
-                          <Slider
-                            x:Name="EpochsSlider"
-                            AutomationProperties.AutomationId="EpochsSlider"
-                            Minimum="2"
-                            Maximum="60"
-                            TickFrequency="1"
-                            IsSnapToTickEnabled="True"
-                            Value="{Binding Epochs.Value, Mode=TwoWay}"
-                            Margin="0,0,0,8"
-                          />
-
-                          <CheckBox
-                            x:Name="StandardizeCheckBox"
-                            AutomationProperties.AutomationId="StandardizeCheckBox"
-                            Content="Standardize Inputs"
-                            IsChecked="{Binding StandardizeInputs.Value, Mode=TwoWay}"
-                            Margin="0,0,0,8"
-                          />
-
-                          <TextBlock Text="Experiment Date" Margin="0,0,0,2" />
-                          <DatePicker
-                            x:Name="ExperimentDatePicker"
-                            AutomationProperties.AutomationId="ExperimentDatePicker"
-                            SelectedDate="{Binding ExperimentDate.Value, Mode=TwoWay}"
-                          />
-                        </StackPanel>
-                      </TabItem>
-
-                      <TabItem x:Name="FeaturesConfigTab" AutomationProperties.AutomationId="FeaturesConfigTab" Header="Features">
-                        <StackPanel Margin="6">
-                          <TextBlock Text="Select Input Features" Margin="0,0,0,4" />
-                          <ListBox
-                            x:Name="FeatureSelectionList"
-                            AutomationProperties.AutomationId="FeatureSelectionList"
-                            Height="90"
-                            ItemsSource="{Binding AvailableFeatures}"
-                            DisplayMemberPath="Name"
-                            SelectionMode="Extended"
-                            SelectionChanged="FeatureSelectionList_OnSelectionChanged"
-                          >
-                            <ListBox.ItemContainerStyle>
-                              <Style TargetType="ListBoxItem">
-                                <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
-                                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
-                              </Style>
-                            </ListBox.ItemContainerStyle>
-                          </ListBox>
-                        </StackPanel>
-                      </TabItem>
-                    </TabControl>
-
-                    <Expander
-                      x:Name="AdvancedOptionsExpander"
-                      AutomationProperties.AutomationId="AdvancedOptionsExpander"
-                      Header="Advanced / Edge-Case Options"
-                      Margin="0,0,0,10"
-                    >
-                      <StackPanel Margin="6">
-                        <CheckBox
-                          x:Name="SpawnGrandchildCheckBox"
-                          AutomationProperties.AutomationId="SpawnGrandchildCheckBox"
-                          Content="Spawn Grandchild Process"
-                          IsChecked="{Binding SpawnGrandchildProcess.Value, Mode=TwoWay}"
-                          Margin="0,0,0,6"
-                        />
-                        <CheckBox
-                          x:Name="FailAtEpochCheckBox"
-                          AutomationProperties.AutomationId="FailAtEpochCheckBox"
-                          Content="Simulate Mid-Run Failure"
-                          IsChecked="{Binding SimulateFailure.Value, Mode=TwoWay}"
-                          Margin="0,0,0,6"
-                        />
-                        <TextBlock Text="Step Delay (ms)" Margin="0,0,0,2" />
-                        <TextBox
-                          x:Name="StepDelayBox"
-                          AutomationProperties.AutomationId="StepDelayBox"
-                          Text="{Binding StepDelayMs.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        />
-                      </StackPanel>
-                    </Expander>
-
+                <DockPanel Margin="8">
+                  <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                       <Button
                         x:Name="TrainButton"
@@ -776,7 +672,124 @@
                       FontWeight="SemiBold"
                     />
                   </StackPanel>
-                </ScrollViewer>
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                      <TabControl x:Name="ModelConfigTabs" AutomationProperties.AutomationId="ModelConfigTabs" Margin="0,0,0,10">
+                        <TabItem x:Name="ModelConfigTab" AutomationProperties.AutomationId="ModelConfigTab" Header="Model">
+                          <StackPanel Margin="6">
+                            <TextBlock Text="Model Kind" Margin="0,0,0,2" />
+                            <ComboBox
+                              x:Name="ModelKindCombo"
+                              AutomationProperties.AutomationId="ModelKindCombo"
+                              ItemsSource="{Binding AvailableModelKinds}"
+                              SelectedItem="{Binding SelectedModelKind.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+
+                            <TextBlock Text="Solver Backend" Margin="0,0,0,2" />
+                            <ComboBox
+                              x:Name="SolverBackendCombo"
+                              AutomationProperties.AutomationId="SolverBackendCombo"
+                              ItemsSource="{Binding AvailableBackends}"
+                              SelectedItem="{Binding SelectedBackend.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+
+                            <TextBlock Text="Regularization" Margin="0,0,0,2" />
+                            <Slider
+                              x:Name="RegularizationSlider"
+                              AutomationProperties.AutomationId="RegularizationSlider"
+                              Minimum="0.001"
+                              Maximum="1.0"
+                              TickFrequency="0.01"
+                              Value="{Binding Regularization.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+
+                            <TextBlock Text="Epochs" Margin="0,0,0,2" />
+                            <Slider
+                              x:Name="EpochsSlider"
+                              AutomationProperties.AutomationId="EpochsSlider"
+                              Minimum="2"
+                              Maximum="60"
+                              TickFrequency="1"
+                              IsSnapToTickEnabled="True"
+                              Value="{Binding Epochs.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+
+                            <CheckBox
+                              x:Name="StandardizeCheckBox"
+                              AutomationProperties.AutomationId="StandardizeCheckBox"
+                              Content="Standardize Inputs"
+                              IsChecked="{Binding StandardizeInputs.Value, Mode=TwoWay}"
+                              Margin="0,0,0,8"
+                            />
+
+                            <TextBlock Text="Experiment Date" Margin="0,0,0,2" />
+                            <DatePicker
+                              x:Name="ExperimentDatePicker"
+                              AutomationProperties.AutomationId="ExperimentDatePicker"
+                              SelectedDate="{Binding ExperimentDate.Value, Mode=TwoWay}"
+                            />
+                          </StackPanel>
+                        </TabItem>
+
+                        <TabItem x:Name="FeaturesConfigTab" AutomationProperties.AutomationId="FeaturesConfigTab" Header="Features">
+                          <StackPanel Margin="6">
+                            <TextBlock Text="Select Input Features" Margin="0,0,0,4" />
+                            <ListBox
+                              x:Name="FeatureSelectionList"
+                              AutomationProperties.AutomationId="FeatureSelectionList"
+                              Height="90"
+                              ItemsSource="{Binding AvailableFeatures}"
+                              DisplayMemberPath="Name"
+                              SelectionMode="Extended"
+                              SelectionChanged="FeatureSelectionList_OnSelectionChanged"
+                            >
+                              <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                  <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                                  <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                </Style>
+                              </ListBox.ItemContainerStyle>
+                            </ListBox>
+                          </StackPanel>
+                        </TabItem>
+                      </TabControl>
+
+                      <Expander
+                        x:Name="AdvancedOptionsExpander"
+                        AutomationProperties.AutomationId="AdvancedOptionsExpander"
+                        Header="Advanced / Edge-Case Options"
+                        Margin="0,0,0,10"
+                      >
+                        <StackPanel Margin="6">
+                          <CheckBox
+                            x:Name="SpawnGrandchildCheckBox"
+                            AutomationProperties.AutomationId="SpawnGrandchildCheckBox"
+                            Content="Spawn Grandchild Process"
+                            IsChecked="{Binding SpawnGrandchildProcess.Value, Mode=TwoWay}"
+                            Margin="0,0,0,6"
+                          />
+                          <CheckBox
+                            x:Name="FailAtEpochCheckBox"
+                            AutomationProperties.AutomationId="FailAtEpochCheckBox"
+                            Content="Simulate Mid-Run Failure"
+                            IsChecked="{Binding SimulateFailure.Value, Mode=TwoWay}"
+                            Margin="0,0,0,6"
+                          />
+                          <TextBlock Text="Step Delay (ms)" Margin="0,0,0,2" />
+                          <TextBox
+                            x:Name="StepDelayBox"
+                            AutomationProperties.AutomationId="StepDelayBox"
+                            Text="{Binding StepDelayMs.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          />
+                        </StackPanel>
+                      </Expander>
+                    </StackPanel>
+                  </ScrollViewer>
+                </DockPanel>
               </avalonDock:LayoutAnchorable>
             </avalonDock:LayoutAnchorablePane>
           </avalonDock:LayoutPanel>

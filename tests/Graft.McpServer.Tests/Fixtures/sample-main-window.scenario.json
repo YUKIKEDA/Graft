@@ -10,12 +10,12 @@
     },
     {
       "action": "invoke",
-      "automationId": "SampleButton"
+      "automationId": "AddRowButton"
     },
     {
       "action": "expectName",
       "automationId": "StatusText",
-      "name": "Clicked 1"
+      "name": "RowAdded:49"
     }
   ]
 }

@@ -49,6 +49,7 @@ public partial class MainWindow : FluentWindow
         BuildSurfaceMesh(null);
         UpdateCameraText();
         RefreshRecentMenus();
+        _viewModel.StatusText.Value = "Ready";
     }
 
     private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
@@ -266,37 +267,62 @@ public partial class MainWindow : FluentWindow
 
     private void FeatureDragSource_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _dragStartPoint = e.GetPosition(this);
+        _dragStartPoint = e.GetPosition(FeatureDragSource);
         _isDraggingFeature = true;
+        FeatureDragSource.CaptureMouse();
+    }
+
+    private void FeatureDragSource_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        _isDraggingFeature = false;
+        if (FeatureDragSource.IsMouseCaptured)
+        {
+            FeatureDragSource.ReleaseMouseCapture();
+        }
     }
 
     private void FeatureDragSource_OnMouseMove(object sender, MouseEventArgs e)
     {
         if (!_isDraggingFeature || e.LeftButton != MouseButtonState.Pressed)
         {
+            _isDraggingFeature = false;
+            if (FeatureDragSource.IsMouseCaptured)
+            {
+                FeatureDragSource.ReleaseMouseCapture();
+            }
+
             return;
         }
 
-        var pos = e.GetPosition(this);
-        if (Math.Abs(pos.X - _dragStartPoint.X) > 4 || Math.Abs(pos.Y - _dragStartPoint.Y) > 4)
+        var delta = e.GetPosition(FeatureDragSource) - _dragStartPoint;
+        if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
         {
-            _isDraggingFeature = false;
-            DragDrop.DoDragDrop(FeatureDragSource, "Feature:X1", DragDropEffects.Copy);
+            return;
         }
+
+        _isDraggingFeature = false;
+        if (FeatureDragSource.IsMouseCaptured)
+        {
+            FeatureDragSource.ReleaseMouseCapture();
+        }
+
+        DragDrop.DoDragDrop(FeatureDragSource, "Feature:X1", DragDropEffects.Copy);
     }
 
     private void FeatureDropTarget_OnDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.StringFormat) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = DragDropEffects.Copy;
         e.Handled = true;
     }
 
     private void FeatureDropTarget_OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.StringFormat) is string payload)
-        {
-            _viewModel.HandleFeatureDrop(payload);
-        }
+        var payload =
+            e.Data.GetData(DataFormats.StringFormat) as string
+            ?? e.Data.GetData(DataFormats.UnicodeText) as string
+            ?? e.Data.GetData(DataFormats.Text) as string
+            ?? "Feature:X1";
+        _viewModel.HandleFeatureDrop(payload);
     }
 
     private void DatasetGrid_OnDragOver(object sender, DragEventArgs e)
@@ -361,7 +387,7 @@ public partial class MainWindow : FluentWindow
 
     private void FeatureSelectionList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_viewModel is null)
+        if (_viewModel is null || !IsLoaded)
         {
             return;
         }
@@ -387,7 +413,16 @@ public partial class MainWindow : FluentWindow
 
     private void RefreshRecentMenus()
     {
-        var items = _viewModel.RecentProjects.ToList();
+        var items = new List<string>();
+        foreach (var item in _viewModel.RecentProjects)
+        {
+            items.Add(item);
+            if (items.Count >= 2)
+            {
+                break;
+            }
+        }
+
         if (items.Count > 0)
         {
             MenuFileRecentItem0.Header = items[0];

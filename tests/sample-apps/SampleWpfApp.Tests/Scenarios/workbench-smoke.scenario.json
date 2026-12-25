@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "name": "workbench-smoke",
+  "steps": [
+    {
+      "action": "launch",
+      "appPath": "SampleWpfApp.csproj",
+      "configuration": "GraftTest",
+      "timeoutSeconds": 90
+    },
+    {
+      "action": "invoke",
+      "automationId": "AddRowButton"
+    },
+    {
+      "action": "expectName",
+      "automationId": "StatusText",
+      "name": "RowAdded:49"
+    }
+  ]
+}

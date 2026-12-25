@@ -10,7 +10,7 @@ namespace Graft.Core.Tests;
 public sealed class M2AcceptanceTests
 {
     /// <summary>
-    /// Launch SampleWpfApp, invoke SampleButton, expect StatusText becomes Clicked 1.
+    /// Launch SampleWpfApp, invoke AddRowButton, expect StatusText becomes RowAdded:49.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -19,21 +19,21 @@ public sealed class M2AcceptanceTests
     ///
     /// Steps:
     /// - Application.LaunchAsync(SampleWpfApp)
-    /// - GetByAutomationId("SampleButton").InvokeAsync()
-    /// - GetByAutomationId("StatusText").ExpectNameAsync("Clicked 1")
+    /// - GetByAutomationId("AddRowButton").InvokeAsync()
+    /// - GetByAutomationId("StatusText").ExpectNameAsync("RowAdded:49")
     ///
     /// Expected:
-    /// - StatusText name is "Clicked 1"
+    /// - StatusText name is "RowAdded:49"
     /// - SmokeClient is not used
     /// </remarks>
     [Fact]
-    public async Task Launch_InvokeSampleButton_ExpectStatusClicked1()
+    public async Task Launch_InvokeAddRowButton_ExpectStatusRowAdded49()
     {
         var appPath = SampleWpfAppLocator.ResolveProjectPath();
         await using var session = await Application.LaunchAsync(new LaunchOptions { AppPath = appPath, Timeout = TimeSpan.FromSeconds(60) });
 
-        await session.GetByAutomationId("SampleButton").InvokeAsync();
-        var status = await session.GetByAutomationId("StatusText").ExpectNameAsync("Clicked 1");
-        Assert.Equal("Clicked 1", status.Name);
+        await session.GetByAutomationId("AddRowButton").InvokeAsync();
+        var status = await session.GetByAutomationId("StatusText").ExpectNameAsync("RowAdded:49");
+        Assert.Equal("RowAdded:49", status.Name);
     }
 }
