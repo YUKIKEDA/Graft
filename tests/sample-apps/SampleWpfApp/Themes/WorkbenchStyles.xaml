@@ -18,21 +18,65 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Wb.Brush.Border.Default}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Padding" Value="10,5" />
   </Style>
 
-  <Style x:Key="Wb.Menu" TargetType="Menu">
+  <ControlTemplate x:Key="Wb.TopLevelMenuItemTemplate" TargetType="MenuItem">
+    <Grid>
+      <Border x:Name="Root" Background="Transparent" CornerRadius="4" Padding="10,4" Margin="1,2">
+        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+      </Border>
+      <Popup
+        x:Name="PART_Popup"
+        AllowsTransparency="True"
+        Focusable="False"
+        IsOpen="{TemplateBinding IsSubmenuOpen}"
+        Placement="Bottom"
+        PopupAnimation="Fade"
+      >
+        <Border
+          Background="{DynamicResource Wb.Brush.Surface.Window}"
+          BorderBrush="{DynamicResource Wb.Brush.Border.Default}"
+          BorderThickness="1"
+          CornerRadius="6"
+          Padding="2,4"
+          Margin="0,2,8,8"
+          MinWidth="168"
+        >
+          <Border.Effect>
+            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.16" Color="#FF000000" />
+          </Border.Effect>
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+          </ScrollViewer>
+        </Border>
+      </Popup>
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsHighlighted" Value="True">
+        <Setter TargetName="Root" Property="Background" Value="{DynamicResource Wb.Brush.Control.Hover}" />
+      </Trigger>
+      <Trigger Property="IsSubmenuOpen" Value="True">
+        <Setter TargetName="Root" Property="Background" Value="{DynamicResource Wb.Brush.Control.Pressed}" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Foreground" Value="{DynamicResource Wb.Brush.Text.Muted}" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <Style x:Key="Wb.Menu" TargetType="Menu" BasedOn="{StaticResource {x:Type Menu}}">
     <Setter Property="Background" Value="{DynamicResource Wb.Brush.Surface.Canvas}" />
     <Setter Property="Foreground" Value="{DynamicResource Wb.Brush.Text.Primary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Wb.Brush.Border.Default}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="Padding" Value="6,1" />
     <Setter Property="FontSize" Value="{DynamicResource Wb.FontSize.M}" />
     <Setter Property="ItemContainerStyle">
       <Setter.Value>
         <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-          <Setter Property="Padding" Value="10,4" />
-          <Setter Property="MinHeight" Value="26" />
+          <Setter Property="Template" Value="{StaticResource Wb.TopLevelMenuItemTemplate}" />
+          <Setter Property="FontSize" Value="{DynamicResource Wb.FontSize.M}" />
         </Style>
       </Setter.Value>
     </Setter>
@@ -45,7 +89,7 @@
 
   <Style x:Key="Wb.ToolBar" TargetType="ToolBar">
     <Setter Property="Background" Value="{DynamicResource Wb.Brush.Surface.Window}" />
-    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Padding" Value="6,2" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="ToolBarTray.IsLocked" Value="True" />
     <Setter Property="Template">
@@ -64,37 +108,28 @@
     <Setter Property="Foreground" Value="{DynamicResource Wb.Brush.Text.Secondary}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Wb.Brush.Border.Default}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
-    <Setter Property="Padding" Value="8,2" />
-    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="8,1" />
+    <Setter Property="MinHeight" Value="24" />
     <Setter Property="FontSize" Value="{DynamicResource Wb.FontSize.S}" />
   </Style>
 
-  <Style x:Key="Wb.DataGrid" TargetType="DataGrid">
+  <Style x:Key="Wb.DataGrid" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
     <Setter Property="Background" Value="{DynamicResource Wb.Brush.Surface.Window}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Wb.Brush.Border.Default}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="GridLinesVisibility" Value="Horizontal" />
     <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Wb.Brush.Border.Subtle}" />
-    <Setter Property="RowHeight" Value="28" />
-    <Setter Property="ColumnHeaderHeight" Value="30" />
+    <Setter Property="RowHeight" Value="26" />
+    <Setter Property="ColumnHeaderHeight" Value="28" />
     <Setter Property="HeadersVisibility" Value="Column" />
-    <Setter Property="AlternatingRowBackground" Value="#FFFAFBFC" />
+    <Setter Property="AlternatingRowBackground" Value="#FFFAFAFA" />
     <Setter Property="FontSize" Value="{DynamicResource Wb.FontSize.M}" />
     <Setter Property="CellStyle">
       <Setter.Value>
-        <Style TargetType="DataGridCell">
+        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
           <Setter Property="Padding" Value="8,0" />
           <Setter Property="BorderThickness" Value="0" />
           <Setter Property="VerticalContentAlignment" Value="Center" />
-          <Setter Property="Template">
-            <Setter.Value>
-              <ControlTemplate TargetType="DataGridCell">
-                <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
-                  <ContentPresenter VerticalAlignment="Center" />
-                </Border>
-              </ControlTemplate>
-            </Setter.Value>
-          </Setter>
           <Style.Triggers>
             <Trigger Property="IsSelected" Value="True">
               <Setter Property="Background" Value="{DynamicResource Wb.Brush.Accent.Soft}" />
@@ -106,12 +141,12 @@
     </Setter>
     <Setter Property="ColumnHeaderStyle">
       <Setter.Value>
-        <Style TargetType="DataGridColumnHeader">
+        <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
           <Setter Property="Background" Value="{DynamicResource Wb.Brush.Surface.Header}" />
           <Setter Property="Foreground" Value="{DynamicResource Wb.Brush.Text.Secondary}" />
           <Setter Property="FontWeight" Value="SemiBold" />
           <Setter Property="FontSize" Value="{DynamicResource Wb.FontSize.S}" />
-          <Setter Property="Padding" Value="8,4" />
+          <Setter Property="Padding" Value="8,3" />
           <Setter Property="BorderBrush" Value="{DynamicResource Wb.Brush.Border.Default}" />
           <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
@@ -119,14 +154,14 @@
     </Setter>
   </Style>
 
-  <Style x:Key="Wb.TreeView" TargetType="TreeView">
+  <Style x:Key="Wb.TreeView" TargetType="TreeView" BasedOn="{StaticResource {x:Type TreeView}}">
     <Setter Property="Background" Value="{DynamicResource Wb.Brush.Surface.Window}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="4,6" />
+    <Setter Property="Padding" Value="4,4" />
     <Setter Property="FontSize" Value="{DynamicResource Wb.FontSize.M}" />
   </Style>
 
-  <Style x:Key="Wb.ConsoleList" TargetType="ListBox">
+  <Style x:Key="Wb.ConsoleList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
     <Setter Property="Background" Value="{DynamicResource Wb.Brush.Surface.Window}" />
     <Setter Property="Foreground" Value="{DynamicResource Wb.Brush.Text.Primary}" />
     <Setter Property="BorderThickness" Value="0" />

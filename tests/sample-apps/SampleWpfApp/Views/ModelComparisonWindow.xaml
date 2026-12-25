@@ -44,7 +44,7 @@
           <DataGridTextColumn Header="Epochs" Binding="{Binding Epochs, Mode=OneWay}" Width="70" />
         </DataGrid.Columns>
         <DataGrid.RowStyle>
-          <Style TargetType="DataGridRow">
+          <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
             <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
           </Style>
         </DataGrid.RowStyle>

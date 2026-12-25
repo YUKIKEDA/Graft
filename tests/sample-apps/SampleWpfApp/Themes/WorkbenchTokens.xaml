@@ -10,34 +10,34 @@
   <sys:Double x:Key="Wb.FontSize.M">12.5</sys:Double>
   <sys:Double x:Key="Wb.FontSize.L">14</sys:Double>
 
-  <!-- Core Surface Colors -->
+  <!-- Core Surface Colors (aligned with WPF-UI 4.3.0 Light.xaml) -->
   <Color x:Key="Wb.Color.Surface.Window">#FFFFFFFF</Color>
-  <Color x:Key="Wb.Color.Surface.Canvas">#FFF6F7F9</Color>
-  <Color x:Key="Wb.Color.Surface.Panel">#FFEEF1F5</Color>
-  <Color x:Key="Wb.Color.Surface.Header">#FFF3F5F8</Color>
+  <Color x:Key="Wb.Color.Surface.Canvas">#FFFAFAFA</Color>
+  <Color x:Key="Wb.Color.Surface.Panel">#FFF3F3F3</Color>
+  <Color x:Key="Wb.Color.Surface.Header">#FFF5F5F5</Color>
 
   <!-- Border Colors -->
-  <Color x:Key="Wb.Color.Border.Subtle">#FFE7EBF0</Color>
-  <Color x:Key="Wb.Color.Border.Default">#FFDCE1E8</Color>
-  <Color x:Key="Wb.Color.Border.Strong">#FFC4CDD8</Color>
+  <Color x:Key="Wb.Color.Border.Subtle">#FFECECEC</Color>
+  <Color x:Key="Wb.Color.Border.Default">#FFE5E5E5</Color>
+  <Color x:Key="Wb.Color.Border.Strong">#FFD6D6D6</Color>
 
-  <!-- Text Colors (WCAG AA compliant on light surfaces) -->
-  <Color x:Key="Wb.Color.Text.Primary">#FF1B2430</Color>
-  <Color x:Key="Wb.Color.Text.Secondary">#FF5A6577</Color>
-  <Color x:Key="Wb.Color.Text.Muted">#FF687385</Color>
+  <!-- Text Colors (aligned with WPF-UI TextFillColor*) -->
+  <Color x:Key="Wb.Color.Text.Primary">#FF1A1A1A</Color>
+  <Color x:Key="Wb.Color.Text.Secondary">#FF5C5C5C</Color>
+  <Color x:Key="Wb.Color.Text.Muted">#FF6E6E6E</Color>
   <Color x:Key="Wb.Color.Text.OnAccent">#FFFFFFFF</Color>
 
-  <!-- Accent Colors -->
-  <Color x:Key="Wb.Color.Accent.Default">#FF0F6CBD</Color>
-  <Color x:Key="Wb.Color.Accent.Hover">#FF115EA3</Color>
-  <Color x:Key="Wb.Color.Accent.Pressed">#FF0C4A82</Color>
-  <Color x:Key="Wb.Color.Accent.Muted">#FF0A3B66</Color>
-  <Color x:Key="Wb.Color.Accent.Soft">#FFEBF3FC</Color>
+  <!-- Accent Colors (Fluent Light blue) -->
+  <Color x:Key="Wb.Color.Accent.Default">#FF005FB8</Color>
+  <Color x:Key="Wb.Color.Accent.Hover">#FF004C94</Color>
+  <Color x:Key="Wb.Color.Accent.Pressed">#FF003B73</Color>
+  <Color x:Key="Wb.Color.Accent.Muted">#FF002E59</Color>
+  <Color x:Key="Wb.Color.Accent.Soft">#FFEBF4FC</Color>
 
   <!-- Control State Colors -->
-  <Color x:Key="Wb.Color.Control.Hover">#FFE5EAF1</Color>
-  <Color x:Key="Wb.Color.Control.Pressed">#FFD6DFEA</Color>
-  <Color x:Key="Wb.Color.State.SelectedInactive">#FFE3E8F0</Color>
+  <Color x:Key="Wb.Color.Control.Hover">#FFEBEBEB</Color>
+  <Color x:Key="Wb.Color.Control.Pressed">#FFDDDDDD</Color>
+  <Color x:Key="Wb.Color.State.SelectedInactive">#FFE6E6E6</Color>
 
   <!-- Semantic Brushes -->
   <SolidColorBrush x:Key="Wb.Brush.Surface.Window" Color="{StaticResource Wb.Color.Surface.Window}" />
@@ -57,5 +57,5 @@
   <SolidColorBrush x:Key="Wb.Brush.Accent.Soft" Color="{StaticResource Wb.Color.Accent.Soft}" />
   <SolidColorBrush x:Key="Wb.Brush.Control.Hover" Color="{StaticResource Wb.Color.Control.Hover}" />
   <SolidColorBrush x:Key="Wb.Brush.Control.Pressed" Color="{StaticResource Wb.Color.Control.Pressed}" />
-  <SolidColorBrush x:Key="Wb.Brush.Toast.Background" Color="#FF1F2937" />
+  <SolidColorBrush x:Key="Wb.Brush.Toast.Background" Color="#FF202020" />
 </ResourceDictionary>
