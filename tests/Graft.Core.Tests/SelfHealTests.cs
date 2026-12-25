@@ -14,12 +14,12 @@ public sealed class SelfHealTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - SampleWpfApp with Window AutomationId=Main and SampleButton Automation Name=SampleClickMe
+    /// - SampleWpfApp with Window AutomationId=Main and AddRowButton Automation Name="Add Row"
     ///
     /// Steps:
     /// - GetBy selector with wrong AutomationId + Name + ControlType + Near
     /// - InvokeAsync
-    /// - Expect StatusText Clicked 1
+    /// - Expect StatusText RowAdded:49
     ///
     /// Expected:
     /// - Invoke succeeds via one-shot self-heal; status updates
@@ -34,15 +34,15 @@ public sealed class SelfHealTests
             .GetBy(
                 new Selector
                 {
-                    AutomationId = "OldSampleButton",
-                    Name = "SampleClickMe",
+                    AutomationId = "OldAddRowButton",
+                    Name = "Add Row",
                     ControlType = "Button",
                     NearAutomationId = "Main",
                 }
             )
             .InvokeAsync();
 
-        await session.GetByAutomationId("StatusText").ExpectNameAsync("Clicked 1");
+        await session.GetByAutomationId("StatusText").ExpectNameAsync("RowAdded:49");
     }
 
     /// <summary>
@@ -78,7 +78,7 @@ public sealed class SelfHealTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - SampleWpfApp with Window AutomationId=Main and SampleButton Automation Name=SampleClickMe
+    /// - SampleWpfApp with Window AutomationId=Main and AddRowButton Automation Name="Add Row"
     ///
     /// Steps:
     /// - Invoke the same stale selector query twice
@@ -86,7 +86,7 @@ public sealed class SelfHealTests
     /// - Fail a short wait and read recent operations
     ///
     /// Expected:
-    /// - Status text is Clicked 3
+    /// - Status text is RowAdded:51
     /// - The failure report records three heal operations
     /// </remarks>
     [Fact]
@@ -96,8 +96,8 @@ public sealed class SelfHealTests
         await using var session = await Application.LaunchAsync(new LaunchOptions { AppPath = appPath, Timeout = TimeSpan.FromSeconds(60) });
         var selector = new Selector
         {
-            AutomationId = "OldSampleButton",
-            Name = "SampleClickMe",
+            AutomationId = "OldAddRowButton",
+            Name = "Add Row",
             ControlType = "Button",
             NearAutomationId = "Main",
         };
@@ -106,7 +106,7 @@ public sealed class SelfHealTests
         await reused.InvokeAsync();
         await reused.InvokeAsync();
         await session.GetBy(selector).InvokeAsync();
-        await session.GetByAutomationId("StatusText").ExpectNameAsync("Clicked 3");
+        await session.GetByAutomationId("StatusText").ExpectNameAsync("RowAdded:51");
 
         session.WaitOptions = new WaitOptions { ActionTimeout = TimeSpan.FromMilliseconds(600), PollInterval = TimeSpan.FromMilliseconds(50) };
         var ex = await Assert.ThrowsAsync<GraftException>(() => session.GetByAutomationId("DoesNotExist").InvokeAsync());

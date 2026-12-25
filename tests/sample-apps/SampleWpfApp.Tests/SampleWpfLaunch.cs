@@ -4,13 +4,8 @@ using Graft.TestSupport;
 namespace SampleWpfApp.Tests;
 
 /// <summary>
-/// Launches SampleWpfApp with the sample-test configuration and a 60 second timeout.
+/// Launches SampleWpfApp with an isolated temporary workspace and the default GraftTest configuration.
 /// </summary>
-/// <remarks>
-/// Each call starts a new process. GraftAppFixture keeps one session for an xUnit collection.
-/// These tests change the window and expect the initial state, so a shared session would change
-/// the assertions. SampleUiCollection only serializes the launches.
-/// </remarks>
 internal static class SampleWpfLaunch
 {
     /// <summary>
@@ -19,28 +14,68 @@ internal static class SampleWpfLaunch
     public static string AppPath => SampleWpfAppLocator.ResolveProjectPath();
 
     /// <summary>
-    /// Starts SampleWpfApp.
+    /// Creates an isolated workspace directory under temp storage.
     /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The launched session.</returns>
-    public static Task<GraftSession> LaunchAsync(CancellationToken cancellationToken = default) =>
-        Application.LaunchAsync(CreateOptions(), cancellationToken);
+    /// <returns>The created directory path.</returns>
+    public static string CreateIsolatedWorkspace()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"graft-wpf-ws-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
 
     /// <summary>
-    /// Starts SampleWpfApp and records an operation timeline.
+    /// Starts SampleWpfApp with an isolated workspace directory.
     /// </summary>
-    /// <param name="timeline">Timeline output for this session.</param>
+    /// <param name="workspaceDir">Optional workspace directory override.</param>
+    /// <param name="timeline">Optional timeline output options.</param>
+    /// <param name="initialWidth">Optional initial window width in pixels.</param>
+    /// <param name="initialHeight">Optional initial window height in pixels.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The launched session.</returns>
-    public static Task<GraftSession> LaunchAsync(TimelineOptions timeline, CancellationToken cancellationToken = default) =>
-        Application.LaunchAsync(CreateOptions(timeline), cancellationToken);
-
-    private static LaunchOptions CreateOptions(TimelineOptions? timeline = null) =>
-        new()
+    public static Task<GraftSession> LaunchAsync(
+        string? workspaceDir = null,
+        TimelineOptions? timeline = null,
+        int? initialWidth = null,
+        int? initialHeight = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var ws = workspaceDir ?? CreateIsolatedWorkspace();
+        var options = new LaunchOptions
         {
             AppPath = AppPath,
             Configuration = LaunchOptions.DefaultConfiguration,
-            Timeout = TimeSpan.FromSeconds(60),
+            Timeout = TimeSpan.FromSeconds(90),
+            Arguments = ["--workspace", ws],
             Timeline = timeline,
+            InitialWindowWidth = initialWidth,
+            InitialWindowHeight = initialHeight,
         };
+
+        return Application.LaunchAsync(options, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes a temporary workspace directory on a best-effort basis.
+    /// </summary>
+    /// <param name="workspaceDir">Directory path to delete.</param>
+    public static void CleanupWorkspace(string workspaceDir)
+    {
+        try
+        {
+            if (Directory.Exists(workspaceDir))
+            {
+                Directory.Delete(workspaceDir, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // Ignore locked files during best-effort cleanup.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Ignore transient cleanup failures.
+        }
+    }
 }

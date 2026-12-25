@@ -83,9 +83,13 @@ public sealed class McpAtomicToolsTests
             }
         );
 
-        await AssertOkAsync(client, "graft_invoke", new Dictionary<string, object?> { ["automationId"] = "SampleButton" });
+        await AssertOkAsync(client, "graft_invoke", new Dictionary<string, object?> { ["automationId"] = "AddRowButton" });
 
-        await AssertOkAsync(client, "graft_expect_name", new Dictionary<string, object?> { ["automationId"] = "StatusText", ["name"] = "Clicked 1" });
+        await AssertOkAsync(
+            client,
+            "graft_expect_name",
+            new Dictionary<string, object?> { ["automationId"] = "StatusText", ["name"] = "RowAdded:49" }
+        );
 
         await AssertOkAsync(client, "graft_dispose", new Dictionary<string, object?>());
     }
@@ -144,11 +148,15 @@ public sealed class McpAtomicToolsTests
             "graft_invoke",
             new Dictionary<string, object?>
             {
-                ["target"] = new Dictionary<string, object?> { ["name"] = "SampleClickMe", ["controlType"] = "Button" },
+                ["target"] = new Dictionary<string, object?> { ["name"] = "Add Row", ["controlType"] = "Button" },
             }
         );
 
-        await AssertOkAsync(client, "graft_expect_name", new Dictionary<string, object?> { ["automationId"] = "StatusText", ["name"] = "Clicked 1" });
+        await AssertOkAsync(
+            client,
+            "graft_expect_name",
+            new Dictionary<string, object?> { ["automationId"] = "StatusText", ["name"] = "RowAdded:49" }
+        );
 
         await AssertOkAsync(client, "graft_dispose", new Dictionary<string, object?>());
     }
