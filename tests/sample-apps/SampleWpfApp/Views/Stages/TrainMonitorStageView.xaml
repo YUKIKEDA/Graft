@@ -1,0 +1,298 @@
+<UserControl
+  x:Class="SampleWpfApp.Views.Stages.TrainMonitorStageView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+  xmlns:sp="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF"
+>
+  <Border Background="{DynamicResource Wb.Brush.Surface.Canvas}" Padding="14,12">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Header -->
+      <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="False">
+        <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+          <TextBlock Style="{StaticResource Wb.PageTitle}" Text="Model Training &amp; Monitor" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock
+            FontSize="{DynamicResource Wb.FontSize.S}"
+            Foreground="{DynamicResource Wb.Brush.Text.Muted}"
+            Text="Configure surrogate model parameters and monitor convergence."
+            VerticalAlignment="Center"
+          />
+        </StackPanel>
+      </DockPanel>
+
+      <!-- Two-column layout: Config card (left) + Live convergence monitor (right) -->
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="330" />
+          <ColumnDefinition Width="12" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: Configuration Card -->
+        <Border Grid.Column="0" Style="{StaticResource Wb.Card}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0">
+              <TextBlock Style="{StaticResource Wb.SectionLabel}" Text="Model Configuration" Margin="0,0,0,10" />
+
+              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Solver Backend" />
+              <ComboBox
+                x:Name="SolverBackendCombo"
+                AutomationProperties.AutomationId="SolverBackendCombo"
+                ItemsSource="{Binding AvailableBackends}"
+                SelectedItem="{Binding SelectedBackend.Value, Mode=TwoWay}"
+                Margin="0,0,0,10"
+              />
+
+              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Model Kind" />
+              <ComboBox
+                x:Name="ModelKindCombo"
+                AutomationProperties.AutomationId="ModelKindCombo"
+                ItemsSource="{Binding AvailableModelKinds}"
+                SelectedItem="{Binding SelectedModelKind.Value, Mode=TwoWay}"
+                Margin="0,0,0,10"
+              />
+
+              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Input Features" />
+              <ListBox
+                x:Name="FeatureSelectionList"
+                AutomationProperties.AutomationId="FeatureSelectionList"
+                ItemsSource="{Binding AvailableFeatures}"
+                DisplayMemberPath="Name"
+                SelectionMode="Extended"
+                Background="Transparent"
+                BorderThickness="0"
+                Margin="0,0,0,10"
+                SelectionChanged="FeatureSelectionList_OnSelectionChanged"
+              >
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem" BasedOn="{StaticResource Wb.FeatureSelectItem}">
+                    <Setter Property="AutomationProperties.AutomationId" Value="{Binding AutomationId}" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                  </Style>
+                </ListBox.ItemContainerStyle>
+              </ListBox>
+
+              <DockPanel Margin="0,0,0,2" LastChildFill="False">
+                <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Epochs" DockPanel.Dock="Left" />
+                <TextBlock
+                  DockPanel.Dock="Right"
+                  FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                  FontSize="{DynamicResource Wb.FontSize.S}"
+                  FontWeight="SemiBold"
+                  Foreground="{DynamicResource Wb.Brush.Accent.Default}"
+                  Text="{Binding Epochs.Value, Mode=OneWay}"
+                />
+              </DockPanel>
+              <Slider
+                x:Name="EpochsSlider"
+                AutomationProperties.AutomationId="EpochsSlider"
+                Minimum="2"
+                Maximum="60"
+                TickFrequency="1"
+                IsSnapToTickEnabled="True"
+                Value="{Binding Epochs.Value, Mode=TwoWay}"
+                Margin="0,0,0,10"
+              />
+
+              <DockPanel Margin="0,0,0,2" LastChildFill="False">
+                <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Regularization" DockPanel.Dock="Left" />
+                <TextBlock
+                  DockPanel.Dock="Right"
+                  FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                  FontSize="{DynamicResource Wb.FontSize.S}"
+                  FontWeight="SemiBold"
+                  Foreground="{DynamicResource Wb.Brush.Accent.Default}"
+                  Text="{Binding Regularization.Value, Mode=OneWay, StringFormat=F3}"
+                />
+              </DockPanel>
+              <Slider
+                x:Name="RegularizationSlider"
+                AutomationProperties.AutomationId="RegularizationSlider"
+                Minimum="0.001"
+                Maximum="1.0"
+                TickFrequency="0.01"
+                Value="{Binding Regularization.Value, Mode=TwoWay}"
+                Margin="0,0,0,10"
+              />
+
+              <CheckBox
+                x:Name="StandardizeCheckBox"
+                AutomationProperties.AutomationId="StandardizeCheckBox"
+                Content="Standardize Inputs"
+                IsChecked="{Binding StandardizeInputs.Value, Mode=TwoWay}"
+                Margin="0,0,0,10"
+              />
+
+              <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Experiment Date" />
+              <DatePicker
+                x:Name="ExperimentDatePicker"
+                AutomationProperties.AutomationId="ExperimentDatePicker"
+                SelectedDate="{Binding ExperimentDate.Value, Mode=TwoWay}"
+                Margin="0,0,0,10"
+              />
+
+              <Expander x:Name="AdvancedOptionsExpander" AutomationProperties.AutomationId="AdvancedOptionsExpander" Header="Advanced Solver Options">
+                <StackPanel Margin="4,8,4,2">
+                  <CheckBox
+                    x:Name="SpawnGrandchildCheckBox"
+                    AutomationProperties.AutomationId="SpawnGrandchildCheckBox"
+                    Content="Spawn Grandchild Process"
+                    IsChecked="{Binding SpawnGrandchildProcess.Value, Mode=TwoWay}"
+                    Margin="0,0,0,6"
+                  />
+                  <CheckBox
+                    x:Name="FailAtEpochCheckBox"
+                    AutomationProperties.AutomationId="FailAtEpochCheckBox"
+                    Content="Simulate Mid-Run Failure"
+                    IsChecked="{Binding SimulateFailure.Value, Mode=TwoWay}"
+                    Margin="0,0,0,8"
+                  />
+                  <TextBlock Style="{StaticResource Wb.FieldLabel}" Text="Step Delay (ms)" />
+                  <TextBox
+                    x:Name="StepDelayBox"
+                    AutomationProperties.AutomationId="StepDelayBox"
+                    Text="{Binding StepDelayMs.Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                  />
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <!-- Right: Live Convergence Monitor -->
+        <Grid Grid.Column="2">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <!-- Metric Tiles -->
+          <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource Wb.MetricTile}">
+              <StackPanel>
+                <TextBlock FontSize="10.5" Foreground="{DynamicResource Wb.Brush.Text.Muted}" Text="R² Score" />
+                <TextBlock
+                  x:Name="StageMetricsR2Text"
+                  AutomationProperties.AutomationId="StageMetricsR2Text"
+                  FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                  FontSize="15"
+                  FontWeight="SemiBold"
+                  Margin="0,2,0,0"
+                  Text="{Binding MetricsR2Value.Value, Mode=OneWay}"
+                />
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource Wb.MetricTile}">
+              <StackPanel>
+                <TextBlock FontSize="10.5" Foreground="{DynamicResource Wb.Brush.Text.Muted}" Text="RMSE" />
+                <TextBlock
+                  x:Name="StageMetricsRmseText"
+                  AutomationProperties.AutomationId="StageMetricsRmseText"
+                  FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                  FontSize="15"
+                  FontWeight="SemiBold"
+                  Margin="0,2,0,0"
+                  Text="{Binding MetricsRmseValue.Value, Mode=OneWay}"
+                />
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="4" Style="{StaticResource Wb.MetricTile}">
+              <StackPanel>
+                <TextBlock FontSize="10.5" Foreground="{DynamicResource Wb.Brush.Text.Muted}" Text="MAE" />
+                <TextBlock
+                  x:Name="StageMetricsMaeText"
+                  AutomationProperties.AutomationId="StageMetricsMaeText"
+                  FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                  FontSize="15"
+                  FontWeight="SemiBold"
+                  Margin="0,2,0,0"
+                  Text="{Binding MetricsMaeValue.Value, Mode=OneWay}"
+                />
+              </StackPanel>
+            </Border>
+
+            <Border Grid.Column="6" Style="{StaticResource Wb.MetricTile}">
+              <StackPanel>
+                <TextBlock FontSize="10.5" Foreground="{DynamicResource Wb.Brush.Text.Muted}" Text="Elapsed" />
+                <TextBlock
+                  x:Name="StageElapsedText"
+                  AutomationProperties.AutomationId="StageElapsedText"
+                  FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                  FontSize="15"
+                  FontWeight="SemiBold"
+                  Margin="0,2,0,0"
+                  Text="{Binding ElapsedValue.Value, Mode=OneWay}"
+                />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Progress Card -->
+          <Border Grid.Row="1" Style="{StaticResource Wb.Card}" Padding="12,9" Margin="0,0,0,10">
+            <DockPanel>
+              <TextBlock
+                DockPanel.Dock="Right"
+                FontFamily="{DynamicResource WorkbenchMonoFontFamily}"
+                FontSize="{DynamicResource Wb.FontSize.S}"
+                Foreground="{DynamicResource Wb.Brush.Text.Secondary}"
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Text="{Binding TrainingProgress.Value, Mode=OneWay, StringFormat={}{0:F0}%}"
+              />
+              <TextBlock
+                DockPanel.Dock="Left"
+                FontSize="{DynamicResource Wb.FontSize.S}"
+                FontWeight="SemiBold"
+                Foreground="{DynamicResource Wb.Brush.Text.Primary}"
+                Margin="0,0,12,0"
+                VerticalAlignment="Center"
+                Text="Training Progress"
+              />
+              <ProgressBar
+                x:Name="TrainingProgressBar"
+                AutomationProperties.AutomationId="TrainingProgressBar"
+                Minimum="0"
+                Maximum="100"
+                Height="8"
+                VerticalAlignment="Center"
+                Value="{Binding TrainingProgress.Value, Mode=OneWay}"
+              />
+            </DockPanel>
+          </Border>
+
+          <!-- Live Loss Convergence Plot -->
+          <Border Grid.Row="2" Style="{StaticResource Wb.Card}" Padding="10">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <TextBlock Style="{StaticResource Wb.SectionLabel}" Text="Convergence Curve (Loss vs. Epoch)" Margin="2,0,0,8" />
+              <sp:WpfPlot x:Name="LossPlotView" AutomationProperties.AutomationId="LossPlotView" Grid.Row="1" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

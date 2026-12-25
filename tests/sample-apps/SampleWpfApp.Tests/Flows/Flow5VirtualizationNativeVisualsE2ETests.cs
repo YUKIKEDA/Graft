@@ -48,6 +48,14 @@ public sealed class Flow5VirtualizationNativeVisualsE2ETests
             var buttonShot = await app.GetByAutomationId("AddRowButton").ScreenshotAsync();
             Assert.True(buttonShot.PngBytes.Length > 8);
             Assert.True(buttonShot.PngBytes.Length < windowShot.PngBytes.Length);
+
+            await app.GetByAutomationId("StageStepAnalyzeVisualize").InvokeAsync();
+            await app.GetByAutomationId("VizModeHeatmapRadio").InvokeAsync();
+            await app.GetByAutomationId("NativeHeatmapHost").ClickAtAsync(80, 80);
+            await app.GetByAutomationId("NativeHeatmapHost").WheelAsync(120);
+            await app.GetByAutomationId("HeatmapZoomText").ExpectNameContainsAsync("1.15x");
+            await app.GetByAutomationId("ResetViewButton").InvokeAsync();
+            await app.GetByAutomationId("StatusText").ExpectNameAsync("ViewsReset");
         }
         finally
         {

@@ -14,7 +14,7 @@
   <!-- General -->
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.Background}" Color="{DynamicResource Wb.Color.Surface.Panel}" />
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.PanelBorderBrush}" Color="{DynamicResource Wb.Color.Border.Default}" />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.TabBackground}" Color="{DynamicResource Wb.Color.Surface.Panel}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.TabBackground}" Color="{DynamicResource Wb.Color.Surface.Header}" />
 
   <!-- Auto-hide tabs -->
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.AutoHideTabDefaultBackground}" Color="{DynamicResource Wb.Color.Surface.Panel}" />
@@ -45,50 +45,47 @@
   <!-- Document well tabs -->
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabSelectedActiveBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Default}"
+    Color="{DynamicResource Wb.Color.Surface.Window}"
   />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabSelectedActiveText}" Color="{DynamicResource Wb.Color.Text.OnAccent}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabSelectedActiveText}" Color="{DynamicResource Wb.Color.Accent.Default}" />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabSelectedInactiveBackground}"
-    Color="{DynamicResource Wb.Color.State.SelectedInactive}"
+    Color="{DynamicResource Wb.Color.Surface.Header}"
   />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabSelectedInactiveText}" Color="{DynamicResource Wb.Color.Text.Primary}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabSelectedInactiveText}" Color="{DynamicResource Wb.Color.Text.Secondary}" />
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabUnselectedBackground}" Color="{DynamicResource Wb.Color.Surface.Panel}" />
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabUnselectedText}" Color="{DynamicResource Wb.Color.Text.Secondary}" />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabUnselectedHoveredBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Hover}"
+    Color="{DynamicResource Wb.Color.Control.Hover}"
   />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabUnselectedHoveredText}" Color="{DynamicResource Wb.Color.Text.OnAccent}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabUnselectedHoveredText}" Color="{DynamicResource Wb.Color.Text.Primary}" />
 
   <!-- Document tab close button -->
-  <SolidColorBrush
-    x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActiveGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
-  />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActiveGlyph}" Color="{DynamicResource Wb.Color.Text.Muted}" />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActiveHoveredBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Hover}"
+    Color="{DynamicResource Wb.Color.Control.Hover}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActiveHoveredBorder}"
-    Color="{DynamicResource Wb.Color.Accent.Hover}"
+    Color="{DynamicResource Wb.Color.Control.Hover}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActiveHoveredGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Primary}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActivePressedBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Pressed}"
+    Color="{DynamicResource Wb.Color.Control.Pressed}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActivePressedBorder}"
-    Color="{DynamicResource Wb.Color.Accent.Pressed}"
+    Color="{DynamicResource Wb.Color.Control.Pressed}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedActivePressedGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Primary}"
   />
 
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonSelectedInactiveGlyph}" Color="{DynamicResource Wb.Color.Text.Muted}" />
@@ -119,66 +116,66 @@
 
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Secondary}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredButtonHoveredBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Pressed}"
+    Color="{DynamicResource Wb.Color.Control.Hover}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredButtonHoveredBorder}"
-    Color="{DynamicResource Wb.Color.Accent.Pressed}"
+    Color="{DynamicResource Wb.Color.Control.Hover}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredButtonHoveredGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Primary}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredButtonPressedBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Muted}"
+    Color="{DynamicResource Wb.Color.Control.Pressed}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredButtonPressedBorder}"
-    Color="{DynamicResource Wb.Color.Accent.Muted}"
+    Color="{DynamicResource Wb.Color.Control.Pressed}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.DocumentWellTabButtonUnselectedTabHoveredButtonPressedGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Primary}"
   />
 
-  <!-- Tool window caption -->
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveBackground}" Color="{DynamicResource Wb.Color.Accent.Default}" />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveGrip}" Color="{DynamicResource Wb.Color.Accent.Hover}" />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveText}" Color="{DynamicResource Wb.Color.Text.OnAccent}" />
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionInactiveBackground}" Color="{DynamicResource Wb.Color.Surface.Panel}" />
+  <!-- Tool window caption: calm neutral headers with subtle active tint -->
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveBackground}" Color="{DynamicResource Wb.Color.Accent.Soft}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveGrip}" Color="{DynamicResource Wb.Color.Border.Strong}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveText}" Color="{DynamicResource Wb.Color.Accent.Pressed}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionInactiveBackground}" Color="{DynamicResource Wb.Color.Surface.Header}" />
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionInactiveGrip}" Color="{DynamicResource Wb.Color.Border.Strong}" />
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionInactiveText}" Color="{DynamicResource Wb.Color.Text.Secondary}" />
 
   <!-- Tool window caption buttons -->
-  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActiveGlyph}" Color="{DynamicResource Wb.Color.Text.OnAccent}" />
+  <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActiveGlyph}" Color="{DynamicResource Wb.Color.Accent.Pressed}" />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActiveHoveredBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Hover}"
+    Color="{DynamicResource Wb.Color.Control.Hover}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActiveHoveredBorder}"
-    Color="{DynamicResource Wb.Color.Accent.Hover}"
+    Color="{DynamicResource Wb.Color.Border.Default}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActiveHoveredGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Primary}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActivePressedBackground}"
-    Color="{DynamicResource Wb.Color.Accent.Pressed}"
+    Color="{DynamicResource Wb.Color.Control.Pressed}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActivePressedBorder}"
-    Color="{DynamicResource Wb.Color.Accent.Pressed}"
+    Color="{DynamicResource Wb.Color.Border.Strong}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonActivePressedGlyph}"
-    Color="{DynamicResource Wb.Color.Text.OnAccent}"
+    Color="{DynamicResource Wb.Color.Text.Primary}"
   />
 
   <SolidColorBrush x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonInactiveGlyph}" Color="{DynamicResource Wb.Color.Text.Muted}" />
@@ -188,7 +185,7 @@
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonInactiveHoveredBorder}"
-    Color="{DynamicResource Wb.Color.Control.Hover}"
+    Color="{DynamicResource Wb.Color.Border.Default}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonInactiveHoveredGlyph}"
@@ -200,7 +197,7 @@
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonInactivePressedBorder}"
-    Color="{DynamicResource Wb.Color.Control.Pressed}"
+    Color="{DynamicResource Wb.Color.Border.Strong}"
   />
   <SolidColorBrush
     x:Key="{x:Static reskeys:ResourceKeys.ToolWindowCaptionButtonInactivePressedGlyph}"

@@ -10,7 +10,7 @@
   WindowStartupLocation="CenterOwner"
   ResizeMode="NoResize"
   ExtendsContentIntoTitleBar="True"
-  WindowBackdropType="Mica"
+  WindowBackdropType="None"
   Background="{DynamicResource Wb.Brush.Surface.Canvas}"
   Foreground="{DynamicResource Wb.Brush.Text.Primary}"
   FontFamily="{DynamicResource WorkbenchFontFamily}"
@@ -23,7 +23,7 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ui:TitleBar Grid.Row="0" Height="36" Title="Workbench Settings" ShowMaximize="False" ShowMinimize="False" />
+    <ui:TitleBar Grid.Row="0" Height="34" Title="Workbench Settings" ShowMaximize="False" ShowMinimize="False" />
 
     <Border
       Grid.Row="1"

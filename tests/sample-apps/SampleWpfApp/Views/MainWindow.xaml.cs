@@ -1,17 +1,15 @@
-using System.IO;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Media3D;
 using MessagePipe;
 using Microsoft.Win32;
-using SampleApp.Core.Data;
+using R3;
 using SampleApp.Core.Models;
 using SampleWpfApp.Controls;
 using SampleWpfApp.Messages;
+using SampleWpfApp.Themes;
 using SampleWpfApp.ViewModels;
+using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
 namespace SampleWpfApp.Views;
@@ -20,9 +18,9 @@ public partial class MainWindow : FluentWindow
 {
     private readonly MainWindowViewModel _viewModel;
     private readonly IDisposable _trainingSubscription;
+    private readonly CompositeDisposable _uiSubscriptions = new();
     private Point _dragStartPoint;
     private bool _isDraggingFeature;
-    private bool _webViewReady;
     private ModelComparisonWindow? _comparisonWindow;
 
     public MainWindow(MainWindowViewModel viewModel, ISubscriber<TrainingCompletedMessage> trainingSubscriber)
@@ -30,47 +28,128 @@ public partial class MainWindow : FluentWindow
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trainingSubscriber);
 
-        // Assign ViewModel and DataContext BEFORE InitializeComponent so startup events (e.g. CameraChanged) never hit null.
         _viewModel = viewModel;
         DataContext = _viewModel;
 
         InitializeComponent();
 
         _trainingSubscription = trainingSubscriber.Subscribe(msg => Dispatcher.InvokeAsync(() => OnTrainingCompleted(msg.Result)));
-        NativeHeatmapHost.InteractionChanged += OnHeatmapInteractionChanged;
 
-        foreach (var item in _viewModel.AvailableFeatures)
-        {
-            FeatureSelectionList.SelectedItems.Add(item);
-        }
-
-        WorkbenchGuideFrame.Navigate(new GuideOverviewPage());
-        RefreshPlots(null);
-        BuildSurfaceMesh(null);
-        UpdateCameraText();
+        TrainMonitorView.InitializeFeatureSelection(_viewModel.AvailableFeatures);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, null);
+        AnalyzeVisualizeView.BuildSurfaceMesh(null);
+        AnalyzeVisualizeView.UpdateCameraText();
         RefreshRecentMenus();
+
+        _viewModel.ActiveStage.Subscribe(stage => ApplyStage(stage)).AddTo(_uiSubscriptions);
+        _viewModel.IsDataReady.Subscribe(_ => SyncProcessRail()).AddTo(_uiSubscriptions);
+        _viewModel.HasTrainedModel.Subscribe(_ => SyncProcessRail()).AddTo(_uiSubscriptions);
+        _viewModel.IsResultsStale.Subscribe(_ => SyncProcessRail()).AddTo(_uiSubscriptions);
+        _viewModel.IsTraining.Subscribe(_ => SyncProcessRail()).AddTo(_uiSubscriptions);
+        _viewModel.WorkflowBadgeText.Subscribe(_ => SyncProcessRail()).AddTo(_uiSubscriptions);
+
+        ApplyStage(WorkbenchStage.DataStudy);
         _viewModel.StatusText.Value = "Ready";
+    }
+
+    public void NavigateToStage(WorkbenchStage stage)
+    {
+        _viewModel.SelectStage(stage);
+    }
+
+    public void NavigateToVisualization(VisualizationMode mode)
+    {
+        _viewModel.SelectStage(WorkbenchStage.AnalyzeVisualize);
+        _viewModel.SelectVisualization(mode);
+        AnalyzeVisualizeView.SetVisualizationMode(mode);
+    }
+
+    public void OpenSettingsDialog()
+    {
+        MenuWorkspaceSettings_OnClick(this, new RoutedEventArgs());
     }
 
     private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
     {
-        await InitializeWebViewSafeAsync();
+        // Force DataGrids to refresh cached RowBackground/AlternatingRowBackground after dictionary swap.
+        DataStudyView.DatasetGrid.AlternationCount = 2;
+        CompareReportView.RunHistoryGrid.AlternationCount = 2;
+        FeatureStatsListView.AlternationCount = 2;
+
+        SyncProcessRail();
+        await CompareReportView.EnsureWebViewInitializedAsync();
     }
 
     private void MainWindow_OnClosed(object? sender, EventArgs e)
     {
         _trainingSubscription.Dispose();
-        NativeHeatmapHost.InteractionChanged -= OnHeatmapInteractionChanged;
+        _uiSubscriptions.Dispose();
         _comparisonWindow?.Close();
         _viewModel.Dispose();
     }
 
+    private void ApplyStage(WorkbenchStage stage)
+    {
+        var isDark = _viewModel.IsDarkTheme.Value;
+        DataStudyView.Visibility = stage == WorkbenchStage.DataStudy ? Visibility.Visible : Visibility.Collapsed;
+        TrainMonitorView.Visibility = stage == WorkbenchStage.TrainMonitor ? Visibility.Visible : Visibility.Collapsed;
+        AnalyzeVisualizeView.Visibility = stage == WorkbenchStage.AnalyzeVisualize ? Visibility.Visible : Visibility.Collapsed;
+        CompareReportView.Visibility = stage == WorkbenchStage.CompareReport ? Visibility.Visible : Visibility.Collapsed;
+        InspectorFeatureAssignPanel.Visibility = stage == WorkbenchStage.DataStudy ? Visibility.Visible : Visibility.Collapsed;
+
+        StageWorkspaceDocument.Title = stage switch
+        {
+            WorkbenchStage.DataStudy => "1. Data & Study",
+            WorkbenchStage.TrainMonitor => "2. Train & Monitor",
+            WorkbenchStage.AnalyzeVisualize => "3. Analyze & Visualize",
+            WorkbenchStage.CompareReport => "4. Compare & Report",
+            _ => "Workspace",
+        };
+
+        if (stage == WorkbenchStage.TrainMonitor)
+        {
+            TrainMonitorView.RefreshLossPlot(_viewModel.LatestResult, isDark);
+        }
+        else if (stage == WorkbenchStage.AnalyzeVisualize)
+        {
+            AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, _viewModel.LatestResult, isDark);
+            AnalyzeVisualizeView.BuildSurfaceMesh(_viewModel.LatestResult?.Surface);
+            AnalyzeVisualizeView.UpdateHeatmapSurface(_viewModel.LatestResult?.Surface);
+        }
+        else if (stage == WorkbenchStage.CompareReport)
+        {
+            _ = CompareReportView.EnsureWebViewInitializedAsync();
+            CompareReportView.UpdateReport(_viewModel.LatestResult, isDark);
+        }
+
+        // Force DataGrids to refresh cached RowBackground/AlternatingRowBackground after dictionary swap.
+        DataStudyView.DatasetGrid.AlternationCount = 2;
+        CompareReportView.RunHistoryGrid.AlternationCount = 2;
+        FeatureStatsListView.AlternationCount = 2;
+
+        SyncProcessRail();
+    }
+
+    private void SyncProcessRail()
+    {
+        ProcessRail.UpdateState(
+            _viewModel.ActiveStage.Value,
+            _viewModel.IsDataReady.Value,
+            _viewModel.HasTrainedModel.Value,
+            _viewModel.IsResultsStale.Value,
+            _viewModel.IsTraining.Value,
+            _viewModel.WorkflowBadgeText.Value
+        );
+    }
+
     private void OnTrainingCompleted(TrainingResult result)
     {
-        RefreshPlots(result);
-        BuildSurfaceMesh(result.Surface);
-        NativeHeatmapHost.UpdateSurface(result.Surface);
-        UpdateWebViewReport(result);
+        var isDark = _viewModel.IsDarkTheme.Value;
+        TrainMonitorView.RefreshLossPlot(result, isDark);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, result, isDark);
+        AnalyzeVisualizeView.BuildSurfaceMesh(result.Surface);
+        AnalyzeVisualizeView.UpdateHeatmapSurface(result.Surface);
+        CompareReportView.UpdateReport(result, isDark);
     }
 
     private void OnHeatmapInteractionChanged(HeatmapInteractionState state)
@@ -82,10 +161,26 @@ public partial class MainWindow : FluentWindow
         });
     }
 
+    private void ProcessRail_OnStageSelected(WorkbenchStage stage)
+    {
+        _viewModel.SelectStage(stage);
+    }
+
+    private async void ProcessRail_OnTrainRequested()
+    {
+        _viewModel.SelectStage(WorkbenchStage.TrainMonitor);
+        await _viewModel.StartTrainingAsync();
+    }
+
+    private void ProcessRail_OnCancelRequested()
+    {
+        _viewModel.CancelTraining();
+    }
+
     private void MenuFileNew_OnClick(object sender, RoutedEventArgs e)
     {
         _viewModel.GenerateDataset(48);
-        RefreshPlots(null);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, null);
     }
 
     private void ImportCsv_OnClick(object sender, RoutedEventArgs e)
@@ -96,7 +191,7 @@ public partial class MainWindow : FluentWindow
         {
             _viewModel.ImportCsv(dialog.FileName);
             RefreshRecentMenus();
-            RefreshPlots(_viewModel.LatestResult);
+            AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, _viewModel.LatestResult);
         }
         else
         {
@@ -111,7 +206,7 @@ public partial class MainWindow : FluentWindow
             Title = "Export Dataset CSV",
             Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
             DefaultExt = ".csv",
-            FileName = $"{_viewModel.ProjectName.Value}.csv",
+            FileName = $"{_viewModel.StudyName.Value}.csv",
         };
 
         if (dialog.ShowDialog(this) == true)
@@ -190,7 +285,6 @@ public partial class MainWindow : FluentWindow
 
     private void MenuDiagnosticsBindingError_OnClick(object sender, RoutedEventArgs e)
     {
-        // Intentionally bind to a non-existent property to verify binding-error detection.
         DiagnosticBindingTarget.SetBinding(
             System.Windows.Controls.TextBlock.TextProperty,
             new Binding("NonExistentDiagnosticProperty") { Source = _viewModel }
@@ -211,9 +305,55 @@ public partial class MainWindow : FluentWindow
 
     private void ToolBarHelpLink_OnClick(object sender, RoutedEventArgs e)
     {
-        TabNotesGuide.IsActive = true;
-        WorkbenchGuideFrame.Navigate(new GuideOverviewPage());
+        _viewModel.SelectStage(WorkbenchStage.CompareReport);
+        CompareReportView.NavigateGuideOverview();
         _viewModel.StatusText.Value = "DocumentationOpened";
+    }
+
+    private void ThemeToggleButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        var isDark = !_viewModel.IsDarkTheme.Value;
+        _viewModel.IsDarkTheme.Value = isDark;
+
+        ApplicationThemeManager.Apply(isDark ? ApplicationTheme.Dark : ApplicationTheme.Light);
+
+        // Swap custom Workbench token dictionary so every DynamicResource brush updates immediately.
+        var merged = Application.Current.Resources.MergedDictionaries;
+        var existing = merged.FirstOrDefault(d =>
+            d.Source is not null
+            && (
+                d.Source.OriginalString.Contains("WorkbenchTokens.Light.xaml", StringComparison.OrdinalIgnoreCase)
+                || d.Source.OriginalString.Contains("WorkbenchTokens.Dark.xaml", StringComparison.OrdinalIgnoreCase)
+            )
+        );
+        var nextUri = new Uri(isDark ? "Themes/WorkbenchTokens.Dark.xaml" : "Themes/WorkbenchTokens.Light.xaml", UriKind.Relative);
+        var nextDict = new ResourceDictionary { Source = nextUri };
+        if (existing is not null)
+        {
+            var index = merged.IndexOf(existing);
+            merged[index] = nextDict;
+        }
+        else
+        {
+            merged.Add(nextDict);
+        }
+
+        // Re-apply AvalonDock theme so pane captions/borders pick up the swapped token colors.
+        WorkbenchDockManager.Theme = new WorkbenchDockTheme();
+
+        ThemeToggleButton.Content = isDark ? "Light" : "Dark";
+        ThemeToggleButton.Icon = new SymbolIcon(isDark ? SymbolRegular.WeatherSunny16 : SymbolRegular.WeatherMoon16);
+
+        // Force DataGrids to refresh cached RowBackground/AlternatingRowBackground after dictionary swap.
+        DataStudyView.DatasetGrid.AlternationCount = 2;
+        CompareReportView.RunHistoryGrid.AlternationCount = 2;
+        FeatureStatsListView.AlternationCount = 2;
+
+        SyncProcessRail();
+        TrainMonitorView.RefreshLossPlot(_viewModel.LatestResult, isDark);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, _viewModel.LatestResult, isDark);
+        CompareReportView.UpdateReport(_viewModel.LatestResult, isDark);
+        _viewModel.StatusText.Value = isDark ? "Theme:Dark" : "Theme:Light";
     }
 
     private void ContextMenuRefresh_OnClick(object sender, RoutedEventArgs e)
@@ -221,30 +361,45 @@ public partial class MainWindow : FluentWindow
         _viewModel.StatusText.Value = "ExplorerRefreshed";
     }
 
-    private void GenerateSmallButton_OnClick(object sender, RoutedEventArgs e)
+    private void ContextMenuGenerateSmall_OnClick(object sender, RoutedEventArgs e)
     {
         _viewModel.GenerateDataset(48);
-        RefreshPlots(null);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, null);
     }
 
-    private void GenerateLargeButton_OnClick(object sender, RoutedEventArgs e)
+    private void ContextMenuGenerateLarge_OnClick(object sender, RoutedEventArgs e)
     {
         _viewModel.GenerateDataset(5000);
-        RefreshPlots(null);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, null);
     }
 
-    private void AddRowButton_OnClick(object sender, RoutedEventArgs e)
+    private void DataStudyView_OnImportCsvRequested()
+    {
+        ImportCsv_OnClick(this, new RoutedEventArgs());
+    }
+
+    private void DataStudyView_OnExportCsvRequested()
+    {
+        ExportCsv_OnClick(this, new RoutedEventArgs());
+    }
+
+    private void DataStudyView_OnAddRowRequested()
     {
         _viewModel.AddRow();
     }
 
-    private void DeleteRowsButton_OnClick(object sender, RoutedEventArgs e)
+    private void DataStudyView_OnGenerateRequested(int count)
     {
-        var selected = DatasetGrid.SelectedItems.OfType<DataPointRowViewModel>().ToList();
-        _viewModel.DeleteRows(selected);
+        _viewModel.GenerateDataset(count);
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, null);
     }
 
-    private void ClearDatasetButton_OnClick(object sender, RoutedEventArgs e)
+    private void DataStudyView_OnDeleteRowsRequested(IReadOnlyList<DataPointRowViewModel> rows)
+    {
+        _viewModel.DeleteRows(rows);
+    }
+
+    private void DataStudyView_OnClearDatasetRequested()
     {
         var response = System.Windows.MessageBox.Show(
             this,
@@ -257,12 +412,50 @@ public partial class MainWindow : FluentWindow
         if (response == System.Windows.MessageBoxResult.Yes)
         {
             _viewModel.ClearDataset();
-            RefreshPlots(null);
+            AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, null);
         }
         else
         {
             _viewModel.StatusText.Value = "ClearCancelled";
         }
+    }
+
+    private void DataStudyView_OnCsvFileDropped(string filePath)
+    {
+        _viewModel.ImportCsv(filePath);
+        RefreshRecentMenus();
+        AnalyzeVisualizeView.RefreshPlot2D(_viewModel.AllRows, _viewModel.LatestResult);
+    }
+
+    private void TrainMonitorView_OnSelectedFeaturesChanged(IEnumerable<string> features)
+    {
+        _viewModel.UpdateSelectedFeatures(features);
+    }
+
+    private void AnalyzeVisualizeView_OnVisualizationModeChanged(VisualizationMode mode)
+    {
+        _viewModel.SelectVisualization(mode);
+    }
+
+    private async void AnalyzeVisualizeView_OnRerunTrainingRequested()
+    {
+        _viewModel.SelectStage(WorkbenchStage.TrainMonitor);
+        await _viewModel.StartTrainingAsync();
+    }
+
+    private void AnalyzeVisualizeView_OnViewResetRequested()
+    {
+        _viewModel.StatusText.Value = "ViewsReset";
+    }
+
+    private void CompareReportView_OnOpenComparisonWindowRequested()
+    {
+        MenuWorkspaceComparison_OnClick(this, new RoutedEventArgs());
+    }
+
+    private void CompareReportView_OnReportAcknowledged()
+    {
+        _viewModel.NotifyReportAcknowledged();
     }
 
     private void FeatureDragSource_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -325,92 +518,6 @@ public partial class MainWindow : FluentWindow
         _viewModel.HandleFeatureDrop(payload);
     }
 
-    private void DatasetGrid_OnDragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void DatasetGrid_OnDrop(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-        {
-            _viewModel.ImportCsv(files[0]);
-            RefreshRecentMenus();
-            RefreshPlots(_viewModel.LatestResult);
-        }
-    }
-
-    private async void TrainButton_OnClick(object sender, RoutedEventArgs e)
-    {
-        await _viewModel.StartTrainingAsync();
-    }
-
-    private void CancelTrainButton_OnClick(object sender, RoutedEventArgs e)
-    {
-        _viewModel.CancelTraining();
-    }
-
-    private void ResetViews_OnClick(object sender, RoutedEventArgs e)
-    {
-        Surface3DViewport.ResetCamera();
-        NativeHeatmapHost.ResetView();
-        _viewModel.StatusText.Value = "ViewsReset";
-    }
-
-    private void ResetCameraButton_OnClick(object sender, RoutedEventArgs e)
-    {
-        Surface3DViewport.ResetCamera();
-        UpdateCameraText();
-        _viewModel.StatusText.Value = "CameraReset";
-    }
-
-    private void Surface3DViewport_OnCameraChanged(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel is null || Surface3DViewport?.Camera is null)
-        {
-            return;
-        }
-
-        UpdateCameraText();
-    }
-
-    private void PlotOption_OnChanged(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel is null || Plot2DView is null)
-        {
-            return;
-        }
-
-        RefreshPlots(_viewModel.LatestResult);
-    }
-
-    private void FeatureSelectionList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_viewModel is null || !IsLoaded)
-        {
-            return;
-        }
-
-        var selected = FeatureSelectionList.SelectedItems.OfType<FeatureOptionItem>().Select(f => f.Name);
-        _viewModel.UpdateSelectedFeatures(selected);
-    }
-
-    private void GuideOverviewButton_OnClick(object sender, RoutedEventArgs e)
-    {
-        WorkbenchGuideFrame.Navigate(new GuideOverviewPage());
-    }
-
-    private void GuideSolverButton_OnClick(object sender, RoutedEventArgs e)
-    {
-        WorkbenchGuideFrame.Navigate(new GuideSolverPage());
-    }
-
-    private void GuideShortcutsButton_OnClick(object sender, RoutedEventArgs e)
-    {
-        WorkbenchGuideFrame.Navigate(new GuideShortcutsPage());
-    }
-
     private void RefreshRecentMenus()
     {
         var items = new List<string>();
@@ -432,146 +539,5 @@ public partial class MainWindow : FluentWindow
         {
             MenuFileRecentItem1.Header = items[1];
         }
-    }
-
-    private void UpdateCameraText()
-    {
-        if (Surface3DViewport.Camera is ProjectionCamera cam)
-        {
-            _viewModel.CameraPositionText.Value = $"Camera: ({cam.Position.X:F1}, {cam.Position.Y:F1}, {cam.Position.Z:F1})";
-        }
-    }
-
-    private void RefreshPlots(TrainingResult? result)
-    {
-        if (Plot2DView is null)
-        {
-            return;
-        }
-
-        var plot = Plot2DView.Plot;
-        plot.Clear();
-
-        var showLoss = PlotModeLossRadio.IsChecked == true;
-        plot.Grid.IsVisible = PlotGridToggle.IsChecked == true;
-
-        if (showLoss)
-        {
-            var losses = result?.LossHistory.ToArray() ?? [1.0, 0.5, 0.25, 0.1];
-            var epochs = Enumerable.Range(1, losses.Length).Select(i => (double)i).ToArray();
-            var scatter = plot.Add.Scatter(epochs, losses);
-            scatter.LegendText = "Loss";
-            plot.Title("Training Loss Curve");
-            plot.XLabel("Epoch");
-            plot.YLabel("Loss");
-        }
-        else
-        {
-            var actual = _viewModel.AllRows.Select(r => r.Y).ToArray();
-            var predicted = result is not null && result.PredictedY.Count == actual.Length ? result.PredictedY.ToArray() : actual;
-
-            if (actual.Length > 0)
-            {
-                var scatter = plot.Add.Scatter(actual, predicted);
-                scatter.LineWidth = 0;
-                scatter.LegendText = "Samples";
-            }
-
-            plot.Title("Actual vs Predicted");
-            plot.XLabel("Actual Y");
-            plot.YLabel("Predicted Y");
-        }
-
-        plot.Axes.AutoScale();
-        Plot2DView.Refresh();
-    }
-
-    private void BuildSurfaceMesh(SurfaceGrid? surface)
-    {
-        var gridCols = surface?.X1Values.Count ?? 15;
-        var gridRows = surface?.X2Values.Count ?? 15;
-        var mesh = new MeshGeometry3D();
-
-        for (var r = 0; r < gridRows; r++)
-        {
-            for (var c = 0; c < gridCols; c++)
-            {
-                var x1 = surface is not null ? surface.X1Values[c] : -2.0 + (4.0 * c / (gridCols - 1));
-                var x2 = surface is not null ? surface.X2Values[r] : -2.0 + (4.0 * r / (gridRows - 1));
-                var y = surface is not null ? surface.YGrid[r][c] : SyntheticDatasetGenerator.EvaluateTrueSurface(x1, x2);
-                mesh.Positions.Add(new Point3D(x1, x2, y * 0.5));
-            }
-        }
-
-        for (var r = 0; r < gridRows - 1; r++)
-        {
-            for (var c = 0; c < gridCols - 1; c++)
-            {
-                var i0 = (r * gridCols) + c;
-                var i1 = i0 + 1;
-                var i2 = i0 + gridCols;
-                var i3 = i2 + 1;
-
-                mesh.TriangleIndices.Add(i0);
-                mesh.TriangleIndices.Add(i1);
-                mesh.TriangleIndices.Add(i2);
-
-                mesh.TriangleIndices.Add(i1);
-                mesh.TriangleIndices.Add(i3);
-                mesh.TriangleIndices.Add(i2);
-            }
-        }
-
-        var material = new DiffuseMaterial(new SolidColorBrush(Color.FromRgb(42, 130, 218)));
-        SurfaceModelVisual.Content = new GeometryModel3D(mesh, material) { BackMaterial = material };
-    }
-
-    private async Task InitializeWebViewSafeAsync()
-    {
-        try
-        {
-            await ReportWebView.EnsureCoreWebView2Async();
-            ReportWebView.CoreWebView2.WebMessageReceived += (_, args) =>
-            {
-                if (string.Equals(args.TryGetWebMessageAsString(), "ack", StringComparison.OrdinalIgnoreCase))
-                {
-                    _viewModel.NotifyReportAcknowledged();
-                }
-            };
-            _webViewReady = true;
-            UpdateWebViewReport(_viewModel.LatestResult);
-        }
-        catch (Exception ex)
-        {
-            _webViewReady = false;
-            ReportFallbackText.Text = $"WebView2 unavailable: {ex.Message}";
-            _viewModel.ReportStatusText.Value = "Report fallback active";
-        }
-    }
-
-    private void UpdateWebViewReport(TrainingResult? result)
-    {
-        if (!_webViewReady || ReportWebView.CoreWebView2 is null)
-        {
-            return;
-        }
-
-        var summary = result is null
-            ? "No training run completed yet."
-            : $"Run <b>{result.RunId}</b> ({result.ModelKind}, {result.Backend}) — R2: {result.Metrics.R2:F4}, RMSE: {result.Metrics.Rmse:F4}";
-
-        var html = $$"""
-            <!doctype html>
-            <html>
-            <head><meta charset="utf-8"><title>Surrogate Diagnostic Report</title></head>
-            <body style="font-family: Segoe UI, sans-serif; padding: 16px;">
-              <h2>Surrogate Diagnostic Report</h2>
-              <p>{{summary}}</p>
-              <button id="ack-btn" onclick="window.chrome.webview.postMessage('ack')">Acknowledge Report</button>
-            </body>
-            </html>
-            """;
-
-        ReportWebView.NavigateToString(html);
     }
 }

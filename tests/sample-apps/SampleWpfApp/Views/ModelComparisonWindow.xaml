@@ -9,7 +9,7 @@
   Height="440"
   WindowStartupLocation="CenterOwner"
   ExtendsContentIntoTitleBar="True"
-  WindowBackdropType="Mica"
+  WindowBackdropType="None"
   Background="{DynamicResource Wb.Brush.Surface.Canvas}"
   Foreground="{DynamicResource Wb.Brush.Text.Primary}"
   FontFamily="{DynamicResource WorkbenchFontFamily}"
@@ -22,7 +22,7 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
-    <ui:TitleBar Grid.Row="0" Height="36" Title="Model Comparison" />
+    <ui:TitleBar Grid.Row="0" Height="34" Title="Model Comparison" />
 
     <Border Grid.Row="1" Background="{DynamicResource Wb.Brush.Surface.Window}" Padding="14">
       <DataGrid
