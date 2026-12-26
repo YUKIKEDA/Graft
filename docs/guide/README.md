@@ -15,6 +15,16 @@ Each page has one job. Pick the kind that matches what you need right now.
 | Reference | You need the exact name of a package, type, method, property, scenario action, MCP tool, or error code. |
 | Explanation | You want to understand the in-process architecture, production safety model, selector scoring, or determinism design. |
 
+## Reference
+
+- [Packages and MSBuild](reference/packages-and-msbuild.md)
+- [Core API](reference/core-api.md)
+- [Instrumentation API](reference/instrumentation-api.md)
+- [Documentation annotation API](reference/docs-annotation-api.md)
+- [Scenario JSON](reference/scenario-json.md)
+- [MCP server](reference/mcp-server.md)
+- [Protocol and error codes](reference/protocol-and-error-codes.md)
+
 ## Architecture overview
 
 ```mermaid
