@@ -5,7 +5,7 @@ using Graft.Protocol.Messages;
 namespace Graft.Core.Selectors;
 
 /// <summary>
-/// Produces alternate selectors when the intended selector fails to resolve (Phase 4).
+/// Produces alternate selectors when the intended selector fails to resolve.
 /// </summary>
 public static class SelectorHealer
 {

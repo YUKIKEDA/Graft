@@ -1,7 +1,7 @@
 namespace Graft.Core.Selectors;
 
 /// <summary>
-/// Selector scoring weights and threshold (project.md Q49; Name / ControlType raised to 60 in Phase 27 F02).
+/// Selector scoring weights and threshold.
 /// </summary>
 public static class SelectorWeights
 {
@@ -11,12 +11,12 @@ public static class SelectorWeights
     public const int AutomationId = Graft.Protocol.SelectorWeights.AutomationId;
 
     /// <summary>
-    /// Weight for an exact name match (alone reaches <see cref="Threshold"/>; Phase 27 F02).
+    /// Weight for an exact name match (alone reaches <see cref="Threshold"/>).
     /// </summary>
     public const int Name = Graft.Protocol.SelectorWeights.Name;
 
     /// <summary>
-    /// Weight for an exact control type match (alone reaches <see cref="Threshold"/>; Phase 27 F02).
+    /// Weight for an exact control type match (alone reaches <see cref="Threshold"/>).
     /// </summary>
     public const int ControlType = Graft.Protocol.SelectorWeights.ControlType;
 

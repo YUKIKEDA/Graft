@@ -1,7 +1,7 @@
 namespace Graft.Protocol;
 
 /// <summary>
-/// Wire protocol version. Handshake requires an exact match (project.md Q47).
+/// Wire protocol version. Handshake requires an exact match.
 /// </summary>
 public static class ProtocolVersion
 {

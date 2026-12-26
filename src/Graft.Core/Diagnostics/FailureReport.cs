@@ -4,7 +4,7 @@ using Graft.Protocol.Messages;
 namespace Graft.Core.Diagnostics;
 
 /// <summary>
-/// Structured failure diagnostics (project.md Phase 2).
+/// Structured failure diagnostics.
 /// </summary>
 /// <remarks>
 /// Assembled by <c>Graft.Core</c> when an element query or a session operation fails.
@@ -80,7 +80,7 @@ public sealed class FailureReport
     public string? ScreenshotPath { get; init; }
 
     /// <summary>
-    /// Gets ranked alternate selectors suggested when the intended selector failed (Phase 4).
+    /// Gets ranked alternate selectors suggested when the intended selector failed.
     /// </summary>
     [JsonPropertyName("healingCandidates")]
     public IReadOnlyList<HealingCandidate>? HealingCandidates { get; init; }
