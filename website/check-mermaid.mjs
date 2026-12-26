@@ -1,4 +1,5 @@
-// Verify that every Mermaid diagram in the built site renders an <svg> in both light and dark color schemes.
+// Verify that every Mermaid diagram in the built site renders an <svg> in both light and dark color schemes
+// across all configured locales (en and ja).
 // Usage: node check-mermaid.mjs [--build <folder>] [--browser <executable>] [--jobs <n>]
 // Only Node.js built-ins are used.
 import { spawn } from 'node:child_process';
@@ -10,13 +11,14 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const site = dirname(fileURLToPath(import.meta.url));
-const baseUrl = '/Graft/';
+const rootBaseUrl = '/Graft/';
 const publicOrigin = 'https://yukikeda.github.io';
 const schemes = ['light', 'dark'];
 const settleMs = 2000;
 const pageLimitMs = 30000;
 const closeLimitMs = 5000;
-const sourceRoot = join(site, '..', 'docs', 'guide');
+const enSourceRoot = join(site, '..', 'docs', 'guide');
+const jaSourceRoot = join(site, 'i18n', 'ja', 'docusaurus-plugin-content-docs', 'current');
 
 const { values: options } = parseArgs({
   options: {
@@ -48,6 +50,9 @@ function defaultBrowser() {
 
 function readSources(root) {
   const counts = new Map();
+  if (!existsSync(root)) {
+    return counts;
+  }
   const walk = (folder) => {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       const path = join(folder, entry.name);
@@ -78,10 +83,10 @@ const contentTypes = {
 };
 
 function fileFor(urlPath) {
-  if (!urlPath.startsWith(baseUrl)) {
+  if (!urlPath.startsWith(rootBaseUrl)) {
     return null;
   }
-  const path = normalize(join(build, decodeURIComponent(urlPath.slice(baseUrl.length))));
+  const path = normalize(join(build, decodeURIComponent(urlPath.slice(rootBaseUrl.length))));
   if (path !== build && !path.startsWith(build + sep)) {
     return null;
   }
@@ -326,7 +331,7 @@ async function checkPage(browser, url, scheme, expected) {
   }
 }
 
-function sitemapPages(file) {
+function sitemapPages(file, expectedBaseUrl) {
   if (!existsSync(file)) {
     throw new Error(`${file} does not exist; build the site first.`);
   }
@@ -336,41 +341,59 @@ function sitemapPages(file) {
   }
   return urls.map((url) => {
     const path = new URL(url).pathname;
-    if (!url.startsWith(publicOrigin + baseUrl)) {
-      throw new Error(`${file} lists ${url}, outside ${publicOrigin + baseUrl}.`);
+    if (!url.startsWith(publicOrigin + expectedBaseUrl)) {
+      throw new Error(`${file} lists ${url}, outside ${publicOrigin + expectedBaseUrl}.`);
     }
     return path;
   });
 }
 
-async function main() {
-  const failures = [];
-  const expected = readSources(sourceRoot);
-  const sourceTotal = [...expected.values()].reduce((sum, count) => sum + count, 0);
-
+function collectLocalePages(locale, sitemapFile, expectedBaseUrl, expectedCounts, failures) {
   const pages = [];
   const seen = new Set();
-  for (const path of sitemapPages(join(build, 'sitemap.xml'))) {
+  for (const path of sitemapPages(sitemapFile, expectedBaseUrl)) {
     const file = fileFor(path);
     if (file === null) {
-      failures.push(`${path}: in the sitemap, not in the build`);
+      failures.push(`[${locale}] ${path}: in the sitemap, not in the build`);
       continue;
     }
     const html = readFileSync(file, 'utf8').match(/<html[^>]*>/)?.[0] ?? '';
     const id = html.match(/class="[^"]*\bdocs-doc-id-([^\s"]+)/)?.[1] ?? null;
     if (id !== null) {
-      if (!expected.has(id)) {
-        failures.push(`${path}: doc id ${id} has no source page in ${relative(site, sourceRoot)}`);
+      if (!expectedCounts.has(id)) {
+        failures.push(`[${locale}] ${path}: doc id ${id} has no source page`);
       }
       seen.add(id);
     }
-    pages.push({ path, expected: id === null ? 0 : (expected.get(id) ?? 0) });
+    pages.push({ locale, path, expected: id === null ? 0 : (expectedCounts.get(id) ?? 0) });
   }
-  for (const id of expected.keys()) {
+  for (const id of expectedCounts.keys()) {
     if (!seen.has(id)) {
-      failures.push(`${relative(site, join(sourceRoot, id))}.md: no page in the sitemap`);
+      failures.push(`[${locale}] ${id}.md: no page in the sitemap`);
     }
   }
+  return pages;
+}
+
+async function main() {
+  const failures = [];
+  const enCounts = readSources(enSourceRoot);
+  const jaOwnCounts = readSources(jaSourceRoot);
+  const jaCounts = new Map(enCounts);
+  for (const [id, count] of jaOwnCounts) {
+    jaCounts.set(id, count);
+  }
+
+  const locales = [
+    { name: 'en', sitemap: join(build, 'sitemap.xml'), baseUrl: rootBaseUrl, counts: enCounts },
+  ];
+  const jaSitemap = join(build, 'ja', 'sitemap.xml');
+  if (existsSync(jaSitemap)) {
+    locales.push({ name: 'ja', sitemap: jaSitemap, baseUrl: `${rootBaseUrl}ja/`, counts: jaCounts });
+  }
+
+  const pages = locales.flatMap((loc) => collectLocalePages(loc.name, loc.sitemap, loc.baseUrl, loc.counts, failures));
+  const sourceTotal = locales.reduce((sum, loc) => sum + [...loc.counts.values()].reduce((a, b) => a + b, 0), 0);
 
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -379,7 +402,7 @@ async function main() {
   const started = performance.now();
   const totals = { light: 0, dark: 0 };
   try {
-    await browser.send('Browser.getVersion').then((version) => console.log(`${version.product}, ${pages.length} pages`));
+    await browser.send('Browser.getVersion').then((version) => console.log(`${version.product}, ${pages.length} locale pages`));
     const work = pages.flatMap((page) => schemes.map((scheme) => ({ page, scheme })));
     let next = 0;
     const worker = async () => {
@@ -400,7 +423,7 @@ async function main() {
             `${(result.elapsed / 1000).toFixed(1)} s${retried}${detail}`,
         );
         if (result.problems.length > 0) {
-          failures.push(`${scheme} ${page.path}${retried}${detail}`);
+          failures.push(`[${page.locale}] ${scheme} ${page.path}${retried}${detail}`);
         }
       }
     };
@@ -432,7 +455,7 @@ async function main() {
   }
   const seconds = ((performance.now() - started) / 1000).toFixed(1);
   console.log(
-    `${pages.length} pages x ${schemes.length} schemes in ${seconds} s; containers light ${totals.light}, ` +
+    `${pages.length} locale pages x ${schemes.length} schemes in ${seconds} s; containers light ${totals.light}, ` +
       `dark ${totals.dark}, source ${sourceTotal}; ${failures.length} failures`,
   );
   if (failures.length > 0) {

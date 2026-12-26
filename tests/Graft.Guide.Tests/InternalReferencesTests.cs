@@ -196,24 +196,26 @@ public sealed partial class InternalReferencesTests
     }
 
     /// <summary>
-    /// Verifies that root <c>README.md</c> and Markdown pages under <c>docs/guide/</c> contain no internal identifiers, box-drawing diagrams, internal doc links, or broken images.
+    /// Verifies that root <c>README.md</c> and English/Japanese guide pages contain no internal identifiers, box-drawing diagrams, internal doc links, or broken images.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Root <c>README.md</c> and Markdown pages under <c>docs/guide/</c> exist.
+    /// - Root <c>README.md</c>, English pages under <c>docs/guide/</c>, and Japanese pages under <c>website/i18n/ja/docusaurus-plugin-content-docs/current/</c> exist.
     ///
     /// Steps:
-    /// - Read root <c>README.md</c> and every <c>.md</c> file under <c>docs/guide/</c> and scan for internal IDs, box-drawing characters, internal doc links, and local image assets.
+    /// - Read each page and scan for internal IDs, box-drawing characters, internal doc links, and local image assets.
     ///
     /// Expected:
-    /// - Zero violations across root <c>README.md</c> and all pages under <c>docs/guide/</c>.
+    /// - Zero violations across root <c>README.md</c>, <c>docs/guide/</c>, and <c>website/i18n/ja/docusaurus-plugin-content-docs/current/</c>.
     /// </remarks>
     [Fact]
     public void GuidePages_ContentAndAssets_AreClean()
     {
         IReadOnlyList<string> guidePages = ReferencePages.PagesUnder("docs/guide");
+        IReadOnlyList<string> jaPages = ReferencePages.PagesUnder("website/i18n/ja/docusaurus-plugin-content-docs/current");
         Assert.NotEmpty(guidePages);
-        string[] pages = ["README.md", .. guidePages];
+        Assert.NotEmpty(jaPages);
+        string[] pages = ["README.md", .. guidePages, .. jaPages];
 
         var violations = new List<string>();
         foreach (string page in pages)
