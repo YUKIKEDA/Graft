@@ -20,6 +20,7 @@ Chat with the user may be in any language. Before writing comments or docs, read
 - Sample-app UI strings, XAML, and fixture JSON that the app under test displays
 - The Win32 dialog accessible name, which matches the OS label
 - Test data that is non-ASCII on purpose. Write the reason in a comment next to it
+- `website/i18n/ja/` (Japanese user documentation translations for the Docusaurus `ja` locale; English under `docs/guide/` remains canonical)
 
 ## Design source
 
