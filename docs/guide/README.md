@@ -15,6 +15,16 @@ Each page has one job. Pick the kind that matches what you need right now.
 | Reference | You need the exact name of a package, type, method, property, scenario action, MCP tool, or error code. |
 | Explanation | You want to understand the in-process architecture, production safety model, selector scoring, or determinism design. |
 
+## Where to start
+
+| Goal | Start here |
+| --- | --- |
+| Write your first WPF UI test | [Test your first WPF app](tutorials/test-your-first-wpf-app.md) |
+| Keep agent code and `0Harmony.dll` out of `Release` builds | [Configure MSBuild and keep production clean](how-to/configure-msbuild-and-keep-production-clean.md) |
+| Run declarative scenarios or connect an LLM over MCP | [Run declarative scenarios and MCP](tutorials/run-declarative-scenarios-and-mcp.md) |
+| Capture annotated SVG overlays and redacted PNGs | [Capture annotated documentation screenshots](tutorials/capture-annotated-documentation-screenshots.md) |
+| Understand why Graft runs in-process | [Overview and in-process architecture](explanation/overview-and-in-process-architecture.md) |
+
 ## Tutorials
 
 - [Test your first WPF app](tutorials/test-your-first-wpf-app.md)
@@ -44,6 +54,13 @@ Each page has one job. Pick the kind that matches what you need right now.
 - [Scenario JSON](reference/scenario-json.md)
 - [MCP server](reference/mcp-server.md)
 - [Protocol and error codes](reference/protocol-and-error-codes.md)
+
+## Explanation
+
+- [Overview and in-process architecture](explanation/overview-and-in-process-architecture.md)
+- [Production safety and three-gate model](explanation/production-safety-and-three-gate-model.md)
+- [Visual tree, selectors, and action dispatch](explanation/visual-tree-selectors-and-action-dispatch.md)
+- [Determinism, diagnostics, and visual annotations](explanation/determinism-diagnostics-and-visual-annotations.md)
 
 ## Architecture overview
 

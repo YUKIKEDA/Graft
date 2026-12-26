@@ -2,7 +2,7 @@
 
 In-process UI testing for WPF. Design source of truth: `docs/design.md`. Open work: `docs/roadmap.md`. WPF gap matrix: `docs/competitive-gap.md`.
 
-**Consumer usage example (canonical):** `tests/sample-apps/SampleWpfApp.Tests` (see `docs/graft-core.md`). FlaUI mirror: `tests/sample-apps/SampleWpfApp.FlaUI.Tests`. Shared core and external solver CLI: `tests/sample-apps/SampleApp.Core` and `tests/sample-apps/SampleCliApp`.
+**Consumer usage example (canonical):** `tests/sample-apps/SampleWpfApp.Tests` (see `docs/guide/README.md`). FlaUI mirror: `tests/sample-apps/SampleWpfApp.FlaUI.Tests`. Shared core and external solver CLI: `tests/sample-apps/SampleApp.Core` and `tests/sample-apps/SampleCliApp`.
 
 ## Tooling (must follow)
 
