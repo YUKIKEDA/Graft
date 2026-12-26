@@ -75,6 +75,51 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
+  docs:
+    name: Build offline documentation archive
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: website/.node-version
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Build offline documentation zip
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if ($env:REF_TYPE -eq "tag" -and $env:REF_NAME -match "^v(.+)$") {
+            $version = $Matches[1]
+          }
+          else {
+            [xml]$props = Get-Content "src/Directory.Build.props"
+            $version = $props.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          }
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw "Could not determine documentation archive version."
+          }
+          ./tools/build-docs.ps1 -SkipMermaid -ArchivePath "docs-artifacts/graft-docs-$version.zip"
+
+      - name: Upload offline documentation archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: graft-docs
+          path: docs-artifacts/graft-docs-*.zip
+          if-no-files-found: error
+
   publish:
     name: Push packages to NuGet.org
     needs: pack

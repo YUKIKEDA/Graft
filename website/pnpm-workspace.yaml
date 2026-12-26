@@ -1,0 +1,9 @@
+strictDepBuilds: true
+virtualStoreDirMaxLength: 80
+allowBuilds:
+  core-js: false
+overrides:
+  serialize-javascript: 7.1.4
+  tinypool: 2.2.0
+patchedDependencies:
+  '@docusaurus/theme-mermaid@3.10.2': patches/@docusaurus__theme-mermaid@3.10.2.patch

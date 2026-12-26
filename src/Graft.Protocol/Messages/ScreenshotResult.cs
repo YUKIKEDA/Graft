@@ -8,7 +8,7 @@ namespace Graft.Protocol.Messages;
 public sealed class ScreenshotResult
 {
     /// <summary>
-    /// Gets the image format (Phase 1: <c>png</c>).
+    /// Gets the image format (for example, <c>png</c>).
     /// </summary>
     [JsonPropertyName("format")]
     public required string Format { get; init; }

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Graft.Protocol.Messages;
 
 /// <summary>
-/// Phase 1 visual-tree node returned by <c>getTree</c>.
+/// Normalized visual-tree node returned by <c>getTree</c>.
 /// </summary>
 public sealed class TreeNode
 {
