@@ -7,6 +7,7 @@ const fileLocale = process.env.GRAFT_SITE_LOCALE ?? 'en';
 const config = {
   title: 'Graft',
   tagline: 'In-process UI testing and documentation screenshots for WPF',
+  favicon: 'img/logo.svg',
   url: 'https://yukikeda.github.io',
   baseUrl: forFiles ? '/' : '/Graft/',
   ...(forFiles ? { future: { experimental_router: 'hash' } } : {}),
@@ -77,6 +78,7 @@ const config = {
     prism: { additionalLanguages: ['csharp', 'json', 'powershell', 'bash'] },
     navbar: {
       title: 'Graft',
+      logo: { alt: 'Graft', src: 'img/logo.svg' },
       items: [
         forFiles
           ? fileLocale === 'ja'

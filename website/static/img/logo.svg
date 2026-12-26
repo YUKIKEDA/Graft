@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Graft logo">
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="graft1" x1="56" y1="72" x2="96" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg1)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
+
+  <!-- Host visual tree stem and left branch -->
+  <path d="M56 100 V34" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <path d="M56 54 L32 36" stroke="#E2E8F0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- Grafted in-process branch -->
+  <path d="M56 78 C70 72 78 58 92 42" stroke="url(#graft1)" stroke-width="10" stroke-linecap="round" fill="none"/>
+
+  <!-- Outer highlight ring around the grafted probe node -->
+  <circle cx="94" cy="40" r="15.5" fill="none" stroke="#60A5FA" stroke-opacity="0.45" stroke-width="3.5"/>
+
+  <!-- Nodes -->
+  <circle cx="56" cy="100" r="8.5" fill="#94A3B8"/>
+  <circle cx="32" cy="36" r="8.5" fill="#F8FAFC"/>
+  <circle cx="56" cy="30" r="8.5" fill="#F8FAFC"/>
+  <circle cx="56" cy="78" r="8" fill="#0F172A" stroke="#60A5FA" stroke-width="4.5"/>
+  <circle cx="94" cy="40" r="9.5" fill="#3B82F6" stroke="#FFFFFF" stroke-width="3.5"/>
+</svg>
