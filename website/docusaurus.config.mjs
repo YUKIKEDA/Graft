@@ -1,6 +1,7 @@
 // User documentation site. Pages live in ../docs/guide as plain CommonMark so they render cleanly on GitHub too.
 // Set GRAFT_SITE_FOR_FILES=1 to build the hash-routed offline copy packaged as graft-docs-<version>.zip.
 const forFiles = process.env.GRAFT_SITE_FOR_FILES === '1';
+const fileLocale = process.env.GRAFT_SITE_LOCALE ?? 'en';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
@@ -25,7 +26,7 @@ const config = {
     locales: ['en', 'ja'],
     localeConfigs: {
       en: { label: 'English', htmlLang: 'en' },
-      ja: { label: '日本語', htmlLang: 'ja' },
+      ja: { label: '日本語', htmlLang: 'ja', ...(forFiles ? { baseUrl: '/' } : {}) },
     },
   },
   presets: [
@@ -77,7 +78,11 @@ const config = {
     navbar: {
       title: 'Graft',
       items: [
-        { type: 'localeDropdown', position: 'right' },
+        forFiles
+          ? fileLocale === 'ja'
+            ? { href: 'pathname://../index.html', label: 'English', position: 'right', target: '_self' }
+            : { href: 'pathname://ja/index.html', label: '日本語', position: 'right', target: '_self' }
+          : { type: 'localeDropdown', position: 'right' },
         { href: 'https://github.com/YUKIKEDA/Graft', label: 'GitHub', position: 'right' },
       ],
     },

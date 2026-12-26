@@ -53,8 +53,10 @@ try {
     }
 
     $previousForFiles = $env:GRAFT_SITE_FOR_FILES
+    $previousFileLocale = $env:GRAFT_SITE_LOCALE
     try {
         Remove-Item Env:GRAFT_SITE_FOR_FILES -ErrorAction SilentlyContinue
+        Remove-Item Env:GRAFT_SITE_LOCALE -ErrorAction SilentlyContinue
         Invoke-Pnpm -Arguments @("run", "build")
 
         if (-not $SkipMermaid) {
@@ -68,8 +70,13 @@ try {
             Remove-Item -Recurse -Force $offlineDir
         }
 
+        $offlineJaDir = Join-Path $offlineDir "ja"
         $env:GRAFT_SITE_FOR_FILES = "1"
-        Invoke-Pnpm -Arguments @("exec", "docusaurus", "build", "--out-dir", $offlineDir)
+        $env:GRAFT_SITE_LOCALE = "en"
+        Invoke-Pnpm -Arguments @("exec", "docusaurus", "build", "--locale", "en", "--out-dir", $offlineDir)
+
+        $env:GRAFT_SITE_LOCALE = "ja"
+        Invoke-Pnpm -Arguments @("exec", "docusaurus", "build", "--locale", "ja", "--out-dir", $offlineJaDir)
     }
     finally {
         if ($null -eq $previousForFiles) {
@@ -77,6 +84,13 @@ try {
         }
         else {
             $env:GRAFT_SITE_FOR_FILES = $previousForFiles
+        }
+
+        if ($null -eq $previousFileLocale) {
+            Remove-Item Env:GRAFT_SITE_LOCALE -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:GRAFT_SITE_LOCALE = $previousFileLocale
         }
     }
 
@@ -88,6 +102,13 @@ try {
     $offlineJaIndex = Join-Path (Join-Path $offlineDir "ja") "index.html"
     if (-not (Test-Path $offlineJaIndex)) {
         throw "Expected Japanese offline documentation entry page at $offlineJaIndex."
+    }
+
+    if (-not $SkipMermaid) {
+        & node "check-mermaid.mjs" "--offline" $offlineDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "check-mermaid.mjs --offline failed with exit code $LASTEXITCODE."
+        }
     }
 
     if (-not [string]::IsNullOrWhiteSpace($ArchivePath)) {
