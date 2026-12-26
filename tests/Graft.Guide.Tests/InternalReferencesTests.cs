@@ -196,23 +196,24 @@ public sealed partial class InternalReferencesTests
     }
 
     /// <summary>
-    /// Verifies that Markdown pages under <c>docs/guide/</c> contain no internal identifiers, box-drawing diagrams, internal doc links, or broken images.
+    /// Verifies that root <c>README.md</c> and Markdown pages under <c>docs/guide/</c> contain no internal identifiers, box-drawing diagrams, internal doc links, or broken images.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - At least one Markdown page exists under <c>docs/guide/</c>.
+    /// - Root <c>README.md</c> and Markdown pages under <c>docs/guide/</c> exist.
     ///
     /// Steps:
-    /// - Read every <c>.md</c> file under <c>docs/guide/</c> and scan for internal IDs, box-drawing characters, internal doc links, and local image assets.
+    /// - Read root <c>README.md</c> and every <c>.md</c> file under <c>docs/guide/</c> and scan for internal IDs, box-drawing characters, internal doc links, and local image assets.
     ///
     /// Expected:
-    /// - Zero violations across all pages under <c>docs/guide/</c>.
+    /// - Zero violations across root <c>README.md</c> and all pages under <c>docs/guide/</c>.
     /// </remarks>
     [Fact]
     public void GuidePages_ContentAndAssets_AreClean()
     {
-        IReadOnlyList<string> pages = ReferencePages.PagesUnder("docs/guide");
-        Assert.NotEmpty(pages);
+        IReadOnlyList<string> guidePages = ReferencePages.PagesUnder("docs/guide");
+        Assert.NotEmpty(guidePages);
+        string[] pages = ["README.md", .. guidePages];
 
         var violations = new List<string>();
         foreach (string page in pages)
@@ -243,6 +244,28 @@ public sealed partial class InternalReferencesTests
             violations.Count == 0,
             violations.Count + " guide hygiene issues:" + Environment.NewLine + string.Join(Environment.NewLine, violations)
         );
+    }
+
+    /// <summary>
+    /// Verifies that all four Explanation pages exist and legacy caller notes are retired.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Documentation migration has completed under <c>docs/guide/</c>.
+    ///
+    /// Steps:
+    /// - Count Markdown files under <c>docs/guide/explanation</c> and check that <c>docs/graft-core.md</c> and <c>docs/graft-msbuild.md</c> do not exist.
+    ///
+    /// Expected:
+    /// - Exactly 4 Explanation pages exist and neither legacy file remains on disk.
+    /// </remarks>
+    [Fact]
+    public void DocumentationLayout_ExplanationPagesAndLegacyRetirement_MatchContract()
+    {
+        IReadOnlyList<string> explanationPages = ReferencePages.PagesUnder("docs/guide/explanation");
+        Assert.Equal(4, explanationPages.Count);
+        Assert.False(File.Exists(ReferencePages.RepositoryFile("docs/graft-core.md")));
+        Assert.False(File.Exists(ReferencePages.RepositoryFile("docs/graft-msbuild.md")));
     }
 
     private static IEnumerable<(string Relative, string FullPath)> SourceFiles(string folder)

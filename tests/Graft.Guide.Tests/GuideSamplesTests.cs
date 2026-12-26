@@ -34,17 +34,17 @@ public sealed class GuideSamplesTests
     }
 
     /// <summary>
-    /// Verifies that every annotated sample block and Scenario JSON block under <c>docs/guide/</c> matches its source.
+    /// Verifies that every annotated sample block and Scenario JSON block in user documentation matches its source.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Markdown pages under <c>docs/guide/tutorials</c>, <c>docs/guide/how-to</c>, and <c>docs/guide/reference</c> (when present).
+    /// - Root <c>README.md</c> and Markdown pages under <c>docs/guide/tutorials</c>, <c>docs/guide/how-to</c>, <c>docs/guide/reference</c>, and <c>docs/guide/explanation</c>.
     ///
     /// Steps:
-    /// - Validate all C# sample comments and Scenario JSON blocks in those folders.
+    /// - Validate all C# sample comments and Scenario JSON blocks in root <c>README.md</c> and those folders.
     ///
     /// Expected:
-    /// - Zero mismatches, missing sample files, missing regions, or invalid Scenario JSON blocks.
+    /// - Each folder contains pages and zero mismatches, missing sample files, missing regions, or invalid Scenario JSON blocks occur.
     /// </remarks>
     [Fact]
     public void GuidePages_SampleAndScenarioBlocks_MatchSources()
@@ -52,12 +52,14 @@ public sealed class GuideSamplesTests
         IReadOnlyList<string> tutorials = ReferencePages.PagesUnder("docs/guide/tutorials");
         IReadOnlyList<string> howTo = ReferencePages.PagesUnder("docs/guide/how-to");
         IReadOnlyList<string> reference = ReferencePages.PagesUnder("docs/guide/reference");
+        IReadOnlyList<string> explanation = ReferencePages.PagesUnder("docs/guide/explanation");
 
         Assert.NotEmpty(tutorials);
         Assert.NotEmpty(howTo);
         Assert.NotEmpty(reference);
+        Assert.NotEmpty(explanation);
 
-        string[] pages = [.. tutorials, .. howTo, .. reference];
+        string[] pages = ["README.md", .. tutorials, .. howTo, .. reference, .. explanation];
         (int compared, IReadOnlyList<string> problems) = GuideSamples.ValidatePages(pages, requireSampleCommentOnCSharp: true);
         Assert.True(compared > 0, "Expected at least one compiled sample or Scenario JSON block.");
         Assert.True(problems.Count == 0, problems.Count + " sample problems:" + Environment.NewLine + string.Join(Environment.NewLine, problems));
