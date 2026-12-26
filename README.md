@@ -1,3 +1,5 @@
+![Graft](docs/guide/assets/graft-icon.svg)
+
 # Graft: In-process UI testing for WPF
 
 [![CI](https://github.com/YUKIKEDA/Graft/actions/workflows/ci.yml/badge.svg)](https://github.com/YUKIKEDA/Graft/actions/workflows/ci.yml)
