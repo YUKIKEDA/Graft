@@ -27,3 +27,4 @@ Japanese text is allowed only in:
 - sample-app UI strings, XAML, and fixture JSON that the app under test displays
 - Win32 dialog accessible names, which match the OS label (for example `ファイル名(N):`)
 - other test data that must be non-ASCII on purpose. Write the reason in a comment next to it
+- `website/i18n/ja/` (Japanese user documentation translations for the Docusaurus `ja` locale; English under `docs/guide/` remains canonical)

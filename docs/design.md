@@ -595,6 +595,7 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q182 | Enforce four automated verification gates: (1) `ReferencePagesTests` checking 100% public surface coverage (including `Configuration=GraftTest` builds of `Graft.Instrumentation` and `Graft.Instrumentation.Wpf`, `GraftErrorCodes`, `ProtocolMethods`, `GraftEnvironmentNames`, all 9 package IDs, Scenario JSON actions, `[McpServerTool]` tools, MSBuild `GraftTest` / `GRAFT_TEST`, and `GRAFT001`), (2) `GuideSamplesTests` verifying `<!-- sample: <path>#<region> -->` character-for-character parity with compiled C# sources and validating Scenario JSON blocks via `ScenarioJson.Parse`, (3) `InternalReferencesTests` scanning `docs/guide/**/*.md`, `README.md`, shipped `src/` XML documentation files, and `src/**/*.cs` string literals parsed both with and without `GRAFT_TEST`, plus banning ASCII box-drawing diagrams in user docs and checking static image assets, and (4) `tools/build-docs.ps1` with `website/check-mermaid.mjs` verifying site builds and headless-browser Mermaid `<svg>` rendering. See section 17. |
 | Q183 | Draw conceptual, architecture, and sequence diagrams in Mermaid only (no ASCII box-drawing diagrams). Embed reproducible static PNG/SVG visual assets under `docs/guide/assets/` for visual features (Action Timeline, failure report diff, and `Graft.Docs` / `Graft.Docs.Skia` annotations), generated interactively from `SampleWpfApp` via `tools/generate-doc-assets.ps1`. Hosted non-interactive CI checks file existence, PNG/SVG headers, and links without launching WPF. See section 17. |
 | Q184 | Deploy the documentation site to GitHub Pages on pushes to `main` (and `workflow_dispatch`) via `.github/workflows/docs.yml` after PR build and Mermaid verification. Build and upload an offline `file://` hash-routed bundle (`GRAFT_SITE_FOR_FILES=1`, `baseUrl: '/'`) as `graft-docs-<version>.zip` (with `index.html` at root) from `.github/workflows/pack.yml` on `v[0-9]+.[0-9]+.[0-9]+` tags. Deliver implementation under tracking issue #438 and sub-issues #439 through #442 after this design PR merges. See section 17. |
+| Q185 | Superseding Q177 for the built user documentation site, publish Japanese (`ja`) translations alongside English (`en`) using Docusaurus standard `i18n`. English under `docs/guide/` and root `README.md` remains canonical; code, tests, internal docs, `.agents/`, commits, Issues, and PRs remain English-only. Japanese user documentation lives under `website/i18n/ja/docusaurus-plugin-content-docs/current/` covering all 26 pages (`README.md`, 4 Tutorials, 10 How-to guides, 7 Reference pages, and 4 Explanation pages), with a `localeDropdown` switcher, `@easyops-cn/docusaurus-search-local` `language: ['en', 'ja']`, multi-locale Mermaid checks, and `Graft.Guide.Tests` parity and hygiene gates. See section 17 and `docs/language.md`. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -1752,7 +1753,7 @@ This section specifies the layout, static site toolchain, automated CI verificat
 
 ### Goals, language, and boundary with internal docs
 
-- **Language:** User documentation under `docs/guide/` and root `README.md` are English-only, matching `docs/language.md` and #436. No Japanese mirror tree is maintained.
+- **Language:** Canonical user documentation under `docs/guide/` and root `README.md` are English-only, matching `docs/language.md`. Japanese (`ja`) translations for the built Docusaurus site live under `website/i18n/ja/docusaurus-plugin-content-docs/current/` (with localized UI labels under `website/i18n/ja/`), covering all 26 pages (`README.md`, 4 Tutorials, 10 How-to guides, 7 Reference pages, and 4 Explanation pages) while keeping API identifiers, code blocks, and sample references verbatim (`Q185`, superseding `Q177` for the site).
 - **Directory boundary:**
   - User-facing pages live under `docs/guide/` and are built into the static site under `website/`.
   - Internal records (`docs/design.md`, `docs/roadmap.md`, `docs/conventions.md`, `docs/competitive-gap.md`, and `docs/language.md`) stay under `docs/`. User-facing pages and root `README.md` never link to internal records; `CONTRIBUTING.md` links to them for contributors.
@@ -1781,13 +1782,14 @@ Coverage spans all 9 shipped packages (`Graft.Core`, `Graft.Instrumentation.Wpf`
 - **GitHub-compatible Markdown:** Pages under `../docs/guide` use plain CommonMark with GitHub tables and fenced code blocks. MDX, JSX, and Docusaurus-only `:::` admonitions are disallowed so every file renders cleanly when browsed directly on GitHub.
 - **Plugins, themes, and strict link checking:**
   - `@docusaurus/theme-mermaid` for Mermaid diagram rendering.
-  - `@easyops-cn/docusaurus-search-local` for offline-capable site search on the hosted GitHub Pages build.
+  - `@easyops-cn/docusaurus-search-local` for offline-capable bilingual site search (`language: ['en', 'ja']`) on the hosted GitHub Pages build.
+  - Docusaurus `i18n` configured for `defaultLocale: 'en'` and `locales: ['en', 'ja']` with a `localeDropdown` navbar switcher.
   - Dark and light color modes respecting user preference.
-  - Prism `additionalLanguages`: `csharp`, `xml`, `json`, `powershell`, and `bash`.
+  - Prism `additionalLanguages`: `csharp`, `json`, `powershell`, and `bash`.
   - Strict validation: `onBrokenLinks: 'throw'`, `onBrokenAnchors: 'throw'`, `markdown.hooks.onBrokenMarkdownLinks: 'throw'`, and `markdown.hooks.onBrokenMarkdownImages: 'throw'`.
 - **Two build targets:**
-  - **GitHub Pages build (default):** `baseUrl: '/Graft/'`, trailing slashes enabled, local search enabled.
-  - **Offline file build (`GRAFT_SITE_FOR_FILES=1`):** `baseUrl: '/'` with Docusaurus hash routing (`experimental_router: 'hash'`) and local search disabled so the extracted archive opens directly via `file://`. Packaged as `graft-docs-<version>.zip` with `index.html` at the archive root.
+  - **GitHub Pages build (default):** `baseUrl: '/Graft/'`, trailing slashes enabled, local search enabled, emitting English at `/Graft/` and Japanese at `/Graft/ja/`.
+  - **Offline file build (`GRAFT_SITE_FOR_FILES=1`):** `baseUrl: '/'` with Docusaurus hash routing (`experimental_router: 'hash'`) and local search disabled so the extracted archive opens directly via `file://` (`index.html` for English and `ja/index.html` for Japanese). Packaged as `graft-docs-<version>.zip` with `index.html` at the archive root.
 
 ### Automated verification gates
 
@@ -1801,18 +1803,19 @@ Add a non-UI xUnit test project `tests/Graft.Guide.Tests` wired into `Graft.slnx
    - All `[McpServerTool]` tools exposed by `Graft.McpServer`.
    - MSBuild properties and symbols (`GraftTest`, `GRAFT_TEST`) and analyzer rule `GRAFT001`.
 2. **Compiled sample parity (`GuideSamplesTests`):**
-   - Every `csharp`, `cs`, or `c#` fenced code block in `docs/guide/tutorials/`, `docs/guide/how-to/`, and `docs/guide/reference/` must carry an `<!-- sample: <repo-relative-path>#<region> -->` (or whole-file `<!-- sample: <repo-relative-path> -->`) HTML comment immediately above its opening fence.
+   - Every `csharp`, `cs`, or `c#` fenced code block in `README.md`, `docs/guide/tutorials/`, `docs/guide/how-to/`, `docs/guide/reference/`, `docs/guide/explanation/`, and `website/i18n/ja/docusaurus-plugin-content-docs/current/` must carry an `<!-- sample: <repo-relative-path>#<region> -->` (or whole-file `<!-- sample: <repo-relative-path> -->`) HTML comment immediately above its opening fence.
    - Strips snippet markers (`// <snippet:name>` and `// </snippet:name>`) and shared leading indentation, then asserts character-for-character equality with the compiled C# source file under `tests/Graft.Guide.Tests/Snippets/` or sample projects.
    - Validates Scenario JSON sample blocks by passing them through `ScenarioJson.Parse`.
 3. **Internal identifier, diagram, and asset hygiene (`InternalReferencesTests`):**
-   - Scans `docs/guide/**/*.md`, root `README.md`, shipped `src/` XML documentation files (`*.xml`), and `src/**/*.cs` string literals parsed with Roslyn under both `CSharpParseOptions.Default` and `CSharpParseOptions.Default.WithPreprocessorSymbols("GRAFT_TEST")`.
+   - Scans `docs/guide/**/*.md`, `website/i18n/ja/docusaurus-plugin-content-docs/current/**/*.md`, root `README.md`, shipped `src/` XML documentation files (`*.xml`), and `src/**/*.cs` string literals parsed with Roslyn under both `CSharpParseOptions.Default` and `CSharpParseOptions.Default.WithPreprocessorSymbols("GRAFT_TEST")`.
+  - Asserts exact 1:1 relative `.md` path parity between `docs/guide/` and `website/i18n/ja/docusaurus-plugin-content-docs/current/` (all 26 pages).
    - Fails on internal-only identifiers: design section markers (`§`, `design <N>`, `project.md`), Grill decision IDs (`Q<N>`), development phase labels (`Phase <N>`), competitive-gap matrix IDs (`docs/competitive-gap.md` codes), Issue/PR numbers (`#<N>`), and xUnit test names (`Part1_Part2_Part3`).
    - Slice 1 removes the 6 existing internal-ID XML doc mentions across `src/Graft.Core/Screenshot.cs`, `src/Graft.Instrumentation.Analyzer/AgentStartRequiresGraftTestAnalyzer.cs`, `src/Graft.Instrumentation.Wpf/WpfDataGridOperator.cs`, `src/Graft.Protocol/ProtocolVersion.cs`, and `src/Graft.Protocol/SelectorWeights.cs`.
    - Bans ASCII box-drawing diagrams in `docs/guide/**/*.md` and root `README.md` (diagrams use Mermaid).
    - Verifies that every static image linked from `docs/guide/**/*.md` exists under `docs/guide/assets/` and carries a valid PNG signature or SVG root element, without launching WPF on hosted CI.
 4. **Site build and Mermaid rendering (`tools/build-docs.ps1` + `website/check-mermaid.mjs`):**
    - Builds both the GitHub Pages output and the `GRAFT_SITE_FOR_FILES=1` offline output.
-   - Opens every generated page in headless Chromium, Edge, or Chrome and confirms that every Mermaid code block renders an `<svg>` element without error.
+   - Opens every generated page across both `en` (`build/sitemap.xml`) and `ja` (`build/ja/sitemap.xml`) in headless Chromium, Edge, or Chrome and confirms that every Mermaid code block renders an `<svg>` element without error.
 
 ### Visual assets and `SampleWpfApp` dogfooding
 
