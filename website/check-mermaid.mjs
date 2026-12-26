@@ -386,11 +386,8 @@ async function main() {
 
   const locales = [
     { name: 'en', sitemap: join(build, 'sitemap.xml'), baseUrl: rootBaseUrl, counts: enCounts },
+    { name: 'ja', sitemap: join(build, 'ja', 'sitemap.xml'), baseUrl: `${rootBaseUrl}ja/`, counts: jaCounts },
   ];
-  const jaSitemap = join(build, 'ja', 'sitemap.xml');
-  if (existsSync(jaSitemap)) {
-    locales.push({ name: 'ja', sitemap: jaSitemap, baseUrl: `${rootBaseUrl}ja/`, counts: jaCounts });
-  }
 
   const pages = locales.flatMap((loc) => collectLocalePages(loc.name, loc.sitemap, loc.baseUrl, loc.counts, failures));
   const sourceTotal = locales.reduce((sum, loc) => sum + [...loc.counts.values()].reduce((a, b) => a + b, 0), 0);

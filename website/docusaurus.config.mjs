@@ -22,9 +22,10 @@ const config = {
   },
   i18n: {
     defaultLocale: 'en',
-    locales: ['en'],
+    locales: ['en', 'ja'],
     localeConfigs: {
       en: { label: 'English', htmlLang: 'en' },
+      ja: { label: '日本語', htmlLang: 'ja' },
     },
   },
   presets: [
@@ -55,7 +56,7 @@ const config = {
               docsRouteBasePath: '/',
               indexBlog: false,
               indexPages: false,
-              language: ['en'],
+              language: ['en', 'ja'],
               hashed: true,
             },
           ],
@@ -75,7 +76,10 @@ const config = {
     prism: { additionalLanguages: ['csharp', 'json', 'powershell', 'bash'] },
     navbar: {
       title: 'Graft',
-      items: [{ href: 'https://github.com/YUKIKEDA/Graft', label: 'GitHub', position: 'right' }],
+      items: [
+        { type: 'localeDropdown', position: 'right' },
+        { href: 'https://github.com/YUKIKEDA/Graft', label: 'GitHub', position: 'right' },
+      ],
     },
   },
 };

@@ -85,6 +85,11 @@ try {
         throw "Expected offline documentation entry page at $offlineIndex."
     }
 
+    $offlineJaIndex = Join-Path (Join-Path $offlineDir "ja") "index.html"
+    if (-not (Test-Path $offlineJaIndex)) {
+        throw "Expected Japanese offline documentation entry page at $offlineJaIndex."
+    }
+
     if (-not [string]::IsNullOrWhiteSpace($ArchivePath)) {
         $resolvedArchive = if ([System.IO.Path]::IsPathRooted($ArchivePath)) {
             $ArchivePath
