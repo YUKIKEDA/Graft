@@ -11,6 +11,14 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $siteDir = Join-Path $repoRoot "website"
 $offlineDir = Join-Path $siteDir "build-files"
+$enReferenceDir = Join-Path (Join-Path (Join-Path $repoRoot "docs") "guide") "reference"
+$jaReferenceDir = Join-Path (Join-Path (Join-Path (Join-Path $siteDir "i18n") "ja") "docusaurus-plugin-content-docs") "current\reference"
+$generatedApiPages = @(
+    "core-api.md",
+    "docs-annotation-api.md",
+    "instrumentation-api.md",
+    "protocol-and-error-codes.md"
+)
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if ($null -eq $nodeCmd) {
@@ -54,7 +62,18 @@ try {
 
     $previousForFiles = $env:GRAFT_SITE_FOR_FILES
     $previousFileLocale = $env:GRAFT_SITE_LOCALE
+    $stagedJaFiles = @()
     try {
+        New-Item -ItemType Directory -Force -Path $jaReferenceDir | Out-Null
+        foreach ($page in $generatedApiPages) {
+            $sourcePage = Join-Path $enReferenceDir $page
+            $targetPage = Join-Path $jaReferenceDir $page
+            if (-not (Test-Path $targetPage)) {
+                Copy-Item -Path $sourcePage -Destination $targetPage
+                $stagedJaFiles += $targetPage
+            }
+        }
+
         Remove-Item Env:GRAFT_SITE_FOR_FILES -ErrorAction SilentlyContinue
         Remove-Item Env:GRAFT_SITE_LOCALE -ErrorAction SilentlyContinue
         Invoke-Pnpm -Arguments @("run", "build")
@@ -79,6 +98,12 @@ try {
         Invoke-Pnpm -Arguments @("exec", "docusaurus", "build", "--locale", "ja", "--out-dir", $offlineJaDir)
     }
     finally {
+        foreach ($staged in $stagedJaFiles) {
+            if (Test-Path $staged) {
+                Remove-Item -Force $staged
+            }
+        }
+
         if ($null -eq $previousForFiles) {
             Remove-Item Env:GRAFT_SITE_FOR_FILES -ErrorAction SilentlyContinue
         }

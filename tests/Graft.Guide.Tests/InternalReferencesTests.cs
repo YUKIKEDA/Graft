@@ -271,17 +271,18 @@ public sealed partial class InternalReferencesTests
     }
 
     /// <summary>
-    /// Verifies that Japanese translations match the English user guide page set 1-to-1.
+    /// Verifies that Japanese translations match the hand-authored English user guide pages 1-to-1 and exclude auto-generated C# API pages.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - English pages exist under <c>docs/guide/</c> and Japanese pages exist under <c>website/i18n/ja/docusaurus-plugin-content-docs/current/</c>.
     ///
     /// Steps:
-    /// - Strip each folder prefix from the enumerated Markdown paths and compare the two sets.
+    /// - Strip each folder prefix from the enumerated Markdown paths.
+    /// - Exclude <see cref="Graft.ApiDocGenerator.ApiDocGenerator.GeneratedRelativePaths"/> from the expected Japanese set and compare the two sets.
     ///
     /// Expected:
-    /// - Exactly 26 pages exist in both locales with zero missing and zero extra files.
+    /// - 26 English pages exist, exactly 22 hand-authored Japanese pages exist, zero translations are missing, and none of the 4 auto-generated C# API pages have Japanese overrides.
     /// </remarks>
     [Fact]
     public void JapaneseLocale_PageSet_MatchesEnglishGuide()
@@ -289,18 +290,23 @@ public sealed partial class InternalReferencesTests
         const string enPrefix = "docs/guide/";
         const string jaPrefix = "website/i18n/ja/docusaurus-plugin-content-docs/current/";
 
+        var generatedRelative = Graft
+            .ApiDocGenerator.ApiDocGenerator.GeneratedRelativePaths.Select(path => path[enPrefix.Length..])
+            .ToHashSet(StringComparer.Ordinal);
         var enRelative = ReferencePages.PagesUnder("docs/guide").Select(path => path[enPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
+        var expectedJa = enRelative.Except(generatedRelative, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
         var jaRelative = ReferencePages
             .PagesUnder("website/i18n/ja/docusaurus-plugin-content-docs/current")
             .Select(path => path[jaPrefix.Length..])
             .ToHashSet(StringComparer.Ordinal);
 
-        string[] missingInJa = [.. enRelative.Except(jaRelative, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
-        string[] extraInJa = [.. jaRelative.Except(enRelative, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        string[] missingInJa = [.. expectedJa.Except(jaRelative, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        string[] extraInJa = [.. jaRelative.Except(expectedJa, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
         Assert.Equal(26, enRelative.Count);
+        Assert.Equal(22, expectedJa.Count);
         Assert.True(missingInJa.Length == 0, "Missing Japanese translations: " + string.Join(", ", missingInJa));
-        Assert.True(extraInJa.Length == 0, "Extra Japanese pages with no English counterpart: " + string.Join(", ", extraInJa));
+        Assert.True(extraInJa.Length == 0, "Extra Japanese pages (including auto-generated API overrides): " + string.Join(", ", extraInJa));
     }
 
     private static IEnumerable<(string Relative, string FullPath)> SourceFiles(string folder)

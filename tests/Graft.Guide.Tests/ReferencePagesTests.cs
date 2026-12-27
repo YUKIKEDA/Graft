@@ -195,6 +195,48 @@ public sealed class ReferencePagesTests
     }
 
     /// <summary>
+    /// Verifies that the committed C# API reference pages match the deterministic output of <see cref="Graft.ApiDocGenerator.ApiDocGenerator"/>.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The four generated Markdown files exist under <c>docs/guide/reference/</c> and XML documentation files are copied to output.
+    ///
+    /// Steps:
+    /// - Call <see cref="Graft.ApiDocGenerator.ApiDocGenerator.GenerateAll"/> and compare each generated page against the committed file normalized to LF.
+    ///
+    /// Expected:
+    /// - Every generated API reference page matches the committed file byte-for-byte (LF-normalized).
+    /// </remarks>
+    [Fact]
+    public void GeneratedApiReferencePages_MatchCommittedFiles()
+    {
+        IReadOnlyDictionary<string, string> generated = Graft.ApiDocGenerator.ApiDocGenerator.GenerateAll();
+        var stale = new List<string>();
+
+        foreach ((string relativePath, string expected) in generated.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            string fullPath = ReferencePages.RepositoryFile(relativePath);
+            if (!File.Exists(fullPath))
+            {
+                stale.Add($"{relativePath} (missing)");
+                continue;
+            }
+
+            string actual = File.ReadAllText(fullPath).ReplaceLineEndings("\n");
+            if (!string.Equals(actual, expected, StringComparison.Ordinal))
+            {
+                stale.Add(relativePath);
+            }
+        }
+
+        string message =
+            "Generated API reference pages are out of date. Run 'dotnet run --project tools/Graft.ApiDocGenerator/Graft.ApiDocGenerator.csproj':"
+            + Environment.NewLine
+            + string.Join(Environment.NewLine, stale);
+        Assert.True(stale.Count == 0, message);
+    }
+
+    /// <summary>
     /// Verifies that <c>protocol-and-error-codes.md</c> covers every exported type, public method, public property, constant name, and constant value in <c>Graft.Protocol</c>.
     /// </summary>
     /// <remarks>
