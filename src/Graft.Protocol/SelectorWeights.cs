@@ -1,7 +1,7 @@
 namespace Graft.Protocol;
 
 /// <summary>
-/// Selector scoring weights and threshold (Name / ControlType raised to 60 in Phase 27 F02).
+/// Selector scoring weights and threshold.
 /// </summary>
 public static class SelectorWeights
 {

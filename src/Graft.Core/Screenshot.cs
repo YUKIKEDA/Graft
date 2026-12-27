@@ -14,7 +14,7 @@ public sealed class Screenshot
     /// <summary>
     /// Initializes a new instance of the <see cref="Screenshot"/> class.
     /// </summary>
-    /// <param name="format">Image format (Phase 15: <c>png</c>).</param>
+    /// <param name="format">Image format (for example, <c>png</c>).</param>
     /// <param name="width">Width in pixels.</param>
     /// <param name="height">Height in pixels.</param>
     /// <param name="pngBytes">PNG payload.</param>
@@ -117,7 +117,7 @@ public sealed class Screenshot
     }
 
     /// <summary>
-    /// Gets the image format (Phase 15: <c>png</c>).
+    /// Gets the image format (for example, <c>png</c>).
     /// </summary>
     public string Format { get; }
 

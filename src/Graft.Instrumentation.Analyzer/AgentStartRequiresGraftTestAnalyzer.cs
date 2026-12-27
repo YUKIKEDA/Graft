@@ -14,7 +14,7 @@ namespace Graft.Instrumentation.Analyzer;
 /// </summary>
 /// <remarks>
 /// Judgment uses only the preprocessor symbol <c>GRAFT_TEST</c> on the syntax tree
-/// containing the diagnostic node (see docs/design.md Q35). Configuration names and
+/// containing the diagnostic node. Configuration names and
 /// syntactic <c>#if</c> heuristics are not used. When compiled against stripped
 /// non-<c>GraftTest</c> assemblies, unresolved references to protected APIs still report
 /// <c>GRAFT001</c>.

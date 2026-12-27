@@ -1,7 +1,8 @@
 # Local verification gate matching hosted CI (.github/workflows/ci.yml),
 # including Release pack and package verification, without launched-app tests.
-# Usage: ./build.ps1
+# Usage: ./build.ps1 [-SkipDocs]
 # Windows only. Exits non-zero on failure.
+param([switch] $SkipDocs)
 
 $ErrorActionPreference = "Stop"
 
@@ -35,6 +36,7 @@ $tests = @(
     "tests/Graft.Core.Tests/Graft.Core.Tests.csproj",
     "tests/Graft.Docs.Tests/Graft.Docs.Tests.csproj",
     "tests/Graft.Docs.Skia.Tests/Graft.Docs.Skia.Tests.csproj",
+    "tests/Graft.Guide.Tests/Graft.Guide.Tests.csproj",
     "tests/Graft.McpServer.Tests/Graft.McpServer.Tests.csproj"
 )
 
@@ -80,6 +82,11 @@ finally {
     if (Test-Path $artifactsDir) {
         Remove-Item -Recurse -Force $artifactsDir
     }
+}
+
+if (-not $SkipDocs) {
+    & "$root\tools\build-docs.ps1"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 Write-Host "build.ps1 completed successfully."

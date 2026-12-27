@@ -83,6 +83,9 @@ jobs:
       - name: Test Docs.Skia
         run: dotnet test tests/Graft.Docs.Skia.Tests/Graft.Docs.Skia.Tests.csproj --no-build --no-restore -c Debug --logger "trx;LogFileName=docs-skia.trx"
 
+      - name: Test Guide
+        run: dotnet test tests/Graft.Guide.Tests/Graft.Guide.Tests.csproj --no-build --no-restore -c Debug --logger "trx;LogFileName=guide.trx"
+
       - name: Test McpServer (stdio, no launched app)
         run: dotnet test tests/Graft.McpServer.Tests/Graft.McpServer.Tests.csproj --no-build --no-restore -c Debug --filter "Category!=UI" --logger "trx;LogFileName=mcp.trx"
 

@@ -1,7 +1,7 @@
 namespace Graft.Protocol;
 
 /// <summary>
-/// Stable wire / Core error codes (project.md).
+/// Stable wire and Core error codes.
 /// </summary>
 public static class GraftErrorCodes
 {

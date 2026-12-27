@@ -1,0 +1,66 @@
+namespace Graft.Guide.Tests;
+
+/// <summary>
+/// Checks that code blocks in user documentation stay synchronized with compiled sample files and valid Scenario JSON.
+/// </summary>
+public sealed class GuideSamplesTests
+{
+    /// <summary>
+    /// Verifies that <see cref="GuideSamples.ValidateLines"/> reports missing sample comments, mismatches, and invalid Scenario JSON.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Synthetic Markdown lines in memory.
+    ///
+    /// Steps:
+    /// - Run <see cref="GuideSamples.ValidateLines"/> against an unannotated C# block and an invalid Scenario JSON block.
+    ///
+    /// Expected:
+    /// - Two problems are reported: the missing sample comment and the Scenario JSON validation error.
+    /// </remarks>
+    [Fact]
+    public void ValidateLines_MissingCommentAndInvalidScenario_ReportsBothProblems()
+    {
+        string[] lines = ["```csharp", "var x = 1;", "```", "<!-- scenario-sample -->", "```json", "{ \"v\": 99, \"steps\": [] }", "```"];
+
+        var problems = new List<string>();
+        int compared = 0;
+        GuideSamples.ValidateLines("synthetic.md", lines, requireSampleCommentOnCSharp: true, problems, ref compared);
+
+        Assert.Equal(1, compared);
+        Assert.Equal(2, problems.Count);
+        Assert.Contains("no <!-- sample:", problems[0], StringComparison.Ordinal);
+        Assert.Contains("Scenario JSON failed validation", problems[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Verifies that every annotated sample block and Scenario JSON block under <c>docs/guide/</c> matches its source.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Markdown pages under <c>docs/guide/tutorials</c>, <c>docs/guide/how-to</c>, and <c>docs/guide/reference</c> (when present).
+    ///
+    /// Steps:
+    /// - Validate all C# sample comments and Scenario JSON blocks in those folders.
+    ///
+    /// Expected:
+    /// - Zero mismatches, missing sample files, missing regions, or invalid Scenario JSON blocks.
+    /// </remarks>
+    [Fact]
+    public void GuidePages_SampleAndScenarioBlocks_MatchSources()
+    {
+        string[] pages =
+        [
+            .. ReferencePages.PagesUnder("docs/guide/tutorials"),
+            .. ReferencePages.PagesUnder("docs/guide/how-to"),
+            .. ReferencePages.PagesUnder("docs/guide/reference"),
+        ];
+        if (pages.Length == 0)
+        {
+            return;
+        }
+
+        (_, IReadOnlyList<string> problems) = GuideSamples.ValidatePages(pages, requireSampleCommentOnCSharp: true);
+        Assert.True(problems.Count == 0, problems.Count + " sample problems:" + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+}

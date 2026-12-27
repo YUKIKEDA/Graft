@@ -6,7 +6,7 @@ namespace Graft.Instrumentation.Actions;
 #if GRAFT_TEST
 
 /// <summary>
-/// Framework-specific DataGrid selection / sort / row CRUD (Phase 28).
+/// Framework-specific DataGrid selection, sort header, and row CRUD operations.
 /// </summary>
 /// <remarks>
 /// Stays separate from <see cref="IElementCellAccessor"/>. Cell text, including ListView reads, stays on that slot.

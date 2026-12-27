@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\..\src\Graft.Instrumentation.Wpf\build\Graft.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Inspect GraftTest-only public APIs and XML documentation alongside non-agent assemblies. -->
+    <GraftTest>true</GraftTest>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Graft.Protocol\Graft.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Graft.Core\Graft.Core.csproj" />
+    <ProjectReference Include="..\..\src\Graft.Docs\Graft.Docs.csproj" />
+    <ProjectReference Include="..\..\src\Graft.Docs.Skia\Graft.Docs.Skia.csproj" />
+    <ProjectReference Include="..\..\src\Graft.TestUtilities\Graft.TestUtilities.csproj" />
+    <ProjectReference Include="..\..\src\Graft.Instrumentation.Analyzer\Graft.Instrumentation.Analyzer.csproj" />
+    <ProjectReference Include="..\..\src\Graft.Instrumentation\Graft.Instrumentation.csproj" AdditionalProperties="Configuration=GraftTest" />
+    <ProjectReference Include="..\..\src\Graft.Instrumentation.Wpf\Graft.Instrumentation.Wpf.csproj" AdditionalProperties="Configuration=GraftTest" />
+    <ProjectReference Include="..\..\src\Graft.McpServer\Graft.McpServer.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\src\Graft.Instrumentation.Wpf\build\Graft.targets" />
+</Project>

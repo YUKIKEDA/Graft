@@ -11,7 +11,7 @@ using Graft.Protocol;
 namespace Graft.Instrumentation.Wpf;
 
 /// <summary>
-/// WPF DataGrid selection / sort header / row CRUD (Phase 28).
+/// WPF DataGrid selection, sort header, and row CRUD operations.
 /// </summary>
 internal sealed class WpfDataGridOperator : IDataGridOperator
 {
