@@ -8,6 +8,7 @@ on:
       - "docs/guide/**"
       - "website/**"
       - "tools/build-docs.ps1"
+      - "tools/Graft.ApiDocGenerator/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
