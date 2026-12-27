@@ -716,7 +716,7 @@ public sealed class AgentStartRequiresGraftTestAnalyzerTests
         var descriptor = Assert.Single(analyzer.SupportedDiagnostics, d => d.Id == "GRAFT001");
 
         Assert.False(string.IsNullOrWhiteSpace(descriptor.HelpLinkUri));
-        Assert.Contains("docs/graft-msbuild.md", descriptor.HelpLinkUri, StringComparison.Ordinal);
+        Assert.Contains("docs/guide/how-to/configure-msbuild-and-keep-production-clean.md", descriptor.HelpLinkUri, StringComparison.Ordinal);
     }
 
     /// <summary>

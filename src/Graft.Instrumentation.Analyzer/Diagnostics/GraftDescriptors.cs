@@ -18,6 +18,6 @@ internal static class GraftDescriptors
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Calling or referencing GRAFT_TEST-only Agent, WpfGraft, WpfControlActions, or WpfDialogHooks APIs outside a GRAFT_TEST compilation is not allowed. The instrumentation packages ship this analyzer so accidental production enablement fails at build time.",
-        helpLinkUri: "https://github.com/YUKIKEDA/Graft/blob/main/docs/graft-msbuild.md"
+        helpLinkUri: "https://github.com/YUKIKEDA/Graft/blob/main/docs/guide/how-to/configure-msbuild-and-keep-production-clean.md"
     );
 }

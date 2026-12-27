@@ -12,7 +12,7 @@ description: Design doc location and change process to prevent drift
 - Conventions: `docs/conventions.md`
 - Language: `docs/language.md`
 - Gap matrix: `docs/competitive-gap.md` (English only)
-- Caller notes: `docs/graft-core.md` (English only)
+- User documentation: `docs/guide/` (English only)
 - `.dev/` is local scratch and is gitignored. Do not put lasting decisions there
 
 ## Changing the design

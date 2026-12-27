@@ -55,6 +55,7 @@ Labels use the form `<axis>:<value>` (for example `type:bug`). The only axis tod
 | Workflow                                 | Runner                 | What it does                                                                                                                       |
 | ---------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | [`ci.yml`](.github/workflows/ci.yml)     | `windows-latest`       | Format, build, pack, and tests that do not launch an app (including PRs)                                                           |
+| [`docs.yml`](.github/workflows/docs.yml) | `ubuntu-latest`        | Build the Docusaurus user guide under `website/` and verify Mermaid rendering in headless Chromium                                 |
 | [`pack.yml`](.github/workflows/pack.yml) | `windows-latest`       | On a `v*` tag, pack the `GraftTest` configuration and push to NuGet.org when the `NUGET_API_KEY` secret is set                     |
 | [`ui.yml`](.github/workflows/ui.yml)     | self-hosted (optional) | `dotnet test Graft.slnx -m:1`. Push to `main` or manual. **Does not run on a fork PR** (self-hosted safety on a public repository) |
 
@@ -68,6 +69,21 @@ Graft does not provide a virtual display. Hosted Windows runners do not gate E2E
 4. Set the repository Actions variable `GRAFT_ENABLE_UI_CI` to `true`
 
 When the variable is absent, `ui.yml` skips. `workflow_dispatch` needs the same runner.
+
+## Documentation
+
+User-facing documentation lives under `docs/guide/` (plain CommonMark built by Docusaurus under `website/`). Contributor and design records stay under `docs/` (`docs/design.md`, `docs/roadmap.md`, `docs/conventions.md`, `docs/competitive-gap.md`, and `docs/language.md`) and are never linked from `docs/guide/` or root `README.md`.
+
+```powershell
+# Build Pages output, run Mermaid check, and build offline file:// output
+./tools/build-docs.ps1
+
+# Check Mermaid diagrams directly against website/build
+node website/check-mermaid.mjs
+
+# Regenerate static screenshots and SVG assets from SampleWpfApp (interactive Windows session required)
+./tools/generate-doc-assets.ps1
+```
 
 ## NuGet
 

@@ -2,7 +2,7 @@
 
 This is the source of truth that lines up **in-house WPF E2E scenarios** covered by FlaUI / WinAppDriver / TestStack.White / Appium (Windows) with what Graft does today.
 Playwright DX (codegen / trace / video) and the whole of TestComplete Object Spy are not comparison axes (optional, later is fine).
-See [`docs/design.md`](design.md) Q125 onward, and the caller surface in [`docs/graft-core.md`](graft-core.md).
+See [`docs/design.md`](design.md) Q125 onward, and the caller surface in [`docs/guide/README.md`](guide/README.md).
 
 **Gate:** Every **Must** row is implemented and the sample E2E is green. No Must row remains.
 
