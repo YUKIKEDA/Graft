@@ -15,6 +15,26 @@ Each page has one job. Pick the kind that matches what you need right now.
 | Reference | You need the exact name of a package, type, method, property, scenario action, MCP tool, or error code. |
 | Explanation | You want to understand the in-process architecture, production safety model, selector scoring, or determinism design. |
 
+## Tutorials
+
+- [Test your first WPF app](tutorials/test-your-first-wpf-app.md)
+- [Test dialogs, windows, and grids](tutorials/test-dialogs-windows-and-grids.md)
+- [Run declarative scenarios and MCP](tutorials/run-declarative-scenarios-and-mcp.md)
+- [Capture annotated documentation screenshots](tutorials/capture-annotated-documentation-screenshots.md)
+
+## How-to guides
+
+- [Configure MSBuild and keep production clean](how-to/configure-msbuild-and-keep-production-clean.md)
+- [Select and filter elements](how-to/select-and-filter-elements.md)
+- [Interact with controls and input](how-to/interact-with-controls-and-input.md)
+- [Work with DataGrid and virtualized lists](how-to/work-with-datagrid-and-virtualized-lists.md)
+- [Handle windows, popups, and OS dialogs](how-to/handle-windows-popups-and-os-dialogs.md)
+- [Control time, waits, and transients](how-to/control-time-waits-and-transients.md)
+- [Diagnose failures and record timelines](how-to/diagnose-failures-and-record-timelines.md)
+- [Reuse sessions and serialize UI tests](how-to/reuse-sessions-and-serialize-ui-tests.md)
+- [Extend custom controls and connect to running apps](how-to/extend-custom-controls-and-connect-to-running-apps.md)
+- [Set up CI for WPF UI tests](how-to/set-up-ci-for-wpf-ui-tests.md)
+
 ## Reference
 
 - [Packages and MSBuild](reference/packages-and-msbuild.md)

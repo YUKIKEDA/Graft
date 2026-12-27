@@ -49,18 +49,17 @@ public sealed class GuideSamplesTests
     [Fact]
     public void GuidePages_SampleAndScenarioBlocks_MatchSources()
     {
-        string[] pages =
-        [
-            .. ReferencePages.PagesUnder("docs/guide/tutorials"),
-            .. ReferencePages.PagesUnder("docs/guide/how-to"),
-            .. ReferencePages.PagesUnder("docs/guide/reference"),
-        ];
-        if (pages.Length == 0)
-        {
-            return;
-        }
+        IReadOnlyList<string> tutorials = ReferencePages.PagesUnder("docs/guide/tutorials");
+        IReadOnlyList<string> howTo = ReferencePages.PagesUnder("docs/guide/how-to");
+        IReadOnlyList<string> reference = ReferencePages.PagesUnder("docs/guide/reference");
 
-        (_, IReadOnlyList<string> problems) = GuideSamples.ValidatePages(pages, requireSampleCommentOnCSharp: true);
+        Assert.NotEmpty(tutorials);
+        Assert.NotEmpty(howTo);
+        Assert.NotEmpty(reference);
+
+        string[] pages = [.. tutorials, .. howTo, .. reference];
+        (int compared, IReadOnlyList<string> problems) = GuideSamples.ValidatePages(pages, requireSampleCommentOnCSharp: true);
+        Assert.True(compared > 0, "Expected at least one compiled sample or Scenario JSON block.");
         Assert.True(problems.Count == 0, problems.Count + " sample problems:" + Environment.NewLine + string.Join(Environment.NewLine, problems));
     }
 }
