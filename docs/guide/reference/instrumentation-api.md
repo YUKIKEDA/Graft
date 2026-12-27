@@ -10,92 +10,181 @@ This page is generated from the `GraftTest` builds and XML documentation of `Gra
 
 | Namespace | Package | Types |
 | --- | --- | --- |
-| `Graft.Instrumentation` | `Graft.Instrumentation` | 5 |
-| `Graft.Instrumentation.Actions` | `Graft.Instrumentation` | 23 |
-| `Graft.Instrumentation.Diagnostics` | `Graft.Instrumentation` | 1 |
-| `Graft.Instrumentation.Dialogs` | `Graft.Instrumentation` | 3 |
-| `Graft.Instrumentation.Elements` | `Graft.Instrumentation` | 4 |
-| `Graft.Instrumentation.Input` | `Graft.Instrumentation` | 1 |
-| `Graft.Instrumentation.Screenshot` | `Graft.Instrumentation` | 4 |
-| `Graft.Instrumentation.Tree` | `Graft.Instrumentation` | 2 |
-| `Graft.Instrumentation.Windows` | `Graft.Instrumentation` | 1 |
-| `Graft.Instrumentation.Wpf` | `Graft.Instrumentation.Wpf` | 4 |
-| `Graft.Instrumentation.Analyzer` | `Graft.Instrumentation.Analyzer` | 1 |
+| [`Graft.Instrumentation`](#graftinstrumentation) | `Graft.Instrumentation` | 5 |
+| [`Graft.Instrumentation.Actions`](#graftinstrumentationactions) | `Graft.Instrumentation` | 23 |
+| [`Graft.Instrumentation.Diagnostics`](#graftinstrumentationdiagnostics) | `Graft.Instrumentation` | 1 |
+| [`Graft.Instrumentation.Dialogs`](#graftinstrumentationdialogs) | `Graft.Instrumentation` | 3 |
+| [`Graft.Instrumentation.Elements`](#graftinstrumentationelements) | `Graft.Instrumentation` | 4 |
+| [`Graft.Instrumentation.Input`](#graftinstrumentationinput) | `Graft.Instrumentation` | 1 |
+| [`Graft.Instrumentation.Screenshot`](#graftinstrumentationscreenshot) | `Graft.Instrumentation` | 4 |
+| [`Graft.Instrumentation.Tree`](#graftinstrumentationtree) | `Graft.Instrumentation` | 2 |
+| [`Graft.Instrumentation.Windows`](#graftinstrumentationwindows) | `Graft.Instrumentation` | 1 |
+| [`Graft.Instrumentation.Wpf`](#graftinstrumentationwpf) | `Graft.Instrumentation.Wpf` | 4 |
+| [`Graft.Instrumentation.Analyzer`](#graftinstrumentationanalyzer) | `Graft.Instrumentation.Analyzer` | 1 |
 
 ## `Graft.Instrumentation`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`Agent`](#agent) | `static class` | In-process agent entry point hosted inside the application under test. |
+| [`AgentBackend`](#agentbackend) | `sealed class` | Services one framework backend provides to the in-process agent. |
+| [`AgentSession`](#agentsession) | `sealed class` | Runtime configuration and pipe server for an active agent session. |
+| [`GraftClock`](#graftclock) | `sealed class` | Opt-in deterministic `TimeProvider` seam for applications under test. |
+| [`GraftEnvironment`](#graftenvironment) | `static class` | Environment variable names used to enable and configure the in-process agent. |
+
+---
+
 ### `Agent`
 
-`static class Graft.Instrumentation.Agent`
+**Namespace:** `Graft.Instrumentation` · **Assembly:** `Graft.Instrumentation.dll`
 
 In-process agent entry point hosted inside the application under test.
 
+```csharp
+public static class Agent
+```
+
+**Remarks**
+
+`Start` / `Stop` exist only when this assembly is compiled with `GRAFT_TEST`. Call sites in consumer apps must also be gated with `#if GRAFT_TEST`.
+
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Backend` | `AgentBackend` | get | Gets the backend passed to `Agent.Use`, or `null` when none is registered. |
-| `Current` | `AgentSession` | get | Gets the active session when the agent has started; otherwise `null`. |
-| `IsRunning` | `bool` | get | Gets a value indicating whether a session is active. |
-| `ShutdownToken` | `CancellationToken` | get | Gets the cancellation token signaled when the active pipe server begins shutting down during a dispatched request. |
+| `Backend` | [`AgentBackend?`](#agentbackend) | static; get | Gets the backend passed to [`Agent.Use`](#agent), or `null` when none is registered. |
+| `Current` | [`AgentSession?`](#agentsession) | static; get | Gets the active session when the agent has started; otherwise `null`. |
+| `IsRunning` | `bool` | static; get | Gets a value indicating whether a session is active. |
+| `ShutdownToken` | `CancellationToken` | static; get | Gets the cancellation token signaled when the active pipe server begins shutting down during a dispatched request. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Reset`
+
+Clears [`Agent.Backend`](#agent) and the dialog arms.
+
+```csharp
+public static void Reset()
+```
+
+**Remarks**
+
+Tests call this so one process-wide agent does not keep the previous backend or a pending dialog arm.
+
+##### `Start`
+
+Starts the agent when `GRAFT_ENABLE=1` and required environment variables are present.
+
+```csharp
+public static void Start()
+```
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `InvalidOperationException` | Thrown when enabled but `GRAFT_PIPE_NAME` or `GRAFT_CONNECT_TOKEN` is missing or empty. An empty token would let any same-user process pass the handshake, so it is rejected. |
+
+**Remarks**
+
+Without `GRAFT_ENABLE=1` this method returns without starting. When enabled, listens on `GRAFT_PIPE_NAME` with same-user ACL and accepts a single client (reconnect after disconnect is allowed).
+
+##### `Stop`
+
+Stops the agent, closes the pipe server, clears [`Agent.Current`](#agent), and resets pending dialog arms.
+
+```csharp
+public static void Stop()
+```
+
+##### `Use`
+
+Registers the framework backend used by the next [`Agent.Start`](#agent).
+
+```csharp
+public static void Use(AgentBackend? backend)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Reset` | `static void Reset()` | Clears `Agent.Backend` and the dialog arms. |
-| `Start` | `static void Start()` | Starts the agent when `GRAFT_ENABLE=1` and required environment variables are present. |
-| `Stop` | `static void Stop()` | Stops the agent, closes the pipe server, clears `Agent.Current`, and resets pending dialog arms. |
-| `Use` | `static void Use(AgentBackend backend)` | Registers the framework backend used by the next `Agent.Start`. |
+| `backend` | [`AgentBackend?`](#agentbackend) | Backend instance, or `null` to clear it. |
+
+**Remarks**
+
+Call this before [`Agent.Start`](#agent). The pipe server keeps the instance it was given.
+
+---
 
 ### `AgentBackend`
 
-`sealed class Graft.Instrumentation.AgentBackend`
+**Namespace:** `Graft.Instrumentation` · **Assembly:** `Graft.Instrumentation.dll`
 
 Services one framework backend provides to the in-process agent.
 
-#### Constructors
+```csharp
+public sealed class AgentBackend
+```
 
-| Signature | Description |
-| --- | --- |
-| `AgentBackend()` |  |
+**Remarks**
+
+Register the whole object once with [`Agent.Use`](#agent). An unset service causes that wire method to return `action.failed`. WPF fills every slot from `WpfGraft.Use`.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `ActionabilityChecker` | `IActionabilityChecker` | get; init | Gets the actionability checker used for `waitForStable` stability and occlusion checks. |
-| `AppDiagnostics` | `IAppDiagnostics` | get; init | Gets the app diagnostics buffer used for `getDiagnostics` and `clearDiagnostics`. |
-| `DataGridOperator` | `IDataGridOperator` | get; init | Gets the DataGrid operator. |
-| `ElementCellAccessor` | `IElementCellAccessor` | get; init | Gets the cell accessor used for `getCellText` and `setCellValue`. |
-| `ElementChooser` | `IElementChooser` | get; init | Gets the element chooser used for `select` and `selectMany`. |
-| `ElementExpander` | `IElementExpander` | get; init | Gets the element expander used for `expand` and `collapse`. |
-| `ElementHighlighter` | `IElementHighlighter` | get; init | Gets the element highlighter used for `highlight` and `clearHighlight`. |
-| `ElementInvoker` | `IElementInvoker` | get; init | Gets the element invoker. |
-| `ElementKeySender` | `IElementKeySender` | get; init | Gets the element key sender. |
-| `ElementPaster` | `IElementPaster` | get; init | Gets the element paster used for `paste`. |
-| `ElementResolver` | `IElementResolver` | get; init | Gets the element resolver used by framework action implementations. |
-| `ElementScroller` | `IElementScroller` | get; init | Gets the element scroller. |
-| `ElementToggler` | `IElementToggler` | get; init | Gets the element toggler. |
-| `ElementValueSetter` | `IElementValueSetter` | get; init | Gets the element value setter. |
-| `FileDropper` | `IFileDropper` | get; init | Gets the file dropper used for `dropFiles`. |
-| `MenuSelector` | `IMenuSelector` | get; init | Gets the menu selector used for `selectMenu`. |
-| `ScreenshotProvider` | `IScreenshotProvider` | get; init | Gets the screenshot provider used for `screenshot`. |
-| `TreeProvider` | `IUiTreeProvider` | get; init | Gets the UI tree provider used for `getTree`. |
-| `TreeSelector` | `ITreeSelector` | get; init | Gets the tree selector used for `selectTree`. |
-| `WindowCatalog` | `IWindowCatalog` | get; init | Gets the window catalog used for `listWindows` and `switchWindow`. |
+| `ActionabilityChecker` | [`IActionabilityChecker?`](#iactionabilitychecker) | get; init | Gets the actionability checker used for `waitForStable` stability and occlusion checks. |
+| `AppDiagnostics` | [`IAppDiagnostics?`](#iappdiagnostics) | get; init | Gets the app diagnostics buffer used for `getDiagnostics` and `clearDiagnostics`. |
+| `DataGridOperator` | [`IDataGridOperator?`](#idatagridoperator) | get; init | Gets the DataGrid operator. |
+| `ElementCellAccessor` | [`IElementCellAccessor?`](#ielementcellaccessor) | get; init | Gets the cell accessor used for `getCellText` and `setCellValue`. |
+| `ElementChooser` | [`IElementChooser?`](#ielementchooser) | get; init | Gets the element chooser used for `select` and `selectMany`. |
+| `ElementExpander` | [`IElementExpander?`](#ielementexpander) | get; init | Gets the element expander used for `expand` and `collapse`. |
+| `ElementHighlighter` | [`IElementHighlighter?`](#ielementhighlighter) | get; init | Gets the element highlighter used for `highlight` and `clearHighlight`. |
+| `ElementInvoker` | [`IElementInvoker?`](#ielementinvoker) | get; init | Gets the element invoker. |
+| `ElementKeySender` | [`IElementKeySender?`](#ielementkeysender) | get; init | Gets the element key sender. |
+| `ElementPaster` | [`IElementPaster?`](#ielementpaster) | get; init | Gets the element paster used for `paste`. |
+| `ElementResolver` | [`IElementResolver?`](#ielementresolver) | get; init | Gets the element resolver used by framework action implementations. |
+| `ElementScroller` | [`IElementScroller?`](#ielementscroller) | get; init | Gets the element scroller. |
+| `ElementToggler` | [`IElementToggler?`](#ielementtoggler) | get; init | Gets the element toggler. |
+| `ElementValueSetter` | [`IElementValueSetter?`](#ielementvaluesetter) | get; init | Gets the element value setter. |
+| `FileDropper` | [`IFileDropper?`](#ifiledropper) | get; init | Gets the file dropper used for `dropFiles`. |
+| `MenuSelector` | [`IMenuSelector?`](#imenuselector) | get; init | Gets the menu selector used for `selectMenu`. |
+| `ScreenshotProvider` | [`IScreenshotProvider?`](#iscreenshotprovider) | get; init | Gets the screenshot provider used for `screenshot`. |
+| `TreeProvider` | [`IUiTreeProvider?`](#iuitreeprovider) | get; init | Gets the UI tree provider used for `getTree`. |
+| `TreeSelector` | [`ITreeSelector?`](#itreeselector) | get; init | Gets the tree selector used for `selectTree`. |
+| `WindowCatalog` | [`IWindowCatalog?`](#iwindowcatalog) | get; init | Gets the window catalog used for `listWindows` and `switchWindow`. |
+
+---
 
 ### `AgentSession`
 
-`sealed class Graft.Instrumentation.AgentSession`
+**Namespace:** `Graft.Instrumentation` · **Assembly:** `Graft.Instrumentation.dll` · **Implements:** `IDisposable`
 
 Runtime configuration and pipe server for an active agent session.
 
+```csharp
+public sealed class AgentSession : IDisposable
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `AgentSession(string pipeName, string connectToken, AgentBackend backend)` | Initializes a new session and starts listening on the named pipe. |
+##### `AgentSession`
+
+Initializes a new session and starts listening on the named pipe.
+
+```csharp
+public AgentSession(string pipeName, string connectToken, AgentBackend? backend)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `pipeName` | `string` | Named pipe name. |
+| `connectToken` | `string` | Handshake token (must be non-empty). |
+| `backend` | [`AgentBackend?`](#agentbackend) | Framework services for this session. Null services fail their wire methods. |
 
 #### Properties
 
@@ -105,86 +194,247 @@ Runtime configuration and pipe server for an active agent session.
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `Dispose` | `void Dispose()` |  |
+##### `Dispose`
+
+Releases resources owned by this instance.
+
+```csharp
+public void Dispose()
+```
+
+---
 
 ### `GraftClock`
 
-`sealed class Graft.Instrumentation.GraftClock`
+**Namespace:** `Graft.Instrumentation` · **Assembly:** `Graft.Instrumentation.dll` · **Inherits:** `TimeProvider`
 
 Opt-in deterministic `TimeProvider` seam for applications under test.
 
-#### Constructors
+```csharp
+public sealed class GraftClock : TimeProvider
+```
 
-| Signature | Description |
-| --- | --- |
-| `GraftClock()` | Initializes a new instance of the `GraftClock` class. |
+**Remarks**
+
+In `GRAFT_TEST` builds, inject [`GraftClock.Current`](#graftclock) (or a dedicated instance registered with `Register`) so Graft can drive `setFixedTime`, `advanceTime`, and `resetClock` deterministically without real-time sleeps. In non-`GRAFT_TEST` builds, [`GraftClock.Current`](#graftclock) returns `TimeProvider.System` with zero test overhead.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Current` | `TimeProvider` | get | Gets the process-wide clock provider registered with the agent (creating and registering one on first access). |
+| `Current` | `TimeProvider` | static; get | Gets the process-wide clock provider registered with the agent (creating and registering one on first access). |
 | `IsFrozen` | `bool` | get | Gets a value indicating whether this clock is currently pinned to virtual time. |
-| `Registered` | `GraftClock` | get | Gets the currently registered `GraftClock` instance, or `null` if the app has not registered one. |
-| `TimestampFrequency` | `long` | get |  |
+| `Registered` | [`GraftClock?`](#graftclock) | static; get | Gets the currently registered [`GraftClock`](#graftclock) instance, or `null` if the app has not registered one. |
+| `TimestampFrequency` | `long` | get | Gets the frequency of timestamps returned by `GetTimestamp`. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `AdvanceTime`
+
+Advances virtual time by `delta` and fires due `ITimer` callbacks deterministically in order.
+
+```csharp
+public void AdvanceTime(TimeSpan delta)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `AdvanceTime` | `void AdvanceTime(TimeSpan delta)` | Advances virtual time by `delta` and fires due `ITimer` callbacks deterministically in order. |
-| `CreateTimer` | `ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)` |  |
-| `GetTimestamp` | `long GetTimestamp()` |  |
-| `GetUtcNow` | `DateTimeOffset GetUtcNow()` |  |
-| `Register` | `static GraftClock Register(GraftClock clock = default)` | Registers a `GraftClock` instance for remote control via the agent pipe. Returns: The registered clock instance. |
-| `Reset` | `void Reset()` | Returns the clock to live system time and detaches previously tracked timers. |
-| `ResetRegistrationForTests` | `static void ResetRegistrationForTests()` | Clears the registered clock instance (tests only). |
-| `SetFixedTime` | `void SetFixedTime(DateTimeOffset utcTime)` | Pins the clock to `utcTime` (normalized to UTC). |
+| `delta` | `TimeSpan` | Non-negative duration to advance. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `delta` is negative or would exceed `DateTimeOffset.MaxValue`. |
+
+##### `CreateTimer`
+
+Creates a timer bound to this time provider's clock.
+
+```csharp
+public override ITimer CreateTimer(
+    TimerCallback callback,
+    object? state,
+    TimeSpan dueTime,
+    TimeSpan period
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `callback` | `TimerCallback` | Delegate invoked when the timer fires. |
+| `state` | `object?` | Optional state object passed to `callback`. |
+| `dueTime` | `TimeSpan` | Delay before the first invocation, or `Timeout.InfiniteTimeSpan` to disable. |
+| `period` | `TimeSpan` | Interval between subsequent invocations, or `Timeout.InfiniteTimeSpan` for a one-shot timer. |
+
+**Returns**
+
+`ITimer` — An `ITimer` instance managed by this time provider.
+
+##### `GetTimestamp`
+
+Returns a high-frequency timestamp from this time provider.
+
+```csharp
+public override long GetTimestamp()
+```
+
+**Returns**
+
+`long` — A timestamp value measured in `TimestampFrequency` ticks per second.
+
+##### `GetUtcNow`
+
+Returns the current UTC date and time from this time provider.
+
+```csharp
+public override DateTimeOffset GetUtcNow()
+```
+
+**Returns**
+
+`DateTimeOffset` — The current UTC `DateTimeOffset`.
+
+##### `Register`
+
+Registers a [`GraftClock`](#graftclock) instance for remote control via the agent pipe.
+
+```csharp
+public static GraftClock Register(GraftClock? clock = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `clock` | [`GraftClock?`](#graftclock) | Clock instance to register, or `null` to create and register a new one. |
+
+**Returns**
+
+[`GraftClock`](#graftclock) — The registered clock instance.
+
+##### `Reset`
+
+Returns the clock to live system time and detaches previously tracked timers.
+
+```csharp
+public void Reset()
+```
+
+##### `ResetRegistrationForTests`
+
+Clears the registered clock instance (tests only).
+
+```csharp
+public static void ResetRegistrationForTests()
+```
+
+##### `SetFixedTime`
+
+Pins the clock to `utcTime` (normalized to UTC).
+
+```csharp
+public void SetFixedTime(DateTimeOffset utcTime)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `utcTime` | `DateTimeOffset` | Target timestamp. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | Shifting an existing timer would overflow or underflow `DateTimeOffset`. |
+
+---
 
 ### `GraftEnvironment`
 
-`static class Graft.Instrumentation.GraftEnvironment`
+**Namespace:** `Graft.Instrumentation` · **Assembly:** `Graft.Instrumentation.dll`
 
 Environment variable names used to enable and configure the in-process agent.
 
+```csharp
+public static class GraftEnvironment
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `ConnectToken` | `const string` | `GRAFT_CONNECT_TOKEN` | Shared secret presented during handshake. |
-| `Enable` | `const string` | `GRAFT_ENABLE` | When set to `1`, `Agent.Start` may activate the agent. |
-| `PipeName` | `const string` | `GRAFT_PIPE_NAME` | Named pipe name the agent listens on. |
+| `ConnectToken` | `const` `string` | `GRAFT_CONNECT_TOKEN` | Shared secret presented during handshake. |
+| `Enable` | `const` `string` | `GRAFT_ENABLE` | When set to `1`, `Agent.Start` may activate the agent. |
+| `PipeName` | `const` `string` | `GRAFT_PIPE_NAME` | Named pipe name the agent listens on. |
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `IsEnableFlagSet` | `static bool IsEnableFlagSet()` | Returns `true` when `GraftEnvironment.Enable` equals `1`. Returns: `true` if the enable flag is set. |
+##### `IsEnableFlagSet`
+
+Returns `true` when [`GraftEnvironment.Enable`](#graftenvironment) equals `1`.
+
+```csharp
+public static bool IsEnableFlagSet()
+```
+
+**Returns**
+
+`bool` — `true` if the enable flag is set.
 
 ## `Graft.Instrumentation.Actions`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`ActionabilityCheckOptions`](#actionabilitycheckoptions) | `sealed record` | Configuration for [`IActionabilityChecker.WaitForStable`](#iactionabilitychecker). |
+| [`ActionabilityStabilityTracker`](#actionabilitystabilitytracker) | `sealed class` | Tracks consecutive element bounds samples and determines when an element has stabilized. |
+| [`BoundsSnapshot`](#boundssnapshot) | `readonly record struct` | Immutable logical DIP bounds snapshot used for stability checks. |
+| [`DataGridRowCondition`](#datagridrowcondition) | `sealed record` | Text-condition row matcher passed to [`IDataGridOperator`](#idatagridoperator) and [`IElementCellAccessor`](#ielementcellaccessor). |
+| [`DragActionOptions`](#dragactionoptions) | `sealed record` | Extended drag configuration for [`IElementInvoker`](#ielementinvoker) drag actions. |
+| [`DragPointSpec`](#dragpointspec) | `sealed record` | Element-local coordinate specification for a drag start or destination point. |
+| [`ElementActionException`](#elementactionexception) | `sealed class` | An element action failed with a stable Graft error code. |
+| [`HumanMouseMotion`](#humanmousemotion) | `sealed record` | Motion profile parameters shared by human-paced mouse actions. |
+| [`IActionabilityChecker`](#iactionabilitychecker) | `interface` | Framework-specific actionability stability and hit-test occlusion check (`waitForStable`). |
+| [`IDataGridOperator`](#idatagridoperator) | `interface` | Framework-specific DataGrid selection, sort header, and row CRUD operations. |
+| [`IElementCellAccessor`](#ielementcellaccessor) | `interface` | Framework-specific DataGrid cell text read/write by row and column index or Header key. |
+| [`IElementChooser`](#ielementchooser) | `interface` | Framework-specific `select` / `selectMany` actions. |
+| [`IElementExpander`](#ielementexpander) | `interface` | Framework-specific `expand` / `collapse` actions. |
+| [`IElementHighlighter`](#ielementhighlighter) | `interface` | Framework-specific visual element highlight overlay (`highlight`, `clearHighlight`). |
+| [`IElementInvoker`](#ielementinvoker) | `interface` | Framework-specific `invoke` action (e.g. button click). |
+| [`IElementKeySender`](#ielementkeysender) | `interface` | Framework-specific keyboard actions (`sendKeys`, `typeHuman`, `pressKeys`). |
+| [`IElementPaster`](#ielementpaster) | `interface` | Framework-specific clipboard paste action (`paste`). |
+| [`IElementScroller`](#ielementscroller) | `interface` | Framework-specific `scrollIntoView` action. |
+| [`IElementToggler`](#ielementtoggler) | `interface` | Framework-specific `toggle` action (e.g. CheckBox flip). |
+| [`IElementValueSetter`](#ielementvaluesetter) | `interface` | Framework-specific `setValue` action (e.g. TextBox replace). |
+| [`IFileDropper`](#ifiledropper) | `interface` | Framework-specific deterministic file drag-and-drop action (`dropFiles`). |
+| [`IMenuSelector`](#imenuselector) | `interface` | Framework-specific menu path selection (`selectMenu`). |
+| [`ITreeSelector`](#itreeselector) | `interface` | Framework-specific TreeView path selection (`selectTree`). |
+
+---
+
 ### `ActionabilityCheckOptions`
 
-`sealed class Graft.Instrumentation.Actions.ActionabilityCheckOptions`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
-Configuration for `IActionabilityChecker.WaitForStable`.
+Configuration for [`IActionabilityChecker.WaitForStable`](#iactionabilitychecker).
+
+```csharp
+public sealed record ActionabilityCheckOptions
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultFrameIntervalMs` | `const int` | `16` | Default interval between samples, in milliseconds. |
-| `DefaultStableFrames` | `const int` | `3` | Default number of consecutive stationary samples required. |
-| `DefaultTimeoutMs` | `const int` | `5000` | Default timeout budget, in milliseconds. |
-| `DefaultTolerance` | `const double` | `0.01` | Default edge/size tolerance in logical DIPs. |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ActionabilityCheckOptions()` |  |
+| `DefaultFrameIntervalMs` | `const` `int` | `16` | Default interval between samples, in milliseconds. |
+| `DefaultStableFrames` | `const` `int` | `3` | Default number of consecutive stationary samples required. |
+| `DefaultTimeoutMs` | `const` `int` | `5000` | Default timeout budget, in milliseconds. |
+| `DefaultTolerance` | `const` `double` | `0.01` | Default edge/size tolerance in logical DIPs. |
 
 #### Properties
 
@@ -197,44 +447,111 @@ Configuration for `IActionabilityChecker.WaitForStable`.
 | `TimeoutMs` | `int` | get; init | Gets the maximum wait budget in milliseconds. |
 | `Tolerance` | `double` | get; init | Gets the maximum allowed difference between consecutive bounds samples in logical DIPs. |
 
+---
+
 ### `ActionabilityStabilityTracker`
 
-`sealed class Graft.Instrumentation.Actions.ActionabilityStabilityTracker`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Tracks consecutive element bounds samples and determines when an element has stabilized.
 
+```csharp
+public sealed class ActionabilityStabilityTracker
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ActionabilityStabilityTracker(int requiredStableFrames, double tolerance)` | Initializes a new instance of the `ActionabilityStabilityTracker` class. |
+##### `ActionabilityStabilityTracker`
+
+Initializes a new instance of the [`ActionabilityStabilityTracker`](#actionabilitystabilitytracker) class.
+
+```csharp
+public ActionabilityStabilityTracker(int requiredStableFrames, double tolerance)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `requiredStableFrames` | `int` | Required consecutive stationary samples (must be &gt;= 2). |
+| `tolerance` | `double` | Maximum allowed difference from the streak anchor (must be finite and non-negative). |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `LastBounds` | `BoundsSnapshot?` | get | Gets the most recent bounds sample, or `null` before the first sample. |
-| `PreviousBounds` | `BoundsSnapshot?` | get | Gets the prior sample or streak anchor that `ActionabilityStabilityTracker.LastBounds` was compared against, or `null`. |
+| `LastBounds` | [`BoundsSnapshot?`](#boundssnapshot) | get | Gets the most recent bounds sample, or `null` before the first sample. |
+| `PreviousBounds` | [`BoundsSnapshot?`](#boundssnapshot) | get | Gets the prior sample or streak anchor that [`ActionabilityStabilityTracker.LastBounds`](#actionabilitystabilitytracker) was compared against, or `null`. |
 | `StableCount` | `int` | get | Gets the current consecutive stationary sample count. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `FormatTimeoutMessage`
+
+Builds a diagnostic message describing why stability timed out.
+
+```csharp
+public string FormatTimeoutMessage(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `FormatTimeoutMessage` | `string FormatTimeoutMessage(string automationId)` | Builds a diagnostic message describing why stability timed out. Returns: Human-readable failure message mentioning `animating`. |
-| `RecordSample` | `bool RecordSample(BoundsSnapshot current)` | Records a new bounds sample and returns whether the stability window is satisfied. Returns: `true` once `requiredStableFrames` consecutive samples match the streak anchor. |
+| `automationId` | `string` | Target element automation id. |
+
+**Returns**
+
+`string` — Human-readable failure message mentioning `animating`.
+
+##### `RecordSample`
+
+Records a new bounds sample and returns whether the stability window is satisfied.
+
+```csharp
+public bool RecordSample(BoundsSnapshot current)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `current` | [`BoundsSnapshot`](#boundssnapshot) | Current element bounds snapshot. |
+
+**Returns**
+
+`bool` — `true` once `requiredStableFrames` consecutive samples match the streak anchor.
+
+---
 
 ### `BoundsSnapshot`
 
-`struct Graft.Instrumentation.Actions.BoundsSnapshot`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Immutable logical DIP bounds snapshot used for stability checks.
 
+```csharp
+public readonly record struct BoundsSnapshot
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `BoundsSnapshot(double Left, double Top, double Width, double Height)` | Immutable logical DIP bounds snapshot used for stability checks. |
+##### `BoundsSnapshot`
+
+Immutable logical DIP bounds snapshot used for stability checks.
+
+```csharp
+public BoundsSnapshot(double Left, double Top, double Width, double Height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Left` | `double` | Left coordinate in logical DIPs. |
+| `Top` | `double` | Top coordinate in logical DIPs. |
+| `Width` | `double` | Width in logical DIPs. |
+| `Height` | `double` | Height in logical DIPs. |
 
 #### Properties
 
@@ -247,83 +564,181 @@ Immutable logical DIP bounds snapshot used for stability checks.
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Matches`
+
+Determines whether another snapshot is within `tolerance` on every edge and dimension.
+
+```csharp
+public bool Matches(BoundsSnapshot other, double tolerance)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Matches` | `bool Matches(BoundsSnapshot other, double tolerance)` | Determines whether another snapshot is within `tolerance` on every edge and dimension. Returns: `true` when all components differ by at most `tolerance`. |
+| `other` | [`BoundsSnapshot`](#boundssnapshot) | Other snapshot to compare against. |
+| `tolerance` | `double` | Finite non-negative maximum allowed delta in logical DIPs. |
+
+**Returns**
+
+`bool` — `true` when all components differ by at most `tolerance`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `tolerance` is negative or non-finite. |
+
+---
 
 ### `DataGridRowCondition`
 
-`sealed class Graft.Instrumentation.Actions.DataGridRowCondition`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
-Text-condition row matcher passed to `IDataGridOperator` and `IElementCellAccessor`.
+Text-condition row matcher passed to [`IDataGridOperator`](#idatagridoperator) and [`IElementCellAccessor`](#ielementcellaccessor).
+
+```csharp
+public sealed record DataGridRowCondition
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `DataGridRowCondition(string ColumnKey, string Value, string MatchMode = "exact")` | Text-condition row matcher passed to `IDataGridOperator` and `IElementCellAccessor`. |
+##### `DataGridRowCondition`
+
+Text-condition row matcher passed to [`IDataGridOperator`](#idatagridoperator) and [`IElementCellAccessor`](#ielementcellaccessor).
+
+```csharp
+public DataGridRowCondition(string ColumnKey, string Value, string MatchMode = "exact")
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `ColumnKey` | `string` | Column Header string used to locate the matching row. |
+| `Value` | `string` | Cell display text to match. |
+| `MatchMode` | `string` | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `ColumnKey` | `string` | get; init | Column Header string used to locate the matching row. |
-| `MatchMode` | `string` | get; init | Ordinal match mode (`DataGridRowMatchModes.Exact` or `DataGridRowMatchModes.Contains`). |
+| `MatchMode` | `string` | get; init | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
 | `Value` | `string` | get; init | Cell display text to match. |
+
+---
 
 ### `DragActionOptions`
 
-`sealed class Graft.Instrumentation.Actions.DragActionOptions`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
-Extended drag configuration for `IElementInvoker` drag actions.
+Extended drag configuration for [`IElementInvoker`](#ielementinvoker) drag actions.
+
+```csharp
+public sealed record DragActionOptions
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `DragActionOptions(string Button = "left", IReadOnlyList<string> Modifiers = default, DragPointSpec FromPoint = default, DragPointSpec ToPoint = default)` | Extended drag configuration for `IElementInvoker` drag actions. |
+##### `DragActionOptions`
+
+Extended drag configuration for [`IElementInvoker`](#ielementinvoker) drag actions.
+
+```csharp
+public DragActionOptions(
+    string Button = "left",
+    IReadOnlyList<string>? Modifiers = null,
+    DragPointSpec? FromPoint = null,
+    DragPointSpec? ToPoint = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `Modifiers` | `IReadOnlyList<string>?` | Optional canonical modifier tokens held during the drag. |
+| `FromPoint` | [`DragPointSpec?`](#dragpointspec) | Optional start-point coordinate specification on the source element. |
+| `ToPoint` | [`DragPointSpec?`](#dragpointspec) | Optional destination-point coordinate specification on the destination (or source) element. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Button` | `string` | get; init | Mouse button (`MouseButtons.Left` default, `MouseButtons.Right`, or `MouseButtons.Middle`). |
-| `Default` | `DragActionOptions` | get | Gets the default drag options (left button, no modifiers, default element centers). |
-| `FromPoint` | `DragPointSpec` | get; init | Optional start-point coordinate specification on the source element. |
-| `Modifiers` | `IReadOnlyList<string>` | get; init | Optional canonical modifier tokens held during the drag. |
-| `ToPoint` | `DragPointSpec` | get; init | Optional destination-point coordinate specification on the destination (or source) element. |
+| `Button` | `string` | get; init | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `Default` | [`DragActionOptions`](#dragactionoptions) | static; get | Gets the default drag options (left button, no modifiers, default element centers). |
+| `FromPoint` | [`DragPointSpec?`](#dragpointspec) | get; init | Optional start-point coordinate specification on the source element. |
+| `Modifiers` | `IReadOnlyList<string>?` | get; init | Optional canonical modifier tokens held during the drag. |
+| `ToPoint` | [`DragPointSpec?`](#dragpointspec) | get; init | Optional destination-point coordinate specification on the destination (or source) element. |
+
+---
 
 ### `DragPointSpec`
 
-`sealed class Graft.Instrumentation.Actions.DragPointSpec`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Element-local coordinate specification for a drag start or destination point.
 
+```csharp
+public sealed record DragPointSpec
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `DragPointSpec(double X, double Y, string Origin = "center")` | Element-local coordinate specification for a drag start or destination point. |
+##### `DragPointSpec`
+
+Element-local coordinate specification for a drag start or destination point.
+
+```csharp
+public DragPointSpec(double X, double Y, string Origin = "center")
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `X` | `double` | Horizontal coordinate or offset according to `Origin`. |
+| `Y` | `double` | Vertical coordinate or offset according to `Origin`. |
+| `Origin` | `string` | Coordinate origin ([`DragPointOrigins.Center`](protocol-and-error-codes.md#dragpointorigins), [`DragPointOrigins.TopLeft`](protocol-and-error-codes.md#dragpointorigins), or [`DragPointOrigins.Ratio`](protocol-and-error-codes.md#dragpointorigins)). |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Origin` | `string` | get; init | Coordinate origin (`DragPointOrigins.Center`, `DragPointOrigins.TopLeft`, or `DragPointOrigins.Ratio`). |
+| `Origin` | `string` | get; init | Coordinate origin ([`DragPointOrigins.Center`](protocol-and-error-codes.md#dragpointorigins), [`DragPointOrigins.TopLeft`](protocol-and-error-codes.md#dragpointorigins), or [`DragPointOrigins.Ratio`](protocol-and-error-codes.md#dragpointorigins)). |
 | `X` | `double` | get; init | Horizontal coordinate or offset according to `Origin`. |
 | `Y` | `double` | get; init | Vertical coordinate or offset according to `Origin`. |
 
+---
+
 ### `ElementActionException`
 
-`sealed class Graft.Instrumentation.Actions.ElementActionException`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll` · **Inherits:** `Exception`
 
 An element action failed with a stable Graft error code.
 
+```csharp
+public sealed class ElementActionException : Exception
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ElementActionException(string code, string message)` | Initializes a new instance of the `ElementActionException` class. |
+##### `ElementActionException`
+
+Initializes a new instance of the [`ElementActionException`](#elementactionexception) class.
+
+```csharp
+public ElementActionException(string code, string message)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `code` | `string` | Wire error code (e.g. `element.notActionable`). |
+| `message` | `string` | Human-readable message. |
 
 #### Properties
 
@@ -331,17 +746,45 @@ An element action failed with a stable Graft error code.
 | --- | --- | --- | --- |
 | `Code` | `string` | get | Gets the Graft error code. |
 
+---
+
 ### `HumanMouseMotion`
 
-`sealed class Graft.Instrumentation.Actions.HumanMouseMotion`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Motion profile parameters shared by human-paced mouse actions.
 
+```csharp
+public sealed record HumanMouseMotion
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `HumanMouseMotion(int DurationMs, int? Steps = default, string Easing = "easeInOut", double Curvature = 0, double OffsetX = 0, double OffsetY = 0)` | Motion profile parameters shared by human-paced mouse actions. |
+##### `HumanMouseMotion`
+
+Motion profile parameters shared by human-paced mouse actions.
+
+```csharp
+public HumanMouseMotion(
+    int DurationMs,
+    int? Steps = null,
+    string Easing = "easeInOut",
+    double Curvature = 0,
+    double OffsetX = 0,
+    double OffsetY = 0
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `DurationMs` | `int` | Total motion duration in milliseconds (must be non-negative). |
+| `Steps` | `int?` | Optional explicit step count (must be positive when set). |
+| `Easing` | `string` | Easing mode ([`MouseEasings.EaseInOut`](protocol-and-error-codes.md#mouseeasings) or [`MouseEasings.Linear`](protocol-and-error-codes.md#mouseeasings)). |
+| `Curvature` | `double` | Quadratic Bezier curvature offset ratio (0 = straight line). |
+| `OffsetX` | `double` | Optional horizontal DIP offset from the element's clickable point. |
+| `OffsetY` | `double` | Optional vertical DIP offset from the element's clickable point. |
 
 #### Properties
 
@@ -349,291 +792,1476 @@ Motion profile parameters shared by human-paced mouse actions.
 | --- | --- | --- | --- |
 | `Curvature` | `double` | get; init | Quadratic Bezier curvature offset ratio (0 = straight line). |
 | `DurationMs` | `int` | get; init | Total motion duration in milliseconds (must be non-negative). |
-| `Easing` | `string` | get; init | Easing mode (`MouseEasings.EaseInOut` or `MouseEasings.Linear`). |
+| `Easing` | `string` | get; init | Easing mode ([`MouseEasings.EaseInOut`](protocol-and-error-codes.md#mouseeasings) or [`MouseEasings.Linear`](protocol-and-error-codes.md#mouseeasings)). |
 | `OffsetX` | `double` | get; init | Optional horizontal DIP offset from the element's clickable point. |
 | `OffsetY` | `double` | get; init | Optional vertical DIP offset from the element's clickable point. |
 | `Steps` | `int?` | get; init | Optional explicit step count (must be positive when set). |
 
+---
+
 ### `IActionabilityChecker`
 
-`interface Graft.Instrumentation.Actions.IActionabilityChecker`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific actionability stability and hit-test occlusion check (`waitForStable`).
 
+```csharp
+public interface IActionabilityChecker
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `WaitForStable`
+
+Waits until the element's bounds stabilize across consecutive frames and optionally verifies hit-test occlusion.
+
+```csharp
+void WaitForStable(ElementSelector selector, ActionabilityCheckOptions options)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `WaitForStable` | `void WaitForStable(ElementSelector selector, ActionabilityCheckOptions options)` | Waits until the element's bounds stabilize across consecutive frames and optionally verifies hit-test occlusion. |
+| `selector` | [`ElementSelector`](#elementselector) | Target element selector. |
+| `options` | [`ActionabilityCheckOptions`](#actionabilitycheckoptions) | Stability and occlusion check settings. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector or resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Element is animating, detached, empty, or occluded when the check times out. |
+
+---
 
 ### `IDataGridOperator`
 
-`interface Graft.Instrumentation.Actions.IDataGridOperator`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific DataGrid selection, sort header, and row CRUD operations.
 
+```csharp
+public interface IDataGridOperator
+```
+
+**Remarks**
+
+Stays separate from [`IElementCellAccessor`](#ielementcellaccessor). Cell text, including ListView reads, stays on that slot.
+
 #### Methods
 
-| Method | Signature | Description |
+##### `AddRow`
+
+Adds a new row (IEditableCollectionView.AddNew or collection Add).
+
+```csharp
+void AddRow(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `AddRow` | `void AddRow(ElementSelector selector)` | Adds a new row (IEditableCollectionView.AddNew or collection Add). |
-| `ClickColumnHeader` | `void ClickColumnHeader(ElementSelector selector, string columnKey)` | Clicks the column header for `columnKey` (user sort UI). |
-| `DeleteSelectedRows` | `void DeleteSelectedRows(ElementSelector selector)` | Deletes currently selected rows from the ItemsSource collection. |
-| `SelectCell` | `void SelectCell(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string columnKey)` | Selects a single cell on the unique row matched by `rowWhere`. Requires `SelectionUnit` Cell or CellOrRowHeader. Exactly one of `column` / `columnKey` must be set. |
-| `SelectCell` | `void SelectCell(ElementSelector selector, int row, int? column, string columnKey)` | Selects a single cell. Requires `SelectionUnit` Cell or CellOrRowHeader. Exactly one of `column` / `columnKey` must be set. |
-| `SelectRow` | `void SelectRow(ElementSelector selector, string columnKey, string value)` | Selects the FullRow / SelectedItem whose cell at `columnKey` equals `value` (ordinal). Multiple matches → ambiguous. |
-| `SelectRow` | `void SelectRow(ElementSelector selector, string columnKey, string value, string matchMode)` | Selects the FullRow / SelectedItem whose cell at `columnKey` matches `value` using `matchMode` (ordinal). Multiple matches → ambiguous. |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+
+##### `ClickColumnHeader`
+
+Clicks the column header for `columnKey` (user sort UI).
+
+```csharp
+void ClickColumnHeader(ElementSelector selector, string columnKey)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `columnKey` | `string` | Column Header string. |
+
+##### `DeleteSelectedRows`
+
+Deletes currently selected rows from the ItemsSource collection.
+
+```csharp
+void DeleteSelectedRows(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+
+##### `SelectCell` (`ElementSelector`, `DataGridRowCondition`, `int?`, `string`)
+
+Selects a single cell on the unique row matched by `rowWhere`. Requires `SelectionUnit` Cell or CellOrRowHeader. Exactly one of `column` / `columnKey` must be set.
+
+```csharp
+void SelectCell(
+    ElementSelector selector,
+    DataGridRowCondition rowWhere,
+    int? column,
+    string? columnKey
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int?` | Zero-based column index, or `null` when using key. |
+| `columnKey` | `string?` | Column Header string, or `null` when using index. |
+
+##### `SelectCell` (`ElementSelector`, `int`, `int?`, `string`)
+
+Selects a single cell. Requires `SelectionUnit` Cell or CellOrRowHeader. Exactly one of `column` / `columnKey` must be set.
+
+```csharp
+void SelectCell(ElementSelector selector, int row, int? column, string? columnKey)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int?` | Zero-based column index, or `null` when using key. |
+| `columnKey` | `string?` | Column Header string, or `null` when using index. |
+
+##### `SelectRow` (`ElementSelector`, `string`, `string`)
+
+Selects the FullRow / SelectedItem whose cell at `columnKey` equals `value` (ordinal). Multiple matches → ambiguous.
+
+```csharp
+void SelectRow(ElementSelector selector, string columnKey, string value)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Exact cell display text. |
+
+##### `SelectRow` (`ElementSelector`, `string`, `string`, `string`)
+
+Selects the FullRow / SelectedItem whose cell at `columnKey` matches `value` using `matchMode` (ordinal). Multiple matches → ambiguous.
+
+```csharp
+void SelectRow(
+    ElementSelector selector,
+    string columnKey,
+    string value,
+    string matchMode
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Cell display text to match. |
+| `matchMode` | `string` | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+
+---
 
 ### `IElementCellAccessor`
 
-`interface Graft.Instrumentation.Actions.IElementCellAccessor`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific DataGrid cell text read/write by row and column index or Header key.
 
+```csharp
+public interface IElementCellAccessor
+```
+
+**Remarks**
+
+Stays separate from [`IDataGridOperator`](#idatagridoperator). This slot also reads ListView/GridView cells. Selection, header sort, and row add/delete stay on [`IDataGridOperator`](#idatagridoperator).
+
 #### Methods
 
-| Method | Signature | Description |
+##### `GetCellText` (`ElementSelector`, `DataGridRowCondition`, `int?`, `string`)
+
+Returns the display text of the cell on the unique row matched by `rowWhere` on the DataGrid matched by `selector`. Exactly one of `column` / `columnKey` must be set.
+
+```csharp
+string GetCellText(
+    ElementSelector selector,
+    DataGridRowCondition rowWhere,
+    int? column,
+    string? columnKey
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `GetCellText` | `string GetCellText(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string columnKey)` | Returns the display text of the cell on the unique row matched by `rowWhere` on the DataGrid matched by `selector`. Exactly one of `column` / `columnKey` must be set. Returns: Cell display text (CheckBox: `True`/`False`). |
-| `GetCellText` | `string GetCellText(ElementSelector selector, int row, int? column, string columnKey)` | Returns the display text of the cell at `row` on the DataGrid matched by `selector`. Exactly one of `column` / `columnKey` must be set. Returns: Cell display text (CheckBox: `True`/`False`). |
-| `SetCellValue` | `void SetCellValue(ElementSelector selector, DataGridRowCondition rowWhere, int? column, string columnKey, string value)` | Edits the cell on the unique row matched by `rowWhere` via BeginEdit → value → CommitEdit. Exactly one of `column` / `columnKey` must be set. |
-| `SetCellValue` | `void SetCellValue(ElementSelector selector, int row, int? column, string columnKey, string value)` | Edits the cell at `row` via BeginEdit → value → CommitEdit. Exactly one of `column` / `columnKey` must be set. |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int?` | Zero-based column index, or `null` when using key. |
+| `columnKey` | `string?` | Column Header string, or `null` when using index. |
+
+**Returns**
+
+`string` — Cell display text (CheckBox: `True`/`False`).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Unsupported target, unsupported column, or read failed. |
+
+##### `GetCellText` (`ElementSelector`, `int`, `int?`, `string`)
+
+Returns the display text of the cell at `row` on the DataGrid matched by `selector`. Exactly one of `column` / `columnKey` must be set.
+
+```csharp
+string GetCellText(ElementSelector selector, int row, int? column, string? columnKey)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector (automationId required). |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int?` | Zero-based column index, or `null` when using key. |
+| `columnKey` | `string?` | Column Header string, or `null` when using index. |
+
+**Returns**
+
+`string` — Cell display text (CheckBox: `True`/`False`).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Unsupported column or read failed. |
+
+##### `SetCellValue` (`ElementSelector`, `DataGridRowCondition`, `int?`, `string`, `string`)
+
+Edits the cell on the unique row matched by `rowWhere` via BeginEdit → value → CommitEdit. Exactly one of `column` / `columnKey` must be set.
+
+```csharp
+void SetCellValue(
+    ElementSelector selector,
+    DataGridRowCondition rowWhere,
+    int? column,
+    string? columnKey,
+    string value
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int?` | Zero-based column index, or `null` when using key. |
+| `columnKey` | `string?` | Column Header string, or `null` when using index. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable, read-only, unsupported target or column, or the edit failed. |
+
+##### `SetCellValue` (`ElementSelector`, `int`, `int?`, `string`, `string`)
+
+Edits the cell at `row` via BeginEdit → value → CommitEdit. Exactly one of `column` / `columnKey` must be set.
+
+```csharp
+void SetCellValue(
+    ElementSelector selector,
+    int row,
+    int? column,
+    string? columnKey,
+    string value
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | DataGrid selector (automationId required). |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int?` | Zero-based column index, or `null` when using key. |
+| `columnKey` | `string?` | Column Header string, or `null` when using index. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable, read-only, unsupported column, or the edit failed. |
+
+---
 
 ### `IElementChooser`
 
-`interface Graft.Instrumentation.Actions.IElementChooser`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific `select` / `selectMany` actions.
 
+```csharp
+public interface IElementChooser
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Select` (`ElementSelector`, `int`)
+
+Selects the item at `index` on the list/combo matched by `selector` (realizes / scrolls as needed).
+
+```csharp
+void Select(ElementSelector selector, int index)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Select` | `void Select(ElementSelector selector, int index)` | Selects the item at `index` on the list/combo matched by `selector` (realizes / scrolls as needed). |
-| `Select` | `void Select(ElementSelector selector, string key)` | Selects the ListBox / ComboBox / TabControl item whose Automation Name (or display name) equals `key` (ordinal). Realizes / scrolls virtualized items as needed. DataGrid key selection is not supported. |
-| `SelectMany` | `void SelectMany(ElementSelector selector, IReadOnlyList<int> indexes)` | Replaces the multi-selection on a ListBox or DataGrid matched by `selector` with the items/rows at `indexes` (realizes / scrolls as needed). Empty `indexes` clears selection. |
+| `selector` | [`ElementSelector`](#elementselector) | List or combo selector (automationId required). |
+| `index` | `int` | Zero-based item index. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or select failed. |
+
+##### `Select` (`ElementSelector`, `string`)
+
+Selects the ListBox / ComboBox / TabControl item whose Automation Name (or display name) equals `key` (ordinal). Realizes / scrolls virtualized items as needed. DataGrid key selection is not supported.
+
+```csharp
+void Select(ElementSelector selector, string key)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | List, combo, or tab selector (automationId required). |
+| `key` | `string` | Exact Automation Name or display name of the item. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures, not found, or ambiguous key. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or select failed. |
+
+##### `SelectMany`
+
+Replaces the multi-selection on a ListBox or DataGrid matched by `selector` with the items/rows at `indexes` (realizes / scrolls as needed). Empty `indexes` clears selection.
+
+```csharp
+void SelectMany(ElementSelector selector, IReadOnlyList<int> indexes)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | ListBox or DataGrid selector (automationId required). |
+| `indexes` | `IReadOnlyList<int>` | Zero-based item/row indexes (duplicates ignored). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or selectMany failed. |
+
+---
 
 ### `IElementExpander`
 
-`interface Graft.Instrumentation.Actions.IElementExpander`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific `expand` / `collapse` actions.
 
+```csharp
+public interface IElementExpander
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Collapse`
+
+Collapses the element matched by `selector`.
+
+```csharp
+void Collapse(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Collapse` | `void Collapse(ElementSelector selector)` | Collapses the element matched by `selector`. |
-| `Expand` | `void Expand(ElementSelector selector)` | Expands the element matched by `selector`. |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or collapse failed. |
+
+##### `Expand`
+
+Expands the element matched by `selector`.
+
+```csharp
+void Expand(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or expand failed. |
+
+---
 
 ### `IElementHighlighter`
 
-`interface Graft.Instrumentation.Actions.IElementHighlighter`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific visual element highlight overlay (`highlight`, `clearHighlight`).
 
+```csharp
+public interface IElementHighlighter
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `ClearHighlight`
+
+Removes all active highlight overlays.
+
+```csharp
+void ClearHighlight()
+```
+
+##### `Highlight`
+
+Renders a non-hit-testable highlight overlay around the element matched by `selector`.
+
+```csharp
+void Highlight(ElementSelector selector, int? durationMs, string? label, string? color)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ClearHighlight` | `void ClearHighlight()` | Removes all active highlight overlays. |
-| `Highlight` | `void Highlight(ElementSelector selector, int? durationMs, string label, string color)` | Renders a non-hit-testable highlight overlay around the element matched by `selector`. |
+| `selector` | [`ElementSelector`](#elementselector) | Target element selector. |
+| `durationMs` | `int?` | Optional auto-removal duration in milliseconds. Null or 0 keeps it until [`IElementHighlighter.ClearHighlight`](#ielementhighlighter). |
+| `label` | `string?` | Optional caption text rendered with the highlight. |
+| `color` | `string?` | Optional color string (e.g. `#FF3B30`). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector or resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Invalid color/duration or missing adorner layer. |
+
+---
 
 ### `IElementInvoker`
 
-`interface Graft.Instrumentation.Actions.IElementInvoker`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific `invoke` action (e.g. button click).
 
+```csharp
+public interface IElementInvoker
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `BeginInvoke`
+
+Queues an invoke on the UI dispatcher without waiting for completion.
+
+```csharp
+void BeginInvoke(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `BeginInvoke` | `void BeginInvoke(ElementSelector selector)` | Queues an invoke on the UI dispatcher without waiting for completion. |
-| `ClickAt` | `void ClickAt(ElementSelector selector, double offsetX, double offsetY)` | Left-clicks at the element's clickable point plus DIP offsets (SendInput). |
-| `ClickHuman` | `void ClickHuman(ElementSelector selector, HumanMouseMotion motion, string button, int pressMs)` | Moves the cursor to the element matched by `selector` along an eased trajectory and clicks (SendInput). |
-| `DoubleClick` | `void DoubleClick(ElementSelector selector)` | Double-clicks the element matched by `selector` (SendInput). |
-| `DoubleClickHuman` | `void DoubleClickHuman(ElementSelector selector, HumanMouseMotion motion, int pressMs, int intervalMs)` | Moves the cursor to the element matched by `selector` along an eased trajectory and double-clicks (SendInput). |
-| `Drag` | `void Drag(ElementSelector from, ElementSelector to)` | Drags from `from` to `to` with the left button (SendInput). |
-| `Drag` | `void Drag(ElementSelector from, ElementSelector to, DragActionOptions options)` | Drags from `from` to optional `to` (same element when `null`) using `options` (SendInput). |
-| `DragHuman` | `void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs)` | Drags from `from` to `to` along an eased trajectory (SendInput). |
-| `DragHuman` | `void DragHuman(ElementSelector from, ElementSelector to, HumanMouseMotion motion, int moveDurationMs, int holdMs, DragActionOptions options)` | Drags from `from` to optional `to` (same element when `null`) along an eased trajectory using `options` (SendInput). |
-| `Hover` | `void Hover(ElementSelector selector)` | Moves the cursor over the element matched by `selector` (SendInput). |
-| `Invoke` | `void Invoke(ElementSelector selector)` | Invokes the element matched by `selector`. |
-| `InvokeAsync` | `Task InvokeAsync(ElementSelector selector, CancellationToken cancellationToken = default)` | Invokes the element matched by `selector` asynchronously, allowing off-dispatcher work such as WebView2 CDP actions. Returns: A task that completes when the invoke finishes. |
-| `MoveHuman` | `void MoveHuman(ElementSelector selector, HumanMouseMotion motion)` | Moves the cursor to the element matched by `selector` along an eased trajectory (SendInput). |
-| `RightClick` | `void RightClick(ElementSelector selector)` | Right-clicks the element matched by `selector` (SendInput). |
-| `Wheel` | `void Wheel(ElementSelector selector, int delta)` | Scrolls the mouse wheel over the element matched by `selector` (SendInput). |
-| `WheelHuman` | `void WheelHuman(ElementSelector selector, int delta, int steps, int intervalMs, int moveDurationMs)` | Moves to the element matched by `selector` and scrolls the wheel in paced steps (SendInput). |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures before queueing. |
+| [`ElementActionException`](#elementactionexception) | Dispatcher unavailable. |
+
+**Remarks**
+
+Use when the invoke may open a modal (`ShowDialog`) that would otherwise block a synchronous [`IElementInvoker.Invoke`](#ielementinvoker) until the dialog closes.
+
+##### `ClickAt`
+
+Left-clicks at the element's clickable point plus DIP offsets (SendInput).
+
+```csharp
+void ClickAt(ElementSelector selector, double offsetX, double offsetY)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+| `offsetX` | `double` | Horizontal offset in DIP from the clickable point. |
+| `offsetY` | `double` | Vertical offset in DIP from the clickable point. |
+
+##### `ClickHuman`
+
+Moves the cursor to the element matched by `selector` along an eased trajectory and clicks (SendInput).
+
+```csharp
+void ClickHuman(
+    ElementSelector selector,
+    HumanMouseMotion motion,
+    string button,
+    int pressMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Motion timing, easing, curvature, and DIP offsets. |
+| `button` | `string` | Mouse button (`left`, `right`, or `middle`). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds. |
+
+##### `DoubleClick`
+
+Double-clicks the element matched by `selector` (SendInput).
+
+```csharp
+void DoubleClick(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+##### `DoubleClickHuman`
+
+Moves the cursor to the element matched by `selector` along an eased trajectory and double-clicks (SendInput).
+
+```csharp
+void DoubleClickHuman(
+    ElementSelector selector,
+    HumanMouseMotion motion,
+    int pressMs,
+    int intervalMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Motion timing, easing, curvature, and DIP offsets. |
+| `pressMs` | `int` | Button press dwell duration in milliseconds. |
+| `intervalMs` | `int` | Pause between the two clicks in milliseconds. |
+
+##### `Drag` (`ElementSelector`, `ElementSelector`)
+
+Drags from `from` to `to` with the left button (SendInput).
+
+```csharp
+void Drag(ElementSelector from, ElementSelector to)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`ElementSelector`](#elementselector) | Source element selector. |
+| `to` | [`ElementSelector`](#elementselector) | Target element selector. |
+
+##### `Drag` (`ElementSelector`, `ElementSelector`, `DragActionOptions`)
+
+Drags from `from` to optional `to` (same element when `null`) using `options` (SendInput).
+
+```csharp
+void Drag(ElementSelector from, ElementSelector? to, DragActionOptions options)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`ElementSelector`](#elementselector) | Source element selector. |
+| `to` | [`ElementSelector?`](#elementselector) | Optional destination element selector, or `null` for a same-element drag. |
+| `options` | [`DragActionOptions`](#dragactionoptions) | Drag button, modifier keys, and start/destination point specifications. |
+
+##### `DragHuman` (`ElementSelector`, `ElementSelector`, `HumanMouseMotion`, `int`, `int`)
+
+Drags from `from` to `to` along an eased trajectory (SendInput).
+
+```csharp
+void DragHuman(
+    ElementSelector from,
+    ElementSelector to,
+    HumanMouseMotion motion,
+    int moveDurationMs,
+    int holdMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`ElementSelector`](#elementselector) | Source element selector. |
+| `to` | [`ElementSelector`](#elementselector) | Drop-target element selector. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Drag motion timing, easing, and curvature. |
+| `moveDurationMs` | `int` | Duration in milliseconds to move to the source before pressing. |
+| `holdMs` | `int` | Dwell duration in milliseconds after pressing and before releasing. |
+
+##### `DragHuman` (`ElementSelector`, `ElementSelector`, `HumanMouseMotion`, `int`, `int`, `DragActionOptions`)
+
+Drags from `from` to optional `to` (same element when `null`) along an eased trajectory using `options` (SendInput).
+
+```csharp
+void DragHuman(
+    ElementSelector from,
+    ElementSelector? to,
+    HumanMouseMotion motion,
+    int moveDurationMs,
+    int holdMs,
+    DragActionOptions options
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`ElementSelector`](#elementselector) | Source element selector. |
+| `to` | [`ElementSelector?`](#elementselector) | Optional destination element selector, or `null` for a same-element drag. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Drag motion timing, easing, and curvature. |
+| `moveDurationMs` | `int` | Duration in milliseconds to move to the source before pressing. |
+| `holdMs` | `int` | Dwell duration in milliseconds after pressing and before releasing. |
+| `options` | [`DragActionOptions`](#dragactionoptions) | Drag button, modifier keys, and start/destination point specifications. |
+
+##### `Hover`
+
+Moves the cursor over the element matched by `selector` (SendInput).
+
+```csharp
+void Hover(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+##### `Invoke`
+
+Invokes the element matched by `selector`.
+
+```csharp
+void Invoke(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or invoke failed. |
+
+##### `InvokeAsync`
+
+Invokes the element matched by `selector` asynchronously, allowing off-dispatcher work such as WebView2 CDP actions.
+
+```csharp
+Task InvokeAsync(
+    ElementSelector selector,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the invoke finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or invoke failed. |
+
+##### `MoveHuman`
+
+Moves the cursor to the element matched by `selector` along an eased trajectory (SendInput).
+
+```csharp
+void MoveHuman(ElementSelector selector, HumanMouseMotion motion)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Motion timing, easing, curvature, and DIP offsets. |
+
+##### `RightClick`
+
+Right-clicks the element matched by `selector` (SendInput).
+
+```csharp
+void RightClick(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or right-click failed. |
+
+##### `Wheel`
+
+Scrolls the mouse wheel over the element matched by `selector` (SendInput).
+
+```csharp
+void Wheel(ElementSelector selector, int delta)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+| `delta` | `int` | Wheel delta (typically multiples of 120). |
+
+##### `WheelHuman`
+
+Moves to the element matched by `selector` and scrolls the wheel in paced steps (SendInput).
+
+```csharp
+void WheelHuman(
+    ElementSelector selector,
+    int delta,
+    int steps,
+    int intervalMs,
+    int moveDurationMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `delta` | `int` | Total wheel delta. |
+| `steps` | `int` | Number of wheel steps (must be positive). |
+| `intervalMs` | `int` | Pause between wheel steps in milliseconds. |
+| `moveDurationMs` | `int` | Duration in milliseconds to move to the element before scrolling. |
+
+---
 
 ### `IElementKeySender`
 
-`interface Graft.Instrumentation.Actions.IElementKeySender`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific keyboard actions (`sendKeys`, `typeHuman`, `pressKeys`).
 
+```csharp
+public interface IElementKeySender
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `PressKeys`
+
+Focuses the element and presses one keyboard chord.
+
+```csharp
+void PressKeys(ElementSelector selector, string keys)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `PressKeys` | `void PressKeys(ElementSelector selector, string keys)` | Focuses the element and presses one keyboard chord. |
-| `SendKeys` | `void SendKeys(ElementSelector selector, string text)` | Focuses the element and types `text`. |
-| `TypeHuman` | `void TypeHuman(ElementSelector selector, string text, TimeSpan delay)` | Focuses the element and types `text` one Unicode scalar at a time. |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+| `keys` | `string` | Chord DSL (e.g. `Control+A`). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable, invalid chord, or press failed. |
+
+##### `SendKeys`
+
+Focuses the element and types `text`.
+
+```csharp
+void SendKeys(ElementSelector selector, string text)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+| `text` | `string` | Literal text (no chord DSL). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or sendKeys failed. |
+
+##### `TypeHuman`
+
+Focuses the element and types `text` one Unicode scalar at a time.
+
+```csharp
+void TypeHuman(ElementSelector selector, string text, TimeSpan delay)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+| `text` | `string` | Literal text (no chord DSL). Existing text is left in place. |
+| `delay` | `TimeSpan` | Wait between scalars. Zero types without an extra pause. Must not be negative. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable, negative delay, or typeHuman failed. |
+
+**Remarks**
+
+The wait runs on the caller thread, which is the agent request thread, so the UI dispatcher can process debounce between characters.
+
+---
 
 ### `IElementPaster`
 
-`interface Graft.Instrumentation.Actions.IElementPaster`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific clipboard paste action (`paste`).
 
+```csharp
+public interface IElementPaster
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Paste`
+
+Pastes `text` into the resolved element via the clipboard.
+
+```csharp
+void Paste(ElementSelector selector, string text, bool restoreClipboard = true)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Paste` | `void Paste(ElementSelector selector, string text, bool restoreClipboard = true)` | Pastes `text` into the resolved element via the clipboard. |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `text` | `string` | Text to place on the clipboard and paste. |
+| `restoreClipboard` | `bool` | When `true`, restores the previous clipboard contents after pasting. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector or element resolution failed. |
+| [`ElementActionException`](#elementactionexception) | The element is not actionable or paste failed. |
+
+---
 
 ### `IElementScroller`
 
-`interface Graft.Instrumentation.Actions.IElementScroller`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific `scrollIntoView` action.
 
+```csharp
+public interface IElementScroller
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `ScrollIntoView`
+
+Scrolls the target into view and returns the realized element identity.
+
+```csharp
+ElementIdentity ScrollIntoView(ElementSelector selector, int? index)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ScrollIntoView` | `ElementIdentity ScrollIntoView(ElementSelector selector, int? index)` | Scrolls the target into view and returns the realized element identity. Returns: Identity of the scrolled element (item when `index` is set). |
+| `selector` | [`ElementSelector`](#elementselector) | Element or list selector (automationId required). |
+| `index` | `int?` | When set, `selector` is treated as a list/combo and the item at this index is realized and scrolled into view. |
+
+**Returns**
+
+[`ElementIdentity`](protocol-and-error-codes.md#elementidentity) — Identity of the scrolled element (item when `index` is set).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Scroll / realize failed. |
+
+---
 
 ### `IElementToggler`
 
-`interface Graft.Instrumentation.Actions.IElementToggler`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific `toggle` action (e.g. CheckBox flip).
 
+```csharp
+public interface IElementToggler
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Toggle`
+
+Toggles the element matched by `selector`.
+
+```csharp
+void Toggle(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Toggle` | `void Toggle(ElementSelector selector)` | Toggles the element matched by `selector`. |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or toggle failed. |
+
+---
 
 ### `IElementValueSetter`
 
-`interface Graft.Instrumentation.Actions.IElementValueSetter`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific `setValue` action (e.g. TextBox replace).
 
+```csharp
+public interface IElementValueSetter
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `SetValue`
+
+Replaces the value of the element matched by `selector`.
+
+```csharp
+void SetValue(ElementSelector selector, string value)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `SetValue` | `void SetValue(ElementSelector selector, string value)` | Replaces the value of the element matched by `selector`. |
-| `SetValueAsync` | `Task SetValueAsync(ElementSelector selector, string value, CancellationToken cancellationToken = default)` | Replaces the value of the element matched by `selector` asynchronously, allowing off-dispatcher work such as WebView2 CDP actions. Returns: A task that completes when the value update finishes. |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector (automationId required). |
+| `value` | `string` | Replacement text (empty string clears). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or setValue failed. |
+
+##### `SetValueAsync`
+
+Replaces the value of the element matched by `selector` asynchronously, allowing off-dispatcher work such as WebView2 CDP actions.
+
+```csharp
+Task SetValueAsync(
+    ElementSelector selector,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`ElementSelector`](#elementselector) | Element selector. |
+| `value` | `string` | Replacement text (empty string clears). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the value update finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or setValue failed. |
+
+---
 
 ### `IFileDropper`
 
-`interface Graft.Instrumentation.Actions.IFileDropper`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific deterministic file drag-and-drop action (`dropFiles`).
 
+```csharp
+public interface IFileDropper
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `DropFiles`
+
+Simulates dropping `paths` onto the element matched by `selector`.
+
+```csharp
+void DropFiles(ElementSelector selector, IReadOnlyList<string> paths)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `DropFiles` | `void DropFiles(ElementSelector selector, IReadOnlyList<string> paths)` | Simulates dropping `paths` onto the element matched by `selector`. |
+| `selector` | [`ElementSelector`](#elementselector) | Target element selector. |
+| `paths` | `IReadOnlyList<string>` | Non-empty list of file paths. |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector or resolve failures. |
+| [`ElementActionException`](#elementactionexception) | Empty paths, invalid entry, or target does not accept drops (`element.notActionable`). |
+
+---
 
 ### `IMenuSelector`
 
-`interface Graft.Instrumentation.Actions.IMenuSelector`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific menu path selection (`selectMenu`).
 
+```csharp
+public interface IMenuSelector
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `SelectMenu`
+
+Walks AutomationId segments under the Menu / ContextMenu matched by `selector`, opening submenus and activating the leaf.
+
+```csharp
+void SelectMenu(ElementSelector selector, string path)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `SelectMenu` | `void SelectMenu(ElementSelector selector, string path)` | Walks AutomationId segments under the Menu / ContextMenu matched by `selector`, opening submenus and activating the leaf. |
+| `selector` | [`ElementSelector`](#elementselector) | Menu or open ContextMenu selector (automationId required). |
+| `path` | `string` | Slash-separated AutomationId path (root not included). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / segment not found. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or selectMenu failed. |
+
+---
 
 ### `ITreeSelector`
 
-`interface Graft.Instrumentation.Actions.ITreeSelector`
+**Namespace:** `Graft.Instrumentation.Actions` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific TreeView path selection (`selectTree`).
 
+```csharp
+public interface ITreeSelector
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `SelectTree`
+
+Walks AutomationId segments under the TreeView matched by `selector`, expanding intermediates and selecting the leaf (`IsSelected = true`).
+
+```csharp
+void SelectTree(ElementSelector selector, string path)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `SelectTree` | `void SelectTree(ElementSelector selector, string path)` | Walks AutomationId segments under the TreeView matched by `selector`, expanding intermediates and selecting the leaf (`IsSelected = true`). |
+| `selector` | [`ElementSelector`](#elementselector) | TreeView root selector (automationId required). |
+| `path` | `string` | Slash-separated AutomationId path (root not included). |
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Selector / segment not found. |
+| [`ElementActionException`](#elementactionexception) | Not actionable or selectTree failed. |
 
 ## `Graft.Instrumentation.Diagnostics`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`IAppDiagnostics`](#iappdiagnostics) | `interface` | Exposes captured application-side runtime diagnostics to the in-process agent. |
+
+---
+
 ### `IAppDiagnostics`
 
-`interface Graft.Instrumentation.Diagnostics.IAppDiagnostics`
+**Namespace:** `Graft.Instrumentation.Diagnostics` · **Assembly:** `Graft.Instrumentation.dll`
 
 Exposes captured application-side runtime diagnostics to the in-process agent.
 
+```csharp
+public interface IAppDiagnostics
+```
+
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `ClearDiagnostics` | `void ClearDiagnostics()` | Clears all buffered diagnostic entries. |
-| `GetDiagnostics` | `GetDiagnosticsResult GetDiagnostics()` | Returns buffered diagnostic entries in chronological order (oldest first). Returns: Captured diagnostic entries. |
+##### `ClearDiagnostics`
+
+Clears all buffered diagnostic entries.
+
+```csharp
+void ClearDiagnostics()
+```
+
+##### `GetDiagnostics`
+
+Returns buffered diagnostic entries in chronological order (oldest first).
+
+```csharp
+GetDiagnosticsResult GetDiagnostics()
+```
+
+**Returns**
+
+[`GetDiagnosticsResult`](protocol-and-error-codes.md#getdiagnosticsresult) — Captured diagnostic entries.
 
 ## `Graft.Instrumentation.Dialogs`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`DialogArm`](#dialogarm) | `sealed class` | One-shot file or folder dialog arm for the in-process agent (test seam). |
+| [`MessageBoxArm`](#messageboxarm) | `static class` | One-shot WPF MessageBox arm state for the in-process agent (test seam). |
+| [`MessageBoxArmResult`](#messageboxarmresult) | `enum` | Validated result values supported by [`MessageBoxArm`](#messageboxarm). |
+
+---
+
 ### `DialogArm`
 
-`sealed class Graft.Instrumentation.Dialogs.DialogArm`
+**Namespace:** `Graft.Instrumentation.Dialogs` · **Assembly:** `Graft.Instrumentation.dll`
 
 One-shot file or folder dialog arm for the in-process agent (test seam).
 
+```csharp
+public sealed class DialogArm
+```
+
+**Remarks**
+
+[`DialogArm.OpenFile`](#dialogarm), [`DialogArm.SaveFile`](#dialogarm), and [`DialogArm.OpenFolder`](#dialogarm) do not share state. The wire methods stay separate.
+
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `OpenFile` | `DialogArm` | get | Gets the open-file arm. |
-| `OpenFolder` | `DialogArm` | get | Gets the open-folder arm. |
-| `SaveFile` | `DialogArm` | get | Gets the save-file arm. |
+| `OpenFile` | [`DialogArm`](#dialogarm) | static; get | Gets the open-file arm. |
+| `OpenFolder` | [`DialogArm`](#dialogarm) | static; get | Gets the open-folder arm. |
+| `SaveFile` | [`DialogArm`](#dialogarm) | static; get | Gets the save-file arm. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ArmCancel`
+
+Arms the next consumption to return cancel (`null` path).
+
+```csharp
+public void ArmCancel()
+```
+
+##### `ArmPath`
+
+Arms the next consumption to return `path` (OK).
+
+```csharp
+public void ArmPath(string path)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ArmCancel` | `void ArmCancel()` | Arms the next consumption to return cancel (`null` path). |
-| `ArmPath` | `void ArmPath(string path)` | Arms the next consumption to return `path` (OK). |
-| `ArmPaths` | `void ArmPaths(IReadOnlyList<string> paths)` | Arms the next consumption to return one or more `paths` (OK). |
-| `Reset` | `void Reset()` | Clears any pending arm without consuming (tests). |
-| `TryConsume` | `bool TryConsume(out string path, out bool canceled)` | Tries to consume a pending arm (one-shot), returning the first path when armed with multiple paths. Returns: `true` when an arm was consumed. |
-| `TryConsumePaths` | `bool TryConsumePaths(out string[] paths, out bool canceled)` | Tries to consume a pending arm (one-shot), returning all armed paths. Returns: `true` when an arm was consumed. |
+| `path` | `string` | Path to return. |
+
+##### `ArmPaths`
+
+Arms the next consumption to return one or more `paths` (OK).
+
+```csharp
+public void ArmPaths(IReadOnlyList<string> paths)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `IReadOnlyList<string>` | Non-empty list of paths to return. |
+
+##### `Reset`
+
+Clears any pending arm without consuming (tests).
+
+```csharp
+public void Reset()
+```
+
+##### `TryConsume`
+
+Tries to consume a pending arm (one-shot), returning the first path when armed with multiple paths.
+
+```csharp
+public bool TryConsume(out string? path, out bool canceled)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string?` | OK path when armed with one or more paths; otherwise `null`. |
+| `canceled` | `bool` | `true` when armed for cancel. |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed.
+
+##### `TryConsumePaths`
+
+Tries to consume a pending arm (one-shot), returning all armed paths.
+
+```csharp
+public bool TryConsumePaths(out string[] paths, out bool canceled)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `string[]` | OK paths when armed with paths; otherwise empty. |
+| `canceled` | `bool` | `true` when armed for cancel. |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed.
+
+---
 
 ### `MessageBoxArm`
 
-`static class Graft.Instrumentation.Dialogs.MessageBoxArm`
+**Namespace:** `Graft.Instrumentation.Dialogs` · **Assembly:** `Graft.Instrumentation.dll`
 
 One-shot WPF MessageBox arm state for the in-process agent (test seam).
+
+```csharp
+public static class MessageBoxArm
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `LastCapture` | `MessageBoxCapture` | get | Gets the payload captured from the most recent intercepted `MessageBox.Show` call, or `null` if none was captured since the last arm or reset. |
+| `LastCapture` | [`MessageBoxCapture?`](protocol-and-error-codes.md#messageboxcapture) | static; get | Gets the payload captured from the most recent intercepted `MessageBox.Show` call, or `null` if none was captured since the last arm or reset. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ArmResult`
+
+Arms the next `MessageBox.Show` to return `result` (one-shot) and clears any previous capture.
+
+```csharp
+public static void ArmResult(string result)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ArmResult` | `static void ArmResult(string result)` | Arms the next `MessageBox.Show` to return `result` (one-shot) and clears any previous capture. |
-| `RecordCapture` | `static void RecordCapture(MessageBoxCapture capture)` | Records the payload captured from an intercepted `MessageBox.Show` call. |
-| `Reset` | `static void Reset()` | Clears any pending arm and the last captured `MessageBox.Show` payload (tests and disconnect cleanup). |
-| `TryConsume` | `static bool TryConsume(out string result)` | Tries to consume a pending arm (one-shot). Returns: `true` when an arm was consumed; otherwise `false`. |
-| `TryConsumeResult` | `static bool TryConsumeResult(out MessageBoxArmResult result)` | Tries to consume a pending arm as a validated `MessageBoxArmResult` (one-shot). Returns: `true` when an arm was consumed; otherwise `false`. |
+| `result` | `string` | Result name matching [`MessageBoxArmResult`](#messageboxarmresult): `None`, `OK`, `Cancel`, `Yes`, or `No`. |
+
+##### `RecordCapture`
+
+Records the payload captured from an intercepted `MessageBox.Show` call.
+
+```csharp
+public static void RecordCapture(MessageBoxCapture capture)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `capture` | [`MessageBoxCapture`](protocol-and-error-codes.md#messageboxcapture) | Captured MessageBox text, caption, button, and icon. |
+
+##### `Reset`
+
+Clears any pending arm and the last captured `MessageBox.Show` payload (tests and disconnect cleanup).
+
+```csharp
+public static void Reset()
+```
+
+##### `TryConsume`
+
+Tries to consume a pending arm (one-shot).
+
+```csharp
+public static bool TryConsume(out string? result)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `result` | `string?` | Armed result name when consumed. |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed; otherwise `false`.
+
+##### `TryConsumeResult`
+
+Tries to consume a pending arm as a validated [`MessageBoxArmResult`](#messageboxarmresult) (one-shot).
+
+```csharp
+public static bool TryConsumeResult(out MessageBoxArmResult result)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `result` | [`MessageBoxArmResult`](#messageboxarmresult) | Armed result when consumed; otherwise [`MessageBoxArmResult.None`](#messageboxarmresult). |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed; otherwise `false`.
+
+---
 
 ### `MessageBoxArmResult`
 
-`enum Graft.Instrumentation.Dialogs.MessageBoxArmResult`
+**Namespace:** `Graft.Instrumentation.Dialogs` · **Assembly:** `Graft.Instrumentation.dll`
 
-Validated result values supported by `MessageBoxArm`.
+Validated result values supported by [`MessageBoxArm`](#messageboxarm).
+
+```csharp
+public enum MessageBoxArmResult
+```
+
+**Remarks**
+
+Numeric values match `System.Windows.MessageBoxResult` without adding a WPF dependency to `Graft.Instrumentation`.
 
 #### Members
 
@@ -647,17 +2275,41 @@ Validated result values supported by `MessageBoxArm`.
 
 ## `Graft.Instrumentation.Elements`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | `sealed class` | Element resolution failed with a stable Graft error code. |
+| [`ElementSelector`](#elementselector) | `sealed class` | Selector for resolving a live element from the public selector fields. |
+| [`IElementResolver`](#ielementresolver) | `interface` | Framework-specific live element resolution used by invoke / setValue. |
+| [`ResolvedElement`](#resolvedelement) | `sealed class` | A live element resolved from the visual tree (framework-specific [`ResolvedElement.Target`](#resolvedelement)). |
+
+---
+
 ### `ElementResolveException`
 
-`sealed class Graft.Instrumentation.Elements.ElementResolveException`
+**Namespace:** `Graft.Instrumentation.Elements` · **Assembly:** `Graft.Instrumentation.dll` · **Inherits:** `Exception`
 
 Element resolution failed with a stable Graft error code.
 
+```csharp
+public sealed class ElementResolveException : Exception
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ElementResolveException(string code, string message)` | Initializes a new instance of the `ElementResolveException` class. |
+##### `ElementResolveException`
+
+Initializes a new instance of the [`ElementResolveException`](#elementresolveexception) class.
+
+```csharp
+public ElementResolveException(string code, string message)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `code` | `string` | Wire error code (e.g. `element.notFound`). |
+| `message` | `string` | Human-readable message. |
 
 #### Properties
 
@@ -665,206 +2317,591 @@ Element resolution failed with a stable Graft error code.
 | --- | --- | --- | --- |
 | `Code` | `string` | get | Gets the Graft error code. |
 
+---
+
 ### `ElementSelector`
 
-`sealed class Graft.Instrumentation.Elements.ElementSelector`
+**Namespace:** `Graft.Instrumentation.Elements` · **Assembly:** `Graft.Instrumentation.dll`
 
 Selector for resolving a live element from the public selector fields.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ElementSelector()` |  |
+```csharp
+public sealed class ElementSelector
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id to match. |
-| `ControlType` | `string` | get; init | Gets the control type criterion. |
+| `AutomationId` | `string?` | get; init | Gets the automation id to match. |
+| `ControlType` | `string?` | get; init | Gets the control type criterion. |
 | `HasScoringField` | `bool` | get | Gets a value indicating whether a scored selector field is set. |
-| `Name` | `string` | get; init | Gets the name criterion. |
-| `NearAutomationId` | `string` | get; init | Gets the ancestor automation id used as a near-path score. |
+| `Name` | `string?` | get; init | Gets the name criterion. |
+| `NearAutomationId` | `string?` | get; init | Gets the ancestor automation id used as a near-path score. |
 | `Nth` | `int?` | get; init | Gets the zero-based index among best-score ties. |
-| `RuntimeId` | `int?` | get; init | Gets an optional runtime id from a prior `getTree` capture in the same walk order. |
+| `RuntimeId` | `int?` | get; init | Gets an optional runtime id from a prior `getTree` capture in the same walk order.<br />**Remarks:** Core does not send this as the wire target. Screenshot still accepts it when no selector field is set. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `FromQuery`
+
+Copies `query` into an element selector.
+
+```csharp
+public static ElementSelector FromQuery(SelectorQuery query)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `FromQuery` | `static ElementSelector FromQuery(SelectorQuery query)` | Copies `query` into an element selector. Returns: The element selector. |
+| `query` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Wire selector fields. |
+
+**Returns**
+
+[`ElementSelector`](#elementselector) — The element selector.
+
+---
 
 ### `IElementResolver`
 
-`interface Graft.Instrumentation.Elements.IElementResolver`
+**Namespace:** `Graft.Instrumentation.Elements` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific live element resolution used by invoke / setValue.
 
+```csharp
+public interface IElementResolver
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Resolve`
+
+Resolves a single element, marshaling to the UI thread as required.
+
+```csharp
+ResolvedElement Resolve(ElementSelector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Resolve` | `ResolvedElement Resolve(ElementSelector selector)` | Resolves a single element, marshaling to the UI thread as required. Returns: The matched live element. |
+| `selector` | [`ElementSelector`](#elementselector) | Selector (automationId required; runtimeId optional). |
+
+**Returns**
+
+[`ResolvedElement`](#resolvedelement) — The matched live element.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`ElementResolveException`](#elementresolveexception) | Thrown when the selector is invalid, no element matches, or multiple elements match. |
+
+---
 
 ### `ResolvedElement`
 
-`sealed class Graft.Instrumentation.Elements.ResolvedElement`
+**Namespace:** `Graft.Instrumentation.Elements` · **Assembly:** `Graft.Instrumentation.dll`
 
-A live element resolved from the visual tree (framework-specific `ResolvedElement.Target`).
+A live element resolved from the visual tree (framework-specific [`ResolvedElement.Target`](#resolvedelement)).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ResolvedElement()` |  |
+```csharp
+public sealed class ResolvedElement
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the matched automation id. |
-| `ControlType` | `string` | get; init | Gets the framework control type name (e.g. `Button`). |
+| `AutomationId` | `string` | required; get; init | Gets the matched automation id. |
+| `ControlType` | `string` | required; get; init | Gets the framework control type name (e.g. `Button`). |
 | `RuntimeId` | `int` | get; init | Gets the runtime id assigned during the resolve walk (same scheme as `getTree`). |
-| `Target` | `object` | get; init | Gets the framework-specific element (e.g. WPF `FrameworkElement`). |
+| `Target` | `object` | required; get; init | Gets the framework-specific element (e.g. WPF `FrameworkElement`). |
 
 ## `Graft.Instrumentation.Input`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`InputInjector`](#inputinjector) | `static class` | Win32 `SendInput` helpers for mouse click and Unicode text (agent-side). |
+
+---
+
 ### `InputInjector`
 
-`static class Graft.Instrumentation.Input.InputInjector`
+**Namespace:** `Graft.Instrumentation.Input` · **Assembly:** `Graft.Instrumentation.dll`
 
 Win32 `SendInput` helpers for mouse click and Unicode text (agent-side).
+
+```csharp
+public static class InputInjector
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultHumanDoubleClickIntervalMs` | `const int` | `80` | Default pause between clicks for human-paced double-clicks, in milliseconds. |
-| `DefaultHumanDragHoldMs` | `const int` | `30` | Default dwell duration after button down and before button up in human-paced drags, in milliseconds. |
-| `DefaultHumanPressMs` | `const int` | `50` | Default button press dwell duration for human-paced clicks, in milliseconds. |
+| `DefaultHumanDoubleClickIntervalMs` | `const` `int` | `80` | Default pause between clicks for human-paced double-clicks, in milliseconds. |
+| `DefaultHumanDragHoldMs` | `const` `int` | `30` | Default dwell duration after button down and before button up in human-paced drags, in milliseconds. |
+| `DefaultHumanPressMs` | `const` `int` | `50` | Default button press dwell duration for human-paced clicks, in milliseconds. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ClickHuman`
+
+Moves the cursor along a deterministic eased trajectory and clicks with a press dwell.
+
+```csharp
+public static void ClickHuman(
+    int toScreenX,
+    int toScreenY,
+    HumanMouseMotion motion,
+    string button,
+    int pressMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ClickHuman` | `static void ClickHuman(int toScreenX, int toScreenY, HumanMouseMotion motion, string button, int pressMs)` | Moves the cursor along a deterministic eased trajectory and clicks with a press dwell. |
-| `DoubleClick` | `static void DoubleClick(int screenX, int screenY)` | Moves the cursor to screen coordinates and performs a left double-click. |
-| `DoubleClickHuman` | `static void DoubleClickHuman(int toScreenX, int toScreenY, HumanMouseMotion motion, int pressMs, int intervalMs)` | Moves the cursor along a deterministic eased trajectory and double-clicks with dwell and interval pauses. |
-| `Drag` | `static void Drag(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY)` | Drags with the left button from one screen point to another. |
-| `Drag` | `static void Drag(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY, string button, IReadOnlyList<string> modifiers = default)` | Drags with `button` and optional `modifiers` from one screen point to another. |
-| `DragHuman` | `static void DragHuman(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY, HumanMouseMotion motion, int moveDurationMs, int holdMs)` | Moves to the source point, presses the left button, drags along an eased trajectory, and releases at the target. |
-| `DragHuman` | `static void DragHuman(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY, HumanMouseMotion motion, int moveDurationMs, int holdMs, string button, IReadOnlyList<string> modifiers = default)` | Moves to the source point, presses optional modifiers and `button`, drags along an eased trajectory, and releases at the target. |
-| `LeftClick` | `static void LeftClick(int screenX, int screenY)` | Moves the cursor to screen coordinates and performs a left click. |
-| `MoveHuman` | `static void MoveHuman(int toScreenX, int toScreenY, HumanMouseMotion motion)` | Moves the cursor from its current position to screen coordinates along a deterministic eased trajectory. |
-| `MoveTo` | `static void MoveTo(int screenX, int screenY)` | Moves the cursor to screen coordinates without clicking. |
-| `PressChord` | `static void PressChord(KeyChord chord)` | Sends one keyboard chord (modifiers down → key → modifiers up). |
-| `RightClick` | `static void RightClick(int screenX, int screenY)` | Moves the cursor to screen coordinates and performs a right click. |
-| `SelectAllAndDelete` | `static void SelectAllAndDelete()` | Sends Ctrl+A then Delete (select-all + clear) via virtual keys. |
-| `SetForegroundWindow` | `static bool SetForegroundWindow(IntPtr windowHandle)` | Attempts to restore (if minimized) and bring `windowHandle` to the foreground, verifying activation. Returns: `true` if `windowHandle` is the foreground window; otherwise `false`. |
-| `TypeText` | `static void TypeText(string text)` | Types `text` via Unicode key events (no chord DSL). |
-| `Wheel` | `static void Wheel(int screenX, int screenY, int delta)` | Moves to screen coordinates and scrolls the mouse wheel by `delta`. |
-| `WheelHuman` | `static void WheelHuman(int screenX, int screenY, int delta, int steps, int intervalMs, int moveDurationMs)` | Moves to screen coordinates and scrolls the mouse wheel across `steps` paced steps. |
+| `toScreenX` | `int` | Target screen X in pixels. |
+| `toScreenY` | `int` | Target screen Y in pixels. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Motion timing, easing, and curvature. |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons), [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds. |
+
+##### `DoubleClick`
+
+Moves the cursor to screen coordinates and performs a left double-click.
+
+```csharp
+public static void DoubleClick(int screenX, int screenY)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenX` | `int` | Screen X in pixels. |
+| `screenY` | `int` | Screen Y in pixels. |
+
+##### `DoubleClickHuman`
+
+Moves the cursor along a deterministic eased trajectory and double-clicks with dwell and interval pauses.
+
+```csharp
+public static void DoubleClickHuman(
+    int toScreenX,
+    int toScreenY,
+    HumanMouseMotion motion,
+    int pressMs,
+    int intervalMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `toScreenX` | `int` | Target screen X in pixels. |
+| `toScreenY` | `int` | Target screen Y in pixels. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Motion timing, easing, and curvature. |
+| `pressMs` | `int` | Button press dwell duration in milliseconds. |
+| `intervalMs` | `int` | Pause between the two clicks in milliseconds. |
+
+##### `Drag` (`int`, `int`, `int`, `int`)
+
+Drags with the left button from one screen point to another.
+
+```csharp
+public static void Drag(int fromScreenX, int fromScreenY, int toScreenX, int toScreenY)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromScreenX` | `int` | Start screen X. |
+| `fromScreenY` | `int` | Start screen Y. |
+| `toScreenX` | `int` | End screen X. |
+| `toScreenY` | `int` | End screen Y. |
+
+##### `Drag` (`int`, `int`, `int`, `int`, `string`, `IReadOnlyList<string>`)
+
+Drags with `button` and optional `modifiers` from one screen point to another.
+
+```csharp
+public static void Drag(
+    int fromScreenX,
+    int fromScreenY,
+    int toScreenX,
+    int toScreenY,
+    string button,
+    IReadOnlyList<string>? modifiers = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromScreenX` | `int` | Start screen X. |
+| `fromScreenY` | `int` | Start screen Y. |
+| `toScreenX` | `int` | End screen X. |
+| `toScreenY` | `int` | End screen Y. |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons), [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `modifiers` | `IReadOnlyList<string>?` | Optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
+
+##### `DragHuman` (`int`, `int`, `int`, `int`, `HumanMouseMotion`, `int`, `int`)
+
+Moves to the source point, presses the left button, drags along an eased trajectory, and releases at the target.
+
+```csharp
+public static void DragHuman(
+    int fromScreenX,
+    int fromScreenY,
+    int toScreenX,
+    int toScreenY,
+    HumanMouseMotion motion,
+    int moveDurationMs,
+    int holdMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromScreenX` | `int` | Start screen X in pixels. |
+| `fromScreenY` | `int` | Start screen Y in pixels. |
+| `toScreenX` | `int` | End screen X in pixels. |
+| `toScreenY` | `int` | End screen Y in pixels. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Drag trajectory timing, easing, and curvature. |
+| `moveDurationMs` | `int` | Duration in milliseconds to move to the start point before pressing. |
+| `holdMs` | `int` | Dwell duration in milliseconds after pressing and before releasing. |
+
+##### `DragHuman` (`int`, `int`, `int`, `int`, `HumanMouseMotion`, `int`, `int`, `string`, `IReadOnlyList<string>`)
+
+Moves to the source point, presses optional modifiers and `button`, drags along an eased trajectory, and releases at the target.
+
+```csharp
+public static void DragHuman(
+    int fromScreenX,
+    int fromScreenY,
+    int toScreenX,
+    int toScreenY,
+    HumanMouseMotion motion,
+    int moveDurationMs,
+    int holdMs,
+    string button,
+    IReadOnlyList<string>? modifiers = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromScreenX` | `int` | Start screen X in pixels. |
+| `fromScreenY` | `int` | Start screen Y in pixels. |
+| `toScreenX` | `int` | End screen X in pixels. |
+| `toScreenY` | `int` | End screen Y in pixels. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Drag trajectory timing, easing, and curvature. |
+| `moveDurationMs` | `int` | Duration in milliseconds to move to the start point before pressing. |
+| `holdMs` | `int` | Dwell duration in milliseconds after pressing and before releasing. |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons), [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `modifiers` | `IReadOnlyList<string>?` | Optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
+
+##### `LeftClick`
+
+Moves the cursor to screen coordinates and performs a left click.
+
+```csharp
+public static void LeftClick(int screenX, int screenY)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenX` | `int` | Screen X in pixels. |
+| `screenY` | `int` | Screen Y in pixels. |
+
+##### `MoveHuman`
+
+Moves the cursor from its current position to screen coordinates along a deterministic eased trajectory.
+
+```csharp
+public static void MoveHuman(int toScreenX, int toScreenY, HumanMouseMotion motion)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `toScreenX` | `int` | Target screen X in pixels. |
+| `toScreenY` | `int` | Target screen Y in pixels. |
+| `motion` | [`HumanMouseMotion`](#humanmousemotion) | Motion timing, easing, and curvature. |
+
+##### `MoveTo`
+
+Moves the cursor to screen coordinates without clicking.
+
+```csharp
+public static void MoveTo(int screenX, int screenY)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenX` | `int` | Screen X in pixels. |
+| `screenY` | `int` | Screen Y in pixels. |
+
+##### `PressChord`
+
+Sends one keyboard chord (modifiers down → key → modifiers up).
+
+```csharp
+public static void PressChord(KeyChord chord)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `chord` | [`KeyChord`](protocol-and-error-codes.md#keychord) | Normalized chord. |
+
+##### `RightClick`
+
+Moves the cursor to screen coordinates and performs a right click.
+
+```csharp
+public static void RightClick(int screenX, int screenY)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenX` | `int` | Screen X in pixels. |
+| `screenY` | `int` | Screen Y in pixels. |
+
+##### `SelectAllAndDelete`
+
+Sends Ctrl+A then Delete (select-all + clear) via virtual keys.
+
+```csharp
+public static void SelectAllAndDelete()
+```
+
+##### `SetForegroundWindow`
+
+Attempts to restore (if minimized) and bring `windowHandle` to the foreground, verifying activation.
+
+```csharp
+public static bool SetForegroundWindow(IntPtr windowHandle)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowHandle` | `IntPtr` | HWND. |
+
+**Returns**
+
+`bool` — `true` if `windowHandle` is the foreground window; otherwise `false`.
+
+##### `TypeText`
+
+Types `text` via Unicode key events (no chord DSL).
+
+```csharp
+public static void TypeText(string text)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Literal text to type (may be empty). |
+
+##### `Wheel`
+
+Moves to screen coordinates and scrolls the mouse wheel by `delta`.
+
+```csharp
+public static void Wheel(int screenX, int screenY, int delta)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenX` | `int` | Screen X in pixels. |
+| `screenY` | `int` | Screen Y in pixels. |
+| `delta` | `int` | Wheel delta (typically multiples of 120; positive = away from user). |
+
+##### `WheelHuman`
+
+Moves to screen coordinates and scrolls the mouse wheel across `steps` paced steps.
+
+```csharp
+public static void WheelHuman(
+    int screenX,
+    int screenY,
+    int delta,
+    int steps,
+    int intervalMs,
+    int moveDurationMs
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenX` | `int` | Screen X in pixels. |
+| `screenY` | `int` | Screen Y in pixels. |
+| `delta` | `int` | Total wheel delta. |
+| `steps` | `int` | Number of wheel steps (must be positive). |
+| `intervalMs` | `int` | Pause between wheel steps in milliseconds. |
+| `moveDurationMs` | `int` | Duration in milliseconds to move to the target before scrolling. |
 
 ## `Graft.Instrumentation.Screenshot`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`IScreenshotProvider`](#iscreenshotprovider) | `interface` | Framework-specific window screenshot capture used by the agent pipe server. |
+| [`ScreenshotCapture`](#screenshotcapture) | `sealed class` | In-process screenshot: JSON meta plus PNG bytes for the follow-up wire frame. |
+| [`ScreenshotOptions`](#screenshotoptions) | `sealed class` | Options for `screenshot` capture (window PNG, or an element clip when [`ScreenshotOptions.Selector`](#screenshotoptions) is set). |
+| [`ScreenshotTargetSpec`](#screenshottargetspec) | `sealed class` | A target selector requested for atomic pixel-space measurement during screenshot capture. |
+
+---
+
 ### `IScreenshotProvider`
 
-`interface Graft.Instrumentation.Screenshot.IScreenshotProvider`
+**Namespace:** `Graft.Instrumentation.Screenshot` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific window screenshot capture used by the agent pipe server.
 
+```csharp
+public interface IScreenshotProvider
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Capture`
+
+Captures the target window (including open ToolTips/Popups) or an element clip as PNG, marshaling to the UI thread as required.
+
+```csharp
+ScreenshotCapture Capture(ScreenshotOptions options)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Capture` | `ScreenshotCapture Capture(ScreenshotOptions options)` | Captures the target window (including open ToolTips/Popups) or an element clip as PNG, marshaling to the UI thread as required. Returns: Meta and PNG bytes. |
+| `options` | [`ScreenshotOptions`](#screenshotoptions) | Capture options (window default, or [`ScreenshotOptions.Selector`](#screenshotoptions) for a clip). |
+
+**Returns**
+
+[`ScreenshotCapture`](#screenshotcapture) — Meta and PNG bytes.
+
+---
 
 ### `ScreenshotCapture`
 
-`sealed class Graft.Instrumentation.Screenshot.ScreenshotCapture`
+**Namespace:** `Graft.Instrumentation.Screenshot` · **Assembly:** `Graft.Instrumentation.dll`
 
 In-process screenshot: JSON meta plus PNG bytes for the follow-up wire frame.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotCapture()` |  |
+```csharp
+public sealed class ScreenshotCapture
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Meta` | `ScreenshotResult` | get; init | Gets the wire JSON meta (`format`, size, `byteLength`). |
-| `PngBytes` | `byte[]` | get; init | Gets the PNG payload written as the raw binary frame after the JSON response. |
+| `Meta` | [`ScreenshotResult`](protocol-and-error-codes.md#screenshotresult) | required; get; init | Gets the wire JSON meta (`format`, size, `byteLength`). |
+| `PngBytes` | `byte[]` | required; get; init | Gets the PNG payload written as the raw binary frame after the JSON response. |
+
+---
 
 ### `ScreenshotOptions`
 
-`sealed class Graft.Instrumentation.Screenshot.ScreenshotOptions`
+**Namespace:** `Graft.Instrumentation.Screenshot` · **Assembly:** `Graft.Instrumentation.dll`
 
-Options for `screenshot` capture (window PNG, or an element clip when `ScreenshotOptions.Selector` is set).
+Options for `screenshot` capture (window PNG, or an element clip when [`ScreenshotOptions.Selector`](#screenshotoptions) is set).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotOptions()` |  |
+```csharp
+public sealed class ScreenshotOptions
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Background` | `string` | get; init | Gets the optional background mode (`transparent`, `theme`, or `white`). |
-| `Default` | `ScreenshotOptions` | get | Gets the default options instance (target window, no element clip). |
+| `Background` | `string?` | get; init | Gets the optional background mode (`transparent`, `theme`, or `white`). |
+| `Default` | [`ScreenshotOptions`](#screenshotoptions) | static; get | Gets the default options instance (target window, no element clip). |
 | `Dpi` | `double?` | get; init | Gets the optional fixed capture DPI override (`24.0`–`960.0`), applied to both axes. |
 | `HasElementSelector` | `bool` | get | Gets a value indicating whether an element clip was requested. |
 | `IncludeObstacles` | `bool` | get; init | Gets a value indicating whether to collect visible leaf UI element obstacles in the same UI dispatcher frame. |
 | `PaddingPx` | `int?` | get; init | Gets optional non-negative padding in pixels around an element clip, clamped to the rendered bitmap bounds. |
-| `Selector` | `ElementSelector` | get; init | Gets an optional element selector. When unset, the target window is captured. |
-| `Targets` | `IReadOnlyList<ScreenshotTargetSpec>` | get; init | Gets optional target selectors to measure in the same UI dispatcher pass as the screenshot render. |
+| `Selector` | [`ElementSelector?`](#elementselector) | get; init | Gets an optional element selector. When unset, the target window is captured. |
+| `Targets` | [`IReadOnlyList<ScreenshotTargetSpec>?`](#screenshottargetspec) | get; init | Gets optional target selectors to measure in the same UI dispatcher pass as the screenshot render. |
+
+---
 
 ### `ScreenshotTargetSpec`
 
-`sealed class Graft.Instrumentation.Screenshot.ScreenshotTargetSpec`
+**Namespace:** `Graft.Instrumentation.Screenshot` · **Assembly:** `Graft.Instrumentation.dll`
 
 A target selector requested for atomic pixel-space measurement during screenshot capture.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotTargetSpec()` |  |
+```csharp
+public sealed class ScreenshotTargetSpec
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Id` | `string` | get; init | Gets an optional caller-assigned identifier echoed in the returned bounds. |
-| `Selector` | `ElementSelector` | get; init | Gets the selector resolved in the same UI dispatcher frame as the capture render. |
+| `Id` | `string?` | get; init | Gets an optional caller-assigned identifier echoed in the returned bounds. |
+| `Selector` | [`ElementSelector`](#elementselector) | required; get; init | Gets the selector resolved in the same UI dispatcher frame as the capture render. |
 
 ## `Graft.Instrumentation.Tree`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`GetTreeOptions`](#gettreeoptions) | `sealed class` | Options for a `getTree` capture. |
+| [`IUiTreeProvider`](#iuitreeprovider) | `interface` | Framework-specific UI tree capture used by the agent pipe server. |
+
+---
+
 ### `GetTreeOptions`
 
-`sealed class Graft.Instrumentation.Tree.GetTreeOptions`
+**Namespace:** `Graft.Instrumentation.Tree` · **Assembly:** `Graft.Instrumentation.dll`
 
 Options for a `getTree` capture.
+
+```csharp
+public sealed class GetTreeOptions
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultMaxDepth` | `const int` | `50` | Default maximum tree depth (root is depth 0). |
-| `DefaultMaxNodes` | `const int` | `4000` | Default maximum node count including the root. |
-| `MaxAllowedDepth` | `const int` | `100` | Hard upper bound for client-requested tree depth. |
-| `MaxAllowedNodes` | `const int` | `50000` | Hard upper bound for client-requested node count. |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `GetTreeOptions()` |  |
+| `DefaultMaxDepth` | `const` `int` | `50` | Default maximum tree depth (root is depth 0). |
+| `DefaultMaxNodes` | `const` `int` | `4000` | Default maximum node count including the root. |
+| `MaxAllowedDepth` | `const` `int` | `100` | Hard upper bound for client-requested tree depth. |
+| `MaxAllowedNodes` | `const` `int` | `50000` | Hard upper bound for client-requested node count. |
 
 #### Properties
 
@@ -873,129 +2910,525 @@ Options for a `getTree` capture.
 | `MaxDepth` | `int` | get; init | Gets the maximum depth to walk (root is depth 0). |
 | `MaxNodes` | `int` | get; init | Gets the maximum number of nodes to include. |
 
+---
+
 ### `IUiTreeProvider`
 
-`interface Graft.Instrumentation.Tree.IUiTreeProvider`
+**Namespace:** `Graft.Instrumentation.Tree` · **Assembly:** `Graft.Instrumentation.dll`
 
 Framework-specific UI tree capture used by the agent pipe server.
 
+```csharp
+public interface IUiTreeProvider
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `GetTree`
+
+Captures the visual tree, marshaling to the UI thread as required.
+
+```csharp
+GetTreeResult GetTree(GetTreeOptions options)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `GetTree` | `GetTreeResult GetTree(GetTreeOptions options)` | Captures the visual tree, marshaling to the UI thread as required. Returns: Tree root and truncation flag. |
-| `GetTreeAsync` | `Task<GetTreeResult> GetTreeAsync(GetTreeOptions options, CancellationToken cancellationToken = default)` | Captures the visual tree asynchronously, allowing off-dispatcher work such as WebView2 CDP queries. Returns: Tree root and truncation flag. |
+| `options` | [`GetTreeOptions`](#gettreeoptions) | Depth / node limits. |
+
+**Returns**
+
+[`GetTreeResult`](protocol-and-error-codes.md#gettreeresult) — Tree root and truncation flag.
+
+##### `GetTreeAsync`
+
+Captures the visual tree asynchronously, allowing off-dispatcher work such as WebView2 CDP queries.
+
+```csharp
+Task<GetTreeResult> GetTreeAsync(
+    GetTreeOptions options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `options` | [`GetTreeOptions`](#gettreeoptions) | Depth / node limits. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GetTreeResult>`](protocol-and-error-codes.md#gettreeresult) — Tree root and truncation flag.
 
 ## `Graft.Instrumentation.Windows`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`IWindowCatalog`](#iwindowcatalog) | `interface` | Lists and selects the agent target window. |
+
+---
+
 ### `IWindowCatalog`
 
-`interface Graft.Instrumentation.Windows.IWindowCatalog`
+**Namespace:** `Graft.Instrumentation.Windows` · **Assembly:** `Graft.Instrumentation.dll`
 
 Lists and selects the agent target window.
 
+```csharp
+public interface IWindowCatalog
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `ActivateWindow`
+
+Performs best-effort activation on a window without changing the current target window.
+
+```csharp
+void ActivateWindow(int? windowId = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ActivateWindow` | `void ActivateWindow(int? windowId = default)` | Performs best-effort activation on a window without changing the current target window. |
-| `ListWindows` | `ListWindowsResult ListWindows()` | Lists open windows with session-local ids. Returns: Window list result. |
-| `MoveWindow` | `void MoveWindow(int? windowId, double left, double top)` | Moves a window to the specified coordinates in device-independent pixels. |
-| `RequestShutdown` | `void RequestShutdown()` | Requests a graceful shutdown by queueing open windows to close without blocking on closing handlers. |
-| `ResizeWindow` | `void ResizeWindow(int? windowId, double width, double height)` | Resizes a window to the specified dimensions in device-independent pixels. |
-| `SetWindowState` | `void SetWindowState(int? windowId, string state)` | Sets a window's state (`"normal"`, `"minimized"`, or `"maximized"`). |
-| `SwitchWindow` | `void SwitchWindow(int windowId)` | Sets the target window for subsequent getTree / resolve / screenshot / actions. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+
+##### `ListWindows`
+
+Lists open windows with session-local ids.
+
+```csharp
+ListWindowsResult ListWindows()
+```
+
+**Returns**
+
+[`ListWindowsResult`](protocol-and-error-codes.md#listwindowsresult) — Window list result.
+
+##### `MoveWindow`
+
+Moves a window to the specified coordinates in device-independent pixels.
+
+```csharp
+void MoveWindow(int? windowId, double left, double top)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `left` | `double` | Target left edge coordinate in DIP. |
+| `top` | `double` | Target top edge coordinate in DIP. |
+
+##### `RequestShutdown`
+
+Requests a graceful shutdown by queueing open windows to close without blocking on closing handlers.
+
+```csharp
+void RequestShutdown()
+```
+
+##### `ResizeWindow`
+
+Resizes a window to the specified dimensions in device-independent pixels.
+
+```csharp
+void ResizeWindow(int? windowId, double width, double height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `width` | `double` | Positive target width in DIP. |
+| `height` | `double` | Positive target height in DIP. |
+
+##### `SetWindowState`
+
+Sets a window's state (`"normal"`, `"minimized"`, or `"maximized"`).
+
+```csharp
+void SetWindowState(int? windowId, string state)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `state` | `string` | Target window state name from [`WindowStates`](protocol-and-error-codes.md#windowstates). |
+
+##### `SwitchWindow`
+
+Sets the target window for subsequent getTree / resolve / screenshot / actions.
+
+```csharp
+void SwitchWindow(int windowId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowId` | `int` | Session-local window id from [`IWindowCatalog.ListWindows`](#iwindowcatalog). |
 
 ## `Graft.Instrumentation.Wpf`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`DialogHookResult`](#dialoghookresult) | `readonly record struct` | Consumed `DialogArm` result passed to custom dialog hook callbacks. |
+| [`WpfControlActions`](#wpfcontrolactions) | `static class` | Per-control-type handlers for invoke, setValue, and toggle. |
+| [`WpfDialogHooks`](#wpfdialoghooks) | `static class` | Custom Harmony dialog hook registration API for pickers not covered by built-in reflection patches. |
+| [`WpfGraft`](#wpfgraft) | `static class` | Registration entry point for the WPF instrumentation adapter. |
+
+---
+
 ### `DialogHookResult`
 
-`struct Graft.Instrumentation.Wpf.DialogHookResult`
+**Namespace:** `Graft.Instrumentation.Wpf` · **Assembly:** `Graft.Instrumentation.Wpf.dll`
 
 Consumed `DialogArm` result passed to custom dialog hook callbacks.
 
+```csharp
+public readonly record struct DialogHookResult
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `DialogHookResult(bool Canceled, IReadOnlyList<string> Paths)` | Consumed `DialogArm` result passed to custom dialog hook callbacks. |
+##### `DialogHookResult`
+
+Consumed `DialogArm` result passed to custom dialog hook callbacks.
+
+```csharp
+public DialogHookResult(bool Canceled, IReadOnlyList<string> Paths)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Canceled` | `bool` | `true` when the armed result canceled the dialog. |
+| `Paths` | `IReadOnlyList<string>` | Selected paths when not canceled; empty when `Canceled` is `true`. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `Canceled` | `bool` | get; init | `true` when the armed result canceled the dialog. |
-| `Path` | `string` | get | Gets the first selected path, or `null` when canceled or empty. |
+| `Path` | `string?` | get | Gets the first selected path, or `null` when canceled or empty. |
 | `Paths` | `IReadOnlyList<string>` | get; init | Selected paths when not canceled; empty when `Canceled` is `true`. |
+
+---
 
 ### `WpfControlActions`
 
-`static class Graft.Instrumentation.Wpf.WpfControlActions`
+**Namespace:** `Graft.Instrumentation.Wpf` · **Assembly:** `Graft.Instrumentation.Wpf.dll`
 
 Per-control-type handlers for invoke, setValue, and toggle.
 
+```csharp
+public static class WpfControlActions
+```
+
+**Remarks**
+
+Call from the app under test, next to [`WpfGraft.Use`](#wpfgraft), inside `GRAFT_TEST`. The handler for the most specific registered type assignable to the live control runs first. Return `true` when the handler performed the action. Return `false` to continue with the built-in native, peer, then SendInput path. A disabled or hidden element never reaches a handler. No Telerik, DevExpress, or Syncfusion implementation is included.
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Clear`
+
+Removes every registered handler.
+
+```csharp
+public static void Clear()
+```
+
+##### `RegisterInvoke`
+
+Registers an invoke handler for `T` and its subclasses.
+
+```csharp
+public static void RegisterInvoke<T>(Func<T, bool> handler)
+    where T : DependencyObject
+```
+
+**Type parameters**
+
+| Name | Description |
+| --- | --- |
+| `T` | Control type to match. |
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Clear` | `static void Clear()` | Removes every registered handler. |
-| `RegisterInvoke` | `static void RegisterInvoke<T>(Func<T, bool> handler)` | Registers an invoke handler for `T` and its subclasses. |
-| `RegisterSetValue` | `static void RegisterSetValue<T>(Func<T, string, bool> handler)` | Registers a setValue handler for `T` and its subclasses. |
-| `RegisterToggle` | `static void RegisterToggle<T>(Func<T, bool> handler)` | Registers a toggle handler for `T` and its subclasses. |
+| `handler` | `Func<T, bool>` | Returns `true` when it performed the invoke. |
+
+##### `RegisterSetValue`
+
+Registers a setValue handler for `T` and its subclasses.
+
+```csharp
+public static void RegisterSetValue<T>(Func<T, string, bool> handler)
+    where T : DependencyObject
+```
+
+**Type parameters**
+
+| Name | Description |
+| --- | --- |
+| `T` | Control type to match. |
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `handler` | `Func<T, string, bool>` | Returns `true` when it applied `value`. |
+
+##### `RegisterToggle`
+
+Registers a toggle handler for `T` and its subclasses.
+
+```csharp
+public static void RegisterToggle<T>(Func<T, bool> handler)
+    where T : DependencyObject
+```
+
+**Type parameters**
+
+| Name | Description |
+| --- | --- |
+| `T` | Control type to match. |
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `handler` | `Func<T, bool>` | Returns `true` when it performed the toggle. |
+
+---
 
 ### `WpfDialogHooks`
 
-`static class Graft.Instrumentation.Wpf.WpfDialogHooks`
+**Namespace:** `Graft.Instrumentation.Wpf` · **Assembly:** `Graft.Instrumentation.Wpf.dll`
 
 Custom Harmony dialog hook registration API for pickers not covered by built-in reflection patches.
 
+```csharp
+public static class WpfDialogHooks
+```
+
+**Remarks**
+
+Call from the app under test inside `GRAFT_TEST`. Registered handlers consume the corresponding [`DialogArm`](#dialogarm) when armed and otherwise let the original dialog method execute unchanged.
+
 #### Methods
 
-| Method | Signature | Description |
+##### `Clear`
+
+Unpatches all custom hooks registered via [`WpfDialogHooks`](#wpfdialoghooks) and clears the handler table.
+
+```csharp
+public static void Clear()
+```
+
+**Remarks**
+
+Built-in Harmony dialog patches stay installed.
+
+##### `RegisterOpenFile`
+
+Registers a Harmony prefix on `targetMethod` that consumes [`DialogArm.OpenFile`](#dialogarm).
+
+```csharp
+public static void RegisterOpenFile(
+    MethodBase targetMethod,
+    Func<object?, DialogHookResult, object?> applyResult
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Clear` | `static void Clear()` | Unpatches all custom hooks registered via `WpfDialogHooks` and clears the handler table. |
-| `RegisterOpenFile` | `static void RegisterOpenFile(MethodBase targetMethod, Func<object, DialogHookResult, object> applyResult)` | Registers a Harmony prefix on `targetMethod` that consumes `DialogArm.OpenFile`. |
-| `RegisterOpenFolder` | `static void RegisterOpenFolder(MethodBase targetMethod, Func<object, DialogHookResult, object> applyResult)` | Registers a Harmony prefix on `targetMethod` that consumes `DialogArm.OpenFolder`. |
-| `RegisterSaveFile` | `static void RegisterSaveFile(MethodBase targetMethod, Func<object, DialogHookResult, object> applyResult)` | Registers a Harmony prefix on `targetMethod` that consumes `DialogArm.SaveFile`. |
-| `TryConsumeOpenFile` | `static bool TryConsumeOpenFile(out string[] paths, out bool canceled)` | Tries to consume a pending `DialogArm.OpenFile` arm. Returns: `true` when an arm was consumed. |
-| `TryConsumeOpenFolder` | `static bool TryConsumeOpenFolder(out string[] paths, out bool canceled)` | Tries to consume a pending `DialogArm.OpenFolder` arm. Returns: `true` when an arm was consumed. |
-| `TryConsumeSaveFile` | `static bool TryConsumeSaveFile(out string path, out bool canceled)` | Tries to consume a pending `DialogArm.SaveFile` arm. Returns: `true` when an arm was consumed. |
+| `targetMethod` | `MethodBase` | Dialog method to intercept. |
+| `applyResult` | [`Func<object?, DialogHookResult, object?>`](#dialoghookresult) | Callback that applies the consumed result and returns the stubbed return value. |
+
+##### `RegisterOpenFolder`
+
+Registers a Harmony prefix on `targetMethod` that consumes [`DialogArm.OpenFolder`](#dialogarm).
+
+```csharp
+public static void RegisterOpenFolder(
+    MethodBase targetMethod,
+    Func<object?, DialogHookResult, object?> applyResult
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetMethod` | `MethodBase` | Dialog method to intercept. |
+| `applyResult` | [`Func<object?, DialogHookResult, object?>`](#dialoghookresult) | Callback that applies the consumed result and returns the stubbed return value. |
+
+##### `RegisterSaveFile`
+
+Registers a Harmony prefix on `targetMethod` that consumes [`DialogArm.SaveFile`](#dialogarm).
+
+```csharp
+public static void RegisterSaveFile(
+    MethodBase targetMethod,
+    Func<object?, DialogHookResult, object?> applyResult
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetMethod` | `MethodBase` | Dialog method to intercept. |
+| `applyResult` | [`Func<object?, DialogHookResult, object?>`](#dialoghookresult) | Callback that applies the consumed result and returns the stubbed return value. |
+
+##### `TryConsumeOpenFile`
+
+Tries to consume a pending [`DialogArm.OpenFile`](#dialogarm) arm.
+
+```csharp
+public static bool TryConsumeOpenFile(out string[] paths, out bool canceled)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `string[]` | Selected file paths when not canceled; otherwise empty. |
+| `canceled` | `bool` | `true` when armed for cancel. |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed.
+
+##### `TryConsumeOpenFolder`
+
+Tries to consume a pending [`DialogArm.OpenFolder`](#dialogarm) arm.
+
+```csharp
+public static bool TryConsumeOpenFolder(out string[] paths, out bool canceled)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `string[]` | Selected folder paths when not canceled; otherwise empty. |
+| `canceled` | `bool` | `true` when armed for cancel. |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed.
+
+##### `TryConsumeSaveFile`
+
+Tries to consume a pending [`DialogArm.SaveFile`](#dialogarm) arm.
+
+```csharp
+public static bool TryConsumeSaveFile(out string? path, out bool canceled)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string?` | Selected save path when not canceled; otherwise `null`. |
+| `canceled` | `bool` | `true` when armed for cancel. |
+
+**Returns**
+
+`bool` — `true` when an arm was consumed.
+
+---
 
 ### `WpfGraft`
 
-`static class Graft.Instrumentation.Wpf.WpfGraft`
+**Namespace:** `Graft.Instrumentation.Wpf` · **Assembly:** `Graft.Instrumentation.Wpf.dll`
 
 Registration entry point for the WPF instrumentation adapter.
 
+```csharp
+public static class WpfGraft
+```
+
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `ResetForTests` | `static void ResetForTests()` | Clears registration state (tests). |
-| `Use` | `static void Use()` | Registers WPF providers for tree, screenshot, resolve, windows, diagnostics, and element actions. |
+##### `ResetForTests`
+
+Clears registration state (tests).
+
+```csharp
+public static void ResetForTests()
+```
+
+##### `Use`
+
+Registers WPF providers for tree, screenshot, resolve, windows, diagnostics, and element actions.
+
+```csharp
+public static void Use()
+```
+
+**Remarks**
+
+Call once before [`Agent.Start`](#agent) (typically from `OnStartup`). Also installs CommonItemDialog, MessageBox, Windows API Code Pack, and WinForms dialog seams (Harmony) once per process, and subscribes to lazy assembly loads. The patches are intentionally never removed (there is no `Unuse()`, and [`Agent.Stop`](#agent) does not unpatch): the agent targets one test process per app launch, and an un-armed seam falls through to the original dialog.
 
 ## `Graft.Instrumentation.Analyzer`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`AgentStartRequiresGraftTestAnalyzer`](#agentstartrequiresgrafttestanalyzer) | `sealed class` | Reports `GRAFT001` when `GRAFT_TEST`-only `Agent`, `WpfGraft`, `WpfControlActions`, or `WpfDialogHooks` methods are invoked or referenced without `GRAFT_TEST`. |
+
+---
+
 ### `AgentStartRequiresGraftTestAnalyzer`
 
-`sealed class Graft.Instrumentation.Analyzer.AgentStartRequiresGraftTestAnalyzer`
+**Namespace:** `Graft.Instrumentation.Analyzer` · **Assembly:** `Graft.Instrumentation.Analyzer.dll` · **Inherits:** `DiagnosticAnalyzer`
 
 Reports `GRAFT001` when `GRAFT_TEST`-only `Agent`, `WpfGraft`, `WpfControlActions`, or `WpfDialogHooks` methods are invoked or referenced without `GRAFT_TEST`.
 
-#### Constructors
+```csharp
+public sealed class AgentStartRequiresGraftTestAnalyzer : DiagnosticAnalyzer
+```
 
-| Signature | Description |
-| --- | --- |
-| `AgentStartRequiresGraftTestAnalyzer()` |  |
+**Remarks**
+
+Judgment uses only the preprocessor symbol `GRAFT_TEST` on the syntax tree containing the diagnostic node. Configuration names and syntactic `#if` heuristics are not used. When compiled against stripped non-`GraftTest` assemblies, unresolved references to protected APIs still report `GRAFT001`.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `SupportedDiagnostics` | `ImmutableArray<DiagnosticDescriptor>` | get |  |
+| `SupportedDiagnostics` | `ImmutableArray<DiagnosticDescriptor>` | get | Gets the set of diagnostic descriptors that this analyzer can report. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Initialize`
+
+Registers analyzer actions in the analysis context.
+
+```csharp
+public override void Initialize(AnalysisContext context)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Initialize` | `void Initialize(AnalysisContext context)` |  |
+| `context` | `AnalysisContext` | Roslyn analysis context used to register callbacks. |

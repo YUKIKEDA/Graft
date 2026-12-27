@@ -8,186 +8,3874 @@ This page is generated from the compiled assemblies and XML documentation of `Gr
 
 | Namespace | Package | Types |
 | --- | --- | --- |
-| `Graft.Core` | `Graft.Core` | 26 |
-| `Graft.Core.Diagnostics` | `Graft.Core` | 13 |
-| `Graft.Core.Selectors` | `Graft.Core` | 4 |
-| `Graft.TestUtilities` | `Graft.TestUtilities` | 1 |
+| [`Graft.Core`](#graftcore) | `Graft.Core` | 26 |
+| [`Graft.Core.Diagnostics`](#graftcorediagnostics) | `Graft.Core` | 13 |
+| [`Graft.Core.Selectors`](#graftcoreselectors) | `Graft.Core` | 4 |
+| [`Graft.TestUtilities`](#grafttestutilities) | `Graft.TestUtilities` | 1 |
 
 ## `Graft.Core`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`AgentConnection`](#agentconnection) | `sealed class` | Low-level named-pipe session to an instrumented agent (Connect + Handshake + RPC). |
+| [`Application`](#application) | `static class` | Entry points for launching and connecting to instrumented applications. |
+| [`CanvasPadding`](#canvaspadding) | `readonly record struct` | Non-negative outer canvas padding in pixels applied around a screenshot after cropping. |
+| [`DataGridRowCondition`](#datagridrowcondition) | `sealed record` | Text-condition row matcher for virtualization-safe DataGrid cell operations. |
+| [`DragOptions`](#dragoptions) | `sealed record` | Optional button, modifier key, and coordinate-origin settings for `drag` and `dragHuman`. |
+| [`ElementQuery`](#elementquery) | `sealed class` | Pointer, click, invoke, scroll, toggle, expand, and collapse actions for [`ElementQuery`](#elementquery). |
+| [`GraftException`](#graftexception) | `sealed class` | Controller-side failure carrying a stable [`GraftErrorCodes`](protocol-and-error-codes.md#grafterrorcodes) value. |
+| [`GraftSession`](#graftsession) | `sealed class` | A launched application session: pipe connection plus owned child process. |
+| [`HumanMouseOptions`](#humanmouseoptions) | `sealed record` | Optional trajectory and offset parameters for human-paced mouse actions. |
+| [`LaunchOptions`](#launchoptions) | `sealed class` | Options for [`Application.LaunchAsync`](#application). |
+| [`PasteOptions`](#pasteoptions) | `sealed class` | Options for [`ElementQuery.PasteAsync`](#elementquery). |
+| [`Screenshot`](#screenshot) | `sealed class` | A captured PNG screenshot (window or element clip) plus size, DPI, and optional atomic pixel-space element bounds metadata. |
+| [`ScreenshotCaptureOptions`](#screenshotcaptureoptions) | `sealed class` | Options for documentation-grade screenshot capture, including atomic pixel-space element bounds, padding crop, and background fill. |
+| [`ScreenshotCropKind`](#screenshotcropkind) | `enum` | Crop selection mode for [`ScreenshotCropSpec`](#screenshotcropspec). |
+| [`ScreenshotCropSpec`](#screenshotcropspec) | `sealed record` | Immutable post-capture crop specification supporting explicit pixel rectangles, element-union crops, and annotation auto-crops. |
+| [`ScreenshotDiffResult`](#screenshotdiffresult) | `sealed class` | Result of a screenshot expectation and pixel-diff comparison. |
+| [`ScreenshotExpectOptions`](#screenshotexpectoptions) | `sealed class` | Options controlling screenshot pixel comparison in [`GraftSession.ExpectScreenshotAsync`](#graftsession) and [`ElementQuery.ExpectScreenshotAsync`](#elementquery). |
+| [`ScreenshotMaskRegion`](#screenshotmaskregion) | `readonly record struct` | An axis-aligned pixel-space rectangle excluded from screenshot pixel comparison. |
+| [`ScreenshotRect`](#screenshotrect) | `readonly record struct` | An axis-aligned pixel-space rectangle in PNG coordinates with origin `(0, 0)` at the top-left corner. |
+| [`ScreenshotTarget`](#screenshottarget) | `sealed class` | A target element selector paired with an optional caller-assigned identifier for screenshot bounds reporting. |
+| [`SoftAssertScope`](#softassertscope) | `sealed class` | Collects [`GraftException`](#graftexception) failures and reports them together on dispose. |
+| [`StepScope`](#stepscope) | `sealed class` | Represents an active logical test step started by [`GraftSession.BeginStep`](#graftsession) or [`GraftSession.BeginStep`](#graftsession). |
+| [`TimelineOptions`](#timelineoptions) | `sealed class` | Opt-in operation timeline recording for a [`GraftSession`](#graftsession). |
+| [`TimelineRetention`](#timelineretention) | `enum` | Whether an operation timeline is kept after the session ends. |
+| [`TransientWaitOptions`](#transientwaitoptions) | `sealed class` | Options for [`ElementQuery.WaitForTransientAsync`](#elementquery). |
+| [`WaitOptions`](#waitoptions) | `sealed class` | Timeouts for Core-side wait / expect polling. |
+
+---
+
 ### `AgentConnection`
 
-`sealed class Graft.Core.AgentConnection`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll` · **Implements:** `IAsyncDisposable`
 
 Low-level named-pipe session to an instrumented agent (Connect + Handshake + RPC).
+
+```csharp
+public sealed class AgentConnection : IAsyncDisposable
+```
+
+**Remarks**
+
+Prefer `Application.LaunchAsync` (M2 Batch 2+) for the documented main path. This type is the Connect / wire surface used by Launch and advanced callers.
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultTreeDepth` | `const int` | `50` | Default maximum depth requested by `AgentConnection.GetTreeAsync`. |
-| `DefaultTreeMaxNodes` | `const int` | `4000` | Default maximum node count requested by `AgentConnection.GetTreeAsync`. |
+| `DefaultTreeDepth` | `const` `int` | `50` | Default maximum depth requested by [`AgentConnection.GetTreeAsync`](#agentconnection). |
+| `DefaultTreeMaxNodes` | `const` `int` | `4000` | Default maximum node count requested by [`AgentConnection.GetTreeAsync`](#agentconnection). |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ActivateWindowAsync`
+
+Calls `activateWindow` to perform best-effort activation on a window without changing the target window.
+
+```csharp
+public Task ActivateWindowAsync(
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ActivateWindowAsync` | `Task ActivateWindowAsync(int? windowId = default, CancellationToken cancellationToken = default)` | Calls `activateWindow` to perform best-effort activation on a window without changing the target window. Returns: A task that completes when activation finishes. |
-| `AddRowAsync` | `Task AddRowAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `addRow`. Returns: A task that completes when addRow succeeds. |
-| `AddRowAsync` | `Task AddRowAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `addRow` for the DataGrid with the given automation id. Returns: A task that completes when addRow succeeds. |
-| `AdvanceTimeAsync` | `Task AdvanceTimeAsync(TimeSpan delta, CancellationToken cancellationToken = default)` | Calls `advanceTime` to advance the app's registered `GraftClock` by `delta`. Returns: A task that completes when due timers have fired. |
-| `ArmMessageBoxAsync` | `Task ArmMessageBoxAsync(string result, CancellationToken cancellationToken = default)` | Calls `armMessageBox` to arm the next MessageBox.Show with a result (OK). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFileAsync` | `Task ArmOpenFileAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)` | Calls `armOpenFile` to arm the next Graft OpenFile seam with one or more paths (OK). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFileAsync` | `Task ArmOpenFileAsync(string path, CancellationToken cancellationToken = default)` | Calls `armOpenFile` to arm the next Graft OpenFile seam with a path (OK). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFileCancelAsync` | `Task ArmOpenFileCancelAsync(CancellationToken cancellationToken = default)` | Calls `armOpenFileCancel` to arm the next Graft OpenFile seam as cancel. Returns: A task that completes when arming succeeds. |
-| `ArmOpenFolderAsync` | `Task ArmOpenFolderAsync(string path, CancellationToken cancellationToken = default)` | Calls `armOpenFolder` to arm the next Graft OpenFolder seam with a path (OK). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFolderCancelAsync` | `Task ArmOpenFolderCancelAsync(CancellationToken cancellationToken = default)` | Calls `armOpenFolderCancel` to arm the next Graft OpenFolder seam as cancel. Returns: A task that completes when arming succeeds. |
-| `ArmSaveFileAsync` | `Task ArmSaveFileAsync(string path, CancellationToken cancellationToken = default)` | Calls `armSaveFile` to arm the next Graft SaveFile seam with a path (OK). Returns: A task that completes when arming succeeds. |
-| `ArmSaveFileCancelAsync` | `Task ArmSaveFileCancelAsync(CancellationToken cancellationToken = default)` | Calls `armSaveFileCancel` to arm the next Graft SaveFile seam as cancel. Returns: A task that completes when arming succeeds. |
-| `ClearDiagnosticsAsync` | `Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)` | Calls `clearDiagnostics` to reset the agent's buffered runtime diagnostics. Returns: A task that completes when the buffer is cleared. |
-| `ClearHighlightAsync` | `Task ClearHighlightAsync(CancellationToken cancellationToken = default)` | Calls `clearHighlight` to remove all active highlight overlays. Returns: A task that completes when clearHighlight succeeds. |
-| `ClickAtAsync` | `Task ClickAtAsync(SelectorQuery target, double offsetX, double offsetY, CancellationToken cancellationToken = default)` | Calls `clickAt` with DIP offsets from the element's clickable point. Returns: A task that completes when clickAt succeeds. |
-| `ClickAtAsync` | `Task ClickAtAsync(string automationId, double offsetX, double offsetY, CancellationToken cancellationToken = default)` | Calls `clickAt` for the element with the given automation id. Returns: A task that completes when clickAt succeeds. |
-| `ClickColumnHeaderAsync` | `Task ClickColumnHeaderAsync(SelectorQuery target, string columnKey, CancellationToken cancellationToken = default)` | Calls `clickColumnHeader`. Returns: A task that completes when clickColumnHeader succeeds. |
-| `ClickColumnHeaderAsync` | `Task ClickColumnHeaderAsync(string automationId, string columnKey, CancellationToken cancellationToken = default)` | Calls `clickColumnHeader` for the DataGrid with the given automation id. Returns: A task that completes when clickColumnHeader succeeds. |
-| `ClickHumanAsync` | `Task ClickHumanAsync(SelectorQuery target, int durationMs, string button = "left", int pressMs = 50, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `clickHuman` to move to the target element along an eased trajectory and click. Returns: A task that completes when clickHuman succeeds. |
-| `ClickHumanAsync` | `Task ClickHumanAsync(string automationId, int durationMs, string button = "left", int pressMs = 50, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `clickHuman` for the element with the given automation id. Returns: A task that completes when clickHuman succeeds. |
-| `CollapseAsync` | `Task CollapseAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `collapse` for the element with the given automation id. Returns: A task that completes when collapse succeeds. |
-| `CollapseAsync` | `Task CollapseAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `collapse` for the element with the given automation id. Returns: A task that completes when collapse succeeds. |
-| `ConnectAsync` | `static Task<AgentConnection> ConnectAsync(string pipeName, string token, TimeSpan timeout, CancellationToken cancellationToken = default)` | Connects to the agent pipe and completes Handshake. Returns: An open, handshaken connection. |
-| `DeleteSelectedRowsAsync` | `Task DeleteSelectedRowsAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `deleteSelectedRows`. Returns: A task that completes when deleteSelectedRows succeeds. |
-| `DeleteSelectedRowsAsync` | `Task DeleteSelectedRowsAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `deleteSelectedRows` for the DataGrid with the given automation id. Returns: A task that completes when deleteSelectedRows succeeds. |
-| `DisposeAsync` | `ValueTask DisposeAsync()` |  |
-| `DoubleClickAsync` | `Task DoubleClickAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `doubleClick` for the element with the given automation id. Returns: A task that completes when doubleClick succeeds. |
-| `DoubleClickAsync` | `Task DoubleClickAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `doubleClick` for the element with the given automation id. Returns: A task that completes when doubleClick succeeds. |
-| `DoubleClickHumanAsync` | `Task DoubleClickHumanAsync(SelectorQuery target, int durationMs, int pressMs = 50, int intervalMs = 80, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `doubleClickHuman` to move to the target element along an eased trajectory and double-click. Returns: A task that completes when doubleClickHuman succeeds. |
-| `DoubleClickHumanAsync` | `Task DoubleClickHumanAsync(string automationId, int durationMs, int pressMs = 50, int intervalMs = 80, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `doubleClickHuman` for the element with the given automation id. Returns: A task that completes when doubleClickHuman succeeds. |
-| `DragAsync` | `Task DragAsync(SelectorQuery target, SelectorQuery to, CancellationToken cancellationToken = default)` | Calls `drag` from one element to another. Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(string automationId, DragOptions options, CancellationToken cancellationToken = default)` | Calls `drag` within a single element identified by `automationId` using `options`. Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(string automationId, string toAutomationId, CancellationToken cancellationToken = default)` | Calls `drag` from one automation id to another. Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(SelectorQuery target, SelectorQuery to, DragOptions options, CancellationToken cancellationToken = default)` | Calls `drag` from `target` to optional `to` (same element when `null`) with optional `options`. Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(string automationId, string toAutomationId, DragOptions options, CancellationToken cancellationToken = default)` | Calls `drag` from `automationId` to optional `toAutomationId` with `options`. Returns: A task that completes when drag succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(SelectorQuery target, SelectorQuery to, int durationMs, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `dragHuman` to drag from source to destination along an eased trajectory. Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(string automationId, int durationMs, DragOptions dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `dragHuman` within a single element identified by `automationId` along an eased trajectory. Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(string automationId, string toAutomationId, int durationMs, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `dragHuman` from one automation id to another. Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(SelectorQuery target, SelectorQuery to, int durationMs, DragOptions dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `dragHuman` to drag from `target` to optional `to` (same element when `null`) along an eased trajectory. Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(string automationId, string toAutomationId, int durationMs, DragOptions dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `dragHuman` from `automationId` to optional `toAutomationId` along an eased trajectory. Returns: A task that completes when dragHuman succeeds. |
-| `DropFilesAsync` | `Task DropFilesAsync(SelectorQuery target, IReadOnlyList<string> paths, CancellationToken cancellationToken = default)` | Calls `dropFiles` to simulate dropping files onto a WPF `AllowDrop` element. Returns: A task that completes when dropFiles succeeds. |
-| `DropFilesAsync` | `Task DropFilesAsync(string automationId, IReadOnlyList<string> paths, CancellationToken cancellationToken = default)` | Calls `dropFiles` for the element with the given automation id. Returns: A task that completes when dropFiles succeeds. |
-| `ExpandAsync` | `Task ExpandAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `expand` for the element with the given automation id. Returns: A task that completes when expand succeeds. |
-| `ExpandAsync` | `Task ExpandAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `expand` for the element with the given automation id. Returns: A task that completes when expand succeeds. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(SelectorQuery target, DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column index. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(SelectorQuery target, DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column Header key. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(SelectorQuery target, int row, int column, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell by column index. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(SelectorQuery target, int row, string columnKey, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell by column Header key. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(string automationId, DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column index. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(string automationId, DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column Header key. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(string automationId, int row, int column, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell by column index. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(string automationId, int row, string columnKey, CancellationToken cancellationToken = default)` | Calls `getCellText` for a DataGrid cell by column Header key. Returns: Cell display text. |
-| `GetDiagnosticsAsync` | `Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)` | Calls `getDiagnostics` to retrieve buffered application-side runtime diagnostics. Returns: Captured diagnostic entries in chronological order (oldest first). |
-| `GetLastMessageBoxAsync` | `Task<MessageBoxCapture> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)` | Calls `getLastMessageBox` to inspect the most recent intercepted `MessageBox.Show` payload. Returns: Captured payload, or `null` if none was intercepted since the last reset. |
-| `GetPendingDialogArmsAsync` | `Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)` | Calls `getDialogArms` to inspect which one-shot dialog test seams still have a pending arm without consuming them. Returns: Pending arm status for OpenFile, SaveFile, OpenFolder, and MessageBox. |
-| `GetTreeAsync` | `Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default)` | Calls `getTree` with default depth / maxNodes limits. Returns: Tree result from the agent. |
-| `GetTreeAsync` | `Task<GetTreeResult> GetTreeAsync(int? depth, int? maxNodes, CancellationToken cancellationToken = default)` | Calls `getTree` with optional depth and maxNodes limits. Returns: Tree result from the agent. |
-| `HighlightAsync` | `Task HighlightAsync(SelectorQuery target, int? durationMs = default, string label = default, string color = default, CancellationToken cancellationToken = default)` | Calls `highlight` to render a non-hit-testable adorner highlight around an element. Returns: A task that completes when highlight succeeds. |
-| `HighlightAsync` | `Task HighlightAsync(string automationId, int? durationMs = default, string label = default, string color = default, CancellationToken cancellationToken = default)` | Calls `highlight` for the element with the given automation id. Returns: A task that completes when highlight succeeds. |
-| `HoverAsync` | `Task HoverAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `hover` for the element with the given automation id. Returns: A task that completes when hover succeeds. |
-| `HoverAsync` | `Task HoverAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `hover` for the element with the given automation id. Returns: A task that completes when hover succeeds. |
-| `InvokeAsync` | `Task InvokeAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `invoke` for the element with the given automation id. Returns: A task that completes when invoke succeeds. |
-| `InvokeAsync` | `Task InvokeAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `invoke` for the element with the given automation id. Returns: A task that completes when invoke succeeds. |
-| `InvokeOpeningWindowAsync` | `Task InvokeOpeningWindowAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `invokeOpeningWindow` (non-blocking UI invoke for dialogs that may open). Returns: A task that completes when the invoke is queued. |
-| `InvokeOpeningWindowAsync` | `Task InvokeOpeningWindowAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `invokeOpeningWindow` for the element with the given automation id. Returns: A task that completes when invokeOpeningWindow succeeds. |
-| `ListWindowsAsync` | `Task<ListWindowsResult> ListWindowsAsync(CancellationToken cancellationToken = default)` | Calls `listWindows` and returns session-local window descriptors. Returns: Open windows in the target process. |
-| `MoveHumanAsync` | `Task MoveHumanAsync(SelectorQuery target, int durationMs, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `moveHuman` to move the cursor to the target element along an eased trajectory. Returns: A task that completes when moveHuman succeeds. |
-| `MoveHumanAsync` | `Task MoveHumanAsync(string automationId, int durationMs, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Calls `moveHuman` for the element with the given automation id. Returns: A task that completes when moveHuman succeeds. |
-| `MoveWindowAsync` | `Task MoveWindowAsync(double left, double top, int? windowId = default, CancellationToken cancellationToken = default)` | Calls `moveWindow` to move a window in device-independent pixels. Returns: A task that completes when the move finishes. |
-| `PasteAsync` | `Task PasteAsync(SelectorQuery target, string text, bool restoreClipboard = true, CancellationToken cancellationToken = default)` | Calls `paste` to paste text into an element via the clipboard without SendInput. Returns: A task that completes when paste succeeds. |
-| `PasteAsync` | `Task PasteAsync(string automationId, string text, bool restoreClipboard = true, CancellationToken cancellationToken = default)` | Calls `paste` for the element with the given automation id. Returns: A task that completes when paste succeeds. |
-| `PressKeysAsync` | `Task PressKeysAsync(SelectorQuery target, string keys, CancellationToken cancellationToken = default)` | Calls `pressKeys` for one keyboard chord on an element. Returns: A task that completes when pressKeys succeeds. |
-| `PressKeysAsync` | `Task PressKeysAsync(string automationId, string keys, CancellationToken cancellationToken = default)` | Calls `pressKeys` for the element with the given automation id. Returns: A task that completes when pressKeys succeeds. |
-| `ResetClockAsync` | `Task ResetClockAsync(CancellationToken cancellationToken = default)` | Calls `resetClock` to restore the app's registered `GraftClock` to live system time. Returns: A task that completes when the clock is reset. |
-| `ResizeWindowAsync` | `Task ResizeWindowAsync(double width, double height, int? windowId = default, CancellationToken cancellationToken = default)` | Calls `resizeWindow` to resize a window in device-independent pixels. Returns: A task that completes when the resize finishes. |
-| `RightClickAsync` | `Task RightClickAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `rightClick` for the element with the given automation id. Returns: A task that completes when rightClick succeeds. |
-| `RightClickAsync` | `Task RightClickAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `rightClick` for the element with the given automation id. Returns: A task that completes when rightClick succeeds. |
-| `ScreenshotAsync` | `Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(CancellationToken cancellationToken = default)` | Calls `screenshot` and reads the following raw PNG frame. Returns: Screenshot meta and PNG bytes. |
-| `ScreenshotAsync` | `Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `screenshot` for the target window, or an element clip when `target` has a criterion. Returns: Screenshot meta and PNG bytes. |
-| `ScreenshotAsync` | `Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(SelectorQuery target, ScreenshotCaptureOptions options, CancellationToken cancellationToken = default)` | Calls `screenshot` with optional element clip, atomic target bounds measurement, padding crop, and background fill. Returns: Screenshot meta and PNG bytes. |
-| `ScreenshotAsync` | `Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(string automationId, int? runtimeId, CancellationToken cancellationToken = default)` | Calls `screenshot` for the target window, or an element clip when a selector is given. Returns: Screenshot meta and PNG bytes. |
-| `ScrollIntoViewAsync` | `Task<ElementIdentity> ScrollIntoViewAsync(SelectorQuery target, int? index = default, CancellationToken cancellationToken = default)` | Calls `scrollIntoView` and returns the realized element identity. Returns: Identity of the scrolled element. |
-| `ScrollIntoViewAsync` | `Task<ElementIdentity> ScrollIntoViewAsync(string automationId, int? index = default, CancellationToken cancellationToken = default)` | Calls `scrollIntoView` for the element with the given automation id. Returns: Identity of the scrolled element. |
-| `SelectAsync` | `Task SelectAsync(SelectorQuery target, int index, CancellationToken cancellationToken = default)` | Calls `select` for a list/combo item by index. Returns: A task that completes when select succeeds. |
-| `SelectAsync` | `Task SelectAsync(string automationId, int index, CancellationToken cancellationToken = default)` | Calls `select` by index for the element with the given automation id. Returns: A task that completes when select succeeds. |
-| `SelectByKeyAsync` | `Task SelectByKeyAsync(SelectorQuery target, string key, CancellationToken cancellationToken = default)` | Calls `select` with an item name key. Returns: A task that completes when select succeeds. |
-| `SelectByKeyAsync` | `Task SelectByKeyAsync(string automationId, string key, CancellationToken cancellationToken = default)` | Calls `select` by key for the element with the given automation id. Returns: A task that completes when select succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(SelectorQuery target, DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)` | Calls `selectCell` on the row matched by `rowWhere` using a column index. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(SelectorQuery target, DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)` | Calls `selectCell` on the row matched by `rowWhere` using a column Header key. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(SelectorQuery target, int row, int column, CancellationToken cancellationToken = default)` | Calls `selectCell` by column index. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(SelectorQuery target, int row, string columnKey, CancellationToken cancellationToken = default)` | Calls `selectCell` by column Header key. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(string automationId, DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)` | Calls `selectCell` on the row matched by `rowWhere` using a column index. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(string automationId, DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)` | Calls `selectCell` on the row matched by `rowWhere` using a column Header key. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(string automationId, int row, int column, CancellationToken cancellationToken = default)` | Calls `selectCell` by column index. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(string automationId, int row, string columnKey, CancellationToken cancellationToken = default)` | Calls `selectCell` by column Header key. Returns: A task that completes when selectCell succeeds. |
-| `SelectManyAsync` | `Task SelectManyAsync(SelectorQuery target, IReadOnlyList<int> indexes, CancellationToken cancellationToken = default)` | Calls `selectMany` to replace ListBox or DataGrid multi-selection by indexes. Returns: A task that completes when selectMany succeeds. |
-| `SelectManyAsync` | `Task SelectManyAsync(string automationId, IReadOnlyList<int> indexes, CancellationToken cancellationToken = default)` | Calls `selectMany` for the element with the given automation id. Returns: A task that completes when selectMany succeeds. |
-| `SelectMenuAsync` | `Task SelectMenuAsync(SelectorQuery target, string path, CancellationToken cancellationToken = default)` | Calls `selectMenu` for a slash-separated AutomationId path under a menu root. Returns: A task that completes when selectMenu succeeds. |
-| `SelectMenuAsync` | `Task SelectMenuAsync(string automationId, string path, CancellationToken cancellationToken = default)` | Calls `selectMenu` for the element with the given automation id. Returns: A task that completes when selectMenu succeeds. |
-| `SelectRowAsync` | `Task SelectRowAsync(SelectorQuery target, string columnKey, string value, CancellationToken cancellationToken = default)` | Calls `selectRow` by column Header key and cell value. Returns: A task that completes when selectRow succeeds. |
-| `SelectRowAsync` | `Task SelectRowAsync(string automationId, string columnKey, string value, CancellationToken cancellationToken = default)` | Calls `selectRow` by column Header key and cell value. Returns: A task that completes when selectRow succeeds. |
-| `SelectRowAsync` | `Task SelectRowAsync(SelectorQuery target, string columnKey, string value, string match, CancellationToken cancellationToken = default)` | Calls `selectRow` by column Header key, cell value, and ordinal match mode. Returns: A task that completes when selectRow succeeds. |
-| `SelectRowAsync` | `Task SelectRowAsync(string automationId, string columnKey, string value, string match, CancellationToken cancellationToken = default)` | Calls `selectRow` by column Header key, cell value, and ordinal match mode. Returns: A task that completes when selectRow succeeds. |
-| `SelectTreeAsync` | `Task SelectTreeAsync(SelectorQuery target, string path, CancellationToken cancellationToken = default)` | Calls `selectTree` for a slash-separated AutomationId path under a TreeView. Returns: A task that completes when selectTree succeeds. |
-| `SelectTreeAsync` | `Task SelectTreeAsync(string automationId, string path, CancellationToken cancellationToken = default)` | Calls `selectTree` for the element with the given automation id. Returns: A task that completes when selectTree succeeds. |
-| `SendKeysAsync` | `Task SendKeysAsync(SelectorQuery target, string text, CancellationToken cancellationToken = default)` | Calls `sendKeys` for the element with the given automation id. Returns: A task that completes when sendKeys succeeds. |
-| `SendKeysAsync` | `Task SendKeysAsync(string automationId, string text, CancellationToken cancellationToken = default)` | Calls `sendKeys` for the element with the given automation id. Returns: A task that completes when sendKeys succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(SelectorQuery target, DataGridRowCondition rowWhere, int column, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(SelectorQuery target, DataGridRowCondition rowWhere, string columnKey, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column Header key. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(SelectorQuery target, int row, int column, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell by column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(SelectorQuery target, int row, string columnKey, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell by column Header key. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(string automationId, DataGridRowCondition rowWhere, int column, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(string automationId, DataGridRowCondition rowWhere, string columnKey, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column Header key. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(string automationId, int row, int column, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell by column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(string automationId, int row, string columnKey, string value, CancellationToken cancellationToken = default)` | Calls `setCellValue` for a DataGrid cell by column Header key. Returns: A task that completes when setCellValue succeeds. |
-| `SetFixedTimeAsync` | `Task SetFixedTimeAsync(DateTimeOffset utcTime, CancellationToken cancellationToken = default)` | Calls `setFixedTime` to pin the app's registered `GraftClock` to a UTC timestamp. Returns: A task that completes when the clock is updated. |
-| `SetValueAsync` | `Task SetValueAsync(SelectorQuery target, string value, CancellationToken cancellationToken = default)` | Calls `setValue` for the element with the given automation id. Returns: A task that completes when setValue succeeds. |
-| `SetValueAsync` | `Task SetValueAsync(string automationId, string value, CancellationToken cancellationToken = default)` | Calls `setValue` for the element with the given automation id. Returns: A task that completes when setValue succeeds. |
-| `SetWindowStateAsync` | `Task SetWindowStateAsync(string state, int? windowId = default, CancellationToken cancellationToken = default)` | Calls `setWindowState` to change a window's state. Returns: A task that completes when the state change finishes. |
-| `ShutdownAsync` | `Task ShutdownAsync(CancellationToken cancellationToken = default)` | Calls `shutdown` to request a graceful shutdown of the app under test. Returns: A task that completes when the agent acknowledges the shutdown request. |
-| `SwitchWindowAsync` | `Task SwitchWindowAsync(int windowId, CancellationToken cancellationToken = default)` | Calls `switchWindow` to set the agent target window. Returns: A task that completes when the switch succeeds. |
-| `ToggleAsync` | `Task ToggleAsync(SelectorQuery target, CancellationToken cancellationToken = default)` | Calls `toggle` for the element with the given automation id. Returns: A task that completes when toggle succeeds. |
-| `ToggleAsync` | `Task ToggleAsync(string automationId, CancellationToken cancellationToken = default)` | Calls `toggle` for the element with the given automation id. Returns: A task that completes when toggle succeeds. |
-| `TypeHumanAsync` | `Task TypeHumanAsync(SelectorQuery target, string text, int delayMs, CancellationToken cancellationToken = default)` | Calls `typeHuman` for the element with the given automation id. Returns: A task that completes when typeHuman succeeds. |
-| `TypeHumanAsync` | `Task TypeHumanAsync(string automationId, string text, int delayMs, CancellationToken cancellationToken = default)` | Calls `typeHuman` for the element with the given automation id. Returns: A task that completes when typeHuman succeeds. |
-| `WaitForStableAsync` | `Task WaitForStableAsync(SelectorQuery target, int? stableFrames = default, int? frameIntervalMs = default, int? timeoutMs = default, bool checkOcclusion = false, double? tolerance = default, bool checkStability = true, CancellationToken cancellationToken = default)` | Calls `waitForStable` to verify an element's bounds stabilize and optionally check hit-test occlusion. Returns: A task that completes when the element is stable (and unoccluded when requested). |
-| `WaitForStableAsync` | `Task WaitForStableAsync(string automationId, int? stableFrames = default, int? frameIntervalMs = default, int? timeoutMs = default, bool checkOcclusion = false, double? tolerance = default, bool checkStability = true, CancellationToken cancellationToken = default)` | Calls `waitForStable` for the element with the given automation id. Returns: A task that completes when waitForStable succeeds. |
-| `WheelAsync` | `Task WheelAsync(SelectorQuery target, int delta, CancellationToken cancellationToken = default)` | Calls `wheel` over the element with the given automation id. Returns: A task that completes when wheel succeeds. |
-| `WheelAsync` | `Task WheelAsync(string automationId, int delta, CancellationToken cancellationToken = default)` | Calls `wheel` for the element with the given automation id. Returns: A task that completes when wheel succeeds. |
-| `WheelHumanAsync` | `Task WheelHumanAsync(SelectorQuery target, int delta, int steps, int intervalMs, int moveDurationMs = 0, CancellationToken cancellationToken = default)` | Calls `wheelHuman` to scroll the mouse wheel over an element in paced steps. Returns: A task that completes when wheelHuman succeeds. |
-| `WheelHumanAsync` | `Task WheelHumanAsync(string automationId, int delta, int steps, int intervalMs, int moveDurationMs = 0, CancellationToken cancellationToken = default)` | Calls `wheelHuman` for the element with the given automation id. Returns: A task that completes when wheelHuman succeeds. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when activation finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `AddRowAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `addRow`.
+
+```csharp
+public Task AddRowAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when addRow succeeds.
+
+##### `AddRowAsync` (`string`, `CancellationToken`)
+
+Calls `addRow` for the DataGrid with the given automation id.
+
+```csharp
+public Task AddRowAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when addRow succeeds.
+
+##### `AdvanceTimeAsync`
+
+Calls `advanceTime` to advance the app's registered `GraftClock` by `delta`.
+
+```csharp
+public Task AdvanceTimeAsync(
+    TimeSpan delta,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `delta` | `TimeSpan` | Non-negative duration to advance. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when due timers have fired.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `delta` is negative. |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmMessageBoxAsync`
+
+Calls `armMessageBox` to arm the next MessageBox.Show with a result (OK).
+
+```csharp
+public Task ArmMessageBoxAsync(
+    string result,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `result` | `string` | MessageBoxResult name: None, OK, Cancel, Yes, or No. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmOpenFileAsync` (`IReadOnlyList<string>`, `CancellationToken`)
+
+Calls `armOpenFile` to arm the next Graft OpenFile seam with one or more paths (OK).
+
+```csharp
+public Task ArmOpenFileAsync(
+    IReadOnlyList<string> paths,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `IReadOnlyList<string>` | File paths to return from the seam. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmOpenFileAsync` (`string`, `CancellationToken`)
+
+Calls `armOpenFile` to arm the next Graft OpenFile seam with a path (OK).
+
+```csharp
+public Task ArmOpenFileAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | File path to return from the seam. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmOpenFileCancelAsync`
+
+Calls `armOpenFileCancel` to arm the next Graft OpenFile seam as cancel.
+
+```csharp
+public Task ArmOpenFileCancelAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmOpenFolderAsync`
+
+Calls `armOpenFolder` to arm the next Graft OpenFolder seam with a path (OK).
+
+```csharp
+public Task ArmOpenFolderAsync(
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | Folder path to return from the seam. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmOpenFolderCancelAsync`
+
+Calls `armOpenFolderCancel` to arm the next Graft OpenFolder seam as cancel.
+
+```csharp
+public Task ArmOpenFolderCancelAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmSaveFileAsync`
+
+Calls `armSaveFile` to arm the next Graft SaveFile seam with a path (OK).
+
+```csharp
+public Task ArmSaveFileAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | File path to return from the seam. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ArmSaveFileCancelAsync`
+
+Calls `armSaveFileCancel` to arm the next Graft SaveFile seam as cancel.
+
+```csharp
+public Task ArmSaveFileCancelAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ClearDiagnosticsAsync`
+
+Calls `clearDiagnostics` to reset the agent's buffered runtime diagnostics.
+
+```csharp
+public Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the buffer is cleared.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ClearHighlightAsync`
+
+Calls `clearHighlight` to remove all active highlight overlays.
+
+```csharp
+public Task ClearHighlightAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clearHighlight succeeds.
+
+##### `ClickAtAsync` (`SelectorQuery`, `double`, `double`, `CancellationToken`)
+
+Calls `clickAt` with DIP offsets from the element's clickable point.
+
+```csharp
+public Task ClickAtAsync(
+    SelectorQuery target,
+    double offsetX,
+    double offsetY,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `offsetX` | `double` | Horizontal DIP offset. |
+| `offsetY` | `double` | Vertical DIP offset. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickAt succeeds.
+
+##### `ClickAtAsync` (`string`, `double`, `double`, `CancellationToken`)
+
+Calls `clickAt` for the element with the given automation id.
+
+```csharp
+public Task ClickAtAsync(
+    string automationId,
+    double offsetX,
+    double offsetY,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `offsetX` | `double` | Horizontal offset from the element origin. |
+| `offsetY` | `double` | Vertical offset from the element origin. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickAt succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ClickColumnHeaderAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `clickColumnHeader`.
+
+```csharp
+public Task ClickColumnHeaderAsync(
+    SelectorQuery target,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickColumnHeader succeeds.
+
+##### `ClickColumnHeaderAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `clickColumnHeader` for the DataGrid with the given automation id.
+
+```csharp
+public Task ClickColumnHeaderAsync(
+    string automationId,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickColumnHeader succeeds.
+
+##### `ClickHumanAsync` (`SelectorQuery`, `int`, `string`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `clickHuman` to move to the target element along an eased trajectory and click.
+
+```csharp
+public Task ClickHumanAsync(
+    SelectorQuery target,
+    int durationMs,
+    string button = "left",
+    int pressMs = 50,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `durationMs` | `int` | Total move duration in milliseconds (must be non-negative). |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons), [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickHuman succeeds.
+
+##### `ClickHumanAsync` (`string`, `int`, `string`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `clickHuman` for the element with the given automation id.
+
+```csharp
+public Task ClickHumanAsync(
+    string automationId,
+    int durationMs,
+    string button = "left",
+    int pressMs = 50,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `durationMs` | `int` | Total move duration in milliseconds. |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons), [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds. |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickHuman succeeds.
+
+##### `CollapseAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `collapse` for the element with the given automation id.
+
+```csharp
+public Task CollapseAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when collapse succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `CollapseAsync` (`string`, `CancellationToken`)
+
+Calls `collapse` for the element with the given automation id.
+
+```csharp
+public Task CollapseAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when collapse succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ConnectAsync`
+
+Connects to the agent pipe and completes Handshake.
+
+```csharp
+public static Task<AgentConnection> ConnectAsync(
+    string pipeName,
+    string token,
+    TimeSpan timeout,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `pipeName` | `string` | Named pipe name (`GRAFT_PIPE_NAME`). |
+| `token` | `string` | Connect token (`GRAFT_CONNECT_TOKEN`). |
+| `timeout` | `TimeSpan` | Overall connect + handshake budget (both phases share this). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<AgentConnection>`](#agentconnection) — An open, handshaken connection.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Connection, handshake, or overall timeout failed. |
+
+##### `DeleteSelectedRowsAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `deleteSelectedRows`.
+
+```csharp
+public Task DeleteSelectedRowsAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when deleteSelectedRows succeeds.
+
+##### `DeleteSelectedRowsAsync` (`string`, `CancellationToken`)
+
+Calls `deleteSelectedRows` for the DataGrid with the given automation id.
+
+```csharp
+public Task DeleteSelectedRowsAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when deleteSelectedRows succeeds.
+
+##### `DisposeAsync`
+
+Asynchronously releases resources owned by this instance.
+
+```csharp
+public ValueTask DisposeAsync()
+```
+
+**Returns**
+
+`ValueTask` — A task that represents the asynchronous dispose operation.
+
+##### `DoubleClickAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `doubleClick` for the element with the given automation id.
+
+```csharp
+public Task DoubleClickAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when doubleClick succeeds.
+
+##### `DoubleClickAsync` (`string`, `CancellationToken`)
+
+Calls `doubleClick` for the element with the given automation id.
+
+```csharp
+public Task DoubleClickAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when doubleClick succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `DoubleClickHumanAsync` (`SelectorQuery`, `int`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `doubleClickHuman` to move to the target element along an eased trajectory and double-click.
+
+```csharp
+public Task DoubleClickHumanAsync(
+    SelectorQuery target,
+    int durationMs,
+    int pressMs = 50,
+    int intervalMs = 80,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `durationMs` | `int` | Total move duration in milliseconds (must be non-negative). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds (must be non-negative). |
+| `intervalMs` | `int` | Pause between the two clicks in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when doubleClickHuman succeeds.
+
+##### `DoubleClickHumanAsync` (`string`, `int`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `doubleClickHuman` for the element with the given automation id.
+
+```csharp
+public Task DoubleClickHumanAsync(
+    string automationId,
+    int durationMs,
+    int pressMs = 50,
+    int intervalMs = 80,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `durationMs` | `int` | Total move duration in milliseconds. |
+| `pressMs` | `int` | Button press dwell duration in milliseconds. |
+| `intervalMs` | `int` | Pause between clicks in milliseconds. |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when doubleClickHuman succeeds.
+
+##### `DragAsync` (`SelectorQuery`, `SelectorQuery`, `CancellationToken`)
+
+Calls `drag` from one element to another.
+
+```csharp
+public Task DragAsync(
+    SelectorQuery target,
+    SelectorQuery to,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Source selector. |
+| `to` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Destination selector. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`string`, `DragOptions`, `CancellationToken`)
+
+Calls `drag` within a single element identified by `automationId` using `options`.
+
+```csharp
+public Task DragAsync(
+    string automationId,
+    DragOptions options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Source and destination automation id. |
+| `options` | [`DragOptions`](#dragoptions) | Drag button, modifiers, origin, and start/destination coordinates. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `drag` from one automation id to another.
+
+```csharp
+public Task DragAsync(
+    string automationId,
+    string toAutomationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Source automation id. |
+| `toAutomationId` | `string` | Destination automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`SelectorQuery`, `SelectorQuery`, `DragOptions`, `CancellationToken`)
+
+Calls `drag` from `target` to optional `to` (same element when `null`) with optional `options`.
+
+```csharp
+public Task DragAsync(
+    SelectorQuery target,
+    SelectorQuery? to,
+    DragOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Source selector. |
+| `to` | [`SelectorQuery?`](protocol-and-error-codes.md#selectorquery) | Optional destination selector, or `null` for a same-element drag. |
+| `options` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and coordinates. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`string`, `string`, `DragOptions`, `CancellationToken`)
+
+Calls `drag` from `automationId` to optional `toAutomationId` with `options`.
+
+```csharp
+public Task DragAsync(
+    string automationId,
+    string? toAutomationId,
+    DragOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Source automation id. |
+| `toAutomationId` | `string?` | Optional destination automation id, or `null` for a same-element drag. |
+| `options` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragHumanAsync` (`SelectorQuery`, `SelectorQuery`, `int`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `dragHuman` to drag from source to destination along an eased trajectory.
+
+```csharp
+public Task DragHumanAsync(
+    SelectorQuery target,
+    SelectorQuery to,
+    int durationMs,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Source selector. |
+| `to` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Destination selector. |
+| `durationMs` | `int` | Drag move duration in milliseconds (must be non-negative). |
+| `moveDurationMs` | `int` | Optional move-to-source duration in milliseconds (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after press and before release in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings (offsets are ignored for drag). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`string`, `int`, `DragOptions`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `dragHuman` within a single element identified by `automationId` along an eased trajectory.
+
+```csharp
+public Task DragHumanAsync(
+    string automationId,
+    int durationMs,
+    DragOptions? dragOptions,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Source and destination automation id. |
+| `durationMs` | `int` | Drag move duration in milliseconds. |
+| `dragOptions` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `moveDurationMs` | `int` | Optional move-to-source duration in milliseconds. |
+| `holdMs` | `int` | Optional dwell duration in milliseconds. |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`string`, `string`, `int`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `dragHuman` from one automation id to another.
+
+```csharp
+public Task DragHumanAsync(
+    string automationId,
+    string toAutomationId,
+    int durationMs,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Source automation id. |
+| `toAutomationId` | `string` | Destination automation id. |
+| `durationMs` | `int` | Drag move duration in milliseconds. |
+| `moveDurationMs` | `int` | Optional move-to-source duration in milliseconds. |
+| `holdMs` | `int` | Optional dwell duration in milliseconds. |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`SelectorQuery`, `SelectorQuery`, `int`, `DragOptions`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `dragHuman` to drag from `target` to optional `to` (same element when `null`) along an eased trajectory.
+
+```csharp
+public Task DragHumanAsync(
+    SelectorQuery target,
+    SelectorQuery? to,
+    int durationMs,
+    DragOptions? dragOptions,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Source selector. |
+| `to` | [`SelectorQuery?`](protocol-and-error-codes.md#selectorquery) | Optional destination selector, or `null` for a same-element drag. |
+| `durationMs` | `int` | Drag move duration in milliseconds (must be non-negative). |
+| `dragOptions` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `moveDurationMs` | `int` | Optional move-to-source duration in milliseconds (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after press and before release in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings (offsets are ignored for drag). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`string`, `string`, `int`, `DragOptions`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `dragHuman` from `automationId` to optional `toAutomationId` along an eased trajectory.
+
+```csharp
+public Task DragHumanAsync(
+    string automationId,
+    string? toAutomationId,
+    int durationMs,
+    DragOptions? dragOptions,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Source automation id. |
+| `toAutomationId` | `string?` | Optional destination automation id, or `null` for a same-element drag. |
+| `durationMs` | `int` | Drag move duration in milliseconds. |
+| `dragOptions` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `moveDurationMs` | `int` | Optional move-to-source duration in milliseconds. |
+| `holdMs` | `int` | Optional dwell duration in milliseconds. |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DropFilesAsync` (`SelectorQuery`, `IReadOnlyList<string>`, `CancellationToken`)
+
+Calls `dropFiles` to simulate dropping files onto a WPF `AllowDrop` element.
+
+```csharp
+public Task DropFilesAsync(
+    SelectorQuery target,
+    IReadOnlyList<string> paths,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `paths` | `IReadOnlyList<string>` | Non-empty list of file paths. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dropFiles succeeds.
+
+##### `DropFilesAsync` (`string`, `IReadOnlyList<string>`, `CancellationToken`)
+
+Calls `dropFiles` for the element with the given automation id.
+
+```csharp
+public Task DropFilesAsync(
+    string automationId,
+    IReadOnlyList<string> paths,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `paths` | `IReadOnlyList<string>` | Non-empty list of file paths. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dropFiles succeeds.
+
+##### `ExpandAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `expand` for the element with the given automation id.
+
+```csharp
+public Task ExpandAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when expand succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ExpandAsync` (`string`, `CancellationToken`)
+
+Calls `expand` for the element with the given automation id.
+
+```csharp
+public Task ExpandAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when expand succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`SelectorQuery`, `DataGridRowCondition`, `int`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    SelectorQuery target,
+    DataGridRowCondition rowWhere,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`SelectorQuery`, `DataGridRowCondition`, `string`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column Header key.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    SelectorQuery target,
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`SelectorQuery`, `int`, `int`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell by column index.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    SelectorQuery target,
+    int row,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`SelectorQuery`, `int`, `string`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell by column Header key.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    SelectorQuery target,
+    int row,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`string`, `DataGridRowCondition`, `int`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    string automationId,
+    DataGridRowCondition rowWhere,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`string`, `DataGridRowCondition`, `string`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell on the row matched by `rowWhere` using a column Header key.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    string automationId,
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`string`, `int`, `int`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell by column index.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    string automationId,
+    int row,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetCellTextAsync` (`string`, `int`, `string`, `CancellationToken`)
+
+Calls `getCellText` for a DataGrid cell by column Header key.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    string automationId,
+    int row,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetDiagnosticsAsync`
+
+Calls `getDiagnostics` to retrieve buffered application-side runtime diagnostics.
+
+```csharp
+public Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GetDiagnosticsResult>`](protocol-and-error-codes.md#getdiagnosticsresult) — Captured diagnostic entries in chronological order (oldest first).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetLastMessageBoxAsync`
+
+Calls `getLastMessageBox` to inspect the most recent intercepted `MessageBox.Show` payload.
+
+```csharp
+public Task<MessageBoxCapture?> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<MessageBoxCapture?>`](protocol-and-error-codes.md#messageboxcapture) — Captured payload, or `null` if none was intercepted since the last reset.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `GetPendingDialogArmsAsync`
+
+Calls `getDialogArms` to inspect which one-shot dialog test seams still have a pending arm without consuming them.
+
+```csharp
+public Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<PendingDialogArmsResult>`](protocol-and-error-codes.md#pendingdialogarmsresult) — Pending arm status for OpenFile, SaveFile, OpenFolder, and MessageBox.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed or result missing. |
+
+##### `GetTreeAsync` (`CancellationToken`)
+
+Calls `getTree` with default depth / maxNodes limits.
+
+```csharp
+public Task<GetTreeResult> GetTreeAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GetTreeResult>`](protocol-and-error-codes.md#gettreeresult) — Tree result from the agent.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed or result missing. |
+
+##### `GetTreeAsync` (`int?`, `int?`, `CancellationToken`)
+
+Calls `getTree` with optional depth and maxNodes limits.
+
+```csharp
+public Task<GetTreeResult> GetTreeAsync(
+    int? depth,
+    int? maxNodes,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `depth` | `int?` | Optional maximum tree depth (&gt;= 0). Uses [`AgentConnection.DefaultTreeDepth`](#agentconnection) when `null`. |
+| `maxNodes` | `int?` | Optional maximum node count (&gt; 0). Uses [`AgentConnection.DefaultTreeMaxNodes`](#agentconnection) when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GetTreeResult>`](protocol-and-error-codes.md#gettreeresult) — Tree result from the agent.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `depth` is negative or `maxNodes` is not positive. |
+| [`GraftException`](#graftexception) | RPC failed or result missing. |
+
+##### `HighlightAsync` (`SelectorQuery`, `int?`, `string`, `string`, `CancellationToken`)
+
+Calls `highlight` to render a non-hit-testable adorner highlight around an element.
+
+```csharp
+public Task HighlightAsync(
+    SelectorQuery target,
+    int? durationMs = null,
+    string? label = null,
+    string? color = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `durationMs` | `int?` | Optional auto-removal duration in milliseconds. |
+| `label` | `string?` | Optional caption label. |
+| `color` | `string?` | Optional color string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when highlight succeeds.
+
+##### `HighlightAsync` (`string`, `int?`, `string`, `string`, `CancellationToken`)
+
+Calls `highlight` for the element with the given automation id.
+
+```csharp
+public Task HighlightAsync(
+    string automationId,
+    int? durationMs = null,
+    string? label = null,
+    string? color = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `durationMs` | `int?` | Optional auto-removal duration in milliseconds. |
+| `label` | `string?` | Optional caption label. |
+| `color` | `string?` | Optional color string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when highlight succeeds.
+
+##### `HoverAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `hover` for the element with the given automation id.
+
+```csharp
+public Task HoverAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when hover succeeds.
+
+##### `HoverAsync` (`string`, `CancellationToken`)
+
+Calls `hover` for the element with the given automation id.
+
+```csharp
+public Task HoverAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when hover succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `InvokeAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `invoke` for the element with the given automation id.
+
+```csharp
+public Task InvokeAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when invoke succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `InvokeAsync` (`string`, `CancellationToken`)
+
+Calls `invoke` for the element with the given automation id.
+
+```csharp
+public Task InvokeAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when invoke succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `InvokeOpeningWindowAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `invokeOpeningWindow` (non-blocking UI invoke for dialogs that may open).
+
+```csharp
+public Task InvokeOpeningWindowAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the invoke is queued.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `InvokeOpeningWindowAsync` (`string`, `CancellationToken`)
+
+Calls `invokeOpeningWindow` for the element with the given automation id.
+
+```csharp
+public Task InvokeOpeningWindowAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when invokeOpeningWindow succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ListWindowsAsync`
+
+Calls `listWindows` and returns session-local window descriptors.
+
+```csharp
+public Task<ListWindowsResult> ListWindowsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ListWindowsResult>`](protocol-and-error-codes.md#listwindowsresult) — Open windows in the target process.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `MoveHumanAsync` (`SelectorQuery`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `moveHuman` to move the cursor to the target element along an eased trajectory.
+
+```csharp
+public Task MoveHumanAsync(
+    SelectorQuery target,
+    int durationMs,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `durationMs` | `int` | Total move duration in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when moveHuman succeeds.
+
+##### `MoveHumanAsync` (`string`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Calls `moveHuman` for the element with the given automation id.
+
+```csharp
+public Task MoveHumanAsync(
+    string automationId,
+    int durationMs,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `durationMs` | `int` | Total move duration in milliseconds. |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when moveHuman succeeds.
+
+##### `MoveWindowAsync`
+
+Calls `moveWindow` to move a window in device-independent pixels.
+
+```csharp
+public Task MoveWindowAsync(
+    double left,
+    double top,
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `left` | `double` | Target left edge coordinate in DIP. |
+| `top` | `double` | Target top edge coordinate in DIP. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the move finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `left` or `top` is not finite. |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `PasteAsync` (`SelectorQuery`, `string`, `bool`, `CancellationToken`)
+
+Calls `paste` to paste text into an element via the clipboard without SendInput.
+
+```csharp
+public Task PasteAsync(
+    SelectorQuery target,
+    string text,
+    bool restoreClipboard = true,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `text` | `string` | Text to paste. |
+| `restoreClipboard` | `bool` | When `true`, restores the previous clipboard contents after pasting. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when paste succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `PasteAsync` (`string`, `string`, `bool`, `CancellationToken`)
+
+Calls `paste` for the element with the given automation id.
+
+```csharp
+public Task PasteAsync(
+    string automationId,
+    string text,
+    bool restoreClipboard = true,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `text` | `string` | Text to paste. |
+| `restoreClipboard` | `bool` | When `true`, restores the previous clipboard contents after pasting. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when paste succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `PressKeysAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `pressKeys` for one keyboard chord on an element.
+
+```csharp
+public Task PressKeysAsync(
+    SelectorQuery target,
+    string keys,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `keys` | `string` | Chord DSL (e.g. `Control+A`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when pressKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `PressKeysAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `pressKeys` for the element with the given automation id.
+
+```csharp
+public Task PressKeysAsync(
+    string automationId,
+    string keys,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `keys` | `string` | Key chord. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when pressKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ResetClockAsync`
+
+Calls `resetClock` to restore the app's registered `GraftClock` to live system time.
+
+```csharp
+public Task ResetClockAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the clock is reset.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ResizeWindowAsync`
+
+Calls `resizeWindow` to resize a window in device-independent pixels.
+
+```csharp
+public Task ResizeWindowAsync(
+    double width,
+    double height,
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `width` | `double` | Positive target width in DIP. |
+| `height` | `double` | Positive target height in DIP. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the resize finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `width` or `height` is not positive or finite. |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `RightClickAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `rightClick` for the element with the given automation id.
+
+```csharp
+public Task RightClickAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when rightClick succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `RightClickAsync` (`string`, `CancellationToken`)
+
+Calls `rightClick` for the element with the given automation id.
+
+```csharp
+public Task RightClickAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when rightClick succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ScreenshotAsync` (`CancellationToken`)
+
+Calls `screenshot` and reads the following raw PNG frame.
+
+```csharp
+public Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ValueTuple<ScreenshotResult, byte[]>>`](protocol-and-error-codes.md#screenshotresult) — Screenshot meta and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed or frame mismatch. |
+
+##### `ScreenshotAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `screenshot` for the target window, or an element clip when `target` has a criterion.
+
+```csharp
+public Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(
+    SelectorQuery? target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery?`](protocol-and-error-codes.md#selectorquery) | Element selector. Null clips the window. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ValueTuple<ScreenshotResult, byte[]>>`](protocol-and-error-codes.md#screenshotresult) — Screenshot meta and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed or frame mismatch. |
+
+##### `ScreenshotAsync` (`SelectorQuery`, `ScreenshotCaptureOptions`, `CancellationToken`)
+
+Calls `screenshot` with optional element clip, atomic target bounds measurement, padding crop, and background fill.
+
+```csharp
+public Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(
+    SelectorQuery? target,
+    ScreenshotCaptureOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery?`](protocol-and-error-codes.md#selectorquery) | Optional element selector. Null captures the target window. |
+| `options` | [`ScreenshotCaptureOptions?`](#screenshotcaptureoptions) | Optional capture options. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ValueTuple<ScreenshotResult, byte[]>>`](protocol-and-error-codes.md#screenshotresult) — Screenshot meta and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed or frame mismatch. |
+
+##### `ScreenshotAsync` (`string`, `int?`, `CancellationToken`)
+
+Calls `screenshot` for the target window, or an element clip when a selector is given.
+
+```csharp
+public Task<ValueTuple<ScreenshotResult, byte[]>> ScreenshotAsync(
+    string? automationId,
+    int? runtimeId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string?` | Optional automation id to clip. |
+| `runtimeId` | `int?` | Optional runtime id to clip when no selector field is set. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ValueTuple<ScreenshotResult, byte[]>>`](protocol-and-error-codes.md#screenshotresult) — Screenshot meta and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed or frame mismatch. |
+
+##### `ScrollIntoViewAsync` (`SelectorQuery`, `int?`, `CancellationToken`)
+
+Calls `scrollIntoView` and returns the realized element identity.
+
+```csharp
+public Task<ElementIdentity> ScrollIntoViewAsync(
+    SelectorQuery target,
+    int? index = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target element or list automation id. |
+| `index` | `int?` | Optional list item index (virtualized lists). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ElementIdentity>`](protocol-and-error-codes.md#elementidentity) — Identity of the scrolled element.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ScrollIntoViewAsync` (`string`, `int?`, `CancellationToken`)
+
+Calls `scrollIntoView` for the element with the given automation id.
+
+```csharp
+public Task<ElementIdentity> ScrollIntoViewAsync(
+    string automationId,
+    int? index = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target element or list automation id. |
+| `index` | `int?` | Optional list item index (virtualized lists). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ElementIdentity>`](protocol-and-error-codes.md#elementidentity) — Identity of the scrolled element.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectAsync` (`SelectorQuery`, `int`, `CancellationToken`)
+
+Calls `select` for a list/combo item by index.
+
+```csharp
+public Task SelectAsync(
+    SelectorQuery target,
+    int index,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | List or combo automation id. |
+| `index` | `int` | Zero-based item index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when select succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectAsync` (`string`, `int`, `CancellationToken`)
+
+Calls `select` by index for the element with the given automation id.
+
+```csharp
+public Task SelectAsync(
+    string automationId,
+    int index,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | List or combo automation id. |
+| `index` | `int` | Zero-based item index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when select succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectByKeyAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `select` with an item name key.
+
+```csharp
+public Task SelectByKeyAsync(
+    SelectorQuery target,
+    string key,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | List / combo / tab automation id. |
+| `key` | `string` | Item display / automation name. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when select succeeds.
+
+##### `SelectByKeyAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `select` by key for the element with the given automation id.
+
+```csharp
+public Task SelectByKeyAsync(
+    string automationId,
+    string key,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | List / combo / tab automation id. |
+| `key` | `string` | Item key. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when select succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectCellAsync` (`SelectorQuery`, `DataGridRowCondition`, `int`, `CancellationToken`)
+
+Calls `selectCell` on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SelectCellAsync(
+    SelectorQuery target,
+    DataGridRowCondition rowWhere,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`SelectorQuery`, `DataGridRowCondition`, `string`, `CancellationToken`)
+
+Calls `selectCell` on the row matched by `rowWhere` using a column Header key.
+
+```csharp
+public Task SelectCellAsync(
+    SelectorQuery target,
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`SelectorQuery`, `int`, `int`, `CancellationToken`)
+
+Calls `selectCell` by column index.
+
+```csharp
+public Task SelectCellAsync(
+    SelectorQuery target,
+    int row,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`SelectorQuery`, `int`, `string`, `CancellationToken`)
+
+Calls `selectCell` by column Header key.
+
+```csharp
+public Task SelectCellAsync(
+    SelectorQuery target,
+    int row,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`string`, `DataGridRowCondition`, `int`, `CancellationToken`)
+
+Calls `selectCell` on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SelectCellAsync(
+    string automationId,
+    DataGridRowCondition rowWhere,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`string`, `DataGridRowCondition`, `string`, `CancellationToken`)
+
+Calls `selectCell` on the row matched by `rowWhere` using a column Header key.
+
+```csharp
+public Task SelectCellAsync(
+    string automationId,
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`string`, `int`, `int`, `CancellationToken`)
+
+Calls `selectCell` by column index.
+
+```csharp
+public Task SelectCellAsync(
+    string automationId,
+    int row,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`string`, `int`, `string`, `CancellationToken`)
+
+Calls `selectCell` by column Header key.
+
+```csharp
+public Task SelectCellAsync(
+    string automationId,
+    int row,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectManyAsync` (`SelectorQuery`, `IReadOnlyList<int>`, `CancellationToken`)
+
+Calls `selectMany` to replace ListBox or DataGrid multi-selection by indexes.
+
+```csharp
+public Task SelectManyAsync(
+    SelectorQuery target,
+    IReadOnlyList<int> indexes,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | ListBox or DataGrid automation id. |
+| `indexes` | `IReadOnlyList<int>` | Zero-based item/row indexes (empty clears selection). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectMany succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectManyAsync` (`string`, `IReadOnlyList<int>`, `CancellationToken`)
+
+Calls `selectMany` for the element with the given automation id.
+
+```csharp
+public Task SelectManyAsync(
+    string automationId,
+    IReadOnlyList<int> indexes,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | ListBox or DataGrid automation id. |
+| `indexes` | `IReadOnlyList<int>` | Zero-based item indexes. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectMany succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectMenuAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `selectMenu` for a slash-separated AutomationId path under a menu root.
+
+```csharp
+public Task SelectMenuAsync(
+    SelectorQuery target,
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Menu or open ContextMenu automation id. |
+| `path` | `string` | Slash-separated AutomationId segments (root not included). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectMenu succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectMenuAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `selectMenu` for the element with the given automation id.
+
+```csharp
+public Task SelectMenuAsync(
+    string automationId,
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Menu or open ContextMenu automation id. |
+| `path` | `string` | Slash-separated menu path. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectMenu succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SelectRowAsync` (`SelectorQuery`, `string`, `string`, `CancellationToken`)
+
+Calls `selectRow` by column Header key and cell value.
+
+```csharp
+public Task SelectRowAsync(
+    SelectorQuery target,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Exact cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectRow succeeds.
+
+##### `SelectRowAsync` (`string`, `string`, `string`, `CancellationToken`)
+
+Calls `selectRow` by column Header key and cell value.
+
+```csharp
+public Task SelectRowAsync(
+    string automationId,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Exact cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectRow succeeds.
+
+##### `SelectRowAsync` (`SelectorQuery`, `string`, `string`, `string`, `CancellationToken`)
+
+Calls `selectRow` by column Header key, cell value, and ordinal match mode.
+
+```csharp
+public Task SelectRowAsync(
+    SelectorQuery target,
+    string columnKey,
+    string value,
+    string match,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Cell display text to match. |
+| `match` | `string` | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectRow succeeds.
+
+##### `SelectRowAsync` (`string`, `string`, `string`, `string`, `CancellationToken`)
+
+Calls `selectRow` by column Header key, cell value, and ordinal match mode.
+
+```csharp
+public Task SelectRowAsync(
+    string automationId,
+    string columnKey,
+    string value,
+    string match,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Cell display text to match. |
+| `match` | `string` | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectRow succeeds.
+
+##### `SelectTreeAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `selectTree` for a slash-separated AutomationId path under a TreeView.
+
+```csharp
+public Task SelectTreeAsync(
+    SelectorQuery target,
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | TreeView automation id. |
+| `path` | `string` | Slash-separated AutomationId segments. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectTree succeeds.
+
+##### `SelectTreeAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `selectTree` for the element with the given automation id.
+
+```csharp
+public Task SelectTreeAsync(
+    string automationId,
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | TreeView automation id. |
+| `path` | `string` | Slash-separated item path. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectTree succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SendKeysAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `sendKeys` for the element with the given automation id.
+
+```csharp
+public Task SendKeysAsync(
+    SelectorQuery target,
+    string text,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `text` | `string` | Literal text to type. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when sendKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SendKeysAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `sendKeys` for the element with the given automation id.
+
+```csharp
+public Task SendKeysAsync(
+    string automationId,
+    string text,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `text` | `string` | Text to send. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when sendKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`SelectorQuery`, `DataGridRowCondition`, `int`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SetCellValueAsync(
+    SelectorQuery target,
+    DataGridRowCondition rowWhere,
+    int column,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`SelectorQuery`, `DataGridRowCondition`, `string`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column Header key.
+
+```csharp
+public Task SetCellValueAsync(
+    SelectorQuery target,
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid selector. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`SelectorQuery`, `int`, `int`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell by column index.
+
+```csharp
+public Task SetCellValueAsync(
+    SelectorQuery target,
+    int row,
+    int column,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`SelectorQuery`, `int`, `string`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell by column Header key.
+
+```csharp
+public Task SetCellValueAsync(
+    SelectorQuery target,
+    int row,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`string`, `DataGridRowCondition`, `int`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SetCellValueAsync(
+    string automationId,
+    DataGridRowCondition rowWhere,
+    int column,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`string`, `DataGridRowCondition`, `string`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell on the row matched by `rowWhere` using a column Header key.
+
+```csharp
+public Task SetCellValueAsync(
+    string automationId,
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`string`, `int`, `int`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell by column index.
+
+```csharp
+public Task SetCellValueAsync(
+    string automationId,
+    int row,
+    int column,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetCellValueAsync` (`string`, `int`, `string`, `string`, `CancellationToken`)
+
+Calls `setCellValue` for a DataGrid cell by column Header key.
+
+```csharp
+public Task SetCellValueAsync(
+    string automationId,
+    int row,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | DataGrid automation id. |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetFixedTimeAsync`
+
+Calls `setFixedTime` to pin the app's registered `GraftClock` to a UTC timestamp.
+
+```csharp
+public Task SetFixedTimeAsync(
+    DateTimeOffset utcTime,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `utcTime` | `DateTimeOffset` | Target timestamp (converted to UTC ISO-8601 round-trip format). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the clock is updated.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetValueAsync` (`SelectorQuery`, `string`, `CancellationToken`)
+
+Calls `setValue` for the element with the given automation id.
+
+```csharp
+public Task SetValueAsync(
+    SelectorQuery target,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `value` | `string` | Replacement text (empty string clears). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetValueAsync` (`string`, `string`, `CancellationToken`)
+
+Calls `setValue` for the element with the given automation id.
+
+```csharp
+public Task SetValueAsync(
+    string automationId,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `value` | `string` | Replacement value. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SetWindowStateAsync`
+
+Calls `setWindowState` to change a window's state.
+
+```csharp
+public Task SetWindowStateAsync(
+    string state,
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `state` | `string` | Target window state (`"normal"`, `"minimized"`, or `"maximized"`). |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the state change finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | `state` is not a valid window state. |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ShutdownAsync`
+
+Calls `shutdown` to request a graceful shutdown of the app under test.
+
+```csharp
+public Task ShutdownAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the agent acknowledges the shutdown request.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `SwitchWindowAsync`
+
+Calls `switchWindow` to set the agent target window.
+
+```csharp
+public Task SwitchWindowAsync(
+    int windowId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowId` | `int` | Session-local window id from [`AgentConnection.ListWindowsAsync`](#agentconnection). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the switch succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ToggleAsync` (`SelectorQuery`, `CancellationToken`)
+
+Calls `toggle` for the element with the given automation id.
+
+```csharp
+public Task ToggleAsync(
+    SelectorQuery target,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when toggle succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `ToggleAsync` (`string`, `CancellationToken`)
+
+Calls `toggle` for the element with the given automation id.
+
+```csharp
+public Task ToggleAsync(
+    string automationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when toggle succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `TypeHumanAsync` (`SelectorQuery`, `string`, `int`, `CancellationToken`)
+
+Calls `typeHuman` for the element with the given automation id.
+
+```csharp
+public Task TypeHumanAsync(
+    SelectorQuery target,
+    string text,
+    int delayMs,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `text` | `string` | Literal text to type. |
+| `delayMs` | `int` | Milliseconds to wait between Unicode scalars. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when typeHuman succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `TypeHumanAsync` (`string`, `string`, `int`, `CancellationToken`)
+
+Calls `typeHuman` for the element with the given automation id.
+
+```csharp
+public Task TypeHumanAsync(
+    string automationId,
+    string text,
+    int delayMs,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `text` | `string` | Literal text to type. |
+| `delayMs` | `int` | Milliseconds to wait between Unicode scalars. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when typeHuman succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `WaitForStableAsync` (`SelectorQuery`, `int?`, `int?`, `int?`, `bool`, `double?`, `bool`, `CancellationToken`)
+
+Calls `waitForStable` to verify an element's bounds stabilize and optionally check hit-test occlusion.
+
+```csharp
+public Task WaitForStableAsync(
+    SelectorQuery target,
+    int? stableFrames = null,
+    int? frameIntervalMs = null,
+    int? timeoutMs = null,
+    bool checkOcclusion = false,
+    double? tolerance = null,
+    bool checkStability = true,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `stableFrames` | `int?` | Optional consecutive stationary sample count (&gt;= 2). |
+| `frameIntervalMs` | `int?` | Optional delay between samples in milliseconds (&gt;= 0). |
+| `timeoutMs` | `int?` | Optional timeout budget in milliseconds (&gt; 0). |
+| `checkOcclusion` | `bool` | Whether to run visual hit-test occlusion checking. |
+| `tolerance` | `double?` | Optional maximum allowed bounds delta in logical DIPs. |
+| `checkStability` | `bool` | Whether to verify bounding-box stability across consecutive samples. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the element is stable (and unoccluded when requested).
+
+##### `WaitForStableAsync` (`string`, `int?`, `int?`, `int?`, `bool`, `double?`, `bool`, `CancellationToken`)
+
+Calls `waitForStable` for the element with the given automation id.
+
+```csharp
+public Task WaitForStableAsync(
+    string automationId,
+    int? stableFrames = null,
+    int? frameIntervalMs = null,
+    int? timeoutMs = null,
+    bool checkOcclusion = false,
+    double? tolerance = null,
+    bool checkStability = true,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `stableFrames` | `int?` | Optional consecutive stationary sample count (&gt;= 2). |
+| `frameIntervalMs` | `int?` | Optional delay between samples in milliseconds (&gt;= 0). |
+| `timeoutMs` | `int?` | Optional timeout budget in milliseconds (&gt; 0). |
+| `checkOcclusion` | `bool` | Whether to run visual hit-test occlusion checking. |
+| `tolerance` | `double?` | Optional maximum allowed bounds delta in logical DIPs. |
+| `checkStability` | `bool` | Whether to verify bounding-box stability across consecutive samples. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when waitForStable succeeds.
+
+##### `WheelAsync` (`SelectorQuery`, `int`, `CancellationToken`)
+
+Calls `wheel` over the element with the given automation id.
+
+```csharp
+public Task WheelAsync(
+    SelectorQuery target,
+    int delta,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target automation id. |
+| `delta` | `int` | Wheel delta (typically multiples of 120). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when wheel succeeds.
+
+##### `WheelAsync` (`string`, `int`, `CancellationToken`)
+
+Calls `wheel` for the element with the given automation id.
+
+```csharp
+public Task WheelAsync(
+    string automationId,
+    int delta,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `delta` | `int` | Wheel delta. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when wheel succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed. |
+
+##### `WheelHumanAsync` (`SelectorQuery`, `int`, `int`, `int`, `int`, `CancellationToken`)
+
+Calls `wheelHuman` to scroll the mouse wheel over an element in paced steps.
+
+```csharp
+public Task WheelHumanAsync(
+    SelectorQuery target,
+    int delta,
+    int steps,
+    int intervalMs,
+    int moveDurationMs = 0,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | Target selector. |
+| `delta` | `int` | Total wheel delta. |
+| `steps` | `int` | Number of wheel steps (must be positive). |
+| `intervalMs` | `int` | Pause between wheel steps in milliseconds (must be non-negative). |
+| `moveDurationMs` | `int` | Optional move duration to target before scrolling (must be non-negative). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when wheelHuman succeeds.
+
+##### `WheelHumanAsync` (`string`, `int`, `int`, `int`, `int`, `CancellationToken`)
+
+Calls `wheelHuman` for the element with the given automation id.
+
+```csharp
+public Task WheelHumanAsync(
+    string automationId,
+    int delta,
+    int steps,
+    int intervalMs,
+    int moveDurationMs = 0,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Target automation id. |
+| `delta` | `int` | Total wheel delta. |
+| `steps` | `int` | Number of wheel steps. |
+| `intervalMs` | `int` | Pause between wheel steps in milliseconds. |
+| `moveDurationMs` | `int` | Optional move duration in milliseconds. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when wheelHuman succeeds.
+
+---
 
 ### `Application`
 
-`static class Graft.Core.Application`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Entry points for launching and connecting to instrumented applications.
 
+```csharp
+public static class Application
+```
+
+**Remarks**
+
+The documented main path is [`Application.LaunchAsync`](#application). [`Application.ConnectAsync`](#application) is a low-level API for an already-running agent and is not the primary documented entry point.
+
 #### Methods
 
-| Method | Signature | Description |
+##### `ConnectAsync`
+
+Connects to an already-running agent pipe and completes Handshake.
+
+```csharp
+public static Task<AgentConnection> ConnectAsync(
+    string pipeName,
+    string token,
+    TimeSpan timeout,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ConnectAsync` | `static Task<AgentConnection> ConnectAsync(string pipeName, string token, TimeSpan timeout, CancellationToken cancellationToken = default)` | Connects to an already-running agent pipe and completes Handshake. Returns: An open, handshaken `AgentConnection`. |
-| `LaunchAsync` | `static Task<GraftSession> LaunchAsync(LaunchOptions options, CancellationToken cancellationToken = default)` | Starts an instrumented app with Graft environment variables, then Connect + Handshake. Returns: A session that owns the child process and pipe connection. |
+| `pipeName` | `string` | Named pipe name (`GRAFT_PIPE_NAME`). |
+| `token` | `string` | Connect token (`GRAFT_CONNECT_TOKEN`). |
+| `timeout` | `TimeSpan` | Overall connect + handshake budget (both phases share this). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<AgentConnection>`](#agentconnection) — An open, handshaken [`AgentConnection`](#agentconnection).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Connection, handshake, or overall timeout failed. |
+
+**Remarks**
+
+Low-level API. Prefer [`Application.LaunchAsync`](#application) for the main path.
+
+##### `LaunchAsync`
+
+Starts an instrumented app with Graft environment variables, then Connect + Handshake.
+
+```csharp
+public static Task<GraftSession> LaunchAsync(
+    LaunchOptions options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `options` | [`LaunchOptions`](#launchoptions) | Launch options (app path, optional pipe/token/timeout). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GraftSession>`](#graftsession) — A session that owns the child process and pipe connection.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Launch, connection, handshake, or timeout failed. |
+
+---
 
 ### `CanvasPadding`
 
-`struct Graft.Core.CanvasPadding`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Non-negative outer canvas padding in pixels applied around a screenshot after cropping.
 
+```csharp
+public readonly record struct CanvasPadding
+```
+
 #### Constructors
 
-| Signature | Description |
+##### `CanvasPadding`
+
+Initializes a new instance of the [`CanvasPadding`](#canvaspadding) struct.
+
+```csharp
+public CanvasPadding(int top, int right, int bottom, int left)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `top` | `int` | Top padding in pixels (must be non-negative). |
+| `right` | `int` | Right padding in pixels (must be non-negative). |
+| `bottom` | `int` | Bottom padding in pixels (must be non-negative). |
+| `left` | `int` | Left padding in pixels (must be non-negative). |
+
+**Exceptions**
+
+| Exception | Condition |
 | --- | --- |
-| `CanvasPadding(int top, int right, int bottom, int left)` | Initializes a new instance of the `CanvasPadding` struct. |
+| `ArgumentOutOfRangeException` | Any side is negative. |
 
 #### Properties
 
@@ -198,355 +3886,4224 @@ Non-negative outer canvas padding in pixels applied around a screenshot after cr
 | `Left` | `int` | get; init | Gets the left padding in pixels. |
 | `Right` | `int` | get; init | Gets the right padding in pixels. |
 | `Top` | `int` | get; init | Gets the top padding in pixels. |
-| `Zero` | `CanvasPadding` | get | Gets a `CanvasPadding` instance with all four sides set to zero. |
+| `Zero` | [`CanvasPadding`](#canvaspadding) | static; get | Gets a [`CanvasPadding`](#canvaspadding) instance with all four sides set to zero. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Deconstruct`
+
+Deconstructs this padding into its four side values.
+
+```csharp
+public void Deconstruct(out int top, out int right, out int bottom, out int left)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Deconstruct` | `void Deconstruct(out int top, out int right, out int bottom, out int left)` | Deconstructs this padding into its four side values. |
-| `Uniform` | `static CanvasPadding Uniform(int all)` | Creates a `CanvasPadding` with identical non-negative padding on all four sides. Returns: A uniform `CanvasPadding`. |
+| `top` | `int` | Top padding in pixels. |
+| `right` | `int` | Right padding in pixels. |
+| `bottom` | `int` | Bottom padding in pixels. |
+| `left` | `int` | Left padding in pixels. |
+
+##### `Uniform`
+
+Creates a [`CanvasPadding`](#canvaspadding) with identical non-negative padding on all four sides.
+
+```csharp
+public static CanvasPadding Uniform(int all)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `all` | `int` | Padding in pixels for every side (must be non-negative). |
+
+**Returns**
+
+[`CanvasPadding`](#canvaspadding) — A uniform [`CanvasPadding`](#canvaspadding).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `all` is negative. |
+
+---
 
 ### `DataGridRowCondition`
 
-`sealed class Graft.Core.DataGridRowCondition`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Text-condition row matcher for virtualization-safe DataGrid cell operations.
 
+```csharp
+public sealed record DataGridRowCondition
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `DataGridRowCondition(string ColumnKey, string Value, string Match = "exact")` | Text-condition row matcher for virtualization-safe DataGrid cell operations. |
+##### `DataGridRowCondition`
+
+Text-condition row matcher for virtualization-safe DataGrid cell operations.
+
+```csharp
+public DataGridRowCondition(string ColumnKey, string Value, string Match = "exact")
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `ColumnKey` | `string` | Column Header string used to locate the matching row. |
+| `Value` | `string` | Cell display text to match (empty string allowed for [`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes); non-empty required for [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+| `Match` | `string` | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) default, or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `ColumnKey` | `string` | get; init | Column Header string used to locate the matching row. |
-| `Match` | `string` | get; init | Ordinal match mode (`DataGridRowMatchModes.Exact` default, or `DataGridRowMatchModes.Contains`). |
-| `Value` | `string` | get; init | Cell display text to match (empty string allowed for `DataGridRowMatchModes.Exact`; non-empty required for `DataGridRowMatchModes.Contains`). |
+| `Match` | `string` | get; init | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) default, or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+| `Value` | `string` | get; init | Cell display text to match (empty string allowed for [`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes); non-empty required for [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+
+---
 
 ### `DragOptions`
 
-`sealed class Graft.Core.DragOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Optional button, modifier key, and coordinate-origin settings for `drag` and `dragHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DragOptions()` |  |
+```csharp
+public sealed record DragOptions
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Button` | `string` | get; init | Gets the mouse button (`MouseButtons.Left` default, `MouseButtons.Right`, or `MouseButtons.Middle`). |
-| `Default` | `DragOptions` | get | Gets the default drag options (left button, no modifiers, element-center origin, no offsets). |
+| `Button` | `string` | get; init | Gets the mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `Default` | [`DragOptions`](#dragoptions) | static; get | Gets the default drag options (left button, no modifiers, element-center origin, no offsets). |
 | `FromOffsetX` | `double?` | get; init | Gets the optional start horizontal coordinate or DIP offset. |
 | `FromOffsetY` | `double?` | get; init | Gets the optional start vertical coordinate or DIP offset. |
-| `Modifiers` | `IReadOnlyList<string>` | get; init | Gets the optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
-| `Origin` | `string` | get; init | Gets the coordinate origin (`DragPointOrigins.Center` default, `DragPointOrigins.TopLeft`, or `DragPointOrigins.Ratio`). |
+| `Modifiers` | `IReadOnlyList<string>?` | get; init | Gets the optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
+| `Origin` | `string` | get; init | Gets the coordinate origin ([`DragPointOrigins.Center`](protocol-and-error-codes.md#dragpointorigins) default, [`DragPointOrigins.TopLeft`](protocol-and-error-codes.md#dragpointorigins), or [`DragPointOrigins.Ratio`](protocol-and-error-codes.md#dragpointorigins)). |
 | `ToOffsetX` | `double?` | get; init | Gets the optional destination horizontal coordinate or DIP offset. |
 | `ToOffsetY` | `double?` | get; init | Gets the optional destination vertical coordinate or DIP offset. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ByCenterOffset`
+
+Creates drag options using DIP offsets from the start and destination centers.
+
+```csharp
+public static DragOptions ByCenterOffset(
+    double fromOffsetX,
+    double fromOffsetY,
+    double toOffsetX,
+    double toOffsetY,
+    string button = "left",
+    IReadOnlyList<string>? modifiers = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ByCenterOffset` | `static DragOptions ByCenterOffset(double fromOffsetX, double fromOffsetY, double toOffsetX, double toOffsetY, string button = "left", IReadOnlyList<string> modifiers = default)` | Creates drag options using DIP offsets from the start and destination centers. Returns: Validated drag options with `DragPointOrigins.Center` origin. |
-| `ByRatio` | `static DragOptions ByRatio(double fromX, double fromY, double toX, double toY, string button = "left", IReadOnlyList<string> modifiers = default)` | Creates drag options using normalized coordinates in `[0.0, 1.0]` relative to element width and height. Returns: Validated drag options with `DragPointOrigins.Ratio` origin. |
-| `ByTopLeft` | `static DragOptions ByTopLeft(double fromX, double fromY, double toX, double toY, string button = "left", IReadOnlyList<string> modifiers = default)` | Creates drag options using non-negative DIP coordinates relative to the element's top-left corner. Returns: Validated drag options with `DragPointOrigins.TopLeft` origin. |
+| `fromOffsetX` | `double` | Start horizontal DIP offset from center. |
+| `fromOffsetY` | `double` | Start vertical DIP offset from center. |
+| `toOffsetX` | `double` | Destination horizontal DIP offset from center. |
+| `toOffsetY` | `double` | Destination vertical DIP offset from center. |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `modifiers` | `IReadOnlyList<string>?` | Optional modifier keys held during the drag. |
+
+**Returns**
+
+[`DragOptions`](#dragoptions) — Validated drag options with [`DragPointOrigins.Center`](protocol-and-error-codes.md#dragpointorigins) origin.
+
+##### `ByRatio`
+
+Creates drag options using normalized coordinates in `[0.0, 1.0]` relative to element width and height.
+
+```csharp
+public static DragOptions ByRatio(
+    double fromX,
+    double fromY,
+    double toX,
+    double toY,
+    string button = "left",
+    IReadOnlyList<string>? modifiers = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromX` | `double` | Start horizontal ratio in `[0.0, 1.0]`. |
+| `fromY` | `double` | Start vertical ratio in `[0.0, 1.0]`. |
+| `toX` | `double` | Destination horizontal ratio in `[0.0, 1.0]`. |
+| `toY` | `double` | Destination vertical ratio in `[0.0, 1.0]`. |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `modifiers` | `IReadOnlyList<string>?` | Optional modifier keys held during the drag. |
+
+**Returns**
+
+[`DragOptions`](#dragoptions) — Validated drag options with [`DragPointOrigins.Ratio`](protocol-and-error-codes.md#dragpointorigins) origin.
+
+##### `ByTopLeft`
+
+Creates drag options using non-negative DIP coordinates relative to the element's top-left corner.
+
+```csharp
+public static DragOptions ByTopLeft(
+    double fromX,
+    double fromY,
+    double toX,
+    double toY,
+    string button = "left",
+    IReadOnlyList<string>? modifiers = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromX` | `double` | Start X coordinate in DIPs from top-left (&gt;= 0). |
+| `fromY` | `double` | Start Y coordinate in DIPs from top-left (&gt;= 0). |
+| `toX` | `double` | Destination X coordinate in DIPs from top-left (&gt;= 0). |
+| `toY` | `double` | Destination Y coordinate in DIPs from top-left (&gt;= 0). |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `modifiers` | `IReadOnlyList<string>?` | Optional modifier keys held during the drag. |
+
+**Returns**
+
+[`DragOptions`](#dragoptions) — Validated drag options with [`DragPointOrigins.TopLeft`](protocol-and-error-codes.md#dragpointorigins) origin.
+
+---
 
 ### `ElementQuery`
 
-`sealed class Graft.Core.ElementQuery`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Pointer, click, invoke, scroll, toggle, expand, and collapse actions for `ElementQuery`.
+Pointer, click, invoke, scroll, toggle, expand, and collapse actions for [`ElementQuery`](#elementquery).
+
+```csharp
+public sealed class ElementQuery
+```
+
+**Remarks**
+
+[`ElementQuery.Child`](#elementquery), [`ElementQuery.Descendant`](#elementquery), [`ElementQuery.Sibling`](#elementquery), [`ElementQuery.Filter`](#elementquery), [`ElementQuery.Has`](#elementquery), [`ElementQuery.HasText`](#elementquery), [`ElementQuery.First`](#elementquery), [`ElementQuery.Last`](#elementquery), [`ElementQuery.Nth`](#elementquery), [`ElementQuery.WithWaitOptions`](#elementquery), and [`ElementQuery.WithTimeout`](#elementquery) return a new query. A self-heal applies only for the rest of the call that found it. The next call on the same query starts from the original selector, so reusing a query matches a fresh one.
 
 #### Methods
 
-| Method | Signature | Description |
+##### `AddRowAsync`
+
+Waits until the DataGrid is actionable, then adds a new row.
+
+```csharp
+public Task AddRowAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `AddRowAsync` | `Task AddRowAsync(CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then adds a new row. Returns: A task that completes when addRow succeeds. |
-| `Child` | `ElementQuery Child(Selector selector)` | Narrows to a direct child matching `selector`. Returns: A new query scoped to the child. |
-| `ChildByAutomationId` | `ElementQuery ChildByAutomationId(string automationId)` | Narrows to a direct child with the given automation id. Returns: A new query scoped to the child. |
-| `ChildByName` | `ElementQuery ChildByName(string name)` | Narrows to a direct child with the given name. Returns: A new query scoped to the child. |
-| `ClickAtAsync` | `Task ClickAtAsync(double offsetX, double offsetY, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then left-clicks at the clickable point plus DIP offsets. Returns: A task that completes when clickAt succeeds. |
-| `ClickColumnHeaderAsync` | `Task ClickColumnHeaderAsync(string columnKey, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then clicks a column header (sort UI). Returns: A task that completes when clickColumnHeader succeeds. |
-| `ClickHumanAsync` | `Task ClickHumanAsync(int durationMs, string button = "left", int pressMs = 50, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then moves the cursor along an eased trajectory and clicks (SendInput). Returns: A task that completes when clickHuman succeeds. |
-| `CollapseAsync` | `Task CollapseAsync(CancellationToken cancellationToken = default)` | Waits until the element is actionable, then collapses it. Returns: A task that completes when collapse succeeds. |
-| `CountAsync` | `Task<int> CountAsync(CancellationToken cancellationToken = default)` | Counts all elements currently matching this query (including chained relative steps). Returns: The number of matched nodes in the current visual tree snapshot. |
-| `DeleteSelectedRowsAsync` | `Task DeleteSelectedRowsAsync(CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then deletes selected rows. Returns: A task that completes when deleteSelectedRows succeeds. |
-| `Descendant` | `ElementQuery Descendant(Selector selector)` | Narrows to a strict descendant matching `selector`. Returns: A new query scoped to the descendant. |
-| `DoubleClickAsync` | `Task DoubleClickAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then double-clicks it (SendInput). Returns: A task that completes when doubleClick succeeds. |
-| `DoubleClickHumanAsync` | `Task DoubleClickHumanAsync(int durationMs, int pressMs = 50, int intervalMs = 80, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then moves the cursor along an eased trajectory and double-clicks (SendInput). Returns: A task that completes when doubleClickHuman succeeds. |
-| `DragAsync` | `Task DragAsync(DragOptions options, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags within this element using `options` (SendInput). Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(Selector to, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `to` (SendInput). Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(string toAutomationId, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `toAutomationId` (SendInput). Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(Selector to, DragOptions options, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `to` using `options` (SendInput). Returns: A task that completes when drag succeeds. |
-| `DragAsync` | `Task DragAsync(string toAutomationId, DragOptions options, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `toAutomationId` using `options` (SendInput). Returns: A task that completes when drag succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(Selector to, int durationMs, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `to` along an eased trajectory (SendInput). Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(int durationMs, DragOptions dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags within this element along an eased trajectory using `dragOptions` (SendInput). Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(string toAutomationId, int durationMs, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `toAutomationId` along an eased trajectory (SendInput). Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(Selector to, int durationMs, DragOptions dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `to` along an eased trajectory using `dragOptions` (SendInput). Returns: A task that completes when dragHuman succeeds. |
-| `DragHumanAsync` | `Task DragHumanAsync(string toAutomationId, int durationMs, DragOptions dragOptions, int moveDurationMs = 0, int holdMs = 30, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until this element is actionable, then drags to `toAutomationId` along an eased trajectory using `dragOptions` (SendInput). Returns: A task that completes when dragHuman succeeds. |
-| `DropFilesAsync` | `Task DropFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then simulates dropping file paths onto it (`DataFormats.FileDrop`). Returns: A task that completes when dropFiles succeeds. |
-| `ExpandAsync` | `Task ExpandAsync(CancellationToken cancellationToken = default)` | Waits until the element is actionable, then expands it. Returns: A task that completes when expand succeeds. |
-| `ExpectCellTextAsync` | `Task ExpectCellTextAsync(DataGridRowCondition rowWhere, int column, string expectedText, CancellationToken cancellationToken = default)` | Waits until the DataGrid cell text on the row matched by `rowWhere` equals `expectedText` (column index). Returns: A task that completes when the expectation holds. |
-| `ExpectCellTextAsync` | `Task ExpectCellTextAsync(DataGridRowCondition rowWhere, string columnKey, string expectedText, CancellationToken cancellationToken = default)` | Waits until the DataGrid cell text on the row matched by `rowWhere` equals `expectedText` (column Header). Returns: A task that completes when the expectation holds. |
-| `ExpectCellTextAsync` | `Task ExpectCellTextAsync(int row, int column, string expectedText, CancellationToken cancellationToken = default)` | Waits until the DataGrid cell text equals `expectedText` (column index). Returns: A task that completes when the expectation holds. |
-| `ExpectCellTextAsync` | `Task ExpectCellTextAsync(int row, string columnKey, string expectedText, CancellationToken cancellationToken = default)` | Waits until the DataGrid cell text equals `expectedText` (column Header). Returns: A task that completes when the expectation holds. |
-| `ExpectCheckedAsync` | `Task<TreeNode> ExpectCheckedAsync(bool expectedChecked, CancellationToken cancellationToken = default)` | Waits until the element's tree `checked` equals `expectedChecked`. Returns: The matched node when the expectation holds. |
-| `ExpectCountAsync` | `Task ExpectCountAsync(int expectedCount, CancellationToken cancellationToken = default)` | Waits until the number of elements matching this query equals `expectedCount`. Returns: A task that completes when the matching count equals `expectedCount`. |
-| `ExpectCountAsync` | `Task ExpectCountAsync(int expectedCount, WaitOptions waitOptions, CancellationToken cancellationToken = default)` | Waits until the number of elements matching this query equals `expectedCount`. Returns: A task that completes when the matching count equals `expectedCount`. |
-| `ExpectEnabledAsync` | `Task<TreeNode> ExpectEnabledAsync(bool expectedEnabled, CancellationToken cancellationToken = default)` | Waits until the element's tree `enabled` equals `expectedEnabled`. Returns: The matched node when the expectation holds. |
-| `ExpectExpandedAsync` | `Task<TreeNode> ExpectExpandedAsync(bool expectedExpanded, CancellationToken cancellationToken = default)` | Waits until the element's tree `expanded` equals `expectedExpanded`. Returns: The matched node when the expectation holds. |
-| `ExpectFocusedAsync` | `Task<TreeNode> ExpectFocusedAsync(CancellationToken cancellationToken = default)` | Waits until the element's tree `focused` is `true`. Returns: The matched node when the expectation holds. |
-| `ExpectGoneAsync` | `Task ExpectGoneAsync(CancellationToken cancellationToken = default)` | Waits until the element is not found or not visible. Returns: A task that completes when the element is gone. |
-| `ExpectNameAsync` | `Task<TreeNode> ExpectNameAsync(string expectedName, CancellationToken cancellationToken = default)` | Waits until the element's `name` equals `expectedName`. Returns: The matched node when the expectation holds. |
-| `ExpectNameContainsAsync` | `Task<TreeNode> ExpectNameContainsAsync(string substring, CancellationToken cancellationToken = default)` | Waits until the element's `name` contains `substring`. Returns: The matched node when the expectation holds. |
-| `ExpectNameMatchesAsync` | `Task<TreeNode> ExpectNameMatchesAsync(string pattern, CancellationToken cancellationToken = default)` | Waits until the element's `name` matches `pattern`. Returns: The matched node when the expectation holds. |
-| `ExpectScreenshotAsync` | `Task<ScreenshotDiffResult> ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions options = default, CancellationToken cancellationToken = default)` | Waits until the element is present, captures a PNG clip of it, and compares it against `baselinePath`. Returns: Pixel comparison result. |
-| `ExpectSelectedAsync` | `Task<TreeNode> ExpectSelectedAsync(bool expectedSelected, CancellationToken cancellationToken = default)` | Waits until the element's tree `selected` equals `expectedSelected`. Returns: The matched node when the expectation holds. |
-| `ExpectToolTipAsync` | `Task<TreeNode> ExpectToolTipAsync(string expectedToolTip, CancellationToken cancellationToken = default)` | Waits until the element's open ToolTip display text equals `expectedToolTip`. Returns: The matched node when the expectation holds. |
-| `ExpectValueAsync` | `Task<TreeNode> ExpectValueAsync(string expectedValue, CancellationToken cancellationToken = default)` | Waits until the element's tree `value` equals `expectedValue`. Returns: The matched node when the expectation holds. |
-| `ExpectVisibleAsync` | `Task<TreeNode> ExpectVisibleAsync(bool expectedVisible, CancellationToken cancellationToken = default)` | Waits until the element's tree `visible` equals `expectedVisible`. Returns: The matched node when the expectation holds. |
-| `Filter` | `ElementQuery Filter(Selector has = default, string hasText = default)` | Narrows matches to elements containing a strict descendant matching `has` and/or whose own or descendant `Name` or `Value` contains `hasText` (ordinal). Returns: A new query with the filter step applied. |
-| `First` | `ElementQuery First()` | Picks the first match among the current scope. Returns: A new query selecting index 0. |
-| `GetAllAsync` | `Task<IReadOnlyList<TreeNode>> GetAllAsync(CancellationToken cancellationToken = default)` | Returns all elements currently matching this query in tree order (including chained relative steps). Returns: Matched nodes from the current visual tree snapshot. |
-| `GetAllNamesAsync` | `Task<IReadOnlyList<string>> GetAllNamesAsync(CancellationToken cancellationToken = default)` | Returns the display names (`TreeNode.Name`) of all elements currently matching this query in tree order. Returns: Display names of matched nodes from the current visual tree snapshot. |
-| `GetAllValuesAsync` | `Task<IReadOnlyList<string>> GetAllValuesAsync(CancellationToken cancellationToken = default)` | Returns the values (`TreeNode.Value`) of all elements currently matching this query in tree order. Returns: Values of matched nodes from the current visual tree snapshot (`null` where unavailable). |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then returns cell display text on the row matched by `rowWhere` using a column index. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then returns cell display text on the row matched by `rowWhere` using a column Header. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(int row, int column, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then returns cell display text by column index. Returns: Cell display text. |
-| `GetCellTextAsync` | `Task<string> GetCellTextAsync(int row, string columnKey, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then returns cell display text by column Header. Returns: Cell display text. |
-| `GetTextAsync` | `Task<string> GetTextAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and returns its display text (`TreeNode.Name`). Returns: The element name/text. |
-| `GetValueAsync` | `Task<string> GetValueAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and returns its value (`TreeNode.Value`). Returns: The element value, or `null` when unavailable. |
-| `Has` | `ElementQuery Has(Selector selector)` | Narrows matches to elements containing a strict descendant matching `selector`. Returns: A new query with the descendant filter applied. |
-| `HasText` | `ElementQuery HasText(string text)` | Narrows matches to elements whose own or descendant `Name` or `Value` contains `text` (ordinal). Returns: A new query with the text filter applied. |
-| `HighlightAsync` | `Task HighlightAsync(int? durationMs = default, string label = default, string color = default, CancellationToken cancellationToken = default)` | Waits until the element is present, then renders a non-hit-testable adorner highlight around it. Returns: A task that completes when highlight succeeds. |
-| `HoverAsync` | `Task HoverAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then moves the cursor over it (SendInput). Returns: A task that completes when hover succeeds. |
-| `InvokeAsync` | `Task InvokeAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then invokes it. Returns: A task that completes when invoke succeeds. |
-| `InvokeOpeningWindowAsync` | `Task<WindowInfo> InvokeOpeningWindowAsync(CancellationToken cancellationToken = default)` | Invokes the element via `invokeOpeningWindow` (BeginInvoke), optionally waiting for a new window. Returns: The newly opened window (already selected as the agent target). |
-| `InvokeOpeningWindowAsync` | `Task<WindowInfo> InvokeOpeningWindowAsync(bool waitForNewWindow, CancellationToken cancellationToken = default)` | Invokes the element via `invokeOpeningWindow` (BeginInvoke), optionally waiting for a new window. Returns: The newly opened window when `waitForNewWindow` is true; otherwise `null`. |
-| `IsEnabledAsync` | `Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default)` | Returns whether the element is currently present and enabled (without waiting). Returns: `true` if found and enabled; `false` if not found or disabled. |
-| `IsVisibleAsync` | `Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default)` | Returns whether the element is currently present and visible (without waiting). Returns: `true` if found and visible; `false` if not found or hidden. |
-| `Last` | `ElementQuery Last()` | Picks the last match among the current scope. Returns: A new query selecting the last matching element. |
-| `MoveHumanAsync` | `Task MoveHumanAsync(int durationMs, HumanMouseOptions options = default, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then moves the cursor to it along a deterministic eased trajectory (SendInput). Returns: A task that completes when moveHuman succeeds. |
-| `Nth` | `ElementQuery Nth(int index)` | Picks the zero-based Nth match among the current scope (or best-score ties). Returns: A new query with Nth applied. |
-| `PasteAsync` | `Task PasteAsync(string text, PasteOptions options = default, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then pastes `text` via the clipboard without SendInput. Returns: A task that completes when paste succeeds. |
-| `PressAsync` | `Task PressAsync(string keys, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then presses one keyboard chord. Returns: A task that completes when pressKeys succeeds. |
-| `RightClickAsync` | `Task RightClickAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then right-clicks it. Returns: A task that completes when rightClick succeeds. |
-| `ScreenshotAsync` | `Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)` | Waits until the element is present (`ElementQuery.WaitForAsync` / ExpectTimeout), then captures a PNG clip of it. Open ToolTips and Popup overlays of this element or its descendants are composited in screen space. Returns: Screenshot meta and PNG bytes. |
-| `ScreenshotAsync` | `Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions options, CancellationToken cancellationToken = default)` | Waits until the element is present (`ElementQuery.WaitForAsync` / ExpectTimeout), then captures a PNG clip of it with optional padding, background, and atomic target bounds. Open ToolTips and Popup overlays of this element or its descendants are composited in screen space. Returns: Screenshot meta, DPI, optional bounds, and PNG bytes. |
-| `ScrollIntoViewAsync` | `Task<ElementIdentity> ScrollIntoViewAsync(CancellationToken cancellationToken = default)` | Waits until the element is present, then scrolls it into view. Returns: Identity of the scrolled element. |
-| `ScrollIntoViewAsync` | `Task<ElementIdentity> ScrollIntoViewAsync(int index, CancellationToken cancellationToken = default)` | Waits until the list/combo is present, then scrolls the item at `index` into view (realizing virtualized containers). Returns: Identity of the realized list item. |
-| `SelectAsync` | `Task SelectAsync(int index, CancellationToken cancellationToken = default)` | Waits until the list/combo is actionable, then selects the item at `index` (auto scroll/realize when needed). Returns: A task that completes when select succeeds. |
-| `SelectAsync` | `Task SelectAsync(string key, CancellationToken cancellationToken = default)` | Waits until the list/combo is actionable, then selects the item whose name equals `key`. Returns: A task that completes when select succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(DataGridRowCondition rowWhere, int column, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then selects a cell on the row matched by `rowWhere` using a column index. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(DataGridRowCondition rowWhere, string columnKey, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then selects a cell on the row matched by `rowWhere` using a column Header. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(int row, int column, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then selects a cell by column index. Returns: A task that completes when selectCell succeeds. |
-| `SelectCellAsync` | `Task SelectCellAsync(int row, string columnKey, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then selects a cell by column Header. Returns: A task that completes when selectCell succeeds. |
-| `SelectManyAsync` | `Task SelectManyAsync(IReadOnlyList<int> indexes, CancellationToken cancellationToken = default)` | Waits until the ListBox or DataGrid is actionable, then replaces multi-selection with `indexes` (auto scroll/realize when needed). Empty clears. Returns: A task that completes when selectMany succeeds. |
-| `SelectMenuAsync` | `Task SelectMenuAsync(string path, CancellationToken cancellationToken = default)` | Waits until the menu root is actionable, then selects a slash-separated AutomationId path. Returns: A task that completes when selectMenu succeeds. |
-| `SelectRowAsync` | `Task SelectRowAsync(string columnKey, string value, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then selects the row whose cell at `columnKey` equals `value`. Returns: A task that completes when selectRow succeeds. |
-| `SelectRowAsync` | `Task SelectRowAsync(string columnKey, string value, string match, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then selects the row whose cell at `columnKey` matches `value` using `match`. Returns: A task that completes when selectRow succeeds. |
-| `SelectTreeAsync` | `Task SelectTreeAsync(string path, CancellationToken cancellationToken = default)` | Waits until the TreeView is actionable, then expands along a slash-separated AutomationId path and selects the leaf. Returns: A task that completes when selectTree succeeds. |
-| `SendKeysAsync` | `Task SendKeysAsync(string text, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then types literal text. Returns: A task that completes when sendKeys succeeds. |
-| `SendKeysAsync` | `Task SendKeysAsync(string text, bool redact, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then types literal text. Returns: A task that completes when sendKeys succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(DataGridRowCondition rowWhere, int column, string value, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(DataGridRowCondition rowWhere, string columnKey, string value, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column Header. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(int row, int column, string value, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell by column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(int row, string columnKey, string value, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell by column Header. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(DataGridRowCondition rowWhere, int column, string value, bool redact, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(DataGridRowCondition rowWhere, string columnKey, string value, bool redact, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column Header. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(int row, int column, string value, bool redact, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell by column index. Returns: A task that completes when setCellValue succeeds. |
-| `SetCellValueAsync` | `Task SetCellValueAsync(int row, string columnKey, string value, bool redact, CancellationToken cancellationToken = default)` | Waits until the DataGrid is actionable, then sets a cell by column Header. Returns: A task that completes when setCellValue succeeds. |
-| `SetValueAsync` | `Task SetValueAsync(string value, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then replaces its value. For `Slider`, `value` is parsed as an invariant-culture double. Returns: A task that completes when setValue succeeds. |
-| `SetValueAsync` | `Task SetValueAsync(string value, bool redact, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then replaces its value. For `Slider`, `value` is parsed as an invariant-culture double. Returns: A task that completes when setValue succeeds. |
-| `Sibling` | `ElementQuery Sibling(Selector selector)` | Narrows to a sibling matching `selector`. Returns: A new query scoped to the sibling. |
-| `SiblingByAutomationId` | `ElementQuery SiblingByAutomationId(string automationId)` | Narrows to a sibling with the given automation id. Returns: A new query scoped to the sibling. |
-| `ToggleAsync` | `Task ToggleAsync(CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then toggles it. Returns: A task that completes when toggle succeeds. |
-| `TypeHumanAsync` | `Task TypeHumanAsync(string text, TimeSpan delay, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then types text one character at a time. Returns: A task that completes when typeHuman succeeds. |
-| `TypeHumanAsync` | `Task TypeHumanAsync(string text, TimeSpan delay, bool redact, CancellationToken cancellationToken = default)` | Waits until the element is present and actionable, then types text one character at a time. Returns: A task that completes when typeHuman succeeds. |
-| `WaitForAsync` | `Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default)` | Waits until the element is present in the visual tree. Returns: The matched node when found. |
-| `WaitForStableAsync` | `Task WaitForStableAsync(int? stableFrames = default, TimeSpan? sampleInterval = default, bool checkOcclusion = false, double? tolerance = default, TimeSpan? timeout = default, CancellationToken cancellationToken = default)` | Waits until the element is present, its bounding box stabilizes across consecutive frames, and optionally verifies the click point is not occluded by another visual. Returns: A task that completes when the element is stable (and unoccluded when requested). |
-| `WaitForTransientAsync` | `Task<TreeNode> WaitForTransientAsync(TransientWaitOptions options = default, CancellationToken cancellationToken = default)` | Waits for a transient element (such as a toast or notification) to appear, captures its node, and optionally waits for it to disappear. Returns: The `TreeNode` captured during the appearance phase. |
-| `WheelAsync` | `Task WheelAsync(int delta, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then scrolls the mouse wheel over it (SendInput). Returns: A task that completes when wheel succeeds. |
-| `WheelHumanAsync` | `Task WheelHumanAsync(int delta, int steps, int intervalMs, int moveDurationMs = 0, CancellationToken cancellationToken = default)` | Waits until the element is actionable, then scrolls the mouse wheel over it in paced steps (SendInput). Returns: A task that completes when wheelHuman succeeds. |
-| `WithTimeout` | `ElementQuery WithTimeout(TimeSpan timeout)` | Returns a new query whose action and expect timeouts are set to `timeout`, preserving poll interval, stability settings, selector, and relative steps. Returns: A new query with both `WaitOptions.ActionTimeout` and `WaitOptions.ExpectTimeout` set to `timeout`. |
-| `WithWaitOptions` | `ElementQuery WithWaitOptions(WaitOptions waitOptions)` | Returns a new query bound to `waitOptions`, preserving the selector and relative steps. Returns: A new query using `waitOptions`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when addRow succeeds.
+
+##### `Child`
+
+Narrows to a direct child matching `selector`.
+
+```csharp
+public ElementQuery Child(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](#selector) | Child criteria. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query scoped to the child.
+
+##### `ChildByAutomationId`
+
+Narrows to a direct child with the given automation id.
+
+```csharp
+public ElementQuery ChildByAutomationId(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Child automation id. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query scoped to the child.
+
+##### `ChildByName`
+
+Narrows to a direct child with the given name.
+
+```csharp
+public ElementQuery ChildByName(string name)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Child name. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query scoped to the child.
+
+##### `ClickAtAsync`
+
+Waits until the element is actionable, then left-clicks at the clickable point plus DIP offsets.
+
+```csharp
+public Task ClickAtAsync(
+    double offsetX,
+    double offsetY,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `offsetX` | `double` | Horizontal DIP offset from the clickable point. |
+| `offsetY` | `double` | Vertical DIP offset from the clickable point. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickAt succeeds.
+
+##### `ClickColumnHeaderAsync`
+
+Waits until the DataGrid is actionable, then clicks a column header (sort UI).
+
+```csharp
+public Task ClickColumnHeaderAsync(
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickColumnHeader succeeds.
+
+##### `ClickHumanAsync`
+
+Waits until the element is actionable, then moves the cursor along an eased trajectory and clicks (SendInput).
+
+```csharp
+public Task ClickHumanAsync(
+    int durationMs,
+    string button = "left",
+    int pressMs = 50,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `durationMs` | `int` | Total move duration in milliseconds (must be non-negative). |
+| `button` | `string` | Mouse button ([`MouseButtons.Left`](protocol-and-error-codes.md#mousebuttons) default, [`MouseButtons.Right`](protocol-and-error-codes.md#mousebuttons), or [`MouseButtons.Middle`](protocol-and-error-codes.md#mousebuttons)). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and DIP offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clickHuman succeeds.
+
+##### `CollapseAsync`
+
+Waits until the element is actionable, then collapses it.
+
+```csharp
+public Task CollapseAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when collapse succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or collapse failed. |
+
+##### `CountAsync`
+
+Counts all elements currently matching this query (including chained relative steps).
+
+```csharp
+public Task<int> CountAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<int>` — The number of matched nodes in the current visual tree snapshot.
+
+##### `DeleteSelectedRowsAsync`
+
+Waits until the DataGrid is actionable, then deletes selected rows.
+
+```csharp
+public Task DeleteSelectedRowsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when deleteSelectedRows succeeds.
+
+##### `Descendant`
+
+Narrows to a strict descendant matching `selector`.
+
+```csharp
+public ElementQuery Descendant(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](#selector) | Descendant criteria. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query scoped to the descendant.
+
+##### `DoubleClickAsync`
+
+Waits until the element is present and actionable, then double-clicks it (SendInput).
+
+```csharp
+public Task DoubleClickAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when doubleClick succeeds.
+
+##### `DoubleClickHumanAsync`
+
+Waits until the element is actionable, then moves the cursor along an eased trajectory and double-clicks (SendInput).
+
+```csharp
+public Task DoubleClickHumanAsync(
+    int durationMs,
+    int pressMs = 50,
+    int intervalMs = 80,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `durationMs` | `int` | Total move duration in milliseconds (must be non-negative). |
+| `pressMs` | `int` | Button press dwell duration in milliseconds (must be non-negative). |
+| `intervalMs` | `int` | Pause between the two clicks in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and DIP offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when doubleClickHuman succeeds.
+
+##### `DragAsync` (`DragOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags within this element using `options` (SendInput).
+
+```csharp
+public Task DragAsync(
+    DragOptions options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `options` | [`DragOptions`](#dragoptions) | Drag button, modifiers, origin, and start/destination coordinates. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`string`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `toAutomationId` (SendInput).
+
+```csharp
+public Task DragAsync(
+    string toAutomationId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `toAutomationId` | `string` | Drop target automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`Selector`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `to` (SendInput).
+
+```csharp
+public Task DragAsync(Selector to, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `to` | [`Selector`](#selector) | Drop target selector. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`Selector`, `DragOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `to` using `options` (SendInput).
+
+```csharp
+public Task DragAsync(
+    Selector to,
+    DragOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `to` | [`Selector`](#selector) | Drop target selector. |
+| `options` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragAsync` (`string`, `DragOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `toAutomationId` using `options` (SendInput).
+
+```csharp
+public Task DragAsync(
+    string toAutomationId,
+    DragOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `toAutomationId` | `string` | Drop target automation id. |
+| `options` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when drag succeeds.
+
+##### `DragHumanAsync` (`Selector`, `int`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `to` along an eased trajectory (SendInput).
+
+```csharp
+public Task DragHumanAsync(
+    Selector to,
+    int durationMs,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `to` | [`Selector`](#selector) | Drop target selector. |
+| `durationMs` | `int` | Drag duration in milliseconds (must be non-negative). |
+| `moveDurationMs` | `int` | Optional duration to move to the source before pressing (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after pressing and before releasing (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`int`, `DragOptions`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags within this element along an eased trajectory using `dragOptions` (SendInput).
+
+```csharp
+public Task DragHumanAsync(
+    int durationMs,
+    DragOptions? dragOptions,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `durationMs` | `int` | Drag duration in milliseconds (must be non-negative). |
+| `dragOptions` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `moveDurationMs` | `int` | Optional duration to move to the source before pressing (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after pressing and before releasing (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`string`, `int`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `toAutomationId` along an eased trajectory (SendInput).
+
+```csharp
+public Task DragHumanAsync(
+    string toAutomationId,
+    int durationMs,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `toAutomationId` | `string` | Drop target automation id. |
+| `durationMs` | `int` | Drag duration in milliseconds (must be non-negative). |
+| `moveDurationMs` | `int` | Optional duration to move to the source before pressing (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after pressing and before releasing (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`Selector`, `int`, `DragOptions`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `to` along an eased trajectory using `dragOptions` (SendInput).
+
+```csharp
+public Task DragHumanAsync(
+    Selector to,
+    int durationMs,
+    DragOptions? dragOptions,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `to` | [`Selector`](#selector) | Drop target selector. |
+| `durationMs` | `int` | Drag duration in milliseconds (must be non-negative). |
+| `dragOptions` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `moveDurationMs` | `int` | Optional duration to move to the source before pressing (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after pressing and before releasing (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DragHumanAsync` (`string`, `int`, `DragOptions`, `int`, `int`, `HumanMouseOptions`, `CancellationToken`)
+
+Waits until this element is actionable, then drags to `toAutomationId` along an eased trajectory using `dragOptions` (SendInput).
+
+```csharp
+public Task DragHumanAsync(
+    string toAutomationId,
+    int durationMs,
+    DragOptions? dragOptions,
+    int moveDurationMs = 0,
+    int holdMs = 30,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `toAutomationId` | `string` | Drop target automation id. |
+| `durationMs` | `int` | Drag duration in milliseconds (must be non-negative). |
+| `dragOptions` | [`DragOptions?`](#dragoptions) | Optional drag button, modifiers, origin, and start/destination coordinates. |
+| `moveDurationMs` | `int` | Optional duration to move to the source before pressing (must be non-negative). |
+| `holdMs` | `int` | Optional dwell duration after pressing and before releasing (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional trajectory settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dragHuman succeeds.
+
+##### `DropFilesAsync`
+
+Waits until the element is actionable, then simulates dropping file paths onto it (`DataFormats.FileDrop`).
+
+```csharp
+public Task DropFilesAsync(
+    IReadOnlyList<string> paths,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `IReadOnlyList<string>` | Non-empty list of file paths. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when dropFiles succeeds.
+
+##### `ExpandAsync`
+
+Waits until the element is actionable, then expands it.
+
+```csharp
+public Task ExpandAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when expand succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or expand failed. |
+
+##### `ExpectCellTextAsync` (`DataGridRowCondition`, `int`, `string`, `CancellationToken`)
+
+Waits until the DataGrid cell text on the row matched by `rowWhere` equals `expectedText` (column index).
+
+```csharp
+public Task ExpectCellTextAsync(
+    DataGridRowCondition rowWhere,
+    int column,
+    string expectedText,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `expectedText` | `string` | Expected cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the text differs; `action.timeout` when the host, row, or column never appears in time; `action.failed`, `element.ambiguous`, `selector.invalid`, or `element.notActionable` immediately on non-retriable failures. |
+
+##### `ExpectCellTextAsync` (`DataGridRowCondition`, `string`, `string`, `CancellationToken`)
+
+Waits until the DataGrid cell text on the row matched by `rowWhere` equals `expectedText` (column Header).
+
+```csharp
+public Task ExpectCellTextAsync(
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    string expectedText,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `expectedText` | `string` | Expected cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the text differs; `action.timeout` when the host, row, or column never appears in time; `action.failed`, `element.ambiguous`, `selector.invalid`, or `element.notActionable` immediately on non-retriable failures. |
+
+##### `ExpectCellTextAsync` (`int`, `int`, `string`, `CancellationToken`)
+
+Waits until the DataGrid cell text equals `expectedText` (column index).
+
+```csharp
+public Task ExpectCellTextAsync(
+    int row,
+    int column,
+    string expectedText,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `expectedText` | `string` | Expected cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the text differs; `action.timeout` when the cell never matches in time. |
+
+##### `ExpectCellTextAsync` (`int`, `string`, `string`, `CancellationToken`)
+
+Waits until the DataGrid cell text equals `expectedText` (column Header).
+
+```csharp
+public Task ExpectCellTextAsync(
+    int row,
+    string columnKey,
+    string expectedText,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `expectedText` | `string` | Expected cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the text differs; `action.timeout` when the cell never matches in time. |
+
+##### `ExpectCheckedAsync`
+
+Waits until the element's tree `checked` equals `expectedChecked`.
+
+```csharp
+public Task<TreeNode> ExpectCheckedAsync(
+    bool expectedChecked,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedChecked` | `bool` | Expected checked state. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the state differs or is not applicable; `action.timeout` when the element never qualifies in time. |
+
+##### `ExpectCountAsync` (`int`, `CancellationToken`)
+
+Waits until the number of elements matching this query equals `expectedCount`.
+
+```csharp
+public Task ExpectCountAsync(
+    int expectedCount,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedCount` | `int` | Expected number of matching elements (must be &gt;= 0). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the matching count equals `expectedCount`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `expectedCount` is negative. |
+| [`GraftException`](#graftexception) | `expect.failed` when the observed count differs at timeout; `action.timeout` when no tree snapshot could be evaluated before timeout. |
+
+##### `ExpectCountAsync` (`int`, `WaitOptions`, `CancellationToken`)
+
+Waits until the number of elements matching this query equals `expectedCount`.
+
+```csharp
+public Task ExpectCountAsync(
+    int expectedCount,
+    WaitOptions? waitOptions,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedCount` | `int` | Expected number of matching elements (must be &gt;= 0). |
+| `waitOptions` | [`WaitOptions?`](#waitoptions) | Optional wait timeout / poll overrides; falls back to session [`GraftSession.WaitOptions`](#graftsession) when null. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the matching count equals `expectedCount`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `expectedCount` is negative. |
+| [`GraftException`](#graftexception) | `expect.failed` when the observed count differs at timeout; `action.timeout` when no tree snapshot could be evaluated before timeout. |
+
+##### `ExpectEnabledAsync`
+
+Waits until the element's tree `enabled` equals `expectedEnabled`.
+
+```csharp
+public Task<TreeNode> ExpectEnabledAsync(
+    bool expectedEnabled,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedEnabled` | `bool` | Expected enabled state. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+##### `ExpectExpandedAsync`
+
+Waits until the element's tree `expanded` equals `expectedExpanded`.
+
+```csharp
+public Task<TreeNode> ExpectExpandedAsync(
+    bool expectedExpanded,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedExpanded` | `bool` | Expected expand state. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the state differs or is not applicable; `action.timeout` when the element never qualifies in time. |
+
+##### `ExpectFocusedAsync`
+
+Waits until the element's tree `focused` is `true`.
+
+```csharp
+public Task<TreeNode> ExpectFocusedAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the state differs; `action.timeout` when the element never qualifies in time. |
+
+##### `ExpectGoneAsync`
+
+Waits until the element is not found or not visible.
+
+```csharp
+public Task ExpectGoneAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the element is gone.
+
+##### `ExpectNameAsync`
+
+Waits until the element's `name` equals `expectedName`.
+
+```csharp
+public Task<TreeNode> ExpectNameAsync(
+    string expectedName,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedName` | `string` | Expected tree node name. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the name differs after the element is found; `action.timeout` when the element never qualifies in time. Includes [`GraftException.Report`](#graftexception) with diagnostics attachments when available. |
+
+##### `ExpectNameContainsAsync`
+
+Waits until the element's `name` contains `substring`.
+
+```csharp
+public Task<TreeNode> ExpectNameContainsAsync(
+    string substring,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `substring` | `string` | Expected non-empty ordinal substring. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+##### `ExpectNameMatchesAsync`
+
+Waits until the element's `name` matches `pattern`.
+
+```csharp
+public Task<TreeNode> ExpectNameMatchesAsync(
+    string pattern,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `pattern` | `string` | .NET regular expression pattern. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+##### `ExpectScreenshotAsync`
+
+Waits until the element is present, captures a PNG clip of it, and compares it against `baselinePath`.
+
+```csharp
+public Task<ScreenshotDiffResult> ExpectScreenshotAsync(
+    string baselinePath,
+    ScreenshotExpectOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `baselinePath` | `string` | Path to the baseline PNG file. |
+| `options` | [`ScreenshotExpectOptions?`](#screenshotexpectoptions) | Optional pixel-diff thresholds, mask regions, baseline-update mode, artifact directory, and capture options. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ScreenshotDiffResult>`](#screenshotdiffresult) — Pixel comparison result.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | `baselinePath` or [`ScreenshotExpectOptions.DiffOutputDirectory`](#screenshotexpectoptions) is invalid. |
+| `ArgumentOutOfRangeException` | One or more option values are out of range or non-finite. |
+| [`GraftException`](#graftexception) | Thrown with [`GraftErrorCodes.ExpectFailed`](protocol-and-error-codes.md#grafterrorcodes) when the baseline is missing, dimensions differ, or pixel diff exceeds the configured threshold. |
+
+##### `ExpectSelectedAsync`
+
+Waits until the element's tree `selected` equals `expectedSelected`.
+
+```csharp
+public Task<TreeNode> ExpectSelectedAsync(
+    bool expectedSelected,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedSelected` | `bool` | Expected selection state. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the state differs or is not applicable; `action.timeout` when the element never qualifies in time. |
+
+##### `ExpectToolTipAsync`
+
+Waits until the element's open ToolTip display text equals `expectedToolTip`.
+
+```csharp
+public Task<TreeNode> ExpectToolTipAsync(
+    string expectedToolTip,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedToolTip` | `string` | Expected ToolTip text (ordinal). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when a mismatched ToolTip is observed until timeout, or `action.timeout` when the element never qualifies in time. |
+
+##### `ExpectValueAsync`
+
+Waits until the element's tree `value` equals `expectedValue`.
+
+```csharp
+public Task<TreeNode> ExpectValueAsync(
+    string expectedValue,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedValue` | `string` | Expected tree value (ordinal). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `expect.failed` when the value differs or is not applicable; `action.timeout` when the element never qualifies in time. |
+
+##### `ExpectVisibleAsync`
+
+Waits until the element's tree `visible` equals `expectedVisible`.
+
+```csharp
+public Task<TreeNode> ExpectVisibleAsync(
+    bool expectedVisible,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `expectedVisible` | `bool` | Expected visible state. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when the expectation holds.
+
+##### `Filter`
+
+Narrows matches to elements containing a strict descendant matching `has` and/or whose own or descendant `Name` or `Value` contains `hasText` (ordinal).
+
+```csharp
+public ElementQuery Filter(Selector? has = null, string? hasText = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `has` | [`Selector?`](#selector) | Optional descendant selector filter. |
+| `hasText` | `string?` | Optional ordinal substring to match against own or descendant `Name` or `Value`. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query with the filter step applied.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | Neither `has` nor `hasText` was provided, or `hasText` is whitespace. |
+
+##### `First`
+
+Picks the first match among the current scope.
+
+```csharp
+public ElementQuery First()
+```
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query selecting index 0.
+
+##### `GetAllAsync`
+
+Returns all elements currently matching this query in tree order (including chained relative steps).
+
+```csharp
+public Task<IReadOnlyList<TreeNode>> GetAllAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<IReadOnlyList<TreeNode>>`](protocol-and-error-codes.md#treenode) — Matched nodes from the current visual tree snapshot.
+
+##### `GetAllNamesAsync`
+
+Returns the display names ([`TreeNode.Name`](protocol-and-error-codes.md#treenode)) of all elements currently matching this query in tree order.
+
+```csharp
+public Task<IReadOnlyList<string>> GetAllNamesAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<IReadOnlyList<string>>` — Display names of matched nodes from the current visual tree snapshot.
+
+##### `GetAllValuesAsync`
+
+Returns the values ([`TreeNode.Value`](protocol-and-error-codes.md#treenode)) of all elements currently matching this query in tree order.
+
+```csharp
+public Task<IReadOnlyList<string?>> GetAllValuesAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<IReadOnlyList<string?>>` — Values of matched nodes from the current visual tree snapshot (`null` where unavailable).
+
+##### `GetCellTextAsync` (`DataGridRowCondition`, `int`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then returns cell display text on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    DataGridRowCondition rowWhere,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or getCellText failed. |
+
+##### `GetCellTextAsync` (`DataGridRowCondition`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then returns cell display text on the row matched by `rowWhere` using a column Header.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or getCellText failed. |
+
+##### `GetCellTextAsync` (`int`, `int`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then returns cell display text by column index.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    int row,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or getCellText failed. |
+
+##### `GetCellTextAsync` (`int`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then returns cell display text by column Header.
+
+```csharp
+public Task<string> GetCellTextAsync(
+    int row,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — Cell display text.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or getCellText failed. |
+
+##### `GetTextAsync`
+
+Waits until the element is present and returns its display text ([`TreeNode.Name`](protocol-and-error-codes.md#treenode)).
+
+```csharp
+public Task<string> GetTextAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string>` — The element name/text.
+
+##### `GetValueAsync`
+
+Waits until the element is present and returns its value ([`TreeNode.Value`](protocol-and-error-codes.md#treenode)).
+
+```csharp
+public Task<string?> GetValueAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<string?>` — The element value, or `null` when unavailable.
+
+##### `Has`
+
+Narrows matches to elements containing a strict descendant matching `selector`.
+
+```csharp
+public ElementQuery Has(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](#selector) | Descendant selector criteria. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query with the descendant filter applied.
+
+##### `HasText`
+
+Narrows matches to elements whose own or descendant `Name` or `Value` contains `text` (ordinal).
+
+```csharp
+public ElementQuery HasText(string text)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Non-empty substring to match. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query with the text filter applied.
+
+##### `HighlightAsync`
+
+Waits until the element is present, then renders a non-hit-testable adorner highlight around it.
+
+```csharp
+public Task HighlightAsync(
+    int? durationMs = null,
+    string? label = null,
+    string? color = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `durationMs` | `int?` | Optional auto-removal duration in milliseconds. Null or 0 keeps it until [`GraftSession.ClearHighlightAsync`](#graftsession). |
+| `label` | `string?` | Optional caption label rendered above the highlight. |
+| `color` | `string?` | Optional border color string (e.g. `#FF3B30`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when highlight succeeds.
+
+##### `HoverAsync`
+
+Waits until the element is present and actionable, then moves the cursor over it (SendInput).
+
+```csharp
+public Task HoverAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when hover succeeds.
+
+##### `InvokeAsync`
+
+Waits until the element is present and actionable, then invokes it.
+
+```csharp
+public Task InvokeAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when invoke succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or invoke failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `InvokeOpeningWindowAsync` (`CancellationToken`)
+
+Invokes the element via `invokeOpeningWindow` (BeginInvoke), optionally waiting for a new window.
+
+```csharp
+public Task<WindowInfo?> InvokeOpeningWindowAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<WindowInfo?>`](protocol-and-error-codes.md#windowinfo) — The newly opened window (already selected as the agent target).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, invoke, or window wait failed. |
+
+**Remarks**
+
+Use this when the click opens a modal (`ShowDialog`). A plain [`ElementQuery.InvokeAsync`](#elementquery) may hang until the dialog closes because the agent UI thread is blocked. For Graft dialog seams (OpenFile, SaveFile, OpenFolder, or MessageBox; no new WPF window), call the overload with `waitForNewWindow: false`.
+
+##### `InvokeOpeningWindowAsync` (`bool`, `CancellationToken`)
+
+Invokes the element via `invokeOpeningWindow` (BeginInvoke), optionally waiting for a new window.
+
+```csharp
+public Task<WindowInfo?> InvokeOpeningWindowAsync(
+    bool waitForNewWindow,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `waitForNewWindow` | `bool` | When true, waits for a new WPF window and switches to it. When false, only queues BeginInvoke (OpenFile, SaveFile, OpenFolder, or MessageBox seam / no new window) and returns null. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<WindowInfo?>`](protocol-and-error-codes.md#windowinfo) — The newly opened window when `waitForNewWindow` is true; otherwise `null`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, invoke, or window wait failed. |
+
+##### `IsEnabledAsync`
+
+Returns whether the element is currently present and enabled (without waiting).
+
+```csharp
+public Task<bool> IsEnabledAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<bool>` — `true` if found and enabled; `false` if not found or disabled.
+
+##### `IsVisibleAsync`
+
+Returns whether the element is currently present and visible (without waiting).
+
+```csharp
+public Task<bool> IsVisibleAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<bool>` — `true` if found and visible; `false` if not found or hidden.
+
+##### `Last`
+
+Picks the last match among the current scope.
+
+```csharp
+public ElementQuery Last()
+```
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query selecting the last matching element.
+
+##### `MoveHumanAsync`
+
+Waits until the element is actionable, then moves the cursor to it along a deterministic eased trajectory (SendInput).
+
+```csharp
+public Task MoveHumanAsync(
+    int durationMs,
+    HumanMouseOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `durationMs` | `int` | Total move duration in milliseconds (must be non-negative). |
+| `options` | [`HumanMouseOptions?`](#humanmouseoptions) | Optional motion and DIP offset settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when moveHuman succeeds.
+
+##### `Nth`
+
+Picks the zero-based Nth match among the current scope (or best-score ties).
+
+```csharp
+public ElementQuery Nth(int index)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `index` | `int` | Zero-based index. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query with Nth applied.
+
+##### `PasteAsync`
+
+Waits until the element is present and actionable, then pastes `text` via the clipboard without SendInput.
+
+```csharp
+public Task PasteAsync(
+    string text,
+    PasteOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Text to place on the clipboard and paste. |
+| `options` | [`PasteOptions?`](#pasteoptions) | Optional clipboard-restore and redaction settings. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when paste succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or paste failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `PressAsync`
+
+Waits until the element is present and actionable, then presses one keyboard chord.
+
+```csharp
+public Task PressAsync(string keys, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `keys` | `string` | Chord DSL (e.g. `Control+A`, `Delete`). One call = one chord. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when pressKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, invalid chord, or pressKeys failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `RightClickAsync`
+
+Waits until the element is present and actionable, then right-clicks it.
+
+```csharp
+public Task RightClickAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when rightClick succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or rightClick failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ScreenshotAsync` (`CancellationToken`)
+
+Waits until the element is present ([`ElementQuery.WaitForAsync`](#elementquery) / ExpectTimeout), then captures a PNG clip of it. Open ToolTips and Popup overlays of this element or its descendants are composited in screen space.
+
+```csharp
+public Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<Screenshot>`](#screenshot) — Screenshot meta and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or screenshot failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ScreenshotAsync` (`ScreenshotCaptureOptions`, `CancellationToken`)
+
+Waits until the element is present ([`ElementQuery.WaitForAsync`](#elementquery) / ExpectTimeout), then captures a PNG clip of it with optional padding, background, and atomic target bounds. Open ToolTips and Popup overlays of this element or its descendants are composited in screen space.
+
+```csharp
+public Task<Screenshot> ScreenshotAsync(
+    ScreenshotCaptureOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `options` | [`ScreenshotCaptureOptions?`](#screenshotcaptureoptions) | Optional capture options (targets, padding, background). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<Screenshot>`](#screenshot) — Screenshot meta, DPI, optional bounds, and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or screenshot failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ScrollIntoViewAsync` (`CancellationToken`)
+
+Waits until the element is present, then scrolls it into view.
+
+```csharp
+public Task<ElementIdentity> ScrollIntoViewAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ElementIdentity>`](protocol-and-error-codes.md#elementidentity) — Identity of the scrolled element.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or scrollIntoView failed. |
+
+##### `ScrollIntoViewAsync` (`int`, `CancellationToken`)
+
+Waits until the list/combo is present, then scrolls the item at `index` into view (realizing virtualized containers).
+
+```csharp
+public Task<ElementIdentity> ScrollIntoViewAsync(
+    int index,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `index` | `int` | Zero-based item index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ElementIdentity>`](protocol-and-error-codes.md#elementidentity) — Identity of the realized list item.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or scrollIntoView failed. |
+
+##### `SelectAsync` (`int`, `CancellationToken`)
+
+Waits until the list/combo is actionable, then selects the item at `index` (auto scroll/realize when needed).
+
+```csharp
+public Task SelectAsync(int index, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `index` | `int` | Zero-based item index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when select succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or select failed. |
+
+##### `SelectAsync` (`string`, `CancellationToken`)
+
+Waits until the list/combo is actionable, then selects the item whose name equals `key`.
+
+```csharp
+public Task SelectAsync(string key, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `key` | `string` | Item display / automation name (ordinal). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when select succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or select failed. |
+
+##### `SelectCellAsync` (`DataGridRowCondition`, `int`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then selects a cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SelectCellAsync(
+    DataGridRowCondition rowWhere,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`DataGridRowCondition`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then selects a cell on the row matched by `rowWhere` using a column Header.
+
+```csharp
+public Task SelectCellAsync(
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`int`, `int`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then selects a cell by column index.
+
+```csharp
+public Task SelectCellAsync(
+    int row,
+    int column,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectCellAsync` (`int`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then selects a cell by column Header.
+
+```csharp
+public Task SelectCellAsync(
+    int row,
+    string columnKey,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectCell succeeds.
+
+##### `SelectManyAsync`
+
+Waits until the ListBox or DataGrid is actionable, then replaces multi-selection with `indexes` (auto scroll/realize when needed). Empty clears.
+
+```csharp
+public Task SelectManyAsync(
+    IReadOnlyList<int> indexes,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `indexes` | `IReadOnlyList<int>` | Zero-based item indexes. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectMany succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or selectMany failed. |
+
+##### `SelectMenuAsync`
+
+Waits until the menu root is actionable, then selects a slash-separated AutomationId path.
+
+```csharp
+public Task SelectMenuAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | Slash-separated AutomationId segments (this query is the Menu / ContextMenu root). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectMenu succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or selectMenu failed. |
+
+##### `SelectRowAsync` (`string`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then selects the row whose cell at `columnKey` equals `value`.
+
+```csharp
+public Task SelectRowAsync(
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Exact cell display text. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectRow succeeds.
+
+##### `SelectRowAsync` (`string`, `string`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then selects the row whose cell at `columnKey` matches `value` using `match`.
+
+```csharp
+public Task SelectRowAsync(
+    string columnKey,
+    string value,
+    string match,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Cell display text to match. |
+| `match` | `string` | Ordinal match mode ([`DataGridRowMatchModes.Exact`](protocol-and-error-codes.md#datagridrowmatchmodes) or [`DataGridRowMatchModes.Contains`](protocol-and-error-codes.md#datagridrowmatchmodes)). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectRow succeeds.
+
+##### `SelectTreeAsync`
+
+Waits until the TreeView is actionable, then expands along a slash-separated AutomationId path and selects the leaf.
+
+```csharp
+public Task SelectTreeAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | Slash-separated AutomationId segments (root TreeView not included). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when selectTree succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or selectTree failed. |
+
+##### `SendKeysAsync` (`string`, `CancellationToken`)
+
+Waits until the element is present and actionable, then types literal text.
+
+```csharp
+public Task SendKeysAsync(string text, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Literal text (no chord DSL). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when sendKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or sendKeys failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SendKeysAsync` (`string`, `bool`, `CancellationToken`)
+
+Waits until the element is present and actionable, then types literal text.
+
+```csharp
+public Task SendKeysAsync(
+    string text,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Literal text (no chord DSL). |
+| `redact` | `bool` | When `true`, mask `text` in logs, timelines, and failure reports. `PasswordBox` targets are always redacted. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when sendKeys succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or sendKeys failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SetCellValueAsync` (`DataGridRowCondition`, `int`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SetCellValueAsync(
+    DataGridRowCondition rowWhere,
+    int column,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`DataGridRowCondition`, `string`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column Header.
+
+```csharp
+public Task SetCellValueAsync(
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`int`, `int`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell by column index.
+
+```csharp
+public Task SetCellValueAsync(
+    int row,
+    int column,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`int`, `string`, `string`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell by column Header.
+
+```csharp
+public Task SetCellValueAsync(
+    int row,
+    string columnKey,
+    string value,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`DataGridRowCondition`, `int`, `string`, `bool`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column index.
+
+```csharp
+public Task SetCellValueAsync(
+    DataGridRowCondition rowWhere,
+    int column,
+    string value,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `redact` | `bool` | When `true`, mask `value` in logs, timelines, failure reports, and error messages. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`DataGridRowCondition`, `string`, `string`, `bool`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell on the row matched by `rowWhere` using a column Header.
+
+```csharp
+public Task SetCellValueAsync(
+    DataGridRowCondition rowWhere,
+    string columnKey,
+    string value,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rowWhere` | [`DataGridRowCondition`](#datagridrowcondition) | Text-condition row matcher. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `redact` | `bool` | When `true`, mask `value` in logs, timelines, failure reports, and error messages. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`int`, `int`, `string`, `bool`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell by column index.
+
+```csharp
+public Task SetCellValueAsync(
+    int row,
+    int column,
+    string value,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `column` | `int` | Zero-based column index. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `redact` | `bool` | When `true`, mask `value` in logs, timelines, failure reports, and error messages. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetCellValueAsync` (`int`, `string`, `string`, `bool`, `CancellationToken`)
+
+Waits until the DataGrid is actionable, then sets a cell by column Header.
+
+```csharp
+public Task SetCellValueAsync(
+    int row,
+    string columnKey,
+    string value,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `row` | `int` | Zero-based row index. |
+| `columnKey` | `string` | Column Header string. |
+| `value` | `string` | Replacement text (CheckBox: `True`/`False`). |
+| `redact` | `bool` | When `true`, mask `value` in logs, timelines, failure reports, and error messages. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setCellValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setCellValue failed. |
+
+##### `SetValueAsync` (`string`, `CancellationToken`)
+
+Waits until the element is present and actionable, then replaces its value. For `Slider`, `value` is parsed as an invariant-culture double.
+
+```csharp
+public Task SetValueAsync(string value, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `value` | `string` | Replacement text (empty string clears TextBox). Slider: invariant number string. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setValue failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SetValueAsync` (`string`, `bool`, `CancellationToken`)
+
+Waits until the element is present and actionable, then replaces its value. For `Slider`, `value` is parsed as an invariant-culture double.
+
+```csharp
+public Task SetValueAsync(
+    string value,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `value` | `string` | Replacement text (empty string clears TextBox). Slider: invariant number string. |
+| `redact` | `bool` | When `true`, mask `value` in logs, timelines, and failure reports. `PasswordBox` targets are always redacted. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when setValue succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or setValue failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `Sibling`
+
+Narrows to a sibling matching `selector`.
+
+```csharp
+public ElementQuery Sibling(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](#selector) | Sibling criteria. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query scoped to the sibling.
+
+##### `SiblingByAutomationId`
+
+Narrows to a sibling with the given automation id.
+
+```csharp
+public ElementQuery SiblingByAutomationId(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Sibling automation id. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query scoped to the sibling.
+
+##### `ToggleAsync`
+
+Waits until the element is present and actionable, then toggles it.
+
+```csharp
+public Task ToggleAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when toggle succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Wait, resolve, or toggle failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `TypeHumanAsync` (`string`, `TimeSpan`, `CancellationToken`)
+
+Waits until the element is present and actionable, then types text one character at a time.
+
+```csharp
+public Task TypeHumanAsync(
+    string text,
+    TimeSpan delay,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Literal text (no chord DSL). Existing text is left in place. |
+| `delay` | `TimeSpan` | Wait between Unicode scalars. Zero still types one scalar per input. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when typeHuman succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `delay` is negative or longer than `Int32.MaxValue` milliseconds. |
+| [`GraftException`](#graftexception) | Wait, resolve, or typeHuman failed (may include [`GraftException.Report`](#graftexception)). |
+
+**Remarks**
+
+The agent waits on its request thread, so the UI dispatcher can run debounce between characters. [`ElementQuery.SetValueAsync`](#elementquery) and [`ElementQuery.SendKeysAsync`](#elementquery) stay immediate.
+
+##### `TypeHumanAsync` (`string`, `TimeSpan`, `bool`, `CancellationToken`)
+
+Waits until the element is present and actionable, then types text one character at a time.
+
+```csharp
+public Task TypeHumanAsync(
+    string text,
+    TimeSpan delay,
+    bool redact,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `text` | `string` | Literal text (no chord DSL). Existing text is left in place. |
+| `delay` | `TimeSpan` | Wait between Unicode scalars. Zero still types one scalar per input. |
+| `redact` | `bool` | When `true`, mask `text` in logs, timelines, and failure reports. `PasswordBox` targets are always redacted. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when typeHuman succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `delay` is negative or longer than `Int32.MaxValue` milliseconds. |
+| [`GraftException`](#graftexception) | Wait, resolve, or typeHuman failed (may include [`GraftException.Report`](#graftexception)). |
+
+**Remarks**
+
+The agent waits on its request thread, so the UI dispatcher can run debounce between characters. [`ElementQuery.SetValueAsync`](#elementquery) and [`ElementQuery.SendKeysAsync`](#elementquery) stay immediate.
+
+##### `WaitForAsync`
+
+Waits until the element is present in the visual tree.
+
+```csharp
+public Task<TreeNode> WaitForAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The matched node when found.
+
+##### `WaitForStableAsync`
+
+Waits until the element is present, its bounding box stabilizes across consecutive frames, and optionally verifies the click point is not occluded by another visual.
+
+```csharp
+public Task WaitForStableAsync(
+    int? stableFrames = null,
+    TimeSpan? sampleInterval = null,
+    bool checkOcclusion = false,
+    double? tolerance = null,
+    TimeSpan? timeout = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `stableFrames` | `int?` | Optional consecutive stationary sample count (&gt;= 2). |
+| `sampleInterval` | `TimeSpan?` | Optional delay between samples. |
+| `checkOcclusion` | `bool` | Whether to verify visual hit-test occlusion. |
+| `tolerance` | `double?` | Optional maximum allowed bounds delta. |
+| `timeout` | `TimeSpan?` | Optional maximum wait budget (defaults to [`WaitOptions.ActionTimeout`](#waitoptions)). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the element is stable (and unoccluded when requested).
+
+##### `WaitForTransientAsync`
+
+Waits for a transient element (such as a toast or notification) to appear, captures its node, and optionally waits for it to disappear.
+
+```csharp
+public Task<TreeNode> WaitForTransientAsync(
+    TransientWaitOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `options` | [`TransientWaitOptions?`](#transientwaitoptions) | Optional appear/disappear timeouts, disappearance toggle, and node predicate. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<TreeNode>`](protocol-and-error-codes.md#treenode) — The [`TreeNode`](protocol-and-error-codes.md#treenode) captured during the appearance phase.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `action.timeout` with [`FailureSteps.WaitForTransient`](#failuresteps) when either the appear or disappear phase times out. |
+
+##### `WheelAsync`
+
+Waits until the element is actionable, then scrolls the mouse wheel over it (SendInput).
+
+```csharp
+public Task WheelAsync(int delta, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `delta` | `int` | Wheel delta (typically multiples of 120; positive = away from user). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when wheel succeeds.
+
+##### `WheelHumanAsync`
+
+Waits until the element is actionable, then scrolls the mouse wheel over it in paced steps (SendInput).
+
+```csharp
+public Task WheelHumanAsync(
+    int delta,
+    int steps,
+    int intervalMs,
+    int moveDurationMs = 0,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `delta` | `int` | Total wheel delta. |
+| `steps` | `int` | Number of wheel steps (must be positive). |
+| `intervalMs` | `int` | Pause between wheel steps in milliseconds (must be non-negative). |
+| `moveDurationMs` | `int` | Optional duration to move to the element before scrolling (must be non-negative). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when wheelHuman succeeds.
+
+##### `WithTimeout`
+
+Returns a new query whose action and expect timeouts are set to `timeout`, preserving poll interval, stability settings, selector, and relative steps.
+
+```csharp
+public ElementQuery WithTimeout(TimeSpan timeout)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `timeout` | `TimeSpan` | Positive wait budget at most `4294967.294` seconds (`uint.MaxValue - 1` ms). |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query with both [`WaitOptions.ActionTimeout`](#waitoptions) and [`WaitOptions.ExpectTimeout`](#waitoptions) set to `timeout`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `timeout` is not positive or exceeds the maximum supported timeout. |
+
+##### `WithWaitOptions`
+
+Returns a new query bound to `waitOptions`, preserving the selector and relative steps.
+
+```csharp
+public ElementQuery WithWaitOptions(WaitOptions waitOptions)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `waitOptions` | [`WaitOptions`](#waitoptions) | Wait and polling options for the returned query. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A new query using `waitOptions`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `waitOptions` is `null`. |
+
+---
 
 ### `GraftException`
 
-`sealed class Graft.Core.GraftException`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll` · **Inherits:** `Exception`
 
-Controller-side failure carrying a stable `GraftErrorCodes` value.
+Controller-side failure carrying a stable [`GraftErrorCodes`](protocol-and-error-codes.md#grafterrorcodes) value.
+
+```csharp
+public sealed class GraftException : Exception
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `GraftException(string code, string message, Exception innerException = default)` | Initializes a new instance of the `GraftException` class. |
-| `GraftException(string code, string message, FailureReport report, Exception innerException = default)` | Initializes a new instance of the `GraftException` class with diagnostics. |
+##### `GraftException` (`string`, `string`, `Exception`)
+
+Initializes a new instance of the [`GraftException`](#graftexception) class.
+
+```csharp
+public GraftException(string code, string message, Exception? innerException = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `code` | `string` | Stable error code (wire / Core vocabulary). |
+| `message` | `string` | Human-readable message. |
+| `innerException` | `Exception?` | Optional inner exception. |
+
+##### `GraftException` (`string`, `string`, `FailureReport`, `Exception`)
+
+Initializes a new instance of the [`GraftException`](#graftexception) class with diagnostics.
+
+```csharp
+public GraftException(
+    string code,
+    string message,
+    FailureReport? report,
+    Exception? innerException = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `code` | `string` | Stable error code (wire / Core vocabulary). |
+| `message` | `string` | Human-readable message. |
+| `report` | [`FailureReport?`](#failurereport) | Optional structured failure report (Core Expect / action failures). |
+| `innerException` | `Exception?` | Optional inner exception. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Code` | `string` | get | Gets the stable error code (see `GraftErrorCodes`). |
-| `Report` | `FailureReport` | get | Gets the structured failure report when Core attached one; otherwise `null`. |
+| `Code` | `string` | get | Gets the stable error code (see [`GraftErrorCodes`](protocol-and-error-codes.md#grafterrorcodes)). |
+| `Report` | [`FailureReport?`](#failurereport) | get | Gets the structured failure report when Core attached one; otherwise `null`. |
+
+---
 
 ### `GraftSession`
 
-`sealed class Graft.Core.GraftSession`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll` · **Implements:** `IAsyncDisposable`
 
 A launched application session: pipe connection plus owned child process.
+
+```csharp
+public sealed class GraftSession : IAsyncDisposable
+```
+
+**Remarks**
+
+Disposing the session requests graceful shutdown when enabled, closes the pipe, and terminates the child process if it does not exit within the shutdown timeout.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Connection` | `AgentConnection` | get | Gets the handshaken agent connection for this session. |
+| `Connection` | [`AgentConnection`](#agentconnection) | get | Gets the handshaken agent connection for this session. |
 | `IncludeAppDiagnostics` | `bool` | get; set | Gets or sets a value indicating whether failure reports attach buffered application diagnostics (`appDiagnostics`). Default is `true`. |
-| `IncludeTreeDiff` | `bool` | get; set | Gets or sets a value indicating whether failure reports include `treeDiff` against the last successful getTree. |
+| `IncludeTreeDiff` | `bool` | get; set | Gets or sets a value indicating whether failure reports include `treeDiff` against the last successful getTree.<br />**Remarks:** Default is `true`. The agent still returns a full tree; Core computes the diff. Switching the target window drops the baseline. There is no diff until a success has stored one. |
 | `ProcessId` | `int` | get | Gets the child process id (0 if unavailable). |
-| `TimelineIndexPath` | `string` | get | Gets the path to the timeline `index.html` after save/dispose finalize, when kept. |
-| `WaitOptions` | `WaitOptions` | get; set | Gets or sets wait / expect timeouts used by `GraftSession.GetBy`. |
+| `TimelineIndexPath` | `string?` | get | Gets the path to the timeline `index.html` after save/dispose finalize, when kept. |
+| `WaitOptions` | [`WaitOptions`](#waitoptions) | get; set | Gets or sets wait / expect timeouts used by [`GraftSession.GetBy`](#graftsession). |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ActivateWindowAsync`
+
+Performs best-effort activation on a window without changing the current target window.
+
+```csharp
+public Task ActivateWindowAsync(
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ActivateWindowAsync` | `Task ActivateWindowAsync(int? windowId = default, CancellationToken cancellationToken = default)` | Performs best-effort activation on a window without changing the current target window. Returns: A task that completes when activation finishes. |
-| `AdvanceTimeAsync` | `Task AdvanceTimeAsync(TimeSpan delta, CancellationToken cancellationToken = default)` | Advances the app's registered `GraftClock` by `delta`, firing due timers deterministically in order. Returns: A task that completes when the advance finishes. |
-| `ArmMessageBoxAsync` | `Task ArmMessageBoxAsync(string result, CancellationToken cancellationToken = default)` | Arms the next `MessageBox.Show` (via seam) to return `result` (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFileAsync` | `Task ArmOpenFileAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)` | Arms the next `OpenFileDialog.ShowDialog` (via RunDialog seam) to return one or more `paths` (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFileAsync` | `Task ArmOpenFileAsync(string path, CancellationToken cancellationToken = default)` | Arms the next `OpenFileDialog.ShowDialog` (via RunDialog seam) to return `path` (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFileCancelAsync` | `Task ArmOpenFileCancelAsync(CancellationToken cancellationToken = default)` | Arms the next `OpenFileDialog.ShowDialog` (via RunDialog seam) as cancel (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFolderAsync` | `Task ArmOpenFolderAsync(string path, CancellationToken cancellationToken = default)` | Arms the next `OpenFolderDialog.ShowDialog` (via RunDialog seam) to return `path` (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmOpenFolderCancelAsync` | `Task ArmOpenFolderCancelAsync(CancellationToken cancellationToken = default)` | Arms the next `OpenFolderDialog.ShowDialog` (via RunDialog seam) as cancel (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmSaveFileAsync` | `Task ArmSaveFileAsync(string path, CancellationToken cancellationToken = default)` | Arms the next `SaveFileDialog.ShowDialog` (via RunDialog seam) to return `path` (one-shot). Returns: A task that completes when arming succeeds. |
-| `ArmSaveFileCancelAsync` | `Task ArmSaveFileCancelAsync(CancellationToken cancellationToken = default)` | Arms the next `SaveFileDialog.ShowDialog` (via RunDialog seam) as cancel (one-shot). Returns: A task that completes when arming succeeds. |
-| `BeginStep` | `StepScope BeginStep(string name)` | Starts a named logical test step (supporting nesting) for timeline grouping and failure report breadcrumbs. Returns: A `StepScope` that closes the step when disposed and exposes `StepScope.MarkFailed`. |
-| `BeginStep` | `StepScope BeginStep(string name, string description)` | Starts a named logical test step with an optional description (supporting nesting) for timeline grouping and failure report breadcrumbs. Returns: A `StepScope` that closes the step when disposed and exposes `StepScope.MarkFailed`. |
-| `ClearDiagnosticsAsync` | `Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)` | Clears buffered application-side runtime diagnostics in the app under test. Returns: A task that completes when the diagnostics buffer is cleared. |
-| `ClearHighlightAsync` | `Task ClearHighlightAsync(CancellationToken cancellationToken = default)` | Removes all active highlight overlays rendered by `highlight`. Returns: A task that completes when clearHighlight succeeds. |
-| `DisposeAsync` | `ValueTask DisposeAsync()` |  |
-| `ExpectDialogConsumedAsync` | `Task ExpectDialogConsumedAsync(CancellationToken cancellationToken = default)` | Asserts that all previously armed dialog test seams (OpenFile, SaveFile, OpenFolder, and MessageBox) have been consumed. Returns: A task that completes when no dialog arms remain pending. |
-| `ExpectNoBindingErrorsAsync` | `Task ExpectNoBindingErrorsAsync(CancellationToken cancellationToken = default)` | Asserts that no WPF data-binding errors have been captured since the session started or diagnostics were cleared. Returns: A task that completes when no binding errors are present. |
-| `ExpectNoUnhandledExceptionsAsync` | `Task ExpectNoUnhandledExceptionsAsync(CancellationToken cancellationToken = default)` | Asserts that no dispatcher or AppDomain unhandled exceptions have been captured since the session started or diagnostics were cleared. Returns: A task that completes when no unhandled exceptions are present. |
-| `ExpectScreenshotAsync` | `Task<ScreenshotDiffResult> ExpectScreenshotAsync(string baselinePath, ScreenshotExpectOptions options = default, CancellationToken cancellationToken = default)` | Captures a PNG screenshot of the current target window and compares it against `baselinePath`. Returns: Pixel comparison result. |
-| `GetBy` | `ElementQuery GetBy(Selector selector)` | Creates an element query for the given selector (resolved via getTree scoring). Returns: A query that can invoke or expect against the live tree. |
-| `GetByAutomationId` | `ElementQuery GetByAutomationId(string automationId)` | Creates an element query for `automationId`. Returns: A query that can invoke or expect against the live tree. |
-| `GetByControlType` | `ElementQuery GetByControlType(string controlType)` | Creates an element query for an exact control type label. Returns: A query that can invoke or expect against the live tree. |
-| `GetByName` | `ElementQuery GetByName(string name)` | Creates an element query for an exact automation / display name. Returns: A query that can invoke or expect against the live tree. |
-| `GetDiagnosticsAsync` | `Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)` | Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions). Returns: Captured diagnostic entries (oldest first). |
-| `GetLastMessageBoxAsync` | `Task<MessageBoxCapture> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)` | Returns the payload captured from the most recent intercepted `MessageBox.Show` call. Returns: Captured text, caption, button, and icon, or `null` if none was intercepted. |
-| `GetPendingDialogArmsAsync` | `Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)` | Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them. Returns: Pending arm status and count. |
-| `GetTreeAsync` | `Task<GetTreeResult> GetTreeAsync(int? depth = default, int? maxNodes = default, CancellationToken cancellationToken = default)` | Captures the live visual tree for the current target window without producing a failure report on success. Returns: Tree snapshot and truncation flag. |
-| `ListWindowsAsync` | `Task<ListWindowsResult> ListWindowsAsync(CancellationToken cancellationToken = default)` | Lists open windows with session-local `windowId` values. Returns: Window list result. |
-| `MoveWindowAsync` | `Task MoveWindowAsync(double left, double top, int? windowId = default, CancellationToken cancellationToken = default)` | Moves a window to the specified coordinates in device-independent pixels. Returns: A task that completes when the move finishes. |
-| `ResetClockAsync` | `Task ResetClockAsync(CancellationToken cancellationToken = default)` | Resets the app's registered `GraftClock` back to live system time. Returns: A task that completes when the clock is reset. |
-| `ResizeWindowAsync` | `Task ResizeWindowAsync(double width, double height, int? windowId = default, CancellationToken cancellationToken = default)` | Resizes a window to the specified dimensions in device-independent pixels. Returns: A task that completes when the resize finishes. |
-| `SaveTimeline` | `string SaveTimeline()` | Finalizes timeline artifacts now (idempotent). Also runs automatically on dispose. Returns: Path to index.html when kept; otherwise null. |
-| `ScreenshotAsync` | `Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)` | Captures a PNG screenshot of the current target window. Open ToolTips, Popups, and ContextMenus are composited in screen space. Returns: Screenshot meta and PNG bytes. |
-| `ScreenshotAsync` | `Task<Screenshot> ScreenshotAsync(ScreenshotCaptureOptions options, CancellationToken cancellationToken = default)` | Captures a PNG screenshot of the current target window with optional atomic bounds targets and background fill. Open ToolTips, Popups, and ContextMenus are composited in screen space. Returns: Screenshot meta, DPI, optional bounds, and PNG bytes. |
-| `SetFixedTimeAsync` | `Task SetFixedTimeAsync(DateTimeOffset utcTime, CancellationToken cancellationToken = default)` | Pins the app's registered `GraftClock` to the given UTC timestamp. Returns: A task that completes when the clock is updated. |
-| `SetWindowStateAsync` | `Task SetWindowStateAsync(string state, int? windowId = default, CancellationToken cancellationToken = default)` | Sets a window's state (`"normal"`, `"minimized"`, or `"maximized"`). Returns: A task that completes when the state change finishes. |
-| `SoftAssert` | `SoftAssertScope SoftAssert()` | Starts a scope that collects `GraftException` failures from `SoftAssertScope.Check`. Returns: A scope that throws one aggregate `GraftException` on dispose when any check failed. |
-| `StepAsync` | `Task StepAsync(string name, Func<Task> action)` | Runs `action` inside a named logical test step (supporting nesting), recording timing and pass/fail status. Returns: A task that completes when `action` finishes. |
-| `StepAsync` | `Task StepAsync(string name, string description, Func<Task> action)` | Runs `action` inside a named logical test step with an optional description (supporting nesting), recording timing and pass/fail status. Returns: A task that completes when `action` finishes. |
-| `SwitchToWindowAsync` | `Task SwitchToWindowAsync(int windowId, CancellationToken cancellationToken = default)` | Switches the agent target window used by getTree / resolve / screenshot / actions. Returns: A task that completes when the switch succeeds. |
-| `WaitForWindowAsync` | `Task<WindowInfo> WaitForWindowAsync(string title = default, string automationId = default, bool switchTo = true, CancellationToken cancellationToken = default)` | Waits until a window matching `title` and/or `automationId` appears. Returns: The matched window descriptor. |
-| `WaitForWindowAsync` | `Task<WindowInfo> WaitForWindowAsync(TimeSpan timeout, string title = default, string automationId = default, bool switchTo = true, CancellationToken cancellationToken = default)` | Waits up to `timeout` until a window matching `title` and/or `automationId` appears. Returns: The matched window descriptor. |
-| `WaitForWindowClosedAsync` | `Task WaitForWindowClosedAsync(string title = default, string automationId = default, CancellationToken cancellationToken = default)` | Waits until no window matches `title` and/or `automationId`. Returns: A task that completes when the window is no longer listed. |
-| `WaitForWindowClosedAsync` | `Task WaitForWindowClosedAsync(TimeSpan timeout, string title = default, string automationId = default, CancellationToken cancellationToken = default)` | Waits up to `timeout` until no window matches `title` and/or `automationId`. Returns: A task that completes when the window is no longer listed. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when activation finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `AdvanceTimeAsync`
+
+Advances the app's registered `GraftClock` by `delta`, firing due timers deterministically in order.
+
+```csharp
+public Task AdvanceTimeAsync(
+    TimeSpan delta,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `delta` | `TimeSpan` | Non-negative duration to advance. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the advance finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `delta` is negative. |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmMessageBoxAsync`
+
+Arms the next `MessageBox.Show` (via seam) to return `result` (one-shot).
+
+```csharp
+public Task ArmMessageBoxAsync(
+    string result,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `result` | `string` | MessageBoxResult name: None, OK, Cancel, Yes, or No. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmOpenFileAsync` (`IReadOnlyList<string>`, `CancellationToken`)
+
+Arms the next `OpenFileDialog.ShowDialog` (via RunDialog seam) to return one or more `paths` (one-shot).
+
+```csharp
+public Task ArmOpenFileAsync(
+    IReadOnlyList<string> paths,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paths` | `IReadOnlyList<string>` | File paths to return when `Multiselect` is enabled (the first path also populates `FileName`). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmOpenFileAsync` (`string`, `CancellationToken`)
+
+Arms the next `OpenFileDialog.ShowDialog` (via RunDialog seam) to return `path` (one-shot).
+
+```csharp
+public Task ArmOpenFileAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | File path to return. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmOpenFileCancelAsync`
+
+Arms the next `OpenFileDialog.ShowDialog` (via RunDialog seam) as cancel (one-shot).
+
+```csharp
+public Task ArmOpenFileCancelAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmOpenFolderAsync`
+
+Arms the next `OpenFolderDialog.ShowDialog` (via RunDialog seam) to return `path` (one-shot).
+
+```csharp
+public Task ArmOpenFolderAsync(
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | Folder path to return. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmOpenFolderCancelAsync`
+
+Arms the next `OpenFolderDialog.ShowDialog` (via RunDialog seam) as cancel (one-shot).
+
+```csharp
+public Task ArmOpenFolderCancelAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmSaveFileAsync`
+
+Arms the next `SaveFileDialog.ShowDialog` (via RunDialog seam) to return `path` (one-shot).
+
+```csharp
+public Task ArmSaveFileAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | File path to return. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ArmSaveFileCancelAsync`
+
+Arms the next `SaveFileDialog.ShowDialog` (via RunDialog seam) as cancel (one-shot).
+
+```csharp
+public Task ArmSaveFileCancelAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when arming succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `BeginStep` (`string`)
+
+Starts a named logical test step (supporting nesting) for timeline grouping and failure report breadcrumbs.
+
+```csharp
+public StepScope BeginStep(string name)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Non-empty step label. |
+
+**Returns**
+
+[`StepScope`](#stepscope) — A [`StepScope`](#stepscope) that closes the step when disposed and exposes [`StepScope.MarkFailed`](#stepscope).
+
+##### `BeginStep` (`string`, `string`)
+
+Starts a named logical test step with an optional description (supporting nesting) for timeline grouping and failure report breadcrumbs.
+
+```csharp
+public StepScope BeginStep(string name, string? description)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Non-empty step label. |
+| `description` | `string?` | Optional non-empty step description. When non-null, empty or whitespace-only values are rejected. |
+
+**Returns**
+
+[`StepScope`](#stepscope) — A [`StepScope`](#stepscope) that closes the step when disposed and exposes [`StepScope.MarkFailed`](#stepscope).
+
+##### `ClearDiagnosticsAsync`
+
+Clears buffered application-side runtime diagnostics in the app under test.
+
+```csharp
+public Task ClearDiagnosticsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the diagnostics buffer is cleared.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ClearHighlightAsync`
+
+Removes all active highlight overlays rendered by `highlight`.
+
+```csharp
+public Task ClearHighlightAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when clearHighlight succeeds.
+
+##### `DisposeAsync`
+
+Asynchronously releases resources owned by this instance.
+
+```csharp
+public ValueTask DisposeAsync()
+```
+
+**Returns**
+
+`ValueTask` — A task that represents the asynchronous dispose operation.
+
+##### `ExpectDialogConsumedAsync`
+
+Asserts that all previously armed dialog test seams (OpenFile, SaveFile, OpenFolder, and MessageBox) have been consumed.
+
+```csharp
+public Task ExpectDialogConsumedAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when no dialog arms remain pending.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Thrown with [`GraftErrorCodes.ExpectFailed`](protocol-and-error-codes.md#grafterrorcodes) when one or more dialog arms remain pending, or when the underlying RPC fails. |
+
+##### `ExpectNoBindingErrorsAsync`
+
+Asserts that no WPF data-binding errors have been captured since the session started or diagnostics were cleared.
+
+```csharp
+public Task ExpectNoBindingErrorsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when no binding errors are present.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Thrown with [`GraftErrorCodes.ExpectFailed`](protocol-and-error-codes.md#grafterrorcodes) when one or more binding errors were captured. |
+
+##### `ExpectNoUnhandledExceptionsAsync`
+
+Asserts that no dispatcher or AppDomain unhandled exceptions have been captured since the session started or diagnostics were cleared.
+
+```csharp
+public Task ExpectNoUnhandledExceptionsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when no unhandled exceptions are present.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | Thrown with [`GraftErrorCodes.ExpectFailed`](protocol-and-error-codes.md#grafterrorcodes) when one or more unhandled exceptions were captured. |
+
+##### `ExpectScreenshotAsync`
+
+Captures a PNG screenshot of the current target window and compares it against `baselinePath`.
+
+```csharp
+public Task<ScreenshotDiffResult> ExpectScreenshotAsync(
+    string baselinePath,
+    ScreenshotExpectOptions? options = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `baselinePath` | `string` | Path to the baseline PNG file. |
+| `options` | [`ScreenshotExpectOptions?`](#screenshotexpectoptions) | Optional pixel-diff thresholds, mask regions, baseline-update mode, artifact directory, and capture options. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ScreenshotDiffResult>`](#screenshotdiffresult) — Pixel comparison result.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | `baselinePath` or [`ScreenshotExpectOptions.DiffOutputDirectory`](#screenshotexpectoptions) is invalid. |
+| `ArgumentOutOfRangeException` | One or more option values are out of range or non-finite. |
+| [`GraftException`](#graftexception) | Thrown with [`GraftErrorCodes.ExpectFailed`](protocol-and-error-codes.md#grafterrorcodes) when the baseline is missing, dimensions differ, or pixel diff exceeds the configured threshold. |
+
+##### `GetBy`
+
+Creates an element query for the given selector (resolved via getTree scoring).
+
+```csharp
+public ElementQuery GetBy(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](#selector) | Composite selector. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A query that can invoke or expect against the live tree.
+
+##### `GetByAutomationId`
+
+Creates an element query for `automationId`.
+
+```csharp
+public ElementQuery GetByAutomationId(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Automation id shorthand. |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A query that can invoke or expect against the live tree.
+
+##### `GetByControlType`
+
+Creates an element query for an exact control type label.
+
+```csharp
+public ElementQuery GetByControlType(string controlType)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `controlType` | `string` | Control type (e.g. `Button`). |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A query that can invoke or expect against the live tree.
+
+##### `GetByName`
+
+Creates an element query for an exact automation / display name.
+
+```csharp
+public ElementQuery GetByName(string name)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Name criterion (hard match). |
+
+**Returns**
+
+[`ElementQuery`](#elementquery) — A query that can invoke or expect against the live tree.
+
+##### `GetDiagnosticsAsync`
+
+Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions).
+
+```csharp
+public Task<GetDiagnosticsResult> GetDiagnosticsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GetDiagnosticsResult>`](protocol-and-error-codes.md#getdiagnosticsresult) — Captured diagnostic entries (oldest first).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `GetLastMessageBoxAsync`
+
+Returns the payload captured from the most recent intercepted `MessageBox.Show` call.
+
+```csharp
+public Task<MessageBoxCapture?> GetLastMessageBoxAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<MessageBoxCapture?>`](protocol-and-error-codes.md#messageboxcapture) — Captured text, caption, button, and icon, or `null` if none was intercepted.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `GetPendingDialogArmsAsync`
+
+Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them.
+
+```csharp
+public Task<PendingDialogArmsResult> GetPendingDialogArmsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<PendingDialogArmsResult>`](protocol-and-error-codes.md#pendingdialogarmsresult) — Pending arm status and count.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `GetTreeAsync`
+
+Captures the live visual tree for the current target window without producing a failure report on success.
+
+```csharp
+public Task<GetTreeResult> GetTreeAsync(
+    int? depth = null,
+    int? maxNodes = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `depth` | `int?` | Optional maximum tree depth (&gt;= 0). Uses [`AgentConnection.DefaultTreeDepth`](#agentconnection) when `null`. |
+| `maxNodes` | `int?` | Optional maximum node count (&gt; 0). Uses [`AgentConnection.DefaultTreeMaxNodes`](#agentconnection) when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<GetTreeResult>`](protocol-and-error-codes.md#gettreeresult) — Tree snapshot and truncation flag.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `depth` is negative or `maxNodes` is not positive. |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ListWindowsAsync`
+
+Lists open windows with session-local `windowId` values.
+
+```csharp
+public Task<ListWindowsResult> ListWindowsAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ListWindowsResult>`](protocol-and-error-codes.md#listwindowsresult) — Window list result.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `MoveWindowAsync`
+
+Moves a window to the specified coordinates in device-independent pixels.
+
+```csharp
+public Task MoveWindowAsync(
+    double left,
+    double top,
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `left` | `double` | Target left edge coordinate in DIP. |
+| `top` | `double` | Target top edge coordinate in DIP. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the move finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `left` or `top` is not finite. |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ResetClockAsync`
+
+Resets the app's registered `GraftClock` back to live system time.
+
+```csharp
+public Task ResetClockAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the clock is reset.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ResizeWindowAsync`
+
+Resizes a window to the specified dimensions in device-independent pixels.
+
+```csharp
+public Task ResizeWindowAsync(
+    double width,
+    double height,
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `width` | `double` | Positive target width in DIP. |
+| `height` | `double` | Positive target height in DIP. |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the resize finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `width` or `height` is not positive or finite. |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SaveTimeline`
+
+Finalizes timeline artifacts now (idempotent). Also runs automatically on dispose.
+
+```csharp
+public string? SaveTimeline()
+```
+
+**Returns**
+
+`string?` — Path to index.html when kept; otherwise null.
+
+##### `ScreenshotAsync` (`CancellationToken`)
+
+Captures a PNG screenshot of the current target window. Open ToolTips, Popups, and ContextMenus are composited in screen space.
+
+```csharp
+public Task<Screenshot> ScreenshotAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<Screenshot>`](#screenshot) — Screenshot meta and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `ScreenshotAsync` (`ScreenshotCaptureOptions`, `CancellationToken`)
+
+Captures a PNG screenshot of the current target window with optional atomic bounds targets and background fill. Open ToolTips, Popups, and ContextMenus are composited in screen space.
+
+```csharp
+public Task<Screenshot> ScreenshotAsync(
+    ScreenshotCaptureOptions? options,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `options` | [`ScreenshotCaptureOptions?`](#screenshotcaptureoptions) | Optional capture options (targets, padding, background). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<Screenshot>`](#screenshot) — Screenshot meta, DPI, optional bounds, and PNG bytes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SetFixedTimeAsync`
+
+Pins the app's registered `GraftClock` to the given UTC timestamp.
+
+```csharp
+public Task SetFixedTimeAsync(
+    DateTimeOffset utcTime,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `utcTime` | `DateTimeOffset` | Target timestamp (normalized to UTC). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the clock is updated.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SetWindowStateAsync`
+
+Sets a window's state (`"normal"`, `"minimized"`, or `"maximized"`).
+
+```csharp
+public Task SetWindowStateAsync(
+    string state,
+    int? windowId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `state` | `string` | Target window state name from [`WindowStates`](protocol-and-error-codes.md#windowstates). |
+| `windowId` | `int?` | Optional session-local window id; defaults to the current target window when `null`. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the state change finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | `state` is not a valid window state. |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `SoftAssert`
+
+Starts a scope that collects [`GraftException`](#graftexception) failures from [`SoftAssertScope.Check`](#softassertscope).
+
+```csharp
+public SoftAssertScope SoftAssert()
+```
+
+**Returns**
+
+[`SoftAssertScope`](#softassertscope) — A scope that throws one aggregate [`GraftException`](#graftexception) on dispose when any check failed.
+
+**Remarks**
+
+Expect and actions outside [`SoftAssertScope.Check`](#softassertscope) still fail immediately.
+
+##### `StepAsync` (`string`, `Func<Task>`)
+
+Runs `action` inside a named logical test step (supporting nesting), recording timing and pass/fail status.
+
+```csharp
+public Task StepAsync(string name, Func<Task> action)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Non-empty step label. |
+| `action` | `Func<Task>` | Asynchronous body to execute within the step. |
+
+**Returns**
+
+`Task` — A task that completes when `action` finishes.
+
+##### `StepAsync` (`string`, `string`, `Func<Task>`)
+
+Runs `action` inside a named logical test step with an optional description (supporting nesting), recording timing and pass/fail status.
+
+```csharp
+public Task StepAsync(string name, string? description, Func<Task> action)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Non-empty step label. |
+| `description` | `string?` | Optional non-empty step description. When non-null, empty or whitespace-only values are rejected. |
+| `action` | `Func<Task>` | Asynchronous body to execute within the step. |
+
+**Returns**
+
+`Task` — A task that completes when `action` finishes.
+
+##### `SwitchToWindowAsync`
+
+Switches the agent target window used by getTree / resolve / screenshot / actions.
+
+```csharp
+public Task SwitchToWindowAsync(
+    int windowId,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `windowId` | `int` | Session-local window id from [`GraftSession.ListWindowsAsync`](#graftsession). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the switch succeeds.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `WaitForWindowAsync` (`string`, `string`, `bool`, `CancellationToken`)
+
+Waits until a window matching `title` and/or `automationId` appears.
+
+```csharp
+public Task<WindowInfo> WaitForWindowAsync(
+    string? title = null,
+    string? automationId = null,
+    bool switchTo = true,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `title` | `string?` | Optional exact window title. |
+| `automationId` | `string?` | Optional exact window automation id. |
+| `switchTo` | `bool` | When `true` (default), switches the target to the matched window. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<WindowInfo>`](protocol-and-error-codes.md#windowinfo) — The matched window descriptor.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | Neither `title` nor `automationId` was provided. |
+| [`GraftException`](#graftexception) | Timed out or RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `WaitForWindowAsync` (`TimeSpan`, `string`, `string`, `bool`, `CancellationToken`)
+
+Waits up to `timeout` until a window matching `title` and/or `automationId` appears.
+
+```csharp
+public Task<WindowInfo> WaitForWindowAsync(
+    TimeSpan timeout,
+    string? title = null,
+    string? automationId = null,
+    bool switchTo = true,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `timeout` | `TimeSpan` | Positive wait budget at most `4294967.294` seconds (`uint.MaxValue - 1` ms). |
+| `title` | `string?` | Optional exact window title. |
+| `automationId` | `string?` | Optional exact window automation id. |
+| `switchTo` | `bool` | When `true` (default), switches the target to the matched window. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<WindowInfo>`](protocol-and-error-codes.md#windowinfo) — The matched window descriptor.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `timeout` is not positive or exceeds the maximum supported timeout. |
+| `ArgumentException` | Neither `title` nor `automationId` was provided. |
+| [`GraftException`](#graftexception) | Timed out or RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `WaitForWindowClosedAsync` (`string`, `string`, `CancellationToken`)
+
+Waits until no window matches `title` and/or `automationId`.
+
+```csharp
+public Task WaitForWindowClosedAsync(
+    string? title = null,
+    string? automationId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `title` | `string?` | Optional exact window title. |
+| `automationId` | `string?` | Optional exact window automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the window is no longer listed.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | Neither `title` nor `automationId` was provided. |
+| [`GraftException`](#graftexception) | Timed out or RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+##### `WaitForWindowClosedAsync` (`TimeSpan`, `string`, `string`, `CancellationToken`)
+
+Waits up to `timeout` until no window matches `title` and/or `automationId`.
+
+```csharp
+public Task WaitForWindowClosedAsync(
+    TimeSpan timeout,
+    string? title = null,
+    string? automationId = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `timeout` | `TimeSpan` | Positive wait budget at most `4294967.294` seconds (`uint.MaxValue - 1` ms). |
+| `title` | `string?` | Optional exact window title. |
+| `automationId` | `string?` | Optional exact window automation id. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the window is no longer listed.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `timeout` is not positive or exceeds the maximum supported timeout. |
+| `ArgumentException` | Neither `title` nor `automationId` was provided. |
+| [`GraftException`](#graftexception) | Timed out or RPC failed (may include [`GraftException.Report`](#graftexception)). |
+
+---
 
 ### `HumanMouseOptions`
 
-`sealed class Graft.Core.HumanMouseOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Optional trajectory and offset parameters for human-paced mouse actions.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `HumanMouseOptions()` |  |
+```csharp
+public sealed record HumanMouseOptions
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `Curvature` | `double` | get; init | Gets the quadratic Bezier curvature offset ratio (0 = straight line). |
-| `Default` | `HumanMouseOptions` | get | Gets the default motion options (straight ease-in-out trajectory, zero DIP offset). |
-| `Easing` | `string` | get; init | Gets the easing curve (`MouseEasings.EaseInOut` default, or `MouseEasings.Linear`). |
+| `Default` | [`HumanMouseOptions`](#humanmouseoptions) | static; get | Gets the default motion options (straight ease-in-out trajectory, zero DIP offset). |
+| `Easing` | `string` | get; init | Gets the easing curve ([`MouseEasings.EaseInOut`](protocol-and-error-codes.md#mouseeasings) default, or [`MouseEasings.Linear`](protocol-and-error-codes.md#mouseeasings)). |
 | `OffsetX` | `double` | get; init | Gets the horizontal DIP offset from the element's clickable point. |
 | `OffsetY` | `double` | get; init | Gets the vertical DIP offset from the element's clickable point. |
 | `Steps` | `int?` | get; init | Gets the optional explicit step count (must be positive when set). When `null`, derived from duration at ~60 Hz. |
 
+---
+
 ### `LaunchOptions`
 
-`sealed class Graft.Core.LaunchOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Options for `Application.LaunchAsync`.
+Options for [`Application.LaunchAsync`](#application).
+
+```csharp
+public sealed class LaunchOptions
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultConfiguration` | `const string` | `GraftTest` | MSBuild configuration used when `LaunchOptions.Configuration` is omitted. |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `LaunchOptions()` |  |
+| `DefaultConfiguration` | `const` `string` | `GraftTest` | MSBuild configuration used when [`LaunchOptions.Configuration`](#launchoptions) is omitted. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AppPath` | `string` | get; init | Gets the path to an executable or `.csproj` to launch. |
-| `Arguments` | `IReadOnlyList<string>` | get; init | Gets optional command-line arguments passed via `ProcessStartInfo.ArgumentList`. |
-| `Configuration` | `string` | get; init | Gets the MSBuild configuration used when `LaunchOptions.AppPath` is a csproj. |
-| `DefaultShutdownTimeout` | `TimeSpan` | get | Gets the default graceful shutdown timeout (5 seconds). |
-| `DefaultTimeout` | `TimeSpan` | get | Gets the default launch + handshake timeout (30 seconds). |
-| `Environment` | `IReadOnlyDictionary<string, string>` | get; init | Gets extra environment variables merged into the child process before Graft's reserved `GRAFT_ENABLE`, `GRAFT_PIPE_NAME`, and `GRAFT_CONNECT_TOKEN` variables. |
-| `GracefulShutdown` | `bool` | get; init | Gets a value indicating whether `GraftSession.DisposeAsync` requests graceful shutdown before falling back to process termination. |
-| `InitialWindowHeight` | `int?` | get; init | Gets an optional initial window height in device-independent pixels applied over IPC after connect. |
-| `InitialWindowWidth` | `int?` | get; init | Gets an optional initial window width in device-independent pixels applied over IPC after connect. |
-| `InitialWindowX` | `int?` | get; init | Gets an optional initial window left (X) coordinate in device-independent pixels applied over IPC after connect. |
-| `InitialWindowY` | `int?` | get; init | Gets an optional initial window top (Y) coordinate in device-independent pixels applied over IPC after connect. |
+| `AppPath` | `string` | required; get; init | Gets the path to an executable or `.csproj` to launch.<br />**Remarks:** When a `.csproj` is supplied, Graft runs `dotnet run --project … -c`[`LaunchOptions.Configuration`](#launchoptions). |
+| `Arguments` | `IReadOnlyList<string>?` | get; init | Gets optional command-line arguments passed via `ProcessStartInfo.ArgumentList`.<br />**Remarks:** When [`LaunchOptions.AppPath`](#launchoptions) is a `.csproj`, arguments are passed after `--` to `dotnet run`. |
+| `Configuration` | `string` | get; init | Gets the MSBuild configuration used when [`LaunchOptions.AppPath`](#launchoptions) is a csproj. |
+| `DefaultShutdownTimeout` | `TimeSpan` | static; get | Gets the default graceful shutdown timeout (5 seconds). |
+| `DefaultTimeout` | `TimeSpan` | static; get | Gets the default launch + handshake timeout (30 seconds). |
+| `Environment` | `IReadOnlyDictionary<string, string>?` | get; init | Gets extra environment variables merged into the child process before Graft's reserved `GRAFT_ENABLE`, `GRAFT_PIPE_NAME`, and `GRAFT_CONNECT_TOKEN` variables.<br />**Remarks:** Optional extra process environment for the child app. Prefer app UI / settings for end-user configuration; use this when the host must inject process-level values. Null or empty keys are ignored. Reserved Graft variables cannot be overridden regardless of casing. Non-reserved values overwrite any inherited variable of the same name. |
+| `GracefulShutdown` | `bool` | get; init | Gets a value indicating whether [`GraftSession.DisposeAsync`](#graftsession) requests graceful shutdown before falling back to process termination.<br />**Remarks:** Default is `true`. Set to `false` to skip graceful shutdown and terminate immediately on dispose. |
+| `InitialWindowHeight` | `int?` | get; init | Gets an optional initial window height in device-independent pixels applied over IPC after connect.<br />**Remarks:** Must be specified together with [`LaunchOptions.InitialWindowWidth`](#launchoptions). |
+| `InitialWindowWidth` | `int?` | get; init | Gets an optional initial window width in device-independent pixels applied over IPC after connect.<br />**Remarks:** Must be specified together with [`LaunchOptions.InitialWindowHeight`](#launchoptions). |
+| `InitialWindowX` | `int?` | get; init | Gets an optional initial window left (X) coordinate in device-independent pixels applied over IPC after connect.<br />**Remarks:** Must be specified together with [`LaunchOptions.InitialWindowY`](#launchoptions). |
+| `InitialWindowY` | `int?` | get; init | Gets an optional initial window top (Y) coordinate in device-independent pixels applied over IPC after connect.<br />**Remarks:** Must be specified together with [`LaunchOptions.InitialWindowX`](#launchoptions). |
 | `NoBuild` | `bool` | get; init | Gets a value indicating whether to pass `--no-build` when launching a `.csproj`. |
-| `PipeName` | `string` | get; init | Gets the named pipe name. When null, a unique name is generated. |
-| `ShutdownTimeout` | `TimeSpan` | get; init | Gets the maximum duration `GraftSession.DisposeAsync` waits for the app under test to exit gracefully before forcibly killing it. |
-| `Timeline` | `TimelineOptions` | get; init | Gets optional operation timeline recording (PNG sequence + HTML viewer). |
+| `PipeName` | `string?` | get; init | Gets the named pipe name. When null, a unique name is generated. |
+| `ShutdownTimeout` | `TimeSpan` | get; init | Gets the maximum duration [`GraftSession.DisposeAsync`](#graftsession) waits for the app under test to exit gracefully before forcibly killing it.<br />**Remarks:** Default is [`LaunchOptions.DefaultShutdownTimeout`](#launchoptions) (5 seconds). Set to `TimeSpan.Zero` to skip graceful shutdown and terminate immediately. |
+| `Timeline` | [`TimelineOptions?`](#timelineoptions) | get; init | Gets optional operation timeline recording (PNG sequence + HTML viewer).<br />**Remarks:** When set, [`TimelineOptions.OutputDirectory`](#timelineoptions) is required. Recording is Core-session only (no Scenario/MCP surface in v1). |
 | `Timeout` | `TimeSpan` | get; init | Gets the overall process-start + connect + handshake budget. |
-| `Token` | `string` | get; init | Gets the connect token. When null, a unique token is generated. |
-| `WorkingDirectory` | `string` | get; init | Gets an optional working directory for the launched process. |
+| `Token` | `string?` | get; init | Gets the connect token. When null, a unique token is generated. |
+| `WorkingDirectory` | `string?` | get; init | Gets an optional working directory for the launched process. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `NormalizeConfiguration`
+
+Returns `configuration` when it has a value, and [`LaunchOptions.DefaultConfiguration`](#launchoptions) when it is empty.
+
+```csharp
+public static string NormalizeConfiguration(string? configuration)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `NormalizeConfiguration` | `static string NormalizeConfiguration(string configuration)` | Returns `configuration` when it has a value, and `LaunchOptions.DefaultConfiguration` when it is empty. Returns: A non-empty configuration name. |
+| `configuration` | `string?` | Caller-supplied configuration, or `null`. |
+
+**Returns**
+
+`string` — A non-empty configuration name.
+
+---
 
 ### `PasteOptions`
 
-`sealed class Graft.Core.PasteOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Options for `ElementQuery.PasteAsync`.
+Options for [`ElementQuery.PasteAsync`](#elementquery).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `PasteOptions()` |  |
+```csharp
+public sealed class PasteOptions
+```
 
 #### Properties
 
@@ -555,30 +8112,113 @@ Options for `ElementQuery.PasteAsync`.
 | `Redact` | `bool` | get; init | Gets a value indicating whether to mask the pasted text in operation logs, timelines, and failure reports. Defaults to `false`. `PasswordBox` targets are always redacted regardless of this setting. |
 | `RestoreClipboard` | `bool` | get; init | Gets a value indicating whether to restore the previous clipboard contents after pasting. Defaults to `true`. |
 
+---
+
 ### `Screenshot`
 
-`sealed class Graft.Core.Screenshot`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 A captured PNG screenshot (window or element clip) plus size, DPI, and optional atomic pixel-space element bounds metadata.
 
+```csharp
+public sealed class Screenshot
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `Screenshot(string format, int width, int height, byte[] pngBytes)` | Initializes a new instance of the `Screenshot` class. |
-| `Screenshot(string format, int width, int height, byte[] pngBytes, int? pixelWidth, int? pixelHeight, double? dpiX, double? dpiY, IReadOnlyList<ScreenshotElementBounds> bounds = default)` | Initializes a new instance of the `Screenshot` class with atomic DPI and element bounds metadata. |
-| `Screenshot(string format, int width, int height, byte[] pngBytes, int? pixelWidth, int? pixelHeight, double? dpiX, double? dpiY, IReadOnlyList<ScreenshotElementBounds> bounds, IReadOnlyList<ScreenshotElementBounds> obstacles)` | Initializes a new instance of the `Screenshot` class with atomic DPI, element bounds, and leaf UI obstacle metadata. |
+##### `Screenshot` (`string`, `int`, `int`, `byte[]`)
+
+Initializes a new instance of the [`Screenshot`](#screenshot) class.
+
+```csharp
+public Screenshot(string format, int width, int height, byte[] pngBytes)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `format` | `string` | Image format (for example, `png`). |
+| `width` | `int` | Width in pixels. |
+| `height` | `int` | Height in pixels. |
+| `pngBytes` | `byte[]` | PNG payload. |
+
+##### `Screenshot` (`string`, `int`, `int`, `byte[]`, `int?`, `int?`, `double?`, `double?`, `IReadOnlyList<ScreenshotElementBounds>`)
+
+Initializes a new instance of the [`Screenshot`](#screenshot) class with atomic DPI and element bounds metadata.
+
+```csharp
+public Screenshot(
+    string format,
+    int width,
+    int height,
+    byte[] pngBytes,
+    int? pixelWidth,
+    int? pixelHeight,
+    double? dpiX,
+    double? dpiY,
+    IReadOnlyList<ScreenshotElementBounds>? bounds = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `format` | `string` | Image format (`png`). |
+| `width` | `int` | Width in pixels. |
+| `height` | `int` | Height in pixels. |
+| `pngBytes` | `byte[]` | PNG payload. |
+| `pixelWidth` | `int?` | Exact integer pixel width of the encoded PNG, when reported by the agent. |
+| `pixelHeight` | `int?` | Exact integer pixel height of the encoded PNG, when reported by the agent. |
+| `dpiX` | `double?` | Horizontal DPI of the captured visual, when reported by the agent. |
+| `dpiY` | `double?` | Vertical DPI of the captured visual, when reported by the agent. |
+| `bounds` | [`IReadOnlyList<ScreenshotElementBounds>?`](protocol-and-error-codes.md#screenshotelementbounds) | Optional element bounds in exact output PNG pixel coordinates. |
+
+##### `Screenshot` (`string`, `int`, `int`, `byte[]`, `int?`, `int?`, `double?`, `double?`, `IReadOnlyList<ScreenshotElementBounds>`, `IReadOnlyList<ScreenshotElementBounds>`)
+
+Initializes a new instance of the [`Screenshot`](#screenshot) class with atomic DPI, element bounds, and leaf UI obstacle metadata.
+
+```csharp
+public Screenshot(
+    string format,
+    int width,
+    int height,
+    byte[] pngBytes,
+    int? pixelWidth,
+    int? pixelHeight,
+    double? dpiX,
+    double? dpiY,
+    IReadOnlyList<ScreenshotElementBounds>? bounds,
+    IReadOnlyList<ScreenshotElementBounds>? obstacles
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `format` | `string` | Image format (`png`). |
+| `width` | `int` | Width in pixels. |
+| `height` | `int` | Height in pixels. |
+| `pngBytes` | `byte[]` | PNG payload. |
+| `pixelWidth` | `int?` | Exact integer pixel width of the encoded PNG, when reported by the agent. |
+| `pixelHeight` | `int?` | Exact integer pixel height of the encoded PNG, when reported by the agent. |
+| `dpiX` | `double?` | Horizontal DPI of the captured visual, when reported by the agent. |
+| `dpiY` | `double?` | Vertical DPI of the captured visual, when reported by the agent. |
+| `bounds` | [`IReadOnlyList<ScreenshotElementBounds>?`](protocol-and-error-codes.md#screenshotelementbounds) | Optional element bounds in exact output PNG pixel coordinates. |
+| `obstacles` | [`IReadOnlyList<ScreenshotElementBounds>?`](protocol-and-error-codes.md#screenshotelementbounds) | Optional visible leaf UI obstacle bounds in exact output PNG pixel coordinates. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Bounds` | `IReadOnlyList<ScreenshotElementBounds>` | get | Gets element bounding boxes measured atomically in exact output PNG pixel coordinates. |
+| `Bounds` | [`IReadOnlyList<ScreenshotElementBounds>`](protocol-and-error-codes.md#screenshotelementbounds) | get | Gets element bounding boxes measured atomically in exact output PNG pixel coordinates. |
 | `DpiX` | `double?` | get | Gets the horizontal DPI of the captured visual, or `null` when omitted by an older agent. |
 | `DpiY` | `double?` | get | Gets the vertical DPI of the captured visual, or `null` when omitted by an older agent. |
 | `Format` | `string` | get | Gets the image format (for example, `png`). |
 | `Height` | `int` | get | Gets the image height in pixels. |
-| `Obstacles` | `IReadOnlyList<ScreenshotElementBounds>` | get | Gets visible leaf UI element bounding boxes collected atomically in exact output PNG pixel coordinates. |
+| `Obstacles` | [`IReadOnlyList<ScreenshotElementBounds>`](protocol-and-error-codes.md#screenshotelementbounds) | get | Gets visible leaf UI element bounding boxes collected atomically in exact output PNG pixel coordinates. |
 | `PixelHeight` | `int` | get | Gets the exact integer pixel height of the encoded PNG. |
 | `PixelWidth` | `int` | get | Gets the exact integer pixel width of the encoded PNG. |
 | `PngBytes` | `byte[]` | get | Gets a copy of the PNG payload bytes. |
@@ -586,37 +8226,58 @@ A captured PNG screenshot (window or element clip) plus size, DPI, and optional 
 
 #### Methods
 
-| Method | Signature | Description |
+##### `SaveAsync`
+
+Writes [`Screenshot.PngBytes`](#screenshot) to `path` (creates parent directories as needed).
+
+```csharp
+public Task SaveAsync(string path, CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `SaveAsync` | `Task SaveAsync(string path, CancellationToken cancellationToken = default)` | Writes `Screenshot.PngBytes` to `path` (creates parent directories as needed). Returns: A task that completes when the file is written. |
+| `path` | `string` | Destination file path. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the file is written.
+
+---
 
 ### `ScreenshotCaptureOptions`
 
-`sealed class Graft.Core.ScreenshotCaptureOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Options for documentation-grade screenshot capture, including atomic pixel-space element bounds, padding crop, and background fill.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotCaptureOptions()` |  |
+```csharp
+public sealed class ScreenshotCaptureOptions
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Background` | `string` | get; init | Gets the optional background mode (`transparent`, `theme`, or `white`). |
+| `Background` | `string?` | get; init | Gets the optional background mode (`transparent`, `theme`, or `white`). |
 | `Dpi` | `double?` | get; init | Gets the optional fixed capture DPI override (`24.0`–`960.0`), applied to both axes. |
 | `IncludeObstacles` | `bool` | get; init | Gets a value indicating whether to collect visible leaf UI element bounds in the same UI dispatcher frame as the screenshot render. |
 | `PaddingPx` | `int?` | get; init | Gets the optional non-negative padding in pixels around an element clip, clamped to the rendered bitmap bounds. Ignored for window captures. |
-| `Targets` | `IReadOnlyList<ScreenshotTarget>` | get; init | Gets the optional list of target selectors to measure in the same UI dispatcher frame as the screenshot render. |
+| `Targets` | [`IReadOnlyList<ScreenshotTarget>?`](#screenshottarget) | get; init | Gets the optional list of target selectors to measure in the same UI dispatcher frame as the screenshot render. |
+
+---
 
 ### `ScreenshotCropKind`
 
-`enum Graft.Core.ScreenshotCropKind`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Crop selection mode for `ScreenshotCropSpec`.
+Crop selection mode for [`ScreenshotCropSpec`](#screenshotcropspec).
+
+```csharp
+public enum ScreenshotCropKind
+```
 
 #### Members
 
@@ -626,105 +8287,245 @@ Crop selection mode for `ScreenshotCropSpec`.
 | `Targets` | `1` | Crops to the union bounding box of one or more wire-compatible element selectors. |
 | `Annotations` | `2` | Crops automatically to the minimal bounding box enclosing all annotations. |
 
+---
+
 ### `ScreenshotCropSpec`
 
-`sealed class Graft.Core.ScreenshotCropSpec`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Immutable post-capture crop specification supporting explicit pixel rectangles, element-union crops, and annotation auto-crops.
 
+```csharp
+public sealed record ScreenshotCropSpec
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `AnnotationsMode` | `const string` | `annotations` | Mode identifier string for annotation auto-crop in Scenario JSON and MCP requests. |
+| `AnnotationsMode` | `const` `string` | `annotations` | Mode identifier string for annotation auto-crop in Scenario JSON and MCP requests. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Kind` | `ScreenshotCropKind` | get | Gets the active crop mode. |
-| `PaddingPx` | `int` | get | Gets the non-negative expansion padding in pixels for `ScreenshotCropKind.Targets` and `ScreenshotCropKind.Annotations`. |
-| `Rect` | `ScreenshotRect?` | get | Gets the explicit pixel rectangle when `ScreenshotCropSpec.Kind` is `ScreenshotCropKind.Rect`; otherwise `null`. |
-| `Targets` | `IReadOnlyList<Selector>` | get | Gets the wire-compatible target selectors when `ScreenshotCropSpec.Kind` is `ScreenshotCropKind.Targets`; otherwise `null`. |
+| `Kind` | [`ScreenshotCropKind`](#screenshotcropkind) | get | Gets the active crop mode. |
+| `PaddingPx` | `int` | get | Gets the non-negative expansion padding in pixels for [`ScreenshotCropKind.Targets`](#screenshotcropkind) and [`ScreenshotCropKind.Annotations`](#screenshotcropkind). |
+| `Rect` | [`ScreenshotRect?`](#screenshotrect) | get | Gets the explicit pixel rectangle when [`ScreenshotCropSpec.Kind`](#screenshotcropspec) is [`ScreenshotCropKind.Rect`](#screenshotcropkind); otherwise `null`. |
+| `Targets` | [`IReadOnlyList<Selector>?`](#selector) | get | Gets the wire-compatible target selectors when [`ScreenshotCropSpec.Kind`](#screenshotcropspec) is [`ScreenshotCropKind.Targets`](#screenshotcropkind); otherwise `null`. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Equals`
+
+Determines whether this instance has the same values as `other`.
+
+```csharp
+public bool Equals(ScreenshotCropSpec? other)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Equals` | `bool Equals(ScreenshotCropSpec other)` |  |
-| `FromAnnotations` | `static ScreenshotCropSpec FromAnnotations(int paddingPx = 0)` | Creates an annotation auto-crop specification enclosing all annotations with optional pixel padding. Returns: An annotation auto-crop specification. |
-| `FromRect` | `static ScreenshotCropSpec FromRect(ScreenshotRect rect)` | Creates an explicit pixel-rectangle crop specification. Returns: A crop specification targeting `rect`. |
-| `FromRect` | `static ScreenshotCropSpec FromRect(int x, int y, int width, int height)` | Creates an explicit pixel-rectangle crop specification from coordinates and dimensions. Returns: A crop specification targeting the given rectangle. |
-| `FromTargets` | `static ScreenshotCropSpec FromTargets(IReadOnlyList<Selector> targets, int paddingPx = 0)` | Creates an element-union crop specification from one or more wire-compatible selectors. Returns: A crop specification targeting the union of `targets`. |
+| `other` | [`ScreenshotCropSpec?`](#screenshotcropspec) | The other `ScreenshotCropSpec` instance to compare. |
+
+**Returns**
+
+`bool` — `true` when all values are equal; otherwise `false`.
+
+##### `FromAnnotations`
+
+Creates an annotation auto-crop specification enclosing all annotations with optional pixel padding.
+
+```csharp
+public static ScreenshotCropSpec FromAnnotations(int paddingPx = 0)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the annotation bounding box before clamping to captured bounds. |
+
+**Returns**
+
+[`ScreenshotCropSpec`](#screenshotcropspec) — An annotation auto-crop specification.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+##### `FromRect` (`ScreenshotRect`)
+
+Creates an explicit pixel-rectangle crop specification.
+
+```csharp
+public static ScreenshotCropSpec FromRect(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](#screenshotrect) | Pixel-space crop rectangle with non-negative origin and positive dimensions. |
+
+**Returns**
+
+[`ScreenshotCropSpec`](#screenshotcropspec) — A crop specification targeting `rect`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `rect` has negative origin or non-positive size. |
+
+##### `FromRect` (`int`, `int`, `int`, `int`)
+
+Creates an explicit pixel-rectangle crop specification from coordinates and dimensions.
+
+```csharp
+public static ScreenshotCropSpec FromRect(int x, int y, int width, int height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `x` | `int` | Zero-based left coordinate in PNG pixels. |
+| `y` | `int` | Zero-based top coordinate in PNG pixels. |
+| `width` | `int` | Width in PNG pixels. |
+| `height` | `int` | Height in PNG pixels. |
+
+**Returns**
+
+[`ScreenshotCropSpec`](#screenshotcropspec) — A crop specification targeting the given rectangle.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | Origin is negative or size is non-positive. |
+
+##### `FromTargets`
+
+Creates an element-union crop specification from one or more wire-compatible selectors.
+
+```csharp
+public static ScreenshotCropSpec FromTargets(
+    IReadOnlyList<Selector> targets,
+    int paddingPx = 0
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targets` | [`IReadOnlyList<Selector>`](#selector) | Non-empty list of wire-compatible element selectors. |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the union before clamping to captured bounds. |
+
+**Returns**
+
+[`ScreenshotCropSpec`](#screenshotcropspec) — A crop specification targeting the union of `targets`.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `targets` is `null`. |
+| `ArgumentException` | `targets` is empty or contains an invalid or Core-only filtered selector. |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+---
 
 ### `ScreenshotDiffResult`
 
-`sealed class Graft.Core.ScreenshotDiffResult`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Result of a screenshot expectation and pixel-diff comparison.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotDiffResult()` |  |
+```csharp
+public sealed class ScreenshotDiffResult
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `ActualPath` | `string` | get; init | Gets the full path to the written `.actual.png` artifact when a mismatch occurred, or `null` on match. |
-| `BaselinePath` | `string` | get; init | Gets the resolved full path to the baseline PNG file. |
-| `BaselineUpdated` | `bool` | get; init | Gets a value indicating whether the baseline file was created or overwritten instead of compared. |
-| `DiffPath` | `string` | get; init | Gets the full path to the written `.diff.png` artifact when a same-dimension mismatch occurred, or `null` otherwise. |
-| `DiffPixelCount` | `int` | get; init | Gets the number of unmasked pixels exceeding the configured channel tolerance. |
-| `DiffPixelRatio` | `double` | get; init | Gets the ratio of mismatched pixels to total pixels (`0.0`–`1.0`). |
-| `Height` | `int` | get; init | Gets the height of the captured screenshot in pixels. |
-| `Matched` | `bool` | get; init | Gets a value indicating whether the captured screenshot matched the baseline within the configured thresholds (or updated the baseline). |
-| `TotalPixelCount` | `int` | get; init | Gets the total number of pixels in the captured image (`ScreenshotDiffResult.Width` * `ScreenshotDiffResult.Height`). |
-| `Width` | `int` | get; init | Gets the width of the captured screenshot in pixels. |
+| `ActualPath` | `string?` | get; init | Gets the full path to the written `.actual.png` artifact when a mismatch occurred, or `null` on match. |
+| `BaselinePath` | `string` | required; get; init | Gets the resolved full path to the baseline PNG file. |
+| `BaselineUpdated` | `bool` | required; get; init | Gets a value indicating whether the baseline file was created or overwritten instead of compared. |
+| `DiffPath` | `string?` | get; init | Gets the full path to the written `.diff.png` artifact when a same-dimension mismatch occurred, or `null` otherwise. |
+| `DiffPixelCount` | `int` | required; get; init | Gets the number of unmasked pixels exceeding the configured channel tolerance. |
+| `DiffPixelRatio` | `double` | required; get; init | Gets the ratio of mismatched pixels to total pixels (`0.0`–`1.0`). |
+| `Height` | `int` | required; get; init | Gets the height of the captured screenshot in pixels. |
+| `Matched` | `bool` | required; get; init | Gets a value indicating whether the captured screenshot matched the baseline within the configured thresholds (or updated the baseline). |
+| `TotalPixelCount` | `int` | required; get; init | Gets the total number of pixels in the captured image ([`ScreenshotDiffResult.Width`](#screenshotdiffresult) * [`ScreenshotDiffResult.Height`](#screenshotdiffresult)). |
+| `Width` | `int` | required; get; init | Gets the width of the captured screenshot in pixels. |
+
+---
 
 ### `ScreenshotExpectOptions`
 
-`sealed class Graft.Core.ScreenshotExpectOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Options controlling screenshot pixel comparison in `GraftSession.ExpectScreenshotAsync` and `ElementQuery.ExpectScreenshotAsync`.
+Options controlling screenshot pixel comparison in [`GraftSession.ExpectScreenshotAsync`](#graftsession) and [`ElementQuery.ExpectScreenshotAsync`](#elementquery).
+
+```csharp
+public sealed class ScreenshotExpectOptions
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `UpdateSnapshotsEnvironmentVariable` | `const string` | `GRAFT_UPDATE_SNAPSHOTS` | Environment variable that enables baseline creation and overwrite when set to `1` or `true` (case-insensitive). |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotExpectOptions()` |  |
+| `UpdateSnapshotsEnvironmentVariable` | `const` `string` | `GRAFT_UPDATE_SNAPSHOTS` | Environment variable that enables baseline creation and overwrite when set to `1` or `true` (case-insensitive). |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `CaptureOptions` | `ScreenshotCaptureOptions` | get; init | Gets optional capture options (`ScreenshotCaptureOptions.PaddingPx`, `ScreenshotCaptureOptions.Background`, and related fields). |
+| `CaptureOptions` | [`ScreenshotCaptureOptions?`](#screenshotcaptureoptions) | get; init | Gets optional capture options ([`ScreenshotCaptureOptions.PaddingPx`](#screenshotcaptureoptions), [`ScreenshotCaptureOptions.Background`](#screenshotcaptureoptions), and related fields). |
 | `ChannelTolerance` | `int` | get; init | Gets the maximum allowed per-channel absolute difference (`0`–`255`). Default is `0`. |
-| `DiffOutputDirectory` | `string` | get; init | Gets the optional directory for mismatch artifacts (`.actual.png` and `.diff.png`). When `null`, defaults to the sibling directory containing the baseline PNG. |
-| `MaskRegions` | `IReadOnlyList<ScreenshotMaskRegion>` | get; init | Gets optional pixel-space rectangles excluded from comparison and shown neutralized in diff output. |
+| `DiffOutputDirectory` | `string?` | get; init | Gets the optional directory for mismatch artifacts (`.actual.png` and `.diff.png`). When `null`, defaults to the sibling directory containing the baseline PNG. |
+| `MaskRegions` | [`IReadOnlyList<ScreenshotMaskRegion>?`](#screenshotmaskregion) | get; init | Gets optional pixel-space rectangles excluded from comparison and shown neutralized in diff output. |
 | `MaxDiffPixelRatio` | `double` | get; init | Gets the maximum allowed ratio of mismatched pixels to total image pixels (`0.0`–`1.0`). Default is `0.0`. |
 | `MaxDiffPixels` | `int?` | get; init | Gets the optional maximum allowed count of mismatched pixels (&gt;= 0). Default is `null`. |
 | `UpdateBaseline` | `bool` | get; init | Gets a value indicating whether to create or overwrite the baseline PNG instead of comparing. |
 
+---
+
 ### `ScreenshotMaskRegion`
 
-`struct Graft.Core.ScreenshotMaskRegion`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 An axis-aligned pixel-space rectangle excluded from screenshot pixel comparison.
 
+```csharp
+public readonly record struct ScreenshotMaskRegion
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ScreenshotMaskRegion(int X, int Y, int Width, int Height)` | An axis-aligned pixel-space rectangle excluded from screenshot pixel comparison. |
+##### `ScreenshotMaskRegion`
+
+An axis-aligned pixel-space rectangle excluded from screenshot pixel comparison.
+
+```csharp
+public ScreenshotMaskRegion(int X, int Y, int Width, int Height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `X` | `int` | Zero-based left coordinate in PNG pixels (must be non-negative). |
+| `Y` | `int` | Zero-based top coordinate in PNG pixels (must be non-negative). |
+| `Width` | `int` | Width in PNG pixels (must be positive). |
+| `Height` | `int` | Height in PNG pixels (must be positive). |
 
 #### Properties
 
@@ -735,17 +8536,36 @@ An axis-aligned pixel-space rectangle excluded from screenshot pixel comparison.
 | `X` | `int` | get; init | Zero-based left coordinate in PNG pixels (must be non-negative). |
 | `Y` | `int` | get; init | Zero-based top coordinate in PNG pixels (must be non-negative). |
 
+---
+
 ### `ScreenshotRect`
 
-`struct Graft.Core.ScreenshotRect`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 An axis-aligned pixel-space rectangle in PNG coordinates with origin `(0, 0)` at the top-left corner.
 
+```csharp
+public readonly record struct ScreenshotRect
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ScreenshotRect(int X, int Y, int Width, int Height)` | An axis-aligned pixel-space rectangle in PNG coordinates with origin `(0, 0)` at the top-left corner. |
+##### `ScreenshotRect`
+
+An axis-aligned pixel-space rectangle in PNG coordinates with origin `(0, 0)` at the top-left corner.
+
+```csharp
+public ScreenshotRect(int X, int Y, int Width, int Height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `X` | `int` | Zero-based left coordinate in PNG pixels (must be non-negative). |
+| `Y` | `int` | Zero-based top coordinate in PNG pixels (must be non-negative). |
+| `Width` | `int` | Width in PNG pixels (must be positive). |
+| `Height` | `int` | Height in PNG pixels (must be positive). |
 
 #### Properties
 
@@ -759,85 +8579,166 @@ An axis-aligned pixel-space rectangle in PNG coordinates with origin `(0, 0)` at
 
 #### Methods
 
-| Method | Signature | Description |
+##### `IsWithin`
+
+Checks whether this rectangle has valid non-negative coordinates, positive dimensions, and lies completely within `imageWidth` by `imageHeight`.
+
+```csharp
+public bool IsWithin(int imageWidth, int imageHeight)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `IsWithin` | `bool IsWithin(int imageWidth, int imageHeight)` | Checks whether this rectangle has valid non-negative coordinates, positive dimensions, and lies completely within `imageWidth` by `imageHeight`. Returns: `true` when valid and within image bounds; otherwise `false`. |
+| `imageWidth` | `int` | Captured image width in pixels. |
+| `imageHeight` | `int` | Captured image height in pixels. |
+
+**Returns**
+
+`bool` — `true` when valid and within image bounds; otherwise `false`.
+
+---
 
 ### `ScreenshotTarget`
 
-`sealed class Graft.Core.ScreenshotTarget`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 A target element selector paired with an optional caller-assigned identifier for screenshot bounds reporting.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotTarget()` |  |
+```csharp
+public sealed class ScreenshotTarget
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Id` | `string` | get; init | Gets the optional caller-assigned identifier echoed in `ScreenshotElementBounds.Id`. |
-| `Selector` | `SelectorQuery` | get; init | Gets the element selector resolved atomically during screenshot capture. |
+| `Id` | `string?` | get; init | Gets the optional caller-assigned identifier echoed in [`ScreenshotElementBounds.Id`](protocol-and-error-codes.md#screenshotelementbounds). |
+| `Selector` | [`SelectorQuery`](protocol-and-error-codes.md#selectorquery) | required; get; init | Gets the element selector resolved atomically during screenshot capture. |
+
+---
 
 ### `SoftAssertScope`
 
-`sealed class Graft.Core.SoftAssertScope`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll` · **Implements:** `IAsyncDisposable`
 
-Collects `GraftException` failures and reports them together on dispose.
+Collects [`GraftException`](#graftexception) failures and reports them together on dispose.
 
-#### Constructors
+```csharp
+public sealed class SoftAssertScope : IAsyncDisposable
+```
 
-| Signature | Description |
-| --- | --- |
-| `SoftAssertScope()` |  |
+**Remarks**
+
+[`SoftAssertScope.Check`](#softassertscope) awaits one operation. A [`GraftException`](#graftexception) is stored and the next check still runs. Any other exception propagates immediately. A check that completes after [`SoftAssertScope.DisposeAsync`](#softassertscope) throws `ObjectDisposedException`. [`SoftAssertScope.DisposeAsync`](#softassertscope) throws one [`GraftException`](#graftexception) with code [`GraftErrorCodes.ExpectFailed`](protocol-and-error-codes.md#grafterrorcodes) when at least one failure was stored. The aggregate [`FailureReport`](#failurereport) uses step [`FailureSteps.SoftAssert`](#failuresteps) and lists each report under `failures`. Expect calls outside a check still fail at once.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `FailureCount` | `int` | get | Gets the number of `GraftException` failures stored so far. |
+| `FailureCount` | `int` | get | Gets the number of [`GraftException`](#graftexception) failures stored so far. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Check`
+
+Awaits `operation` and stores a [`GraftException`](#graftexception) instead of throwing it.
+
+```csharp
+public Task Check(Task operation)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Check` | `Task Check(Task operation)` | Awaits `operation` and stores a `GraftException` instead of throwing it. Returns: A task that completes when the operation finishes or its Graft failure is stored. |
-| `DisposeAsync` | `ValueTask DisposeAsync()` | Throws the aggregate failure when this scope stored any, then marks the scope disposed. Returns: A completed task when nothing failed. |
+| `operation` | `Task` | One Expect, Wait, or action. |
+
+**Returns**
+
+`Task` — A task that completes when the operation finishes or its Graft failure is stored.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ObjectDisposedException` | This scope was disposed before or during `operation`. |
+
+##### `DisposeAsync`
+
+Throws the aggregate failure when this scope stored any, then marks the scope disposed.
+
+```csharp
+public ValueTask DisposeAsync()
+```
+
+**Returns**
+
+`ValueTask` — A completed task when nothing failed.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | One or more checks failed. |
+
+---
 
 ### `StepScope`
 
-`sealed class Graft.Core.StepScope`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll` · **Implements:** `IDisposable`
 
-Represents an active logical test step started by `GraftSession.BeginStep` or `GraftSession.BeginStep`.
+Represents an active logical test step started by [`GraftSession.BeginStep`](#graftsession) or [`GraftSession.BeginStep`](#graftsession).
+
+```csharp
+public sealed class StepScope : IDisposable
+```
+
+**Remarks**
+
+Call [`StepScope.MarkFailed`](#stepscope) when a non-[`GraftException`](#graftexception) (such as an assertion failure) is thrown inside the step so the timeline records `"failed"` instead of `"passed"` on dispose.
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `Dispose` | `void Dispose()` | Closes this step and records its elapsed duration and status in the session timeline. |
-| `MarkFailed` | `void MarkFailed()` | Marks this step so disposal records `"failed"` instead of `"passed"`. |
+##### `Dispose`
+
+Closes this step and records its elapsed duration and status in the session timeline.
+
+```csharp
+public void Dispose()
+```
+
+##### `MarkFailed`
+
+Marks this step so disposal records `"failed"` instead of `"passed"`.
+
+```csharp
+public void MarkFailed()
+```
+
+**Remarks**
+
+Safe to call multiple times. Calling this method after [`StepScope.Dispose`](#stepscope) does not change the recorded status.
+
+---
 
 ### `TimelineOptions`
 
-`sealed class Graft.Core.TimelineOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Opt-in operation timeline recording for a `GraftSession`.
+Opt-in operation timeline recording for a [`GraftSession`](#graftsession).
+
+```csharp
+public sealed class TimelineOptions
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultFrameDelayMilliseconds` | `const int` | `800` | Gets the default per-frame dwell used by the HTML viewer (milliseconds). |
-| `DefaultMaxFrames` | `const int` | `500` | Gets the default maximum number of frames captured for one session. |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TimelineOptions()` |  |
+| `DefaultFrameDelayMilliseconds` | `const` `int` | `800` | Gets the default per-frame dwell used by the HTML viewer (milliseconds). |
+| `DefaultMaxFrames` | `const` `int` | `500` | Gets the default maximum number of frames captured for one session. |
 
 #### Properties
 
@@ -845,16 +8746,22 @@ Opt-in operation timeline recording for a `GraftSession`.
 | --- | --- | --- | --- |
 | `AutoHighlight` | `bool` | get; init | Gets a value indicating whether to automatically highlight action targets during timeline capture (opt-in, default `false`). |
 | `FrameDelayMilliseconds` | `int` | get; init | Gets the HTML viewer default frame delay in milliseconds. |
-| `HighlightDurationMs` | `int` | get; init | Gets the auto-highlight duration in milliseconds when `TimelineOptions.AutoHighlight` is enabled (default 600). |
-| `MaxFrames` | `int` | get; init | Gets the maximum number of frames captured before additional captures are skipped. |
-| `OutputDirectory` | `string` | get; init | Gets the directory that receives `frames/`, `timeline.json`, and `index.html`. |
-| `Retention` | `TimelineRetention` | get; init | Gets whether artifacts are always kept or only after a Graft failure. |
+| `HighlightDurationMs` | `int` | get; init | Gets the auto-highlight duration in milliseconds when [`TimelineOptions.AutoHighlight`](#timelineoptions) is enabled (default 600). |
+| `MaxFrames` | `int` | get; init | Gets the maximum number of frames captured before additional captures are skipped.<br />**Remarks:** Non-positive values fall back to [`TimelineOptions.DefaultMaxFrames`](#timelineoptions). |
+| `OutputDirectory` | `string` | required; get; init | Gets the directory that receives `frames/`, `timeline.json`, and `index.html`.<br />**Remarks:** Required when timeline recording is enabled. |
+| `Retention` | [`TimelineRetention`](#timelineretention) | get; init | Gets whether artifacts are always kept or only after a Graft failure. |
+
+---
 
 ### `TimelineRetention`
 
-`enum Graft.Core.TimelineRetention`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Whether an operation timeline is kept after the session ends.
+
+```csharp
+public enum TimelineRetention
+```
 
 #### Members
 
@@ -863,47 +8770,47 @@ Whether an operation timeline is kept after the session ends.
 | `Always` | `0` | Always write PNG frames and the HTML viewer (default). |
 | `OnFailure` | `1` | Keep artifacts only when a Graft failure was recorded; discard on clean dispose. |
 
+---
+
 ### `TransientWaitOptions`
 
-`sealed class Graft.Core.TransientWaitOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
-Options for `ElementQuery.WaitForTransientAsync`.
+Options for [`ElementQuery.WaitForTransientAsync`](#elementquery).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TransientWaitOptions()` |  |
+```csharp
+public sealed class TransientWaitOptions
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Appear` | `WaitOptions` | get; init | Gets the wait options used for the appearance phase. When `null`, the session's `GraftSession.WaitOptions` are used. |
-| `Disappear` | `WaitOptions` | get; init | Gets the wait options used for the disappearance phase. When `null`, the session's `GraftSession.WaitOptions` are used. |
+| `Appear` | [`WaitOptions?`](#waitoptions) | get; init | Gets the wait options used for the appearance phase. When `null`, the session's [`GraftSession.WaitOptions`](#graftsession) are used. |
+| `Disappear` | [`WaitOptions?`](#waitoptions) | get; init | Gets the wait options used for the disappearance phase. When `null`, the session's [`GraftSession.WaitOptions`](#graftsession) are used. |
 | `ExpectDisappear` | `bool` | get; init | Gets a value indicating whether to wait for the matched element to disappear after it appears (default `true`). |
-| `Predicate` | `Func<TreeNode, bool>` | get; init | Gets an optional predicate used to filter matching nodes during appearance and disappearance polling. |
+| `Predicate` | [`Func<TreeNode, bool>?`](protocol-and-error-codes.md#treenode) | get; init | Gets an optional predicate used to filter matching nodes during appearance and disappearance polling. |
+
+---
 
 ### `WaitOptions`
 
-`sealed class Graft.Core.WaitOptions`
+**Namespace:** `Graft.Core` · **Assembly:** `Graft.Core.dll`
 
 Timeouts for Core-side wait / expect polling.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `WaitOptions()` |  |
+```csharp
+public sealed class WaitOptions
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `ActionTimeout` | `TimeSpan` | get; init | Gets the timeout used before actions such as invoke. |
-| `DefaultActionTimeout` | `TimeSpan` | get | Gets the default pre-action wait timeout (5 seconds). |
-| `DefaultExpectTimeout` | `TimeSpan` | get | Gets the default expect timeout (10 seconds). |
-| `DefaultPollInterval` | `TimeSpan` | get | Gets the default poll interval (100 ms). |
+| `DefaultActionTimeout` | `TimeSpan` | static; get | Gets the default pre-action wait timeout (5 seconds). |
+| `DefaultExpectTimeout` | `TimeSpan` | static; get | Gets the default expect timeout (10 seconds). |
+| `DefaultPollInterval` | `TimeSpan` | static; get | Gets the default poll interval (100 ms). |
 | `ExpectTimeout` | `TimeSpan` | get; init | Gets the timeout used for expect / assert polling. |
 | `PollInterval` | `TimeSpan` | get; init | Gets the delay between getTree polls. |
 | `RequireStable` | `bool` | get; init | Gets a value indicating whether pointer and invoke actions wait for element bounds to stabilize first (opt-in, default `false`). |
@@ -914,489 +8821,973 @@ Timeouts for Core-side wait / expect polling.
 
 ## `Graft.Core.Diagnostics`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`FailureReport`](#failurereport) | `sealed class` | Structured failure diagnostics. |
+| [`FailureReportJson`](#failurereportjson) | `static class` | JSON helpers for [`FailureReport`](#failurereport) (exchange / logging form). |
+| [`FailureReportRelativeStep`](#failurereportrelativestep) | `sealed class` | One relative traversal step (`child`, `descendant`, `sibling`, `filter`, `nth`, or `last`) in a [`FailureReportSelector`](#failurereportselector). |
+| [`FailureReportSelector`](#failurereportselector) | `sealed class` | Selector criteria snapshot embedded in a [`FailureReport`](#failurereport). |
+| [`FailureSteps`](#failuresteps) | `static class` | Stable [`FailureReport.Step`](#failurereport) vocabulary for Fluent / Scenario failures. |
+| [`HealingCandidate`](#healingcandidate) | `sealed class` | A suggested alternate selector produced when the intended selector fails to resolve. |
+| [`OperationLog`](#operationlog) | `sealed class` | Ring buffer of recent Core operations attached to failure reports. |
+| [`OperationLogEntry`](#operationlogentry) | `sealed class` | One recorded controller-side operation for failure diagnostics. |
+| [`TreeDiff`](#treediff) | `sealed class` | Diagnostic diff between the last successful tree and the tree captured on failure. |
+| [`TreeDiffChange`](#treediffchange) | `sealed class` | An attribute change for a node that exists in both trees. |
+| [`TreeDiffEntry`](#treediffentry) | `sealed class` | One added or removed node in a [`TreeDiff`](#treediff). |
+| [`TreeDiffNode`](#treediffnode) | `sealed class` | Flat element snapshot stored on a tree diff. Children are separate entries. |
+| [`TreeDiffer`](#treediffer) | `static class` | Builds a [`TreeDiff`](#treediff) from two full trees returned by the agent. |
+
+---
+
 ### `FailureReport`
 
-`sealed class Graft.Core.Diagnostics.FailureReport`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 Structured failure diagnostics.
 
-#### Constructors
+```csharp
+public sealed class FailureReport
+```
 
-| Signature | Description |
-| --- | --- |
-| `FailureReport()` |  |
+**Remarks**
+
+Assembled by `Graft.Core` when an element query or a session operation fails. The in-process agent does not attach this on every RPC response. Optional attachments (operation log, tree, screenshot path) are best-effort on failure. A session operation that has no element selector stores an empty selector.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Actual` | `string` | get; init | Gets the actual value description when applicable. |
-| `AppDiagnostics` | `IReadOnlyList<AppDiagnosticEntry>` | get; init | Gets application-side runtime diagnostics (binding errors and unhandled exceptions) captured before the failure. |
-| `Expected` | `string` | get; init | Gets the expected value description when applicable. |
-| `Failures` | `IReadOnlyList<FailureReport>` | get; init | Gets the individual reports collected by a soft-assert scope. |
-| `HealingCandidates` | `IReadOnlyList<HealingCandidate>` | get; init | Gets ranked alternate selectors suggested when the intended selector failed. |
-| `RecentOperations` | `IReadOnlyList<OperationLogEntry>` | get; init | Gets recent controller operations leading up to the failure (oldest first). |
-| `ScreenshotPath` | `string` | get; init | Gets the path of a PNG captured on failure, when available. |
-| `Selector` | `FailureReportSelector` | get; init | Gets the target selector snapshot for the failed step. |
-| `Step` | `string` | get; init | Gets the failed step id (see `FailureSteps`). |
-| `StepDescription` | `string` | get; init | Gets the description of the innermost active step, when the failure occurred inside a step with a description. |
-| `StepPath` | `IReadOnlyList<string>` | get; init | Gets the active structured step breadcrumb (outermost to innermost), when the failure occurred inside `StepAsync` / `BeginStep`. |
+| `Actual` | `string?` | get; init | Gets the actual value description when applicable. |
+| `AppDiagnostics` | [`IReadOnlyList<AppDiagnosticEntry>?`](protocol-and-error-codes.md#appdiagnosticentry) | get; init | Gets application-side runtime diagnostics (binding errors and unhandled exceptions) captured before the failure. |
+| `Expected` | `string?` | get; init | Gets the expected value description when applicable. |
+| `Failures` | [`IReadOnlyList<FailureReport>?`](#failurereport) | get; init | Gets the individual reports collected by a soft-assert scope.<br />**Remarks:** Set only on the aggregate report thrown from `SoftAssertScope`. Each entry is the report from one failed check. Absent on a normal single failure. |
+| `HealingCandidates` | [`IReadOnlyList<HealingCandidate>?`](#healingcandidate) | get; init | Gets ranked alternate selectors suggested when the intended selector failed. |
+| `RecentOperations` | [`IReadOnlyList<OperationLogEntry>?`](#operationlogentry) | get; init | Gets recent controller operations leading up to the failure (oldest first). |
+| `ScreenshotPath` | `string?` | get; init | Gets the path of a PNG captured on failure, when available.<br />**Remarks:** The file is `%TEMP%\graft-fail-<guid>.png`. Graft does not delete it. This path is separate from the timeline output directory. |
+| `Selector` | [`FailureReportSelector`](#failurereportselector) | required; get; init | Gets the target selector snapshot for the failed step. |
+| `Step` | `string` | required; get; init | Gets the failed step id (see [`FailureSteps`](#failuresteps)). |
+| `StepDescription` | `string?` | get; init | Gets the description of the innermost active step, when the failure occurred inside a step with a description. |
+| `StepPath` | `IReadOnlyList<string>?` | get; init | Gets the active structured step breadcrumb (outermost to innermost), when the failure occurred inside `StepAsync` / `BeginStep`. |
 | `TimedOut` | `bool` | get; init | Gets a value indicating whether the failure was caused by a timeout. |
-| `Tree` | `TreeNode` | get; init | Gets the UI tree root captured around the failure, when available. |
-| `TreeDiff` | `TreeDiff` | get; init | Gets the diff against the last successful tree, when a baseline exists. |
+| `Tree` | [`TreeNode?`](protocol-and-error-codes.md#treenode) | get; init | Gets the UI tree root captured around the failure, when available. |
+| `TreeDiff` | [`TreeDiff?`](#treediff) | get; init | Gets the diff against the last successful tree, when a baseline exists. |
+
+---
 
 ### `FailureReportJson`
 
-`static class Graft.Core.Diagnostics.FailureReportJson`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
-JSON helpers for `FailureReport` (exchange / logging form).
+JSON helpers for [`FailureReport`](#failurereport) (exchange / logging form).
+
+```csharp
+public static class FailureReportJson
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Options` | `static readonly JsonSerializerOptions` |  | Shared serializer options (camelCase property names via attributes, omit nulls). |
+| `Options` | `static readonly` `JsonSerializerOptions` |  | Shared serializer options (camelCase property names via attributes, omit nulls). |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Deserialize`
+
+Deserializes a failure report from UTF-8 JSON text.
+
+```csharp
+public static FailureReport Deserialize(string json)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Deserialize` | `static FailureReport Deserialize(string json)` | Deserializes a failure report from UTF-8 JSON text. Returns: The report. |
-| `Serialize` | `static string Serialize(FailureReport report)` | Serializes a failure report to UTF-8 JSON text. Returns: JSON text. |
+| `json` | `string` | JSON text. |
+
+**Returns**
+
+[`FailureReport`](#failurereport) — The report.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `JsonException` | JSON is invalid or missing required members. |
+
+##### `Serialize`
+
+Serializes a failure report to UTF-8 JSON text.
+
+```csharp
+public static string Serialize(FailureReport report)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `report` | [`FailureReport`](#failurereport) | Report to serialize. |
+
+**Returns**
+
+`string` — JSON text.
+
+---
 
 ### `FailureReportRelativeStep`
 
-`sealed class Graft.Core.Diagnostics.FailureReportRelativeStep`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
-One relative traversal step (`child`, `descendant`, `sibling`, `filter`, `nth`, or `last`) in a `FailureReportSelector`.
+One relative traversal step (`child`, `descendant`, `sibling`, `filter`, `nth`, or `last`) in a [`FailureReportSelector`](#failurereportselector).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `FailureReportRelativeStep()` |  |
+```csharp
+public sealed class FailureReportRelativeStep
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `Index` | `int?` | get; init | Gets the zero-based index for `nth` steps. |
-| `Kind` | `string` | get; init | Gets the step kind (`child`, `descendant`, `sibling`, `filter`, `nth`, or `last`). |
-| `Selector` | `FailureReportSelector` | get; init | Gets the selector criteria for `child`, `descendant`, `sibling`, or `filter` steps. |
-| `Text` | `string` | get; init | Gets the display-text filter substring for `filter` steps. |
+| `Kind` | `string` | required; get; init | Gets the step kind (`child`, `descendant`, `sibling`, `filter`, `nth`, or `last`). |
+| `Selector` | [`FailureReportSelector?`](#failurereportselector) | get; init | Gets the selector criteria for `child`, `descendant`, `sibling`, or `filter` steps. |
+| `Text` | `string?` | get; init | Gets the display-text filter substring for `filter` steps. |
+
+---
 
 ### `FailureReportSelector`
 
-`sealed class Graft.Core.Diagnostics.FailureReportSelector`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
-Selector criteria snapshot embedded in a `FailureReport`.
+Selector criteria snapshot embedded in a [`FailureReport`](#failurereport).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `FailureReportSelector()` |  |
+```csharp
+public sealed class FailureReportSelector
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id criterion when set. |
-| `Child` | `FailureReportSelector` | get; init | Gets the optional direct child selector when set. |
-| `ControlType` | `string` | get; init | Gets the control type criterion when set. |
-| `Descendant` | `FailureReportSelector` | get; init | Gets the optional strict descendant selector when set. |
-| `Has` | `FailureReportSelector` | get; init | Gets the optional descendant selector filter when set. |
-| `HasText` | `string` | get; init | Gets the optional display-text filter substring when set. |
-| `Name` | `string` | get; init | Gets the name criterion when set. |
-| `NearAutomationId` | `string` | get; init | Gets the near-path automation id criterion when set. |
+| `AutomationId` | `string?` | get; init | Gets the automation id criterion when set. |
+| `Child` | [`FailureReportSelector?`](#failurereportselector) | get; init | Gets the optional direct child selector when set. |
+| `ControlType` | `string?` | get; init | Gets the control type criterion when set. |
+| `Descendant` | [`FailureReportSelector?`](#failurereportselector) | get; init | Gets the optional strict descendant selector when set. |
+| `Has` | [`FailureReportSelector?`](#failurereportselector) | get; init | Gets the optional descendant selector filter when set. |
+| `HasText` | `string?` | get; init | Gets the optional display-text filter substring when set. |
+| `Name` | `string?` | get; init | Gets the name criterion when set. |
+| `NearAutomationId` | `string?` | get; init | Gets the near-path automation id criterion when set. |
 | `Nth` | `int?` | get; init | Gets the zero-based index among qualifying matches when set. |
-| `RelativeSteps` | `IReadOnlyList<FailureReportRelativeStep>` | get; init | Gets optional relative traversal steps (`child`, `descendant`, `sibling`, `filter`, `nth`, `last`) appended to this selector. |
+| `RelativeSteps` | [`IReadOnlyList<FailureReportRelativeStep>?`](#failurereportrelativestep) | get; init | Gets optional relative traversal steps (`child`, `descendant`, `sibling`, `filter`, `nth`, `last`) appended to this selector. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `FromSelector`
+
+Creates a report selector from a live [`Selector`](#selector).
+
+```csharp
+public static FailureReportSelector FromSelector(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `FromSelector` | `static FailureReportSelector FromSelector(Selector selector)` | Creates a report selector from a live `Selector`. Returns: A serializable snapshot. |
-| `ToSelector` | `Selector ToSelector()` | Creates a live `Selector` from this snapshot. Returns: A selector with the same criteria. |
+| `selector` | [`Selector`](#selector) | Source selector. |
+
+**Returns**
+
+[`FailureReportSelector`](#failurereportselector) — A serializable snapshot.
+
+##### `ToSelector`
+
+Creates a live [`Selector`](#selector) from this snapshot.
+
+```csharp
+public Selector ToSelector()
+```
+
+**Returns**
+
+[`Selector`](#selector) — A selector with the same criteria.
+
+---
 
 ### `FailureSteps`
 
-`static class Graft.Core.Diagnostics.FailureSteps`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
-Stable `FailureReport.Step` vocabulary for Fluent / Scenario failures.
+Stable [`FailureReport.Step`](#failurereport) vocabulary for Fluent / Scenario failures.
+
+```csharp
+public static class FailureSteps
+```
+
+**Remarks**
+
+A constant that names a wire method aliases [`ProtocolMethods`](protocol-and-error-codes.md#protocolmethods). Steps that exist only in Core, such as `expectName`, `waitFor`, and `softAssert`, stay as literals here.
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `ActivateWindow` | `const string` | `activateWindow` | activateWindow failed. |
-| `AddRow` | `const string` | `addRow` | addRow action failed. |
-| `AdvanceTime` | `const string` | `advanceTime` | advanceTime failed. |
-| `ArmMessageBox` | `const string` | `armMessageBox` | armMessageBox failed. |
-| `ArmOpenFile` | `const string` | `armOpenFile` | armOpenFile failed. |
-| `ArmOpenFileCancel` | `const string` | `armOpenFileCancel` | armOpenFileCancel failed. |
-| `ArmOpenFolder` | `const string` | `armOpenFolder` | armOpenFolder failed. |
-| `ArmOpenFolderCancel` | `const string` | `armOpenFolderCancel` | armOpenFolderCancel failed. |
-| `ArmSaveFile` | `const string` | `armSaveFile` | armSaveFile failed. |
-| `ArmSaveFileCancel` | `const string` | `armSaveFileCancel` | armSaveFileCancel failed. |
-| `ClearDiagnostics` | `const string` | `clearDiagnostics` | clearDiagnostics failed. |
-| `ClearHighlight` | `const string` | `clearHighlight` | clearHighlight action failed. |
-| `ClickAt` | `const string` | `clickAt` | clickAt action failed. |
-| `ClickColumnHeader` | `const string` | `clickColumnHeader` | clickColumnHeader action failed. |
-| `ClickHuman` | `const string` | `clickHuman` | clickHuman action failed. |
-| `Collapse` | `const string` | `collapse` | collapse action failed. |
-| `DeleteSelectedRows` | `const string` | `deleteSelectedRows` | deleteSelectedRows action failed. |
-| `DoubleClick` | `const string` | `doubleClick` | doubleClick action failed. |
-| `DoubleClickHuman` | `const string` | `doubleClickHuman` | doubleClickHuman action failed. |
-| `Drag` | `const string` | `drag` | drag action failed. |
-| `DragHuman` | `const string` | `dragHuman` | dragHuman action failed. |
-| `DropFiles` | `const string` | `dropFiles` | dropFiles action failed. |
-| `Expand` | `const string` | `expand` | expand action failed. |
-| `ExpectCellText` | `const string` | `expectCellText` | Expect on DataGrid cell text failed or timed out. |
-| `ExpectChecked` | `const string` | `expectChecked` | Expect on element checked state failed or timed out. |
-| `ExpectCount` | `const string` | `expectCount` | Expect on matching element count failed or timed out. |
-| `ExpectDialogConsumed` | `const string` | `expectDialogConsumed` | expectDialogConsumed failed because one or more dialog arms remained pending. |
-| `ExpectEnabled` | `const string` | `expectEnabled` | Expect on element enabled state failed or timed out. |
-| `ExpectExpanded` | `const string` | `expectExpanded` | Expect on element expanded state failed or timed out. |
-| `ExpectFocused` | `const string` | `expectFocused` | Expect on element focused state failed or timed out. |
-| `ExpectGone` | `const string` | `expectGone` | Wait until element is gone / not visible failed or timed out. |
-| `ExpectName` | `const string` | `expectName` | Expect on element name failed or timed out. |
-| `ExpectNameContains` | `const string` | `expectNameContains` | Expect on element name substring failed or timed out. |
-| `ExpectNameMatches` | `const string` | `expectNameMatches` | Expect on element name regex failed or timed out. |
-| `ExpectNoBindingErrors` | `const string` | `expectNoBindingErrors` | expectNoBindingErrors failed because one or more data-binding errors were captured. |
-| `ExpectNoUnhandledExceptions` | `const string` | `expectNoUnhandledExceptions` | expectNoUnhandledExceptions failed because one or more unhandled exceptions were captured. |
-| `ExpectScreenshot` | `const string` | `expectScreenshot` | expectScreenshot comparison failed. |
-| `ExpectSelected` | `const string` | `expectSelected` | Expect on element selected state failed or timed out. |
-| `ExpectToolTip` | `const string` | `expectToolTip` | Expect on element open ToolTip text failed or timed out. |
-| `ExpectValue` | `const string` | `expectValue` | Expect on element value failed or timed out. |
-| `ExpectVisible` | `const string` | `expectVisible` | Expect on element visible state failed or timed out. |
-| `GetCellText` | `const string` | `getCellText` | getCellText action failed. |
-| `GetDiagnostics` | `const string` | `getDiagnostics` | getDiagnostics failed. |
-| `GetDialogArms` | `const string` | `getDialogArms` | getDialogArms failed. |
-| `GetLastMessageBox` | `const string` | `getLastMessageBox` | getLastMessageBox failed. |
-| `GetTree` | `const string` | `getTree` | Wire method for reading the visual tree. Not a Scenario action. |
-| `Handshake` | `const string` | `handshake` | Wire method for the session handshake. Not a Scenario action. |
-| `Highlight` | `const string` | `highlight` | highlight action failed. |
-| `Hover` | `const string` | `hover` | hover action failed. |
-| `Invoke` | `const string` | `invoke` | Invoke (click) action failed. |
-| `InvokeOpeningWindow` | `const string` | `invokeOpeningWindow` | Invoke that may open a window failed or timed out waiting for a new window. |
-| `ListWindows` | `const string` | `listWindows` | listWindows failed. |
-| `MoveHuman` | `const string` | `moveHuman` | moveHuman action failed. |
-| `MoveWindow` | `const string` | `moveWindow` | moveWindow failed. |
-| `Paste` | `const string` | `paste` | paste action failed. |
-| `PressKeys` | `const string` | `pressKeys` | pressKeys action failed. |
-| `ResetClock` | `const string` | `resetClock` | resetClock failed. |
-| `ResizeWindow` | `const string` | `resizeWindow` | resizeWindow failed. |
-| `RightClick` | `const string` | `rightClick` | rightClick action failed. |
-| `Screenshot` | `const string` | `screenshot` | screenshot action failed. |
-| `ScrollIntoView` | `const string` | `scrollIntoView` | scrollIntoView action failed. |
-| `Select` | `const string` | `select` | select action failed. |
-| `SelectCell` | `const string` | `selectCell` | selectCell action failed. |
-| `SelectMany` | `const string` | `selectMany` | selectMany action failed. |
-| `SelectMenu` | `const string` | `selectMenu` | selectMenu action failed. |
-| `SelectRow` | `const string` | `selectRow` | selectRow action failed. |
-| `SelectTree` | `const string` | `selectTree` | selectTree action failed. |
-| `SendKeys` | `const string` | `sendKeys` | sendKeys action failed. |
-| `SetCellValue` | `const string` | `setCellValue` | setCellValue action failed. |
-| `SetFixedTime` | `const string` | `setFixedTime` | setFixedTime failed. |
-| `SetValue` | `const string` | `setValue` | setValue action failed. |
-| `SetWindowState` | `const string` | `setWindowState` | setWindowState failed. |
-| `Shutdown` | `const string` | `shutdown` | Wire method for graceful shutdown. Not a Scenario action. |
-| `SoftAssert` | `const string` | `softAssert` | Soft-assert scope disposed with one or more collected failures. |
-| `SwitchWindow` | `const string` | `switchWindow` | switchWindow failed. |
-| `Toggle` | `const string` | `toggle` | toggle action failed. |
-| `TypeHuman` | `const string` | `typeHuman` | typeHuman action failed. |
-| `Wait` | `const string` | `wait` | Wait until present / actionable timed out or failed. |
-| `WaitFor` | `const string` | `waitFor` | Wait until element is present failed or timed out. |
-| `WaitForStable` | `const string` | `waitForStable` | waitForStable actionability check timed out or failed. |
-| `WaitForTransient` | `const string` | `waitForTransient` | Wait for a transient element to appear and optionally disappear failed or timed out. |
-| `WaitForWindow` | `const string` | `waitForWindow` | Wait for a window timed out or failed. |
-| `WaitForWindowClosed` | `const string` | `waitForWindowClosed` | Wait for a window to close timed out or failed. |
-| `Wheel` | `const string` | `wheel` | wheel action failed. |
-| `WheelHuman` | `const string` | `wheelHuman` | wheelHuman action failed. |
+| `ActivateWindow` | `const` `string` | `activateWindow` | activateWindow failed. |
+| `AddRow` | `const` `string` | `addRow` | addRow action failed. |
+| `AdvanceTime` | `const` `string` | `advanceTime` | advanceTime failed. |
+| `ArmMessageBox` | `const` `string` | `armMessageBox` | armMessageBox failed. |
+| `ArmOpenFile` | `const` `string` | `armOpenFile` | armOpenFile failed. |
+| `ArmOpenFileCancel` | `const` `string` | `armOpenFileCancel` | armOpenFileCancel failed. |
+| `ArmOpenFolder` | `const` `string` | `armOpenFolder` | armOpenFolder failed. |
+| `ArmOpenFolderCancel` | `const` `string` | `armOpenFolderCancel` | armOpenFolderCancel failed. |
+| `ArmSaveFile` | `const` `string` | `armSaveFile` | armSaveFile failed. |
+| `ArmSaveFileCancel` | `const` `string` | `armSaveFileCancel` | armSaveFileCancel failed. |
+| `ClearDiagnostics` | `const` `string` | `clearDiagnostics` | clearDiagnostics failed. |
+| `ClearHighlight` | `const` `string` | `clearHighlight` | clearHighlight action failed. |
+| `ClickAt` | `const` `string` | `clickAt` | clickAt action failed. |
+| `ClickColumnHeader` | `const` `string` | `clickColumnHeader` | clickColumnHeader action failed. |
+| `ClickHuman` | `const` `string` | `clickHuman` | clickHuman action failed. |
+| `Collapse` | `const` `string` | `collapse` | collapse action failed. |
+| `DeleteSelectedRows` | `const` `string` | `deleteSelectedRows` | deleteSelectedRows action failed. |
+| `DoubleClick` | `const` `string` | `doubleClick` | doubleClick action failed. |
+| `DoubleClickHuman` | `const` `string` | `doubleClickHuman` | doubleClickHuman action failed. |
+| `Drag` | `const` `string` | `drag` | drag action failed. |
+| `DragHuman` | `const` `string` | `dragHuman` | dragHuman action failed. |
+| `DropFiles` | `const` `string` | `dropFiles` | dropFiles action failed. |
+| `Expand` | `const` `string` | `expand` | expand action failed. |
+| `ExpectCellText` | `const` `string` | `expectCellText` | Expect on DataGrid cell text failed or timed out. |
+| `ExpectChecked` | `const` `string` | `expectChecked` | Expect on element checked state failed or timed out. |
+| `ExpectCount` | `const` `string` | `expectCount` | Expect on matching element count failed or timed out. |
+| `ExpectDialogConsumed` | `const` `string` | `expectDialogConsumed` | expectDialogConsumed failed because one or more dialog arms remained pending. |
+| `ExpectEnabled` | `const` `string` | `expectEnabled` | Expect on element enabled state failed or timed out. |
+| `ExpectExpanded` | `const` `string` | `expectExpanded` | Expect on element expanded state failed or timed out. |
+| `ExpectFocused` | `const` `string` | `expectFocused` | Expect on element focused state failed or timed out. |
+| `ExpectGone` | `const` `string` | `expectGone` | Wait until element is gone / not visible failed or timed out. |
+| `ExpectName` | `const` `string` | `expectName` | Expect on element name failed or timed out. |
+| `ExpectNameContains` | `const` `string` | `expectNameContains` | Expect on element name substring failed or timed out. |
+| `ExpectNameMatches` | `const` `string` | `expectNameMatches` | Expect on element name regex failed or timed out. |
+| `ExpectNoBindingErrors` | `const` `string` | `expectNoBindingErrors` | expectNoBindingErrors failed because one or more data-binding errors were captured. |
+| `ExpectNoUnhandledExceptions` | `const` `string` | `expectNoUnhandledExceptions` | expectNoUnhandledExceptions failed because one or more unhandled exceptions were captured. |
+| `ExpectScreenshot` | `const` `string` | `expectScreenshot` | expectScreenshot comparison failed. |
+| `ExpectSelected` | `const` `string` | `expectSelected` | Expect on element selected state failed or timed out. |
+| `ExpectToolTip` | `const` `string` | `expectToolTip` | Expect on element open ToolTip text failed or timed out. |
+| `ExpectValue` | `const` `string` | `expectValue` | Expect on element value failed or timed out. |
+| `ExpectVisible` | `const` `string` | `expectVisible` | Expect on element visible state failed or timed out. |
+| `GetCellText` | `const` `string` | `getCellText` | getCellText action failed. |
+| `GetDiagnostics` | `const` `string` | `getDiagnostics` | getDiagnostics failed. |
+| `GetDialogArms` | `const` `string` | `getDialogArms` | getDialogArms failed. |
+| `GetLastMessageBox` | `const` `string` | `getLastMessageBox` | getLastMessageBox failed. |
+| `GetTree` | `const` `string` | `getTree` | Wire method for reading the visual tree. Not a Scenario action. |
+| `Handshake` | `const` `string` | `handshake` | Wire method for the session handshake. Not a Scenario action. |
+| `Highlight` | `const` `string` | `highlight` | highlight action failed. |
+| `Hover` | `const` `string` | `hover` | hover action failed. |
+| `Invoke` | `const` `string` | `invoke` | Invoke (click) action failed. |
+| `InvokeOpeningWindow` | `const` `string` | `invokeOpeningWindow` | Invoke that may open a window failed or timed out waiting for a new window. |
+| `ListWindows` | `const` `string` | `listWindows` | listWindows failed. |
+| `MoveHuman` | `const` `string` | `moveHuman` | moveHuman action failed. |
+| `MoveWindow` | `const` `string` | `moveWindow` | moveWindow failed. |
+| `Paste` | `const` `string` | `paste` | paste action failed. |
+| `PressKeys` | `const` `string` | `pressKeys` | pressKeys action failed. |
+| `ResetClock` | `const` `string` | `resetClock` | resetClock failed. |
+| `ResizeWindow` | `const` `string` | `resizeWindow` | resizeWindow failed. |
+| `RightClick` | `const` `string` | `rightClick` | rightClick action failed. |
+| `Screenshot` | `const` `string` | `screenshot` | screenshot action failed. |
+| `ScrollIntoView` | `const` `string` | `scrollIntoView` | scrollIntoView action failed. |
+| `Select` | `const` `string` | `select` | select action failed. |
+| `SelectCell` | `const` `string` | `selectCell` | selectCell action failed. |
+| `SelectMany` | `const` `string` | `selectMany` | selectMany action failed. |
+| `SelectMenu` | `const` `string` | `selectMenu` | selectMenu action failed. |
+| `SelectRow` | `const` `string` | `selectRow` | selectRow action failed. |
+| `SelectTree` | `const` `string` | `selectTree` | selectTree action failed. |
+| `SendKeys` | `const` `string` | `sendKeys` | sendKeys action failed. |
+| `SetCellValue` | `const` `string` | `setCellValue` | setCellValue action failed. |
+| `SetFixedTime` | `const` `string` | `setFixedTime` | setFixedTime failed. |
+| `SetValue` | `const` `string` | `setValue` | setValue action failed. |
+| `SetWindowState` | `const` `string` | `setWindowState` | setWindowState failed. |
+| `Shutdown` | `const` `string` | `shutdown` | Wire method for graceful shutdown. Not a Scenario action. |
+| `SoftAssert` | `const` `string` | `softAssert` | Soft-assert scope disposed with one or more collected failures. |
+| `SwitchWindow` | `const` `string` | `switchWindow` | switchWindow failed. |
+| `Toggle` | `const` `string` | `toggle` | toggle action failed. |
+| `TypeHuman` | `const` `string` | `typeHuman` | typeHuman action failed. |
+| `Wait` | `const` `string` | `wait` | Wait until present / actionable timed out or failed. |
+| `WaitFor` | `const` `string` | `waitFor` | Wait until element is present failed or timed out. |
+| `WaitForStable` | `const` `string` | `waitForStable` | waitForStable actionability check timed out or failed. |
+| `WaitForTransient` | `const` `string` | `waitForTransient` | Wait for a transient element to appear and optionally disappear failed or timed out. |
+| `WaitForWindow` | `const` `string` | `waitForWindow` | Wait for a window timed out or failed. |
+| `WaitForWindowClosed` | `const` `string` | `waitForWindowClosed` | Wait for a window to close timed out or failed. |
+| `Wheel` | `const` `string` | `wheel` | wheel action failed. |
+| `WheelHuman` | `const` `string` | `wheelHuman` | wheelHuman action failed. |
+
+---
 
 ### `HealingCandidate`
 
-`sealed class Graft.Core.Diagnostics.HealingCandidate`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 A suggested alternate selector produced when the intended selector fails to resolve.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `HealingCandidate()` |  |
+```csharp
+public sealed class HealingCandidate
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Reason` | `string` | get; init | Gets a short reason (e.g. `relaxed`, `stableIdentity`). |
-| `Score` | `int` | get; init | Gets the score that the candidate selector achieved against the tree. |
-| `Selector` | `FailureReportSelector` | get; init | Gets the alternate selector criteria. |
+| `Reason` | `string` | required; get; init | Gets a short reason (e.g. `relaxed`, `stableIdentity`). |
+| `Score` | `int` | required; get; init | Gets the score that the candidate selector achieved against the tree. |
+| `Selector` | [`FailureReportSelector`](#failurereportselector) | required; get; init | Gets the alternate selector criteria. |
+
+---
 
 ### `OperationLog`
 
-`sealed class Graft.Core.Diagnostics.OperationLog`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 Ring buffer of recent Core operations attached to failure reports.
 
+```csharp
+public sealed class OperationLog
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultCapacity` | `const int` | `32` | Default capacity for the ring buffer. |
-| `RedactedValue` | `const string` | `[redacted]` | Placeholder written to logs, timelines, failure reports, and MCP payloads when input is redacted. |
+| `DefaultCapacity` | `const` `int` | `32` | Default capacity for the ring buffer. |
+| `RedactedValue` | `const` `string` | `[redacted]` | Placeholder written to logs, timelines, failure reports, and MCP payloads when input is redacted. |
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `OperationLog(int capacity = 32)` | Initializes a new instance of the `OperationLog` class. |
+##### `OperationLog`
+
+Initializes a new instance of the [`OperationLog`](#operationlog) class.
+
+```csharp
+public OperationLog(int capacity = 32)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `capacity` | `int` | Maximum entries retained (must be positive). |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Record`
+
+Appends an operation, dropping the oldest entry when full.
+
+```csharp
+public void Record(string action, string? detail = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Record` | `void Record(string action, string detail = default)` | Appends an operation, dropping the oldest entry when full. |
-| `Snapshot` | `IReadOnlyList<OperationLogEntry> Snapshot()` | Returns a snapshot of recent operations (oldest first). Returns: Copied entries. |
+| `action` | `string` | Action id (see [`FailureSteps`](#failuresteps)). |
+| `detail` | `string?` | Optional short detail. |
+
+##### `Snapshot`
+
+Returns a snapshot of recent operations (oldest first).
+
+```csharp
+public IReadOnlyList<OperationLogEntry> Snapshot()
+```
+
+**Returns**
+
+[`IReadOnlyList<OperationLogEntry>`](#operationlogentry) — Copied entries.
+
+---
 
 ### `OperationLogEntry`
 
-`sealed class Graft.Core.Diagnostics.OperationLogEntry`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 One recorded controller-side operation for failure diagnostics.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `OperationLogEntry()` |  |
+```csharp
+public sealed class OperationLogEntry
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Action` | `string` | get; init | Gets the action id (see `FailureSteps`). |
+| `Action` | `string` | required; get; init | Gets the action id (see [`FailureSteps`](#failuresteps)). |
 | `At` | `DateTimeOffset` | get; init | Gets the UTC timestamp when the operation was recorded. |
-| `Detail` | `string` | get; init | Gets an optional short detail (selector, expected value, etc.). |
+| `Detail` | `string?` | get; init | Gets an optional short detail (selector, expected value, etc.). |
+
+---
 
 ### `TreeDiff`
 
-`sealed class Graft.Core.Diagnostics.TreeDiff`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 Diagnostic diff between the last successful tree and the tree captured on failure.
 
-#### Constructors
+```csharp
+public sealed class TreeDiff
+```
 
-| Signature | Description |
-| --- | --- |
-| `TreeDiff()` |  |
+**Remarks**
+
+Not a JSON Patch document. Identity is a unique `automationId` when the tree contains that id once; otherwise a path from the root. `runtimeId` is ignored.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Added` | `IReadOnlyList<TreeDiffEntry>` | get; init | Gets nodes present only in the failure tree. |
-| `Changed` | `IReadOnlyList<TreeDiffChange>` | get; init | Gets nodes present in both trees whose attributes differ. |
-| `Removed` | `IReadOnlyList<TreeDiffEntry>` | get; init | Gets nodes present only in the baseline tree. |
+| `Added` | [`IReadOnlyList<TreeDiffEntry>`](#treediffentry) | required; get; init | Gets nodes present only in the failure tree. |
+| `Changed` | [`IReadOnlyList<TreeDiffChange>`](#treediffchange) | required; get; init | Gets nodes present in both trees whose attributes differ. |
+| `Removed` | [`IReadOnlyList<TreeDiffEntry>`](#treediffentry) | required; get; init | Gets nodes present only in the baseline tree. |
+
+---
 
 ### `TreeDiffChange`
 
-`sealed class Graft.Core.Diagnostics.TreeDiffChange`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 An attribute change for a node that exists in both trees.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TreeDiffChange()` |  |
+```csharp
+public sealed class TreeDiffChange
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `After` | `TreeDiffNode` | get; init | Gets the failure-time snapshot. |
-| `Before` | `TreeDiffNode` | get; init | Gets the baseline snapshot. |
-| `Fields` | `IReadOnlyList<string>` | get; init | Gets the names of attributes that differ, in a fixed order. |
-| `Path` | `string` | get; init | Gets the stable path or unique automation id for this node. |
+| `After` | [`TreeDiffNode`](#treediffnode) | required; get; init | Gets the failure-time snapshot. |
+| `Before` | [`TreeDiffNode`](#treediffnode) | required; get; init | Gets the baseline snapshot. |
+| `Fields` | `IReadOnlyList<string>` | required; get; init | Gets the names of attributes that differ, in a fixed order. |
+| `Path` | `string` | required; get; init | Gets the stable path or unique automation id for this node. |
+
+---
 
 ### `TreeDiffEntry`
 
-`sealed class Graft.Core.Diagnostics.TreeDiffEntry`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
-One added or removed node in a `TreeDiff`.
+One added or removed node in a [`TreeDiff`](#treediff).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TreeDiffEntry()` |  |
+```csharp
+public sealed class TreeDiffEntry
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Node` | `TreeDiffNode` | get; init | Gets the node snapshot without children. |
-| `Path` | `string` | get; init | Gets the stable path or unique automation id for this node. |
+| `Node` | [`TreeDiffNode`](#treediffnode) | required; get; init | Gets the node snapshot without children. |
+| `Path` | `string` | required; get; init | Gets the stable path or unique automation id for this node. |
+
+---
 
 ### `TreeDiffNode`
 
-`sealed class Graft.Core.Diagnostics.TreeDiffNode`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
 Flat element snapshot stored on a tree diff. Children are separate entries.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TreeDiffNode()` |  |
+```csharp
+public sealed class TreeDiffNode
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id, or an empty string. |
-| `Bounds` | `ElementBounds` | get; init | Gets bounds in window-client logical DIP. |
+| `AutomationId` | `string` | required; get; init | Gets the automation id, or an empty string. |
+| `Bounds` | [`ElementBounds`](protocol-and-error-codes.md#elementbounds) | required; get; init | Gets bounds in window-client logical DIP. |
 | `Checked` | `bool?` | get; init | Gets checked state when the control reports it. |
-| `ControlType` | `string` | get; init | Gets the control type label. |
+| `ControlType` | `string` | required; get; init | Gets the control type label. |
 | `Enabled` | `bool` | get; init | Gets a value indicating whether the element is enabled. |
 | `Expanded` | `bool?` | get; init | Gets expand state when the control reports it. |
 | `Focused` | `bool` | get; init | Gets a value indicating whether the element is focused. |
-| `Name` | `string` | get; init | Gets the display name. |
+| `Name` | `string` | required; get; init | Gets the display name. |
 | `Selected` | `bool?` | get; init | Gets selection state when the control reports it. |
-| `ToolTip` | `string` | get; init | Gets the open ToolTip text when reported. |
-| `Value` | `string` | get; init | Gets a string value when the control reports one. |
+| `ToolTip` | `string?` | get; init | Gets the open ToolTip text when reported. |
+| `Value` | `string?` | get; init | Gets a string value when the control reports one. |
 | `Visible` | `bool` | get; init | Gets a value indicating whether the element is visible. |
+
+---
 
 ### `TreeDiffer`
 
-`static class Graft.Core.Diagnostics.TreeDiffer`
+**Namespace:** `Graft.Core.Diagnostics` · **Assembly:** `Graft.Core.dll`
 
-Builds a `TreeDiff` from two full trees returned by the agent.
+Builds a [`TreeDiff`](#treediff) from two full trees returned by the agent.
+
+```csharp
+public static class TreeDiffer
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Diff`
+
+Compares `before` (last success) with `after` (failure).
+
+```csharp
+public static TreeDiff Diff(TreeNode before, TreeNode after)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Diff` | `static TreeDiff Diff(TreeNode before, TreeNode after)` | Compares `before` (last success) with `after` (failure). Returns: Added, removed, and changed nodes. Lists are empty when nothing moved. |
+| `before` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Baseline tree root. |
+| `after` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Tree root captured on failure. |
+
+**Returns**
+
+[`TreeDiff`](#treediff) — Added, removed, and changed nodes. Lists are empty when nothing moved.
 
 ## `Graft.Core.Selectors`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`Selector`](#selector) | `sealed class` | Composite selector scored against a [`TreeNode`](protocol-and-error-codes.md#treenode) tree. |
+| [`SelectorHealer`](#selectorhealer) | `static class` | Produces alternate selectors when the intended selector fails to resolve. |
+| [`SelectorWeights`](#selectorweights) | `static class` | Selector scoring weights and threshold. |
+| [`TreeSelector`](#treeselector) | `static class` | Resolves a [`Selector`](#selector) against a visual tree via scoring. |
+
+---
+
 ### `Selector`
 
-`sealed class Graft.Core.Selectors.Selector`
+**Namespace:** `Graft.Core.Selectors` · **Assembly:** `Graft.Core.dll`
 
-Composite selector scored against a `TreeNode` tree.
+Composite selector scored against a [`TreeNode`](protocol-and-error-codes.md#treenode) tree.
+
+```csharp
+public sealed class Selector
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `MaxNestingDepth` | `const int` | `8` | Maximum allowed nesting depth across `Selector.Has`, `Selector.Child`, and `Selector.Descendant` (root selector is depth 0). |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `Selector()` |  |
+| `MaxNestingDepth` | `const` `int` | `8` | Maximum allowed nesting depth across [`Selector.Has`](#selector), [`Selector.Child`](#selector), and [`Selector.Descendant`](#selector) (root selector is depth 0). |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id criterion (exact match; hard when set). |
-| `Child` | `Selector` | get; init | Gets an optional direct child selector; narrows each matched element to matching direct children. Mutually exclusive with `Selector.Descendant`. |
-| `ControlType` | `string` | get; init | Gets the control type criterion (exact match; hard when set). |
-| `Descendant` | `Selector` | get; init | Gets an optional strict descendant selector; narrows each matched element to matching descendants anywhere in its subtree. Mutually exclusive with `Selector.Child`. |
-| `Has` | `Selector` | get; init | Gets an optional descendant selector filter; matches only elements containing a strict descendant matching this selector. |
-| `HasText` | `string` | get; init | Gets an optional display-text filter; matches only elements whose own or descendant `Name` or `Value` contains this substring (ordinal). |
-| `Name` | `string` | get; init | Gets the name criterion (exact match; hard when set). |
-| `NearAutomationId` | `string` | get; init | Gets a near-path stub: score when an ancestor has this automation id. |
+| `AutomationId` | `string?` | get; init | Gets the automation id criterion (exact match; hard when set). |
+| `Child` | [`Selector?`](#selector) | get; init | Gets an optional direct child selector; narrows each matched element to matching direct children. Mutually exclusive with [`Selector.Descendant`](#selector).<br />**Remarks:** Evaluated on the Core side over `getTree`; not sent on the wire protocol (v1). |
+| `ControlType` | `string?` | get; init | Gets the control type criterion (exact match; hard when set). |
+| `Descendant` | [`Selector?`](#selector) | get; init | Gets an optional strict descendant selector; narrows each matched element to matching descendants anywhere in its subtree. Mutually exclusive with [`Selector.Child`](#selector).<br />**Remarks:** Evaluated on the Core side over `getTree`; not sent on the wire protocol (v1). |
+| `Has` | [`Selector?`](#selector) | get; init | Gets an optional descendant selector filter; matches only elements containing a strict descendant matching this selector.<br />**Remarks:** Evaluated on the Core side over `getTree`; not sent on the wire protocol (v1). |
+| `HasText` | `string?` | get; init | Gets an optional display-text filter; matches only elements whose own or descendant `Name` or `Value` contains this substring (ordinal).<br />**Remarks:** Evaluated on the Core side over `getTree`; not sent on the wire protocol (v1). |
+| `Name` | `string?` | get; init | Gets the name criterion (exact match; hard when set). |
+| `NearAutomationId` | `string?` | get; init | Gets a near-path stub: score when an ancestor has this automation id. |
 | `Nth` | `int?` | get; init | Gets an optional zero-based index among qualifying matches in tree order. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ByAutomationId`
+
+Creates a shorthand selector that matches `automationId` only.
+
+```csharp
+public static Selector ByAutomationId(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ByAutomationId` | `static Selector ByAutomationId(string automationId)` | Creates a shorthand selector that matches `automationId` only. Returns: A selector with hard automation id match. |
-| `ByControlType` | `static Selector ByControlType(string controlType)` | Creates a shorthand selector that matches `controlType` only. Returns: A selector with hard control type match. |
-| `ByName` | `static Selector ByName(string name)` | Creates a shorthand selector that matches `name` only. Returns: A selector with hard name match. |
-| `Filter` | `Selector Filter(Selector has = default, string hasText = default)` | Returns a copy of this selector narrowed by a descendant selector and/or substring text match. Returns: A new selector with the filter applied. |
+| `automationId` | `string` | Automation id to match. |
+
+**Returns**
+
+[`Selector`](#selector) — A selector with hard automation id match.
+
+##### `ByControlType`
+
+Creates a shorthand selector that matches `controlType` only.
+
+```csharp
+public static Selector ByControlType(string controlType)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `controlType` | `string` | Control type label (e.g. `Button`). |
+
+**Returns**
+
+[`Selector`](#selector) — A selector with hard control type match.
+
+##### `ByName`
+
+Creates a shorthand selector that matches `name` only.
+
+```csharp
+public static Selector ByName(string name)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Automation / display name to match. |
+
+**Returns**
+
+[`Selector`](#selector) — A selector with hard name match.
+
+##### `Filter`
+
+Returns a copy of this selector narrowed by a descendant selector and/or substring text match.
+
+```csharp
+public Selector Filter(Selector? has = null, string? hasText = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `has` | [`Selector?`](#selector) | Optional descendant selector filter. |
+| `hasText` | `string?` | Optional ordinal substring to match against own or descendant `Name` or `Value`. |
+
+**Returns**
+
+[`Selector`](#selector) — A new selector with the filter applied.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | Neither `has` nor `hasText` was provided, `hasText` is whitespace, or `has` or `hasText` is already set on this selector. |
+
+---
 
 ### `SelectorHealer`
 
-`static class Graft.Core.Selectors.SelectorHealer`
+**Namespace:** `Graft.Core.Selectors` · **Assembly:** `Graft.Core.dll`
 
 Produces alternate selectors when the intended selector fails to resolve.
 
+```csharp
+public static class SelectorHealer
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `MaxCandidates` | `const int` | `5` | Maximum number of candidates attached to a failure report. |
-| `ReasonRelaxed` | `const string` | `relaxed` | Reason for a criterion-subset (relaxed) candidate. |
-| `ReasonStableIdentity` | `const string` | `stableIdentity` | Reason for a Name + ControlType + Near identity candidate. |
+| `MaxCandidates` | `const` `int` | `5` | Maximum number of candidates attached to a failure report. |
+| `ReasonRelaxed` | `const` `string` | `relaxed` | Reason for a criterion-subset (relaxed) candidate. |
+| `ReasonStableIdentity` | `const` `string` | `stableIdentity` | Reason for a Name + ControlType + Near identity candidate. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ProposeCandidates`
+
+Builds ranked healing candidates for `failedSelector` against `root`.
+
+```csharp
+public static IReadOnlyList<HealingCandidate> ProposeCandidates(
+    TreeNode root,
+    Selector failedSelector
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ProposeCandidates` | `static IReadOnlyList<HealingCandidate> ProposeCandidates(TreeNode root, Selector failedSelector)` | Builds ranked healing candidates for `failedSelector` against `root`. Returns: Up to `SelectorHealer.MaxCandidates` candidates, highest score first. |
-| `TryGetAutoHeal` | `static bool TryGetAutoHeal(TreeNode root, Selector failedSelector, out Selector healed)` | Returns a unique high-confidence healed selector when auto-retry is safe. Returns: `true` when exactly one best-scoring relaxed candidate (a strict subset of the original criteria) uniquely resolves a node that has a non-empty automation id and score ≥ threshold. |
+| `root` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Tree root. |
+| `failedSelector` | [`Selector`](#selector) | Selector that failed to resolve. |
+
+**Returns**
+
+[`IReadOnlyList<HealingCandidate>`](#healingcandidate) — Up to [`SelectorHealer.MaxCandidates`](#selectorhealer) candidates, highest score first.
+
+##### `TryGetAutoHeal`
+
+Returns a unique high-confidence healed selector when auto-retry is safe.
+
+```csharp
+public static bool TryGetAutoHeal(
+    TreeNode root,
+    Selector failedSelector,
+    out Selector healed
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `root` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Tree root. |
+| `failedSelector` | [`Selector`](#selector) | Selector that failed to resolve. |
+| `healed` | [`Selector`](#selector) | Healed selector when the method returns `true`. |
+
+**Returns**
+
+`bool` — `true` when exactly one best-scoring *relaxed* candidate (a strict subset of the original criteria) uniquely resolves a node that has a non-empty automation id and score ≥ threshold.
+
+**Remarks**
+
+Stable-identity candidates (Name + ControlType + Near of arbitrary tree nodes) are never auto-applied: they share nothing with the failed selector, so for a single-criterion selector such as `ByAutomationId` they could silently redirect the action to an unrelated element. They are still listed in [`SelectorHealer.ProposeCandidates`](#selectorhealer) for the report.
+
+---
 
 ### `SelectorWeights`
 
-`static class Graft.Core.Selectors.SelectorWeights`
+**Namespace:** `Graft.Core.Selectors` · **Assembly:** `Graft.Core.dll`
 
 Selector scoring weights and threshold.
+
+```csharp
+public static class SelectorWeights
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `const int` | `100` | Weight for an exact automation id match. |
-| `ControlType` | `const int` | `60` | Weight for an exact control type match (alone reaches `SelectorWeights.Threshold`). |
-| `Name` | `const int` | `60` | Weight for an exact name match (alone reaches `SelectorWeights.Threshold`). |
-| `NearPath` | `const int` | `20` | Weight for a near-path (ancestor) match. |
-| `Threshold` | `const int` | `60` | Minimum score required to accept a candidate. |
+| `AutomationId` | `const` `int` | `100` | Weight for an exact automation id match. |
+| `ControlType` | `const` `int` | `60` | Weight for an exact control type match (alone reaches [`SelectorWeights.Threshold`](#selectorweights)). |
+| `Name` | `const` `int` | `60` | Weight for an exact name match (alone reaches [`SelectorWeights.Threshold`](#selectorweights)). |
+| `NearPath` | `const` `int` | `20` | Weight for a near-path (ancestor) match. |
+| `Threshold` | `const` `int` | `60` | Minimum score required to accept a candidate. |
+
+---
 
 ### `TreeSelector`
 
-`static class Graft.Core.Selectors.TreeSelector`
+**Namespace:** `Graft.Core.Selectors` · **Assembly:** `Graft.Core.dll`
 
-Resolves a `Selector` against a visual tree via scoring.
+Resolves a [`Selector`](#selector) against a visual tree via scoring.
+
+```csharp
+public static class TreeSelector
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Resolve`
+
+Finds the unique best-scoring node at or above the threshold.
+
+```csharp
+public static TreeNode Resolve(TreeNode root, Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Resolve` | `static TreeNode Resolve(TreeNode root, Selector selector)` | Finds the unique best-scoring node at or above the threshold. Returns: The matched node. |
-| `ResolveAll` | `static IReadOnlyList<TreeNode> ResolveAll(TreeNode root, Selector selector)` | Returns all nodes tied for the best score at or above the threshold, or an empty list when none match. Returns: Matching nodes in tree order. |
-| `ResolveChild` | `static TreeNode ResolveChild(TreeNode parent, Selector selector, int? nth = default)` | Picks a unique child of `parent` matching `selector`. Returns: Matched child. |
-| `ResolveSibling` | `static TreeNode ResolveSibling(TreeNode root, TreeNode node, Selector selector, int? nth = default)` | Picks a unique sibling of `node` matching `selector`. Returns: Matched sibling. |
-| `Score` | `static int Score(TreeNode node, Selector selector, IReadOnlyList<string> ancestorAutomationIds = default)` | Computes the score for a single node (testing / diagnostics). Returns: Score contribution for this node. |
+| `root` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Tree root (typically getTree root). |
+| `selector` | [`Selector`](#selector) | Composite selector. |
+
+**Returns**
+
+[`TreeNode`](protocol-and-error-codes.md#treenode) — The matched node.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `selector.invalid`, `element.notFound`, or `element.ambiguous`. |
+
+##### `ResolveAll`
+
+Returns all nodes tied for the best score at or above the threshold, or an empty list when none match.
+
+```csharp
+public static IReadOnlyList<TreeNode> ResolveAll(TreeNode root, Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `root` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Tree root (typically getTree root). |
+| `selector` | [`Selector`](#selector) | Composite selector. |
+
+**Returns**
+
+[`IReadOnlyList<TreeNode>`](protocol-and-error-codes.md#treenode) — Matching nodes in tree order.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`GraftException`](#graftexception) | `selector.invalid`. |
+
+##### `ResolveChild`
+
+Picks a unique child of `parent` matching `selector`.
+
+```csharp
+public static TreeNode ResolveChild(TreeNode parent, Selector selector, int? nth = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `parent` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Parent node. |
+| `selector` | [`Selector`](#selector) | Child criteria (Name / ControlType / AutomationId). |
+| `nth` | `int?` | Optional zero-based index among matches. |
+
+**Returns**
+
+[`TreeNode`](protocol-and-error-codes.md#treenode) — Matched child.
+
+##### `ResolveSibling`
+
+Picks a unique sibling of `node` matching `selector`.
+
+```csharp
+public static TreeNode ResolveSibling(
+    TreeNode root,
+    TreeNode node,
+    Selector selector,
+    int? nth = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `root` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Tree root (to locate parent). |
+| `node` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Current node. |
+| `selector` | [`Selector`](#selector) | Sibling criteria. |
+| `nth` | `int?` | Optional zero-based index among matches. |
+
+**Returns**
+
+[`TreeNode`](protocol-and-error-codes.md#treenode) — Matched sibling.
+
+##### `Score`
+
+Computes the score for a single node (testing / diagnostics).
+
+```csharp
+public static int Score(
+    TreeNode node,
+    Selector selector,
+    IReadOnlyList<string>? ancestorAutomationIds = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `node` | [`TreeNode`](protocol-and-error-codes.md#treenode) | Candidate node. |
+| `selector` | [`Selector`](#selector) | Selector. |
+| `ancestorAutomationIds` | `IReadOnlyList<string>?` | Automation ids of ancestors (root → parent). |
+
+**Returns**
+
+`int` — Score contribution for this node.
 
 ## `Graft.TestUtilities`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`GraftAppFixture`](#graftappfixture) | `abstract class` | xUnit collection fixture that launches one instrumented app and disposes it with the collection. |
+
+---
+
 ### `GraftAppFixture`
 
-`abstract class Graft.TestUtilities.GraftAppFixture`
+**Namespace:** `Graft.TestUtilities` · **Assembly:** `Graft.TestUtilities.dll` · **Implements:** `IAsyncLifetime`
 
 xUnit collection fixture that launches one instrumented app and disposes it with the collection.
+
+```csharp
+public abstract class GraftAppFixture : IAsyncLifetime
+```
+
+**Remarks**
+
+Subclass and override [`GraftAppFixture.CreateLaunchOptions`](#graftappfixture). Declare the collection in the **test assembly** (`CollectionDefinitionAttribute` is sealed and is not inherited): `public sealed class TodoAppFixture : GraftAppFixture { protected override LaunchOptions CreateLaunchOptions() => new() { AppPath = @"path\to\App.csproj", Configuration = LaunchOptions.DefaultConfiguration, }; } [CollectionDefinition(Name, DisableParallelization = true)] public sealed class TodoAppCollection : ICollectionFixture<TodoAppFixture> { public const string Name = "TodoApp"; }``DisableParallelization = true` turns off parallelization for that test assembly. It does not serialize other test projects. SendInput across assemblies still needs `dotnet test -m:1`.
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Session` | `GraftSession` | get | Gets the launched session. Available after the collection has started. |
+| `Session` | [`GraftSession`](#graftsession) | get | Gets the launched session. Available after the collection has started.<br />**Exceptions:** `InvalidOperationException`: The collection has not started, or launch failed. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ConfigureReset`
+
+Registers an opt-in callback executed by [`GraftAppFixture.ResetAsync`](#graftappfixture) between tests sharing this fixture.
+
+```csharp
+public void ConfigureReset(Func<GraftSession, CancellationToken, Task>? resetHandler)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ConfigureReset` | `void ConfigureReset(Func<GraftSession, CancellationToken, Task> resetHandler)` | Registers an opt-in callback executed by `GraftAppFixture.ResetAsync` between tests sharing this fixture. |
-| `DisposeAsync` | `Task DisposeAsync()` |  |
-| `InitializeAsync` | `Task InitializeAsync()` |  |
-| `ResetAsync` | `Task ResetAsync(CancellationToken cancellationToken = default)` | Resets application state between test cases sharing this fixture. Returns: A task that completes when reset finishes. |
+| `resetHandler` | [`Func<GraftSession, CancellationToken, Task>?`](#graftsession) | Reset callback, or `null` to clear it. |
+
+##### `DisposeAsync`
+
+Disposes the fixture after tests in the collection finish.
+
+```csharp
+public Task DisposeAsync()
+```
+
+**Returns**
+
+`Task` — A task that completes when cleanup finishes.
+
+##### `InitializeAsync`
+
+Initializes the fixture before tests in the collection run.
+
+```csharp
+public Task InitializeAsync()
+```
+
+**Returns**
+
+`Task` — A task that completes when initialization finishes.
+
+##### `ResetAsync`
+
+Resets application state between test cases sharing this fixture.
+
+```csharp
+public Task ResetAsync(CancellationToken cancellationToken = default)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when reset finishes.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `InvalidOperationException` | The fixture has no active [`GraftSession`](#graftsession). |

@@ -10,111 +10,198 @@ This page is generated from the compiled assembly and XML documentation of `Graf
 
 | Namespace | Package | Types |
 | --- | --- | --- |
-| `Graft.Protocol` | `Graft.Protocol` | 15 |
-| `Graft.Protocol.Framing` | `Graft.Protocol` | 2 |
-| `Graft.Protocol.Messages` | `Graft.Protocol` | 58 |
+| [`Graft.Protocol`](#graftprotocol) | `Graft.Protocol` | 15 |
+| [`Graft.Protocol.Framing`](#graftprotocolframing) | `Graft.Protocol` | 2 |
+| [`Graft.Protocol.Messages`](#graftprotocolmessages) | `Graft.Protocol` | 58 |
 
 ## `Graft.Protocol`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`DataGridRowMatchModes`](#datagridrowmatchmodes) | `static class` | Wire match modes accepted by `selectRow` and `rowWhere` DataGrid row targeting. |
+| [`DragPointOrigins`](#dragpointorigins) | `static class` | Wire coordinate origins for drag start and destination points. |
+| [`GraftEnvironmentNames`](#graftenvironmentnames) | `static class` | Shared process settings: agent environment variable names and the MSBuild configuration that enables the agent. |
+| [`GraftErrorCodes`](#grafterrorcodes) | `static class` | Stable wire and Core error codes. |
+| [`KeyChord`](#keychord) | `sealed record` | One keyboard chord: zero or more modifiers plus a single key (wire / DSL unit). |
+| [`KeyChordParser`](#keychordparser) | `static class` | Parses Playwright-like chord strings (`Control+A`, `Enter`) into [`KeyChord`](#keychord). One string = one chord; sequences require multiple calls. |
+| [`MouseButtons`](#mousebuttons) | `static class` | Wire mouse button names for pointer click and drag actions. |
+| [`MouseEasings`](#mouseeasings) | `static class` | Wire easing curve names for human-paced mouse actions. |
+| [`ProtocolMethodCatalog`](#protocolmethodcatalog) | `static class` | Pairs each [`ProtocolMethods`](#protocolmethods) name with the params type on the wire. |
+| [`ProtocolMethods`](#protocolmethods) | `static class` | Wire `method` names used in request envelopes (camelCase). |
+| [`ProtocolVersion`](#protocolversion) | `static class` | Wire protocol version. Handshake requires an exact match. |
+| [`SelectorMatchException`](#selectormatchexception) | `sealed class` | Thrown when [`SelectorScoring`](#selectorscoring) cannot choose one node. |
+| [`SelectorQuery`](#selectorquery) | `sealed class` | Public selector fields carried on an element action. |
+| [`SelectorScoring`](#selectorscoring) | `static class` | Scores a [`SelectorQuery`](#selectorquery) against a [`TreeNode`](#treenode) tree. |
+| [`SelectorWeights`](#selectorweights) | `static class` | Selector scoring weights and threshold. |
+
+---
+
 ### `DataGridRowMatchModes`
 
-`static class Graft.Protocol.DataGridRowMatchModes`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Wire match modes accepted by `selectRow` and `rowWhere` DataGrid row targeting.
 
+```csharp
+public static class DataGridRowMatchModes
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Contains` | `const string` | `contains` | Ordinal substring match. Requires a non-empty match value. |
-| `Exact` | `const string` | `exact` | Exact ordinal string equality. Default. |
+| `Contains` | `const` `string` | `contains` | Ordinal substring match. Requires a non-empty match value. |
+| `Exact` | `const` `string` | `exact` | Exact ordinal string equality. Default. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `All` | `IReadOnlyList<string>` | get | Gets the canonical allowed DataGrid row match modes. |
+| `All` | `IReadOnlyList<string>` | static; get | Gets the canonical allowed DataGrid row match modes. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `IsValid`
+
+Determines whether `value` is a recognized DataGrid row match mode (ordinal, lowercase).
+
+```csharp
+public static bool IsValid(string? value)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `IsValid` | `static bool IsValid(string value)` | Determines whether `value` is a recognized DataGrid row match mode (ordinal, lowercase). Returns: `true` when `value` is one of `DataGridRowMatchModes.All`; otherwise `false`. |
+| `value` | `string?` | Candidate match mode string. |
+
+**Returns**
+
+`bool` — `true` when `value` is one of [`DataGridRowMatchModes.All`](#datagridrowmatchmodes); otherwise `false`.
+
+---
 
 ### `DragPointOrigins`
 
-`static class Graft.Protocol.DragPointOrigins`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Wire coordinate origins for drag start and destination points.
+
+```csharp
+public static class DragPointOrigins
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Center` | `const string` | `center` | Offsets in DIPs relative to the element's clickable point or visible center. Default. |
-| `Ratio` | `const string` | `ratio` | Normalized coordinates in `[0.0, 1.0]` relative to the element's width and height. |
-| `TopLeft` | `const string` | `topLeft` | Non-negative DIP coordinates relative to the element's top-left corner. |
+| `Center` | `const` `string` | `center` | Offsets in DIPs relative to the element's clickable point or visible center. Default. |
+| `Ratio` | `const` `string` | `ratio` | Normalized coordinates in `[0.0, 1.0]` relative to the element's width and height. |
+| `TopLeft` | `const` `string` | `topLeft` | Non-negative DIP coordinates relative to the element's top-left corner. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `All` | `IReadOnlyList<string>` | get | Gets the canonical allowed drag point origin names. |
+| `All` | `IReadOnlyList<string>` | static; get | Gets the canonical allowed drag point origin names. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `IsValid`
+
+Determines whether `value` is a recognized drag point origin name (ordinal).
+
+```csharp
+public static bool IsValid(string? value)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `IsValid` | `static bool IsValid(string value)` | Determines whether `value` is a recognized drag point origin name (ordinal). Returns: `true` when `value` is one of `DragPointOrigins.All`; otherwise `false`. |
+| `value` | `string?` | Candidate origin string. |
+
+**Returns**
+
+`bool` — `true` when `value` is one of [`DragPointOrigins.All`](#dragpointorigins); otherwise `false`.
+
+---
 
 ### `GraftEnvironmentNames`
 
-`static class Graft.Protocol.GraftEnvironmentNames`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Shared process settings: agent environment variable names and the MSBuild configuration that enables the agent.
 
+```csharp
+public static class GraftEnvironmentNames
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `ConnectToken` | `const string` | `GRAFT_CONNECT_TOKEN` | Environment variable that carries the handshake token. |
-| `Enable` | `const string` | `GRAFT_ENABLE` | Environment variable that must equal `1` before the agent opens a pipe. |
-| `PipeName` | `const string` | `GRAFT_PIPE_NAME` | Environment variable that carries the named pipe name. |
-| `TestConfiguration` | `const string` | `GraftTest` | MSBuild configuration that defines `GRAFT_TEST`. |
+| `ConnectToken` | `const` `string` | `GRAFT_CONNECT_TOKEN` | Environment variable that carries the handshake token. |
+| `Enable` | `const` `string` | `GRAFT_ENABLE` | Environment variable that must equal `1` before the agent opens a pipe. |
+| `PipeName` | `const` `string` | `GRAFT_PIPE_NAME` | Environment variable that carries the named pipe name. |
+| `TestConfiguration` | `const` `string` | `GraftTest` | MSBuild configuration that defines `GRAFT_TEST`. |
+
+---
 
 ### `GraftErrorCodes`
 
-`static class Graft.Protocol.GraftErrorCodes`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Stable wire and Core error codes.
+
+```csharp
+public static class GraftErrorCodes
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `ActionFailed` | `const string` | `action.failed` | An action failed for a non-timeout reason. |
-| `ActionTimeout` | `const string` | `action.timeout` | An action or wait timed out. |
-| `ElementAmbiguous` | `const string` | `element.ambiguous` | Multiple elements tied for the best selector score. |
-| `ElementNotActionable` | `const string` | `element.notActionable` | Element exists but is not actionable (e.g. not visible or enabled). |
-| `ElementNotFound` | `const string` | `element.notFound` | No element matched the selector. |
-| `ExpectFailed` | `const string` | `expect.failed` | An expectation / assert step failed (Core-side). |
-| `HandshakeRejected` | `const string` | `handshake.rejected` | Handshake failed (token or other rejection). |
-| `PipeDisconnected` | `const string` | `pipe.disconnected` | The named pipe connection was lost. |
-| `ProtocolVersionMismatch` | `const string` | `protocol.versionMismatch` | Client and agent protocol versions do not match. |
-| `SelectorInvalid` | `const string` | `selector.invalid` | Selector syntax or structure is invalid. |
-| `WindowNotFound` | `const string` | `window.notFound` | Target window was not found. |
+| `ActionFailed` | `const` `string` | `action.failed` | An action failed for a non-timeout reason. |
+| `ActionTimeout` | `const` `string` | `action.timeout` | An action or wait timed out. |
+| `ElementAmbiguous` | `const` `string` | `element.ambiguous` | Multiple elements tied for the best selector score. |
+| `ElementNotActionable` | `const` `string` | `element.notActionable` | Element exists but is not actionable (e.g. not visible or enabled). |
+| `ElementNotFound` | `const` `string` | `element.notFound` | No element matched the selector. |
+| `ExpectFailed` | `const` `string` | `expect.failed` | An expectation / assert step failed (Core-side). |
+| `HandshakeRejected` | `const` `string` | `handshake.rejected` | Handshake failed (token or other rejection). |
+| `PipeDisconnected` | `const` `string` | `pipe.disconnected` | The named pipe connection was lost. |
+| `ProtocolVersionMismatch` | `const` `string` | `protocol.versionMismatch` | Client and agent protocol versions do not match. |
+| `SelectorInvalid` | `const` `string` | `selector.invalid` | Selector syntax or structure is invalid. |
+| `WindowNotFound` | `const` `string` | `window.notFound` | Target window was not found. |
+
+---
 
 ### `KeyChord`
 
-`sealed class Graft.Protocol.KeyChord`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 One keyboard chord: zero or more modifiers plus a single key (wire / DSL unit).
 
+```csharp
+public sealed record KeyChord
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `KeyChord(IReadOnlyList<string> Modifiers, string Key)` | One keyboard chord: zero or more modifiers plus a single key (wire / DSL unit). |
+##### `KeyChord`
+
+One keyboard chord: zero or more modifiers plus a single key (wire / DSL unit).
+
+```csharp
+public KeyChord(IReadOnlyList<string> Modifiers, string Key)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Modifiers` | `IReadOnlyList<string>` | Canonical modifiers in parse order (`Control`, `Alt`, `Shift`). |
+| `Key` | `string` | Canonical key token (e.g. `A`, `Enter`, `ArrowUp`). |
 
 #### Properties
 
@@ -123,165 +210,275 @@ One keyboard chord: zero or more modifiers plus a single key (wire / DSL unit).
 | `Key` | `string` | get; init | Canonical key token (e.g. `A`, `Enter`, `ArrowUp`). |
 | `Modifiers` | `IReadOnlyList<string>` | get; init | Canonical modifiers in parse order (`Control`, `Alt`, `Shift`). |
 
+---
+
 ### `KeyChordParser`
 
-`static class Graft.Protocol.KeyChordParser`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
-Parses Playwright-like chord strings (`Control+A`, `Enter`) into `KeyChord`. One string = one chord; sequences require multiple calls.
+Parses Playwright-like chord strings (`Control+A`, `Enter`) into [`KeyChord`](#keychord). One string = one chord; sequences require multiple calls.
+
+```csharp
+public static class KeyChordParser
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `NormalizeModifiers`
+
+Validates and normalizes an optional modifier key list to canonical token names (`Control`, `Shift`, `Alt`).
+
+```csharp
+public static IReadOnlyList<string> NormalizeModifiers(IReadOnlyList<string>? modifiers)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `NormalizeModifiers` | `static IReadOnlyList<string> NormalizeModifiers(IReadOnlyList<string> modifiers)` | Validates and normalizes an optional modifier key list to canonical token names (`Control`, `Shift`, `Alt`). Returns: An immutable list of canonical modifier tokens in press order, or an empty list when `modifiers` is `null` or empty. |
-| `Parse` | `static KeyChord Parse(string keys)` | Parses `keys` into a single chord. Returns: Normalized chord. |
+| `modifiers` | `IReadOnlyList<string>?` | Optional modifier tokens (accepts `Control`, `Ctrl`, `Shift`, and `Alt` case-insensitively). |
+
+**Returns**
+
+`IReadOnlyList<string>` — An immutable list of canonical modifier tokens in press order, or an empty list when `modifiers` is `null` or empty.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | Thrown when an entry is null or whitespace, an unknown modifier is specified, or canonical duplicates appear. |
+
+##### `Parse`
+
+Parses `keys` into a single chord.
+
+```csharp
+public static KeyChord Parse(string keys)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `keys` | `string` | Chord DSL (e.g. `Control+A`, `Shift+Tab`, `Delete`). |
+
+**Returns**
+
+[`KeyChord`](#keychord) — Normalized chord.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | Empty, unknown token, or more than one non-modifier key. |
+
+---
 
 ### `MouseButtons`
 
-`static class Graft.Protocol.MouseButtons`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Wire mouse button names for pointer click and drag actions.
 
+```csharp
+public static class MouseButtons
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Left` | `const string` | `left` | Primary (left) mouse button. Default. |
-| `Middle` | `const string` | `middle` | Middle (wheel) mouse button. |
-| `Right` | `const string` | `right` | Secondary (right) mouse button. |
+| `Left` | `const` `string` | `left` | Primary (left) mouse button. Default. |
+| `Middle` | `const` `string` | `middle` | Middle (wheel) mouse button. |
+| `Right` | `const` `string` | `right` | Secondary (right) mouse button. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `All` | `IReadOnlyList<string>` | get | Gets the canonical allowed mouse button names. |
+| `All` | `IReadOnlyList<string>` | static; get | Gets the canonical allowed mouse button names. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `IsValid`
+
+Determines whether `value` is a recognized mouse button name (ordinal, lowercase).
+
+```csharp
+public static bool IsValid(string? value)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `IsValid` | `static bool IsValid(string value)` | Determines whether `value` is a recognized mouse button name (ordinal, lowercase). Returns: `true` when `value` is one of `MouseButtons.All`; otherwise `false`. |
+| `value` | `string?` | Candidate button string. |
+
+**Returns**
+
+`bool` — `true` when `value` is one of [`MouseButtons.All`](#mousebuttons); otherwise `false`.
+
+---
 
 ### `MouseEasings`
 
-`static class Graft.Protocol.MouseEasings`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Wire easing curve names for human-paced mouse actions.
+
+```csharp
+public static class MouseEasings
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `EaseInOut` | `const string` | `easeInOut` | Smooth acceleration and deceleration (cubic ease-in-out). Default. |
-| `Linear` | `const string` | `linear` | Constant-speed interpolation. |
+| `EaseInOut` | `const` `string` | `easeInOut` | Smooth acceleration and deceleration (cubic ease-in-out). Default. |
+| `Linear` | `const` `string` | `linear` | Constant-speed interpolation. |
+
+---
 
 ### `ProtocolMethodCatalog`
 
-`static class Graft.Protocol.ProtocolMethodCatalog`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
-Pairs each `ProtocolMethods` name with the params type on the wire.
+Pairs each [`ProtocolMethods`](#protocolmethods) name with the params type on the wire.
+
+```csharp
+public static class ProtocolMethodCatalog
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `ParamTypes` | `IReadOnlyDictionary<string, Type>` | get | Gets the params type for every wire method, keyed by `ProtocolMethods` value. |
+| `ParamTypes` | `IReadOnlyDictionary<string, Type>` | static; get | Gets the params type for every wire method, keyed by [`ProtocolMethods`](#protocolmethods) value. |
+
+---
 
 ### `ProtocolMethods`
 
-`static class Graft.Protocol.ProtocolMethods`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Wire `method` names used in request envelopes (camelCase).
 
+```csharp
+public static class ProtocolMethods
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `ActivateWindow` | `const string` | `activateWindow` | Performs best-effort activation on a window via optional `params.windowId` (defaults to the current target window). |
-| `AddRow` | `const string` | `addRow` | Adds a new DataGrid row via `params.automationId`. |
-| `AdvanceTime` | `const string` | `advanceTime` | Advances the app's registered `GraftClock` by `params.deltaMs` milliseconds, firing due timers in order. |
-| `ArmMessageBox` | `const string` | `armMessageBox` | Arms the next Graft MessageBox seam with `params.result` (MessageBoxResult name). |
-| `ArmOpenFile` | `const string` | `armOpenFile` | Arms the next Graft OpenFile seam response with `params.path` (OK). |
-| `ArmOpenFileCancel` | `const string` | `armOpenFileCancel` | Arms the next Graft OpenFile seam response as cancel. |
-| `ArmOpenFolder` | `const string` | `armOpenFolder` | Arms the next Graft OpenFolder seam response with `params.path` (OK). |
-| `ArmOpenFolderCancel` | `const string` | `armOpenFolderCancel` | Arms the next Graft OpenFolder seam response as cancel. |
-| `ArmSaveFile` | `const string` | `armSaveFile` | Arms the next Graft SaveFile seam response with `params.path` (OK). |
-| `ArmSaveFileCancel` | `const string` | `armSaveFileCancel` | Arms the next Graft SaveFile seam response as cancel. |
-| `ClearDiagnostics` | `const string` | `clearDiagnostics` | Clears buffered application-side runtime diagnostics. |
-| `ClearHighlight` | `const string` | `clearHighlight` | Removes all active adorner highlights. |
-| `ClickAt` | `const string` | `clickAt` | Left-clicks at clickable point + DIP offsets via `params.automationId`, `offsetX`, `offsetY`. |
-| `ClickColumnHeader` | `const string` | `clickColumnHeader` | Clicks a DataGrid column header via `params.automationId` + `params.columnKey`. |
-| `ClickHuman` | `const string` | `clickHuman` | Moves the cursor to an element along a deterministic eased trajectory and clicks (SendInput). |
-| `Collapse` | `const string` | `collapse` | Collapses an element (e.g. TreeViewItem / Expander) by `params.automationId`. |
-| `DeleteSelectedRows` | `const string` | `deleteSelectedRows` | Deletes selected DataGrid rows via `params.automationId`. |
-| `DoubleClick` | `const string` | `doubleClick` | Double-clicks an element selected by `params.automationId` (SendInput). |
-| `DoubleClickHuman` | `const string` | `doubleClickHuman` | Moves the cursor to an element along a deterministic eased trajectory and double-clicks (SendInput). |
-| `Drag` | `const string` | `drag` | Drags from `params.automationId` to `params.toAutomationId` (SendInput). |
-| `DragHuman` | `const string` | `dragHuman` | Drags from source to drop target along a deterministic eased trajectory (SendInput). |
-| `DropFiles` | `const string` | `dropFiles` | Simulates a WPF file drag-and-drop operation (`DataFormats.FileDrop`) onto a drop target. |
-| `Expand` | `const string` | `expand` | Expands an element (e.g. TreeViewItem / Expander) by `params.automationId`. |
-| `GetCellText` | `const string` | `getCellText` | Returns DataGrid cell display text via `params.automationId`, `row`, `column`. |
-| `GetDiagnostics` | `const string` | `getDiagnostics` | Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions). |
-| `GetDialogArms` | `const string` | `getDialogArms` | Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them. |
-| `GetLastMessageBox` | `const string` | `getLastMessageBox` | Returns the payload captured from the most recent intercepted `MessageBox.Show` call. |
-| `GetTree` | `const string` | `getTree` | Returns the UI visual tree for the current target window. |
-| `Handshake` | `const string` | `handshake` | Establishes a session: protocol version must match and `params.token` must equal `GRAFT_CONNECT_TOKEN`. |
-| `Highlight` | `const string` | `highlight` | Renders a non-hit-testable adorner highlight around an element. |
-| `Hover` | `const string` | `hover` | Moves the cursor over an element selected by `params.automationId` (SendInput). |
-| `Invoke` | `const string` | `invoke` | Invokes an element (e.g. button click) selected by `params.automationId`. |
-| `InvokeOpeningWindow` | `const string` | `invokeOpeningWindow` | Begins an invoke that may open a window (non-blocking on the UI thread). |
-| `ListWindows` | `const string` | `listWindows` | Lists open windows with session-local `windowId` values. |
-| `MoveHuman` | `const string` | `moveHuman` | Moves the cursor to an element along a deterministic eased trajectory (SendInput). |
-| `MoveWindow` | `const string` | `moveWindow` | Moves a window in device-independent pixels via `params.left`, `params.top`, and optional `params.windowId`. |
-| `Paste` | `const string` | `paste` | Pastes text into an element via the clipboard without SendInput. |
-| `PressKeys` | `const string` | `pressKeys` | Presses one keyboard chord on a focused element via `params.automationId` and `params.keys`. |
-| `ResetClock` | `const string` | `resetClock` | Resets the app's registered `GraftClock` back to live system time. |
-| `ResizeWindow` | `const string` | `resizeWindow` | Resizes a window in device-independent pixels via `params.width`, `params.height`, and optional `params.windowId`. |
-| `RightClick` | `const string` | `rightClick` | Right-clicks an element selected by `params.automationId` (SendInput). |
-| `Screenshot` | `const string` | `screenshot` | Captures a window or element screenshot: JSON meta result followed by a raw PNG frame. Optional `params.automationId` / `params.runtimeId` clip to that element. |
-| `ScrollIntoView` | `const string` | `scrollIntoView` | Scrolls an element into view. Optional `params.index` targets a list item. |
-| `Select` | `const string` | `select` | Selects a single item on a list/combo/tab (`params.automationId`) by exactly one of `params.index` or `params.key` (display / Automation Name; ordinal). |
-| `SelectCell` | `const string` | `selectCell` | Selects a single DataGrid cell via `params.automationId`, `row`, and exactly one of `column` / `columnKey`. |
-| `SelectMany` | `const string` | `selectMany` | Replaces multi-selection by `params.indexes` on a ListBox (`params.automationId`). Empty `indexes` clears selection. |
-| `SelectMenu` | `const string` | `selectMenu` | Selects a menu path under `params.automationId` via slash-separated `params.path` (AutomationId segments; Menu or open ContextMenu root). |
-| `SelectRow` | `const string` | `selectRow` | Selects a DataGrid row by `params.columnKey` + `params.value` cell match. |
-| `SelectTree` | `const string` | `selectTree` | Selects a TreeView path under `params.automationId` via slash-separated `params.path` (AutomationId segments; expands intermediates, selects the leaf). |
-| `SendKeys` | `const string` | `sendKeys` | Types literal text into a focused element via `params.automationId` and `params.text`. |
-| `SetCellValue` | `const string` | `setCellValue` | Sets a DataGrid Text cell via `params.automationId`, `row`, `column`, `value`. |
-| `SetFixedTime` | `const string` | `setFixedTime` | Pins the app's registered `GraftClock` to an ISO-8601 UTC timestamp via `params.utcTime`. |
-| `SetValue` | `const string` | `setValue` | Replaces an element's value (e.g. TextBox) via `params.automationId` and `params.value`. |
-| `SetWindowState` | `const string` | `setWindowState` | Changes a window's state via `params.state` (`"normal"`, `"minimized"`, or `"maximized"`) and optional `params.windowId`. |
-| `Shutdown` | `const string` | `shutdown` | Requests a graceful shutdown of the app under test by scheduling open windows to close on the UI thread. |
-| `SwitchWindow` | `const string` | `switchWindow` | Switches the agent target window via `params.windowId`. |
-| `Toggle` | `const string` | `toggle` | Toggles an element (e.g. CheckBox) selected by `params.automationId`. |
-| `TypeHuman` | `const string` | `typeHuman` | Types literal text one Unicode scalar at a time, waiting `params.delayMs` between scalars. |
-| `WaitForStable` | `const string` | `waitForStable` | Waits until an element's bounding box stabilizes and optionally verifies hit-test occlusion. |
-| `Wheel` | `const string` | `wheel` | Scrolls the mouse wheel over `params.automationId` by `params.delta` (SendInput). |
-| `WheelHuman` | `const string` | `wheelHuman` | Scrolls the mouse wheel over an element in paced steps (SendInput). |
+| `ActivateWindow` | `const` `string` | `activateWindow` | Performs best-effort activation on a window via optional `params.windowId` (defaults to the current target window). |
+| `AddRow` | `const` `string` | `addRow` | Adds a new DataGrid row via `params.automationId`. |
+| `AdvanceTime` | `const` `string` | `advanceTime` | Advances the app's registered `GraftClock` by `params.deltaMs` milliseconds, firing due timers in order. |
+| `ArmMessageBox` | `const` `string` | `armMessageBox` | Arms the next Graft MessageBox seam with `params.result` (MessageBoxResult name). |
+| `ArmOpenFile` | `const` `string` | `armOpenFile` | Arms the next Graft OpenFile seam response with `params.path` (OK). |
+| `ArmOpenFileCancel` | `const` `string` | `armOpenFileCancel` | Arms the next Graft OpenFile seam response as cancel. |
+| `ArmOpenFolder` | `const` `string` | `armOpenFolder` | Arms the next Graft OpenFolder seam response with `params.path` (OK). |
+| `ArmOpenFolderCancel` | `const` `string` | `armOpenFolderCancel` | Arms the next Graft OpenFolder seam response as cancel. |
+| `ArmSaveFile` | `const` `string` | `armSaveFile` | Arms the next Graft SaveFile seam response with `params.path` (OK). |
+| `ArmSaveFileCancel` | `const` `string` | `armSaveFileCancel` | Arms the next Graft SaveFile seam response as cancel. |
+| `ClearDiagnostics` | `const` `string` | `clearDiagnostics` | Clears buffered application-side runtime diagnostics. |
+| `ClearHighlight` | `const` `string` | `clearHighlight` | Removes all active adorner highlights. |
+| `ClickAt` | `const` `string` | `clickAt` | Left-clicks at clickable point + DIP offsets via `params.automationId`, `offsetX`, `offsetY`. |
+| `ClickColumnHeader` | `const` `string` | `clickColumnHeader` | Clicks a DataGrid column header via `params.automationId` + `params.columnKey`. |
+| `ClickHuman` | `const` `string` | `clickHuman` | Moves the cursor to an element along a deterministic eased trajectory and clicks (SendInput). |
+| `Collapse` | `const` `string` | `collapse` | Collapses an element (e.g. TreeViewItem / Expander) by `params.automationId`. |
+| `DeleteSelectedRows` | `const` `string` | `deleteSelectedRows` | Deletes selected DataGrid rows via `params.automationId`. |
+| `DoubleClick` | `const` `string` | `doubleClick` | Double-clicks an element selected by `params.automationId` (SendInput). |
+| `DoubleClickHuman` | `const` `string` | `doubleClickHuman` | Moves the cursor to an element along a deterministic eased trajectory and double-clicks (SendInput). |
+| `Drag` | `const` `string` | `drag` | Drags from `params.automationId` to `params.toAutomationId` (SendInput). |
+| `DragHuman` | `const` `string` | `dragHuman` | Drags from source to drop target along a deterministic eased trajectory (SendInput). |
+| `DropFiles` | `const` `string` | `dropFiles` | Simulates a WPF file drag-and-drop operation (`DataFormats.FileDrop`) onto a drop target. |
+| `Expand` | `const` `string` | `expand` | Expands an element (e.g. TreeViewItem / Expander) by `params.automationId`. |
+| `GetCellText` | `const` `string` | `getCellText` | Returns DataGrid cell display text via `params.automationId`, `row`, `column`. |
+| `GetDiagnostics` | `const` `string` | `getDiagnostics` | Returns buffered application-side runtime diagnostics (binding errors and unhandled exceptions). |
+| `GetDialogArms` | `const` `string` | `getDialogArms` | Returns the pending arm status of the OpenFile, SaveFile, OpenFolder, and MessageBox test seams without consuming them. |
+| `GetLastMessageBox` | `const` `string` | `getLastMessageBox` | Returns the payload captured from the most recent intercepted `MessageBox.Show` call. |
+| `GetTree` | `const` `string` | `getTree` | Returns the UI visual tree for the current target window. |
+| `Handshake` | `const` `string` | `handshake` | Establishes a session: protocol version must match and `params.token` must equal `GRAFT_CONNECT_TOKEN`. |
+| `Highlight` | `const` `string` | `highlight` | Renders a non-hit-testable adorner highlight around an element. |
+| `Hover` | `const` `string` | `hover` | Moves the cursor over an element selected by `params.automationId` (SendInput). |
+| `Invoke` | `const` `string` | `invoke` | Invokes an element (e.g. button click) selected by `params.automationId`. |
+| `InvokeOpeningWindow` | `const` `string` | `invokeOpeningWindow` | Begins an invoke that may open a window (non-blocking on the UI thread). |
+| `ListWindows` | `const` `string` | `listWindows` | Lists open windows with session-local `windowId` values. |
+| `MoveHuman` | `const` `string` | `moveHuman` | Moves the cursor to an element along a deterministic eased trajectory (SendInput). |
+| `MoveWindow` | `const` `string` | `moveWindow` | Moves a window in device-independent pixels via `params.left`, `params.top`, and optional `params.windowId`. |
+| `Paste` | `const` `string` | `paste` | Pastes text into an element via the clipboard without SendInput. |
+| `PressKeys` | `const` `string` | `pressKeys` | Presses one keyboard chord on a focused element via `params.automationId` and `params.keys`. |
+| `ResetClock` | `const` `string` | `resetClock` | Resets the app's registered `GraftClock` back to live system time. |
+| `ResizeWindow` | `const` `string` | `resizeWindow` | Resizes a window in device-independent pixels via `params.width`, `params.height`, and optional `params.windowId`. |
+| `RightClick` | `const` `string` | `rightClick` | Right-clicks an element selected by `params.automationId` (SendInput). |
+| `Screenshot` | `const` `string` | `screenshot` | Captures a window or element screenshot: JSON meta result followed by a raw PNG frame. Optional `params.automationId` / `params.runtimeId` clip to that element. |
+| `ScrollIntoView` | `const` `string` | `scrollIntoView` | Scrolls an element into view. Optional `params.index` targets a list item. |
+| `Select` | `const` `string` | `select` | Selects a single item on a list/combo/tab (`params.automationId`) by exactly one of `params.index` or `params.key` (display / Automation Name; ordinal). |
+| `SelectCell` | `const` `string` | `selectCell` | Selects a single DataGrid cell via `params.automationId`, `row`, and exactly one of `column` / `columnKey`. |
+| `SelectMany` | `const` `string` | `selectMany` | Replaces multi-selection by `params.indexes` on a ListBox (`params.automationId`). Empty `indexes` clears selection. |
+| `SelectMenu` | `const` `string` | `selectMenu` | Selects a menu path under `params.automationId` via slash-separated `params.path` (AutomationId segments; Menu or open ContextMenu root). |
+| `SelectRow` | `const` `string` | `selectRow` | Selects a DataGrid row by `params.columnKey` + `params.value` cell match. |
+| `SelectTree` | `const` `string` | `selectTree` | Selects a TreeView path under `params.automationId` via slash-separated `params.path` (AutomationId segments; expands intermediates, selects the leaf). |
+| `SendKeys` | `const` `string` | `sendKeys` | Types literal text into a focused element via `params.automationId` and `params.text`. |
+| `SetCellValue` | `const` `string` | `setCellValue` | Sets a DataGrid Text cell via `params.automationId`, `row`, `column`, `value`. |
+| `SetFixedTime` | `const` `string` | `setFixedTime` | Pins the app's registered `GraftClock` to an ISO-8601 UTC timestamp via `params.utcTime`. |
+| `SetValue` | `const` `string` | `setValue` | Replaces an element's value (e.g. TextBox) via `params.automationId` and `params.value`. |
+| `SetWindowState` | `const` `string` | `setWindowState` | Changes a window's state via `params.state` (`"normal"`, `"minimized"`, or `"maximized"`) and optional `params.windowId`. |
+| `Shutdown` | `const` `string` | `shutdown` | Requests a graceful shutdown of the app under test by scheduling open windows to close on the UI thread. |
+| `SwitchWindow` | `const` `string` | `switchWindow` | Switches the agent target window via `params.windowId`. |
+| `Toggle` | `const` `string` | `toggle` | Toggles an element (e.g. CheckBox) selected by `params.automationId`. |
+| `TypeHuman` | `const` `string` | `typeHuman` | Types literal text one Unicode scalar at a time, waiting `params.delayMs` between scalars. |
+| `WaitForStable` | `const` `string` | `waitForStable` | Waits until an element's bounding box stabilizes and optionally verifies hit-test occlusion. |
+| `Wheel` | `const` `string` | `wheel` | Scrolls the mouse wheel over `params.automationId` by `params.delta` (SendInput). |
+| `WheelHuman` | `const` `string` | `wheelHuman` | Scrolls the mouse wheel over an element in paced steps (SendInput). |
+
+---
 
 ### `ProtocolVersion`
 
-`static class Graft.Protocol.ProtocolVersion`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Wire protocol version. Handshake requires an exact match.
+
+```csharp
+public static class ProtocolVersion
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Current` | `const int` | `1` | Current protocol version accepted by agents and controllers. |
+| `Current` | `const` `int` | `1` | Current protocol version accepted by agents and controllers. |
+
+---
 
 ### `SelectorMatchException`
 
-`sealed class Graft.Protocol.SelectorMatchException`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** `Exception`
 
-Thrown when `SelectorScoring` cannot choose one node.
+Thrown when [`SelectorScoring`](#selectorscoring) cannot choose one node.
+
+```csharp
+public sealed class SelectorMatchException : Exception
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `SelectorMatchException(string code, string message)` | Initializes a new instance of the `SelectorMatchException` class. |
+##### `SelectorMatchException`
+
+Initializes a new instance of the [`SelectorMatchException`](#selectormatchexception) class.
+
+```csharp
+public SelectorMatchException(string code, string message)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `code` | `string` | Graft error code ([`GraftErrorCodes`](#grafterrorcodes)). |
+| `message` | `string` | Explanation. |
 
 #### Properties
 
@@ -289,121 +486,538 @@ Thrown when `SelectorScoring` cannot choose one node.
 | --- | --- | --- | --- |
 | `Code` | `string` | get | Gets the Graft error code. |
 
+---
+
 ### `SelectorQuery`
 
-`sealed class Graft.Protocol.SelectorQuery`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Public selector fields carried on an element action.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SelectorQuery()` |  |
+```csharp
+public sealed class SelectorQuery
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id criterion (exact match; hard when set). |
-| `ControlType` | `string` | get; init | Gets the control type criterion (exact match; hard when set). |
+| `AutomationId` | `string?` | get; init | Gets the automation id criterion (exact match; hard when set). |
+| `ControlType` | `string?` | get; init | Gets the control type criterion (exact match; hard when set). |
 | `HasCriterion` | `bool` | get | Gets a value indicating whether at least one match field is set. |
-| `Name` | `string` | get; init | Gets the name criterion (exact match; hard when set). |
-| `NearAutomationId` | `string` | get; init | Gets a near-path stub: score when an ancestor has this automation id. |
+| `Name` | `string?` | get; init | Gets the name criterion (exact match; hard when set). |
+| `NearAutomationId` | `string?` | get; init | Gets a near-path stub: score when an ancestor has this automation id. |
 | `Nth` | `int?` | get; init | Gets an optional zero-based index among best-score ties in tree order. |
+
+---
 
 ### `SelectorScoring`
 
-`static class Graft.Protocol.SelectorScoring`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
-Scores a `SelectorQuery` against a `TreeNode` tree.
+Scores a [`SelectorQuery`](#selectorquery) against a [`TreeNode`](#treenode) tree.
+
+```csharp
+public static class SelectorScoring
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Place`
+
+Returns where `node` sits among the best-score ties, in tree order.
+
+```csharp
+public static ValueTuple<int, int> Place(
+    TreeNode root,
+    TreeNode node,
+    SelectorQuery query
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Place` | `static ValueTuple<int, int> Place(TreeNode root, TreeNode node, SelectorQuery query)` | Returns where `node` sits among the best-score ties, in tree order. Returns: The zero-based index and the tie count. Index is -1 when the node is not in the tie. |
-| `Resolve` | `static TreeNode Resolve(TreeNode root, SelectorQuery query)` | Finds the unique best-scoring node at or above the threshold. Returns: The matched node. |
-| `ResolveAll` | `static IReadOnlyList<TreeNode> ResolveAll(TreeNode root, SelectorQuery query)` | Returns all nodes tied for the best score at or above the threshold in tree order, or an empty list when nothing matches (or `SelectorQuery.Nth` is out of range). Returns: Matching nodes in tree order. |
-| `Score` | `static int Score(TreeNode node, SelectorQuery query, IReadOnlyList<string> ancestorAutomationIds = default)` | Computes the score for a single node. Returns: Score contribution for this node. Zero when a hard gate misses. |
+| `root` | [`TreeNode`](#treenode) | Tree root. |
+| `node` | [`TreeNode`](#treenode) | Node to locate. |
+| `query` | [`SelectorQuery`](#selectorquery) | Selector fields. [`SelectorQuery.Nth`](#selectorquery) is ignored. |
+
+**Returns**
+
+`ValueTuple<int, int>` — The zero-based index and the tie count. Index is -1 when the node is not in the tie.
+
+##### `Resolve`
+
+Finds the unique best-scoring node at or above the threshold.
+
+```csharp
+public static TreeNode Resolve(TreeNode root, SelectorQuery query)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `root` | [`TreeNode`](#treenode) | Tree root. |
+| `query` | [`SelectorQuery`](#selectorquery) | Selector fields. |
+
+**Returns**
+
+[`TreeNode`](#treenode) — The matched node.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`SelectorMatchException`](#selectormatchexception) | The query is invalid, nothing matches, or the best score is tied. |
+
+##### `ResolveAll`
+
+Returns all nodes tied for the best score at or above the threshold in tree order, or an empty list when nothing matches (or [`SelectorQuery.Nth`](#selectorquery) is out of range).
+
+```csharp
+public static IReadOnlyList<TreeNode> ResolveAll(TreeNode root, SelectorQuery query)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `root` | [`TreeNode`](#treenode) | Tree root. |
+| `query` | [`SelectorQuery`](#selectorquery) | Selector fields. |
+
+**Returns**
+
+[`IReadOnlyList<TreeNode>`](#treenode) — Matching nodes in tree order.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`SelectorMatchException`](#selectormatchexception) | The query is invalid. |
+
+##### `Score`
+
+Computes the score for a single node.
+
+```csharp
+public static int Score(
+    TreeNode node,
+    SelectorQuery query,
+    IReadOnlyList<string>? ancestorAutomationIds = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `node` | [`TreeNode`](#treenode) | Candidate node. |
+| `query` | [`SelectorQuery`](#selectorquery) | Selector fields. |
+| `ancestorAutomationIds` | `IReadOnlyList<string>?` | Automation ids of ancestors (root to parent). |
+
+**Returns**
+
+`int` — Score contribution for this node. Zero when a hard gate misses.
+
+---
 
 ### `SelectorWeights`
 
-`static class Graft.Protocol.SelectorWeights`
+**Namespace:** `Graft.Protocol` · **Assembly:** `Graft.Protocol.dll`
 
 Selector scoring weights and threshold.
 
+```csharp
+public static class SelectorWeights
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `const int` | `100` | Weight for an exact automation id match. |
-| `ControlType` | `const int` | `60` | Weight for an exact control type match (alone reaches `SelectorWeights.Threshold`). |
-| `Name` | `const int` | `60` | Weight for an exact name match (alone reaches `SelectorWeights.Threshold`). |
-| `NearPath` | `const int` | `20` | Weight for a near-path (ancestor) match. |
-| `Threshold` | `const int` | `60` | Minimum score required to accept a candidate. |
+| `AutomationId` | `const` `int` | `100` | Weight for an exact automation id match. |
+| `ControlType` | `const` `int` | `60` | Weight for an exact control type match (alone reaches [`SelectorWeights.Threshold`](#selectorweights)). |
+| `Name` | `const` `int` | `60` | Weight for an exact name match (alone reaches [`SelectorWeights.Threshold`](#selectorweights)). |
+| `NearPath` | `const` `int` | `20` | Weight for a near-path (ancestor) match. |
+| `Threshold` | `const` `int` | `60` | Minimum score required to accept a candidate. |
 
 ## `Graft.Protocol.Framing`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`FrameIO`](#frameio) | `static class` | Length-prefixed frame I/O: 4-byte little-endian length + payload. |
+| [`JsonMessageCodec`](#jsonmessagecodec) | `static class` | JSON serialization helpers for request/response envelopes. |
+
+---
+
 ### `FrameIO`
 
-`static class Graft.Protocol.Framing.FrameIO`
+**Namespace:** `Graft.Protocol.Framing` · **Assembly:** `Graft.Protocol.dll`
 
 Length-prefixed frame I/O: 4-byte little-endian length + payload.
 
+```csharp
+public static class FrameIO
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultMaxPayloadBytes` | `const int` | `16777216` | Default maximum payload size (16 MiB). Screenshot PNG uses a follow-up binary frame. |
-| `LengthPrefixSize` | `const int` | `4` | Size of the length prefix in bytes. |
+| `DefaultMaxPayloadBytes` | `const` `int` | `16777216` | Default maximum payload size (16 MiB). Screenshot PNG uses a follow-up binary frame. |
+| `LengthPrefixSize` | `const` `int` | `4` | Size of the length prefix in bytes. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `ReadAsync`
+
+Reads one length-prefixed payload from `stream`.
+
+```csharp
+public static Task<byte[]> ReadAsync(
+    Stream stream,
+    int maxPayloadBytes = 16777216,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ReadAsync` | `static Task<byte[]> ReadAsync(Stream stream, int maxPayloadBytes = 16777216, CancellationToken cancellationToken = default)` | Reads one length-prefixed payload from `stream`. Returns: The payload bytes (empty array when length is 0). |
-| `WriteAsync` | `static Task WriteAsync(Stream stream, ReadOnlyMemory<byte> payload, int maxPayloadBytes = 16777216, CancellationToken cancellationToken = default)` | Writes a length-prefixed payload to `stream`. Returns: A task that completes when the frame has been written. |
+| `stream` | `Stream` | Source stream. |
+| `maxPayloadBytes` | `int` | Maximum allowed payload length. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task<byte[]>` — The payload bytes (empty array when length is 0).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | Thrown when `maxPayloadBytes` is negative. |
+| `InvalidOperationException` | Thrown when the length is negative or exceeds `maxPayloadBytes`. |
+| `EndOfStreamException` | Thrown when the stream ends before the full frame is read. |
+
+##### `WriteAsync`
+
+Writes a length-prefixed payload to `stream`.
+
+```csharp
+public static Task WriteAsync(
+    Stream stream,
+    ReadOnlyMemory<byte> payload,
+    int maxPayloadBytes = 16777216,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `stream` | `Stream` | Destination stream. |
+| `payload` | `ReadOnlyMemory<byte>` | Frame payload bytes. |
+| `maxPayloadBytes` | `int` | Maximum allowed payload length. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the frame has been written.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | Thrown when `maxPayloadBytes` is negative. |
+| `InvalidOperationException` | Thrown when the payload exceeds `maxPayloadBytes`. |
+
+---
 
 ### `JsonMessageCodec`
 
-`static class Graft.Protocol.Framing.JsonMessageCodec`
+**Namespace:** `Graft.Protocol.Framing` · **Assembly:** `Graft.Protocol.dll`
 
 JSON serialization helpers for request/response envelopes.
+
+```csharp
+public static class JsonMessageCodec
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Options` | `static readonly JsonSerializerOptions` |  | Shared serializer options for wire JSON. |
+| `Options` | `static readonly` `JsonSerializerOptions` |  | Shared serializer options for wire JSON. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `DecodeRequest`
+
+Deserializes a request envelope from UTF-8 JSON.
+
+```csharp
+public static RequestMessage DecodeRequest(ReadOnlySpan<byte> utf8Json)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `DecodeRequest` | `static RequestMessage DecodeRequest(ReadOnlySpan<byte> utf8Json)` | Deserializes a request envelope from UTF-8 JSON. Returns: The request message. |
-| `DecodeResponse` | `static ResponseMessage DecodeResponse(ReadOnlySpan<byte> utf8Json)` | Deserializes a response envelope from UTF-8 JSON. Returns: The response message. |
-| `EncodeRequest` | `static byte[] EncodeRequest(RequestMessage message)` | Serializes a request envelope to UTF-8 JSON bytes. Returns: UTF-8 JSON payload. |
-| `EncodeResponse` | `static byte[] EncodeResponse(ResponseMessage message)` | Serializes a response envelope to UTF-8 JSON bytes. Returns: UTF-8 JSON payload. |
-| `ReadRequestAsync` | `static Task<RequestMessage> ReadRequestAsync(Stream stream, CancellationToken cancellationToken = default)` | Reads and decodes a length-prefixed request frame. Returns: The decoded request message. |
-| `ReadResponseAsync` | `static Task<ResponseMessage> ReadResponseAsync(Stream stream, CancellationToken cancellationToken = default)` | Reads and decodes a length-prefixed response frame. Returns: The decoded response message. |
-| `SerializeParams` | `static JsonElement SerializeParams<T>(T value)` | Serializes a params object with `JsonMessageCodec.Options`. Returns: A JSON object element. |
-| `WriteRequestAsync` | `static Task WriteRequestAsync(Stream stream, RequestMessage message, CancellationToken cancellationToken = default)` | Encodes and writes a length-prefixed request frame. Returns: A task that completes when the frame has been written. |
-| `WriteResponseAsync` | `static Task WriteResponseAsync(Stream stream, ResponseMessage message, CancellationToken cancellationToken = default)` | Encodes and writes a length-prefixed response frame. Returns: A task that completes when the frame has been written. |
+| `utf8Json` | `ReadOnlySpan<byte>` | UTF-8 JSON bytes. |
+
+**Returns**
+
+[`RequestMessage`](#requestmessage) — The request message.
+
+##### `DecodeResponse`
+
+Deserializes a response envelope from UTF-8 JSON.
+
+```csharp
+public static ResponseMessage DecodeResponse(ReadOnlySpan<byte> utf8Json)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `utf8Json` | `ReadOnlySpan<byte>` | UTF-8 JSON bytes. |
+
+**Returns**
+
+[`ResponseMessage`](#responsemessage) — The response message.
+
+##### `EncodeRequest`
+
+Serializes a request envelope to UTF-8 JSON bytes.
+
+```csharp
+public static byte[] EncodeRequest(RequestMessage message)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `message` | [`RequestMessage`](#requestmessage) | Request message. |
+
+**Returns**
+
+`byte[]` — UTF-8 JSON payload.
+
+##### `EncodeResponse`
+
+Serializes a response envelope to UTF-8 JSON bytes.
+
+```csharp
+public static byte[] EncodeResponse(ResponseMessage message)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `message` | [`ResponseMessage`](#responsemessage) | Response message. |
+
+**Returns**
+
+`byte[]` — UTF-8 JSON payload.
+
+##### `ReadRequestAsync`
+
+Reads and decodes a length-prefixed request frame.
+
+```csharp
+public static Task<RequestMessage> ReadRequestAsync(
+    Stream stream,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `stream` | `Stream` | Source stream. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<RequestMessage>`](#requestmessage) — The decoded request message.
+
+##### `ReadResponseAsync`
+
+Reads and decodes a length-prefixed response frame.
+
+```csharp
+public static Task<ResponseMessage> ReadResponseAsync(
+    Stream stream,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `stream` | `Stream` | Source stream. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<ResponseMessage>`](#responsemessage) — The decoded response message.
+
+##### `SerializeParams`
+
+Serializes a params object with [`JsonMessageCodec.Options`](#jsonmessagecodec).
+
+```csharp
+public static JsonElement SerializeParams<T>(T? value)
+```
+
+**Type parameters**
+
+| Name | Description |
+| --- | --- |
+| `T` | Params type. |
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `value` | `T?` | Params value. |
+
+**Returns**
+
+`JsonElement` — A JSON object element.
+
+##### `WriteRequestAsync`
+
+Encodes and writes a length-prefixed request frame.
+
+```csharp
+public static Task WriteRequestAsync(
+    Stream stream,
+    RequestMessage message,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `stream` | `Stream` | Destination stream. |
+| `message` | [`RequestMessage`](#requestmessage) | Request message. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the frame has been written.
+
+##### `WriteResponseAsync`
+
+Encodes and writes a length-prefixed response frame.
+
+```csharp
+public static Task WriteResponseAsync(
+    Stream stream,
+    ResponseMessage message,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `stream` | `Stream` | Destination stream. |
+| `message` | [`ResponseMessage`](#responsemessage) | Response message. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the frame has been written.
 
 ## `Graft.Protocol.Messages`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`AdvanceTimeParams`](#advancetimeparams) | `sealed class` | Params for `advanceTime`. |
+| [`AppDiagnosticCategories`](#appdiagnosticcategories) | `static class` | Wire category names for [`AppDiagnosticEntry`](#appdiagnosticentry). |
+| [`AppDiagnosticEntry`](#appdiagnosticentry) | `sealed class` | One runtime error entry captured inside the application under test. |
+| [`CellParams`](#cellparams) | `sealed class` | Params for `getCellText`, `setCellValue`, and `selectCell`. |
+| [`CellTextResult`](#celltextresult) | `sealed class` | Result of `getCellText` (DataGrid Text cell display string). |
+| [`ClickAtParams`](#clickatparams) | `sealed class` | Params for `clickAt`. |
+| [`ClickHumanParams`](#clickhumanparams) | `sealed class` | Params for `clickHuman`. |
+| [`ColumnKeyParams`](#columnkeyparams) | `sealed class` | Params for `clickColumnHeader`. |
+| [`DataGridRowWhereParams`](#datagridrowwhereparams) | `sealed class` | Text-condition row matcher embedded in [`CellParams`](#cellparams) for virtualization-safe DataGrid cell operations. |
+| [`DialogPathParams`](#dialogpathparams) | `sealed class` | Params for arming an OpenFile, SaveFile, or OpenFolder seam with one or more paths. |
+| [`DoubleClickHumanParams`](#doubleclickhumanparams) | `sealed class` | Params for `doubleClickHuman`. |
+| [`DragHumanParams`](#draghumanparams) | `sealed class` | Params for `dragHuman`. |
+| [`DragParams`](#dragparams) | `sealed class` | Params for `drag`. |
+| [`DropFilesParams`](#dropfilesparams) | `sealed class` | Params for `dropFiles`. |
+| [`ElementBounds`](#elementbounds) | `sealed class` | Element rectangle in the target window's client logical coordinates (DIP). |
+| [`ElementIdentity`](#elementidentity) | `sealed class` | Identity of a realized element returned by actions such as `scrollIntoView`. |
+| [`ElementPathParams`](#elementpathparams) | `sealed class` | Params for `selectMenu` and `selectTree`. |
+| [`ElementTargetParams`](#elementtargetparams) | `class` | Params for a method that targets one element by the public selector fields. |
+| [`EmptyParams`](#emptyparams) | `sealed class` | Params object with no fields. Used by methods that accept an empty object. |
+| [`ErrorObject`](#errorobject) | `sealed class` | Wire error payload: `{ code, message, details? }`. |
+| [`GetDiagnosticsResult`](#getdiagnosticsresult) | `sealed class` | Result payload returned by `getDiagnostics`. |
+| [`GetTreeParams`](#gettreeparams) | `sealed class` | Params for `getTree`. |
+| [`GetTreeResult`](#gettreeresult) | `sealed class` | Success payload for `getTree`: `{ root, truncated }`. |
+| [`HandshakeParams`](#handshakeparams) | `sealed class` | Params for `handshake`. |
+| [`HighlightParams`](#highlightparams) | `sealed class` | Params for `highlight`. |
+| [`ListWindowsResult`](#listwindowsresult) | `sealed class` | Result of `listWindows`. |
+| [`MessageBoxArmParams`](#messageboxarmparams) | `sealed class` | Params for `armMessageBox`. |
+| [`MessageBoxCapture`](#messageboxcapture) | `sealed record` | Captured payload from the most recent intercepted `MessageBox.Show` call. |
+| [`MoveHumanParams`](#movehumanparams) | `sealed class` | Params for `moveHuman`. |
+| [`MoveWindowParams`](#movewindowparams) | `sealed class` | Params for `moveWindow`. |
+| [`PasteParams`](#pasteparams) | `sealed class` | Params for `paste`. |
+| [`PendingDialogArmsResult`](#pendingdialogarmsresult) | `sealed record` | Result payload for `getDialogArms`, reporting which one-shot dialog test seams still have a pending arm. |
+| [`PressKeysParams`](#presskeysparams) | `sealed class` | Params for `pressKeys`. |
+| [`RequestMessage`](#requestmessage) | `sealed class` | Wire request envelope: `{ v, id, method, params }`. |
+| [`ResizeWindowParams`](#resizewindowparams) | `sealed class` | Params for `resizeWindow`. |
+| [`ResponseMessage`](#responsemessage) | `sealed class` | Wire response envelope: `{ v, id, ok, result\|error }`. |
+| [`ScreenshotBackground`](#screenshotbackground) | `static class` | Wire constants and validation helpers for the optional `screenshot``background` parameter. |
+| [`ScreenshotDpi`](#screenshotdpi) | `static class` | Wire constants and validation helpers for the optional `screenshot``dpi` parameter. |
+| [`ScreenshotElementBounds`](#screenshotelementbounds) | `sealed class` | Resolved element bounding box in exact output PNG pixel coordinates with origin (0, 0) at the top-left corner. |
+| [`ScreenshotParams`](#screenshotparams) | `sealed class` | Params for `screenshot`, extending [`ElementTargetParams`](#elementtargetparams) with atomic bounds targets, padding crop, and background fill options. |
+| [`ScreenshotResult`](#screenshotresult) | `sealed class` | Success JSON payload for `screenshot` (raw PNG follows as the next frame). |
+| [`ScreenshotTargetParams`](#screenshottargetparams) | `sealed class` | Target selector entry inside [`ScreenshotParams.Targets`](#screenshotparams) measured in the same UI dispatcher frame as the screenshot. |
+| [`ScrollIntoViewParams`](#scrollintoviewparams) | `sealed class` | Params for `scrollIntoView`. |
+| [`SelectManyParams`](#selectmanyparams) | `sealed class` | Params for `selectMany`. |
+| [`SelectParams`](#selectparams) | `sealed class` | Params for `select`. Exactly one of [`SelectParams.Index`](#selectparams) or [`SelectParams.Key`](#selectparams) is set. |
+| [`SelectRowParams`](#selectrowparams) | `sealed class` | Params for `selectRow`. |
+| [`SendKeysParams`](#sendkeysparams) | `sealed class` | Params for `sendKeys`. |
+| [`SetFixedTimeParams`](#setfixedtimeparams) | `sealed class` | Params for `setFixedTime`. |
+| [`SetValueParams`](#setvalueparams) | `sealed class` | Params for `setValue`. |
+| [`SetWindowStateParams`](#setwindowstateparams) | `sealed class` | Params for `setWindowState`. |
+| [`TreeNode`](#treenode) | `sealed class` | Normalized visual-tree node returned by `getTree`. |
+| [`TypeHumanParams`](#typehumanparams) | `sealed class` | Params for `typeHuman`. |
+| [`WaitForStableParams`](#waitforstableparams) | `sealed class` | Params for `waitForStable`. |
+| [`WheelHumanParams`](#wheelhumanparams) | `sealed class` | Params for `wheelHuman`. |
+| [`WheelParams`](#wheelparams) | `sealed class` | Params for `wheel`. |
+| [`WindowIdParams`](#windowidparams) | `sealed class` | Params for `switchWindow` and `activateWindow`. |
+| [`WindowInfo`](#windowinfo) | `sealed class` | Session-local window descriptor returned by `listWindows`. |
+| [`WindowStates`](#windowstates) | `static class` | Wire state values accepted by `setWindowState`. |
+
+---
+
 ### `AdvanceTimeParams`
 
-`sealed class Graft.Protocol.Messages.AdvanceTimeParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `advanceTime`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `AdvanceTimeParams()` |  |
+```csharp
+public sealed class AdvanceTimeParams
+```
 
 #### Properties
 
@@ -411,92 +1025,98 @@ Params for `advanceTime`.
 | --- | --- | --- | --- |
 | `DeltaMs` | `double?` | get; init | Gets the non-negative delta in milliseconds to advance the deterministic clock by. |
 
+---
+
 ### `AppDiagnosticCategories`
 
-`static class Graft.Protocol.Messages.AppDiagnosticCategories`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
-Wire category names for `AppDiagnosticEntry`.
+Wire category names for [`AppDiagnosticEntry`](#appdiagnosticentry).
+
+```csharp
+public static class AppDiagnosticCategories
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Binding` | `const string` | `binding` | WPF data-binding error emitted via `PresentationTraceSources.DataBindingSource`. |
-| `DispatcherException` | `const string` | `dispatcherException` | Unhandled exception observed on the WPF UI dispatcher. |
-| `UnhandledException` | `const string` | `unhandledException` | Unhandled exception observed on the application domain. |
+| `Binding` | `const` `string` | `binding` | WPF data-binding error emitted via `PresentationTraceSources.DataBindingSource`. |
+| `DispatcherException` | `const` `string` | `dispatcherException` | Unhandled exception observed on the WPF UI dispatcher. |
+| `UnhandledException` | `const` `string` | `unhandledException` | Unhandled exception observed on the application domain. |
+
+---
 
 ### `AppDiagnosticEntry`
 
-`sealed class Graft.Protocol.Messages.AppDiagnosticEntry`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 One runtime error entry captured inside the application under test.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `AppDiagnosticEntry()` |  |
+```csharp
+public sealed class AppDiagnosticEntry
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Category` | `string` | get; init | Gets the diagnostic category (see `AppDiagnosticCategories`). |
-| `Message` | `string` | get; init | Gets the diagnostic message text. |
-| `Source` | `string` | get; init | Gets optional source or element details when available. |
+| `Category` | `string` | required; get; init | Gets the diagnostic category (see [`AppDiagnosticCategories`](#appdiagnosticcategories)). |
+| `Message` | `string` | required; get; init | Gets the diagnostic message text. |
+| `Source` | `string?` | get; init | Gets optional source or element details when available. |
 | `Timestamp` | `DateTimeOffset` | get; init | Gets the UTC timestamp when the diagnostic was captured. |
+
+---
 
 ### `CellParams`
 
-`sealed class Graft.Protocol.Messages.CellParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `getCellText`, `setCellValue`, and `selectCell`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `CellParams()` |  |
+```csharp
+public sealed class CellParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Column` | `int?` | get; init | Gets the zero-based column index. Mutually exclusive with `CellParams.ColumnKey`. |
-| `ColumnKey` | `string` | get; init | Gets the column Header key. Mutually exclusive with `CellParams.Column`. |
-| `Row` | `int?` | get; init | Gets the zero-based row index. Mutually exclusive with `CellParams.RowWhere`. |
-| `RowWhere` | `DataGridRowWhereParams` | get; init | Gets the optional text-condition row matcher. Mutually exclusive with `CellParams.Row`. |
-| `Value` | `string` | get; init | Gets the replacement text for `setCellValue`. JSON null is an empty string. |
+| `Column` | `int?` | get; init | Gets the zero-based column index. Mutually exclusive with [`CellParams.ColumnKey`](#cellparams). |
+| `ColumnKey` | `string?` | get; init | Gets the column Header key. Mutually exclusive with [`CellParams.Column`](#cellparams). |
+| `Row` | `int?` | get; init | Gets the zero-based row index. Mutually exclusive with [`CellParams.RowWhere`](#cellparams). |
+| `RowWhere` | [`DataGridRowWhereParams?`](#datagridrowwhereparams) | get; init | Gets the optional text-condition row matcher. Mutually exclusive with [`CellParams.Row`](#cellparams). |
+| `Value` | `string?` | get; init | Gets the replacement text for `setCellValue`. JSON null is an empty string. |
+
+---
 
 ### `CellTextResult`
 
-`sealed class Graft.Protocol.Messages.CellTextResult`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Result of `getCellText` (DataGrid Text cell display string).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `CellTextResult()` |  |
+```csharp
+public sealed class CellTextResult
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Text` | `string` | get; init | Gets the cell display text. |
+| `Text` | `string` | required; get; init | Gets the cell display text. |
+
+---
 
 ### `ClickAtParams`
 
-`sealed class Graft.Protocol.Messages.ClickAtParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `clickAt`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ClickAtParams()` |  |
+```csharp
+public sealed class ClickAtParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -505,99 +1125,99 @@ Params for `clickAt`.
 | `OffsetX` | `double?` | get; init | Gets the horizontal DIP offset from the clickable point. |
 | `OffsetY` | `double?` | get; init | Gets the vertical DIP offset from the clickable point. |
 
+---
+
 ### `ClickHumanParams`
 
-`sealed class Graft.Protocol.Messages.ClickHumanParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `clickHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ClickHumanParams()` |  |
+```csharp
+public sealed class ClickHumanParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Button` | `string` | get; set | Gets or sets the optional mouse button (`left` default, `right`, or `middle`). |
+| `Button` | `string?` | get; set | Gets or sets the optional mouse button (`left` default, `right`, or `middle`). |
 | `Curvature` | `double?` | get; set | Gets or sets the optional quadratic Bezier curvature offset ratio (0 = straight line). |
 | `DurationMs` | `int?` | get; set | Gets or sets the total move duration in milliseconds (must be non-negative). |
-| `Easing` | `string` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
+| `Easing` | `string?` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
 | `OffsetX` | `double?` | get; set | Gets or sets the optional horizontal DIP offset from the clickable point. |
 | `OffsetY` | `double?` | get; set | Gets or sets the optional vertical DIP offset from the clickable point. |
 | `PressMs` | `int?` | get; set | Gets or sets the optional button press dwell duration in milliseconds (default 50). |
 | `Steps` | `int?` | get; set | Gets or sets the optional explicit step count (must be positive when set). |
 
+---
+
 ### `ColumnKeyParams`
 
-`sealed class Graft.Protocol.Messages.ColumnKeyParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `clickColumnHeader`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ColumnKeyParams()` |  |
+```csharp
+public sealed class ColumnKeyParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `ColumnKey` | `string` | get; init | Gets the column Header key. |
+| `ColumnKey` | `string?` | get; init | Gets the column Header key. |
+
+---
 
 ### `DataGridRowWhereParams`
 
-`sealed class Graft.Protocol.Messages.DataGridRowWhereParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
-Text-condition row matcher embedded in `CellParams` for virtualization-safe DataGrid cell operations.
+Text-condition row matcher embedded in [`CellParams`](#cellparams) for virtualization-safe DataGrid cell operations.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DataGridRowWhereParams()` |  |
+```csharp
+public sealed class DataGridRowWhereParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `ColumnKey` | `string` | get; init | Gets the column Header key used to locate the matching row. |
-| `Match` | `string` | get; init | Gets the optional match mode (`DataGridRowMatchModes.Exact` default, or `DataGridRowMatchModes.Contains`). |
-| `Value` | `string` | get; init | Gets the cell display text to match. |
+| `ColumnKey` | `string?` | get; init | Gets the column Header key used to locate the matching row. |
+| `Match` | `string?` | get; init | Gets the optional match mode ([`DataGridRowMatchModes.Exact`](#datagridrowmatchmodes) default, or [`DataGridRowMatchModes.Contains`](#datagridrowmatchmodes)). |
+| `Value` | `string?` | get; init | Gets the cell display text to match. |
+
+---
 
 ### `DialogPathParams`
 
-`sealed class Graft.Protocol.Messages.DialogPathParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for arming an OpenFile, SaveFile, or OpenFolder seam with one or more paths.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DialogPathParams()` |  |
+```csharp
+public sealed class DialogPathParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Path` | `string` | get; init | Gets the single path the seam returns. |
-| `Paths` | `string[]` | get; init | Gets multiple paths the OpenFile seam returns when `Multiselect` is enabled. |
+| `Path` | `string?` | get; init | Gets the single path the seam returns. |
+| `Paths` | `string[]?` | get; init | Gets multiple paths the OpenFile seam returns when `Multiselect` is enabled. |
+
+---
 
 ### `DoubleClickHumanParams`
 
-`sealed class Graft.Protocol.Messages.DoubleClickHumanParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `doubleClickHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DoubleClickHumanParams()` |  |
+```csharp
+public sealed class DoubleClickHumanParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -605,44 +1225,44 @@ Params for `doubleClickHuman`.
 | --- | --- | --- | --- |
 | `Curvature` | `double?` | get; set | Gets or sets the optional quadratic Bezier curvature offset ratio (0 = straight line). |
 | `DurationMs` | `int?` | get; set | Gets or sets the total move duration in milliseconds (must be non-negative). |
-| `Easing` | `string` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
+| `Easing` | `string?` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
 | `IntervalMs` | `int?` | get; set | Gets or sets the optional pause between the two clicks in milliseconds (default 80). |
 | `OffsetX` | `double?` | get; set | Gets or sets the optional horizontal DIP offset from the clickable point. |
 | `OffsetY` | `double?` | get; set | Gets or sets the optional vertical DIP offset from the clickable point. |
 | `PressMs` | `int?` | get; set | Gets or sets the optional button press dwell duration in milliseconds (default 50). |
 | `Steps` | `int?` | get; set | Gets or sets the optional explicit step count (must be positive when set). |
 
+---
+
 ### `DragHumanParams`
 
-`sealed class Graft.Protocol.Messages.DragHumanParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `dragHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DragHumanParams()` |  |
+```csharp
+public sealed class DragHumanParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Button` | `string` | get; set | Gets or sets the optional mouse button (`left` default, `right`, or `middle`). |
+| `Button` | `string?` | get; set | Gets or sets the optional mouse button (`left` default, `right`, or `middle`). |
 | `Curvature` | `double?` | get; set | Gets or sets the optional quadratic Bezier curvature offset ratio (0 = straight line). |
 | `DurationMs` | `int?` | get; set | Gets or sets the drag move duration in milliseconds (must be non-negative). |
-| `Easing` | `string` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
+| `Easing` | `string?` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
 | `FromOffsetX` | `double?` | get; set | Gets or sets the optional start horizontal coordinate or offset. |
 | `FromOffsetY` | `double?` | get; set | Gets or sets the optional start vertical coordinate or offset. |
 | `HoldMs` | `int?` | get; set | Gets or sets the optional dwell duration in milliseconds after pressing and before releasing. |
-| `Modifiers` | `IReadOnlyList<string>` | get; set | Gets or sets the optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
+| `Modifiers` | `IReadOnlyList<string>?` | get; set | Gets or sets the optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
 | `MoveDurationMs` | `int?` | get; set | Gets or sets the optional duration in milliseconds to move to the source element before pressing. |
-| `Origin` | `string` | get; set | Gets or sets the optional coordinate origin (`center` default, `topLeft`, or `ratio`). |
+| `Origin` | `string?` | get; set | Gets or sets the optional coordinate origin (`center` default, `topLeft`, or `ratio`). |
 | `Steps` | `int?` | get; set | Gets or sets the optional explicit step count (must be positive when set). |
-| `ToAutomationId` | `string` | get; set | Gets or sets the drop-target automation id. |
-| `ToControlType` | `string` | get; set | Gets or sets the drop-target control type criterion. |
-| `ToName` | `string` | get; set | Gets or sets the drop-target name criterion. |
-| `ToNearAutomationId` | `string` | get; set | Gets or sets the drop-target near-path automation id. |
+| `ToAutomationId` | `string?` | get; set | Gets or sets the drop-target automation id. |
+| `ToControlType` | `string?` | get; set | Gets or sets the drop-target control type criterion. |
+| `ToName` | `string?` | get; set | Gets or sets the drop-target name criterion. |
+| `ToNearAutomationId` | `string?` | get; set | Gets or sets the drop-target near-path automation id. |
 | `ToNth` | `int?` | get; set | Gets or sets the drop-target index among best-score ties. |
 | `ToOffsetX` | `double?` | get; set | Gets or sets the optional destination horizontal coordinate or offset. |
 | `ToOffsetY` | `double?` | get; set | Gets or sets the optional destination vertical coordinate or offset. |
@@ -650,35 +1270,43 @@ Params for `dragHuman`.
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `ToTargetQuery` | `SelectorQuery ToTargetQuery()` | Copies the drop target into a `SelectorQuery`. Returns: The drop-target query. |
+##### `ToTargetQuery`
+
+Copies the drop target into a [`SelectorQuery`](#selectorquery).
+
+```csharp
+public SelectorQuery ToTargetQuery()
+```
+
+**Returns**
+
+[`SelectorQuery`](#selectorquery) — The drop-target query.
+
+---
 
 ### `DragParams`
 
-`sealed class Graft.Protocol.Messages.DragParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `drag`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DragParams()` |  |
+```csharp
+public sealed class DragParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Button` | `string` | get; set | Gets or sets the optional mouse button (`left` default, `right`, or `middle`). |
+| `Button` | `string?` | get; set | Gets or sets the optional mouse button (`left` default, `right`, or `middle`). |
 | `FromOffsetX` | `double?` | get; set | Gets or sets the optional start horizontal coordinate or offset. |
 | `FromOffsetY` | `double?` | get; set | Gets or sets the optional start vertical coordinate or offset. |
-| `Modifiers` | `IReadOnlyList<string>` | get; set | Gets or sets the optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
-| `Origin` | `string` | get; set | Gets or sets the optional coordinate origin (`center` default, `topLeft`, or `ratio`). |
-| `ToAutomationId` | `string` | get; set | Gets or sets the drop-target automation id. |
-| `ToControlType` | `string` | get; set | Gets or sets the drop-target control type criterion. |
-| `ToName` | `string` | get; set | Gets or sets the drop-target name criterion. |
-| `ToNearAutomationId` | `string` | get; set | Gets or sets the drop-target near-path automation id. |
+| `Modifiers` | `IReadOnlyList<string>?` | get; set | Gets or sets the optional modifier keys held during the drag (`Control`/`Ctrl`, `Shift`, or `Alt`). |
+| `Origin` | `string?` | get; set | Gets or sets the optional coordinate origin (`center` default, `topLeft`, or `ratio`). |
+| `ToAutomationId` | `string?` | get; set | Gets or sets the drop-target automation id. |
+| `ToControlType` | `string?` | get; set | Gets or sets the drop-target control type criterion. |
+| `ToName` | `string?` | get; set | Gets or sets the drop-target name criterion. |
+| `ToNearAutomationId` | `string?` | get; set | Gets or sets the drop-target near-path automation id. |
 | `ToNth` | `int?` | get; set | Gets or sets the drop-target index among best-score ties. |
 | `ToOffsetX` | `double?` | get; set | Gets or sets the optional destination horizontal coordinate or offset. |
 | `ToOffsetY` | `double?` | get; set | Gets or sets the optional destination vertical coordinate or offset. |
@@ -686,39 +1314,47 @@ Params for `drag`.
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `ToTargetQuery` | `SelectorQuery ToTargetQuery()` | Copies the drop target into a `SelectorQuery`. Returns: The drop-target query. |
+##### `ToTargetQuery`
+
+Copies the drop target into a [`SelectorQuery`](#selectorquery).
+
+```csharp
+public SelectorQuery ToTargetQuery()
+```
+
+**Returns**
+
+[`SelectorQuery`](#selectorquery) — The drop-target query.
+
+---
 
 ### `DropFilesParams`
 
-`sealed class Graft.Protocol.Messages.DropFilesParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `dropFiles`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `DropFilesParams()` |  |
+```csharp
+public sealed class DropFilesParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Paths` | `string[]` | get; set | Gets or sets the file paths to drop onto the target element (non-empty). |
+| `Paths` | `string[]?` | get; set | Gets or sets the file paths to drop onto the target element (non-empty). |
+
+---
 
 ### `ElementBounds`
 
-`sealed class Graft.Protocol.Messages.ElementBounds`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Element rectangle in the target window's client logical coordinates (DIP).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ElementBounds()` |  |
+```csharp
+public sealed class ElementBounds
+```
 
 #### Properties
 
@@ -729,133 +1365,141 @@ Element rectangle in the target window's client logical coordinates (DIP).
 | `X` | `double` | get; init | Gets the X offset from the window client origin. |
 | `Y` | `double` | get; init | Gets the Y offset from the window client origin. |
 
+---
+
 ### `ElementIdentity`
 
-`sealed class Graft.Protocol.Messages.ElementIdentity`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Identity of a realized element returned by actions such as `scrollIntoView`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ElementIdentity()` |  |
+```csharp
+public sealed class ElementIdentity
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id (required for subsequent wire actions). |
+| `AutomationId` | `string` | required; get; init | Gets the automation id (required for subsequent wire actions). |
 | `RuntimeId` | `int?` | get; init | Gets the session-local runtime id when available. |
+
+---
 
 ### `ElementPathParams`
 
-`sealed class Graft.Protocol.Messages.ElementPathParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `selectMenu` and `selectTree`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ElementPathParams()` |  |
+```csharp
+public sealed class ElementPathParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Path` | `string` | get; init | Gets the slash-separated path. |
+| `Path` | `string?` | get; init | Gets the slash-separated path. |
+
+---
 
 ### `ElementTargetParams`
 
-`class Graft.Protocol.Messages.ElementTargetParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for a method that targets one element by the public selector fields.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ElementTargetParams()` |  |
+```csharp
+public class ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; set | Gets or sets the automation id. |
-| `ControlType` | `string` | get; set | Gets or sets the control type criterion. |
-| `Name` | `string` | get; set | Gets or sets the name criterion. |
-| `NearAutomationId` | `string` | get; set | Gets or sets the ancestor automation id used as a near-path score. |
+| `AutomationId` | `string?` | get; set | Gets or sets the automation id. |
+| `ControlType` | `string?` | get; set | Gets or sets the control type criterion. |
+| `Name` | `string?` | get; set | Gets or sets the name criterion. |
+| `NearAutomationId` | `string?` | get; set | Gets or sets the ancestor automation id used as a near-path score. |
 | `Nth` | `int?` | get; set | Gets or sets the zero-based index among best-score ties. |
 | `RuntimeId` | `int?` | get; set | Gets or sets the session-local runtime id. Core does not send this as the wire target. |
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `ToQuery` | `SelectorQuery ToQuery()` | Copies these fields into a `SelectorQuery`. Returns: The selector query. |
+##### `ToQuery`
+
+Copies these fields into a [`SelectorQuery`](#selectorquery).
+
+```csharp
+public SelectorQuery ToQuery()
+```
+
+**Returns**
+
+[`SelectorQuery`](#selectorquery) — The selector query.
+
+---
 
 ### `EmptyParams`
 
-`sealed class Graft.Protocol.Messages.EmptyParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params object with no fields. Used by methods that accept an empty object.
 
-#### Constructors
+```csharp
+public sealed class EmptyParams
+```
 
-| Signature | Description |
-| --- | --- |
-| `EmptyParams()` |  |
+---
 
 ### `ErrorObject`
 
-`sealed class Graft.Protocol.Messages.ErrorObject`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Wire error payload: `{ code, message, details? }`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ErrorObject()` |  |
+```csharp
+public sealed class ErrorObject
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Code` | `string` | get; init | Gets the stable error code (see `GraftErrorCodes`). |
+| `Code` | `string` | required; get; init | Gets the stable error code (see [`GraftErrorCodes`](#grafterrorcodes)). |
 | `Details` | `JsonElement?` | get; init | Gets optional structured details for diagnostics. |
-| `Message` | `string` | get; init | Gets the human-readable error description. |
+| `Message` | `string` | required; get; init | Gets the human-readable error description. |
+
+---
 
 ### `GetDiagnosticsResult`
 
-`sealed class Graft.Protocol.Messages.GetDiagnosticsResult`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Result payload returned by `getDiagnostics`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `GetDiagnosticsResult()` |  |
+```csharp
+public sealed class GetDiagnosticsResult
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Entries` | `IReadOnlyList<AppDiagnosticEntry>` | get; init | Gets the captured runtime diagnostic entries (oldest first). |
+| `Entries` | [`IReadOnlyList<AppDiagnosticEntry>`](#appdiagnosticentry) | required; get; init | Gets the captured runtime diagnostic entries (oldest first). |
+
+---
 
 ### `GetTreeParams`
 
-`sealed class Graft.Protocol.Messages.GetTreeParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `getTree`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `GetTreeParams()` |  |
+```csharp
+public sealed class GetTreeParams
+```
 
 #### Properties
 
@@ -864,131 +1508,131 @@ Params for `getTree`.
 | `Depth` | `int?` | get; init | Gets the maximum visual-tree depth. Negative values are ignored by the agent. |
 | `MaxNodes` | `int?` | get; init | Gets the maximum node count. Non-positive values are ignored by the agent. |
 
+---
+
 ### `GetTreeResult`
 
-`sealed class Graft.Protocol.Messages.GetTreeResult`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Success payload for `getTree`: `{ root, truncated }`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `GetTreeResult()` |  |
+```csharp
+public sealed class GetTreeResult
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Root` | `TreeNode` | get; init | Gets the root tree node (typically the main window). |
+| `Root` | [`TreeNode`](#treenode) | required; get; init | Gets the root tree node (typically the main window). |
 | `Truncated` | `bool` | get; init | Gets a value indicating whether depth or node limits truncated the tree. |
+
+---
 
 ### `HandshakeParams`
 
-`sealed class Graft.Protocol.Messages.HandshakeParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `handshake`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `HandshakeParams()` |  |
+```csharp
+public sealed class HandshakeParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Token` | `string` | get; init | Gets the connect token. |
+| `Token` | `string?` | get; init | Gets the connect token. |
+
+---
 
 ### `HighlightParams`
 
-`sealed class Graft.Protocol.Messages.HighlightParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `highlight`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `HighlightParams()` |  |
+```csharp
+public sealed class HighlightParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Color` | `string` | get; set | Gets or sets the optional border color string (e.g. `#FF3B30` or `DodgerBlue`). |
+| `Color` | `string?` | get; set | Gets or sets the optional border color string (e.g. `#FF3B30` or `DodgerBlue`). |
 | `DurationMs` | `int?` | get; set | Gets or sets the optional auto-clear duration in milliseconds. When `null` or 0, stays visible until `clearHighlight`. |
-| `Label` | `string` | get; set | Gets or sets the optional caption label rendered above the highlighted element. |
+| `Label` | `string?` | get; set | Gets or sets the optional caption label rendered above the highlighted element. |
+
+---
 
 ### `ListWindowsResult`
 
-`sealed class Graft.Protocol.Messages.ListWindowsResult`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Result of `listWindows`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ListWindowsResult()` |  |
+```csharp
+public sealed class ListWindowsResult
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Windows` | `IReadOnlyList<WindowInfo>` | get; init | Gets the open windows in the target process. |
+| `Windows` | [`IReadOnlyList<WindowInfo>`](#windowinfo) | required; get; init | Gets the open windows in the target process. |
+
+---
 
 ### `MessageBoxArmParams`
 
-`sealed class Graft.Protocol.Messages.MessageBoxArmParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `armMessageBox`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `MessageBoxArmParams()` |  |
+```csharp
+public sealed class MessageBoxArmParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Result` | `string` | get; init | Gets the `MessageBoxResult` name. |
+| `Result` | `string?` | get; init | Gets the `MessageBoxResult` name. |
+
+---
 
 ### `MessageBoxCapture`
 
-`sealed class Graft.Protocol.Messages.MessageBoxCapture`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Captured payload from the most recent intercepted `MessageBox.Show` call.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `MessageBoxCapture()` |  |
+```csharp
+public sealed record MessageBoxCapture
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Button` | `string` | get; init | Gets the `MessageBoxButton` name, or `null` when the overload omits it. |
-| `Caption` | `string` | get; init | Gets the caption passed to `MessageBox.Show`, or `null` when the overload omits it. |
-| `Icon` | `string` | get; init | Gets the `MessageBoxImage` name, or `null` when the overload omits it. |
-| `Text` | `string` | get; init | Gets the message text passed to `MessageBox.Show`. |
+| `Button` | `string?` | get; init | Gets the `MessageBoxButton` name, or `null` when the overload omits it. |
+| `Caption` | `string?` | get; init | Gets the caption passed to `MessageBox.Show`, or `null` when the overload omits it. |
+| `Icon` | `string?` | get; init | Gets the `MessageBoxImage` name, or `null` when the overload omits it. |
+| `Text` | `string` | required; get; init | Gets the message text passed to `MessageBox.Show`. |
+
+---
 
 ### `MoveHumanParams`
 
-`sealed class Graft.Protocol.Messages.MoveHumanParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `moveHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `MoveHumanParams()` |  |
+```csharp
+public sealed class MoveHumanParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -996,22 +1640,22 @@ Params for `moveHuman`.
 | --- | --- | --- | --- |
 | `Curvature` | `double?` | get; set | Gets or sets the optional quadratic Bezier curvature offset ratio (0 = straight line). |
 | `DurationMs` | `int?` | get; set | Gets or sets the total move duration in milliseconds (must be non-negative). |
-| `Easing` | `string` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
+| `Easing` | `string?` | get; set | Gets or sets the optional easing mode (`easeInOut` default, or `linear`). |
 | `OffsetX` | `double?` | get; set | Gets or sets the optional horizontal DIP offset from the clickable point. |
 | `OffsetY` | `double?` | get; set | Gets or sets the optional vertical DIP offset from the clickable point. |
 | `Steps` | `int?` | get; set | Gets or sets the optional explicit step count (must be positive when set). |
 
+---
+
 ### `MoveWindowParams`
 
-`sealed class Graft.Protocol.Messages.MoveWindowParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `moveWindow`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `MoveWindowParams()` |  |
+```csharp
+public sealed class MoveWindowParams
+```
 
 #### Properties
 
@@ -1021,36 +1665,36 @@ Params for `moveWindow`.
 | `Top` | `double?` | get; init | Gets the target window top edge coordinate in device-independent pixels. |
 | `WindowId` | `int?` | get; init | Gets the optional session-local window id. Defaults to the current target window when omitted. |
 
+---
+
 ### `PasteParams`
 
-`sealed class Graft.Protocol.Messages.PasteParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `paste`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `PasteParams()` |  |
+```csharp
+public sealed class PasteParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `RestoreClipboard` | `bool` | get; init | Gets a value indicating whether to restore the previous clipboard contents after pasting. Defaults to `true`. |
-| `Text` | `string` | get; init | Gets the text to paste. JSON null is an empty string. Omitted means the field is missing. |
+| `Text` | `string?` | get; init | Gets the text to paste. JSON null is an empty string. Omitted means the field is missing. |
+
+---
 
 ### `PendingDialogArmsResult`
 
-`sealed class Graft.Protocol.Messages.PendingDialogArmsResult`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Result payload for `getDialogArms`, reporting which one-shot dialog test seams still have a pending arm.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `PendingDialogArmsResult()` |  |
+```csharp
+public sealed record PendingDialogArmsResult
+```
 
 #### Properties
 
@@ -1062,56 +1706,56 @@ Result payload for `getDialogArms`, reporting which one-shot dialog test seams s
 | `PendingCount` | `int` | get | Gets the total number of pending dialog arms (`0` to `4`). |
 | `SaveFile` | `bool` | get; init | Gets a value indicating whether the SaveFile dialog seam has an unconsumed arm. |
 
+---
+
 ### `PressKeysParams`
 
-`sealed class Graft.Protocol.Messages.PressKeysParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `pressKeys`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `PressKeysParams()` |  |
+```csharp
+public sealed class PressKeysParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Keys` | `string` | get; init | Gets the chord DSL string. |
+| `Keys` | `string?` | get; init | Gets the chord DSL string. |
+
+---
 
 ### `RequestMessage`
 
-`sealed class Graft.Protocol.Messages.RequestMessage`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Wire request envelope: `{ v, id, method, params }`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `RequestMessage()` |  |
+```csharp
+public sealed class RequestMessage
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Id` | `string` | get; init | Gets the correlation id for matching responses. |
-| `Method` | `string` | get; init | Gets the method name to invoke on the agent. |
+| `Id` | `string` | required; get; init | Gets the correlation id for matching responses. |
+| `Method` | `string` | required; get; init | Gets the method name to invoke on the agent. |
 | `Params` | `JsonElement?` | get; init | Gets the optional JSON parameters object. |
-| `V` | `int` | get; init | Gets the protocol version (`ProtocolVersion.Current`). |
+| `V` | `int` | get; init | Gets the protocol version ([`ProtocolVersion.Current`](#protocolversion)). |
+
+---
 
 ### `ResizeWindowParams`
 
-`sealed class Graft.Protocol.Messages.ResizeWindowParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `resizeWindow`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ResizeWindowParams()` |  |
+```csharp
+public sealed class ResizeWindowParams
+```
 
 #### Properties
 
@@ -1121,180 +1765,229 @@ Params for `resizeWindow`.
 | `Width` | `double?` | get; init | Gets the target window width in device-independent pixels (positive). |
 | `WindowId` | `int?` | get; init | Gets the optional session-local window id. Defaults to the current target window when omitted. |
 
+---
+
 ### `ResponseMessage`
 
-`sealed class Graft.Protocol.Messages.ResponseMessage`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
-Wire response envelope: `{ v, id, ok, result\|error }`.
+Wire response envelope: `{ v, id, ok, result|error }`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ResponseMessage()` |  |
+```csharp
+public sealed class ResponseMessage
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Error` | `ErrorObject` | get; init | Gets the optional error payload when `ResponseMessage.Ok` is `false`. |
-| `Id` | `string` | get; init | Gets the correlation id matching the request. |
+| `Error` | [`ErrorObject?`](#errorobject) | get; init | Gets the optional error payload when [`ResponseMessage.Ok`](#responsemessage) is `false`. |
+| `Id` | `string` | required; get; init | Gets the correlation id matching the request. |
 | `Ok` | `bool` | get; init | Gets a value indicating whether the call succeeded. |
 | `Result` | `JsonElement?` | get; init | Gets the optional success payload. |
-| `V` | `int` | get; init | Gets the protocol version (`ProtocolVersion.Current`). |
+| `V` | `int` | get; init | Gets the protocol version ([`ProtocolVersion.Current`](#protocolversion)). |
+
+---
 
 ### `ScreenshotBackground`
 
-`static class Graft.Protocol.Messages.ScreenshotBackground`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Wire constants and validation helpers for the optional `screenshot``background` parameter.
 
+```csharp
+public static class ScreenshotBackground
+```
+
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Theme` | `const string` | `theme` | Fills uncovered pixels with the target window's resolved background brush when available. |
-| `Transparent` | `const string` | `transparent` | Leaves uncovered pixels alpha-clear. |
-| `White` | `const string` | `white` | Fills uncovered pixels with solid white. |
+| `Theme` | `const` `string` | `theme` | Fills uncovered pixels with the target window's resolved background brush when available. |
+| `Transparent` | `const` `string` | `transparent` | Leaves uncovered pixels alpha-clear. |
+| `White` | `const` `string` | `white` | Fills uncovered pixels with solid white. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `TryNormalize`
+
+Normalizes `value` to its canonical lowercase wire constant when valid.
+
+```csharp
+public static bool TryNormalize(string? value, out string? normalized)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `TryNormalize` | `static bool TryNormalize(string value, out string normalized)` | Normalizes `value` to its canonical lowercase wire constant when valid. Returns: `true` if `value` is empty or a supported mode; otherwise `false`. |
+| `value` | `string?` | Optional raw background value. |
+| `normalized` | `string?` | Canonical lowercase value when valid, or `null` when unset. |
+
+**Returns**
+
+`bool` — `true` if `value` is empty or a supported mode; otherwise `false`.
+
+---
 
 ### `ScreenshotDpi`
 
-`static class Graft.Protocol.Messages.ScreenshotDpi`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Wire constants and validation helpers for the optional `screenshot``dpi` parameter.
+
+```csharp
+public static class ScreenshotDpi
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `DefaultDpi` | `const double` | `96` | Standard WPF logical DPI (one device-independent pixel is 1/96 inch). |
-| `MaxDpi` | `const double` | `960` | Maximum allowed capture DPI override. |
-| `MinDpi` | `const double` | `24` | Minimum allowed capture DPI override. |
+| `DefaultDpi` | `const` `double` | `96` | Standard WPF logical DPI (one device-independent pixel is 1/96 inch). |
+| `MaxDpi` | `const` `double` | `960` | Maximum allowed capture DPI override. |
+| `MinDpi` | `const` `double` | `24` | Minimum allowed capture DPI override. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `IsValid`
+
+Checks whether an optional capture DPI value is `null` or finite within [[`ScreenshotDpi.MinDpi`](#screenshotdpi), [`ScreenshotDpi.MaxDpi`](#screenshotdpi)].
+
+```csharp
+public static bool IsValid(double? dpi)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `IsValid` | `static bool IsValid(double? dpi)` | Checks whether an optional capture DPI value is `null` or finite within [`ScreenshotDpi.MinDpi`, `ScreenshotDpi.MaxDpi`]. Returns: `true` when `dpi` is `null` or within the supported range; otherwise `false`. |
+| `dpi` | `double?` | Optional DPI override value. |
+
+**Returns**
+
+`bool` — `true` when `dpi` is `null` or within the supported range; otherwise `false`.
+
+---
 
 ### `ScreenshotElementBounds`
 
-`sealed class Graft.Protocol.Messages.ScreenshotElementBounds`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Resolved element bounding box in exact output PNG pixel coordinates with origin (0, 0) at the top-left corner.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotElementBounds()` |  |
+```csharp
+public sealed class ScreenshotElementBounds
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the resolved element automation id when present. |
+| `AutomationId` | `string?` | get; init | Gets the resolved element automation id when present. |
 | `Height` | `int` | get; init | Gets the height in output PNG pixels. |
-| `Id` | `string` | get; init | Gets the optional caller-assigned target identifier. |
+| `Id` | `string?` | get; init | Gets the optional caller-assigned target identifier. |
 | `Width` | `int` | get; init | Gets the width in output PNG pixels. |
 | `X` | `int` | get; init | Gets the left edge in output PNG pixels. |
 | `Y` | `int` | get; init | Gets the top edge in output PNG pixels. |
 
+---
+
 ### `ScreenshotParams`
 
-`sealed class Graft.Protocol.Messages.ScreenshotParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
-Params for `screenshot`, extending `ElementTargetParams` with atomic bounds targets, padding crop, and background fill options.
+Params for `screenshot`, extending [`ElementTargetParams`](#elementtargetparams) with atomic bounds targets, padding crop, and background fill options.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotParams()` |  |
+```csharp
+public sealed class ScreenshotParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Background` | `string` | get; set | Gets or sets the optional background mode (`transparent`, `theme`, or `white`). |
+| `Background` | `string?` | get; set | Gets or sets the optional background mode (`transparent`, `theme`, or `white`). |
 | `Dpi` | `double?` | get; set | Gets or sets the optional fixed capture DPI override (`24.0`–`960.0`), applied to both axes. |
 | `IncludeObstacles` | `bool?` | get; set | Gets or sets whether to collect visible leaf UI element bounds in the same UI dispatcher frame as the screenshot render. |
 | `PaddingPx` | `int?` | get; set | Gets or sets optional non-negative padding in pixels around an element clip, clamped to the rendered bitmap bounds. Ignored for window captures. |
-| `Targets` | `IReadOnlyList<ScreenshotTargetParams>` | get; set | Gets or sets optional target selectors to measure in the same UI dispatcher pass as the screenshot render. |
+| `Targets` | [`IReadOnlyList<ScreenshotTargetParams>?`](#screenshottargetparams) | get; set | Gets or sets optional target selectors to measure in the same UI dispatcher pass as the screenshot render. |
+
+---
 
 ### `ScreenshotResult`
 
-`sealed class Graft.Protocol.Messages.ScreenshotResult`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Success JSON payload for `screenshot` (raw PNG follows as the next frame).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotResult()` |  |
+```csharp
+public sealed class ScreenshotResult
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Bounds` | `IReadOnlyList<ScreenshotElementBounds>` | get; init | Gets resolved element bounds measured in the same UI dispatcher frame as the screenshot render. |
+| `Bounds` | [`IReadOnlyList<ScreenshotElementBounds>?`](#screenshotelementbounds) | get; init | Gets resolved element bounds measured in the same UI dispatcher frame as the screenshot render. |
 | `ByteLength` | `int` | get; init | Gets the length of the following raw frame in bytes. |
 | `DpiX` | `double?` | get; init | Gets the horizontal DPI of the captured visual. |
 | `DpiY` | `double?` | get; init | Gets the vertical DPI of the captured visual. |
-| `Format` | `string` | get; init | Gets the image format (for example, `png`). |
+| `Format` | `string` | required; get; init | Gets the image format (for example, `png`). |
 | `Height` | `int` | get; init | Gets the image height in pixels. |
-| `Obstacles` | `IReadOnlyList<ScreenshotElementBounds>` | get; init | Gets visible leaf UI element bounds collected in the same UI dispatcher frame as the screenshot render when requested. |
+| `Obstacles` | [`IReadOnlyList<ScreenshotElementBounds>?`](#screenshotelementbounds) | get; init | Gets visible leaf UI element bounds collected in the same UI dispatcher frame as the screenshot render when requested. |
 | `PixelHeight` | `int?` | get; init | Gets the exact integer pixel height of the encoded PNG. |
 | `PixelWidth` | `int?` | get; init | Gets the exact integer pixel width of the encoded PNG. |
 | `Width` | `int` | get; init | Gets the image width in pixels. |
 
+---
+
 ### `ScreenshotTargetParams`
 
-`sealed class Graft.Protocol.Messages.ScreenshotTargetParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
-Target selector entry inside `ScreenshotParams.Targets` measured in the same UI dispatcher frame as the screenshot.
+Target selector entry inside [`ScreenshotParams.Targets`](#screenshotparams) measured in the same UI dispatcher frame as the screenshot.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScreenshotTargetParams()` |  |
+```csharp
+public sealed class ScreenshotTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; set | Gets or sets the automation id criterion. |
-| `ControlType` | `string` | get; set | Gets or sets the control type criterion. |
-| `Id` | `string` | get; set | Gets or sets an optional caller-assigned identifier echoed in `ScreenshotElementBounds.Id`. |
-| `Name` | `string` | get; set | Gets or sets the name criterion. |
-| `NearAutomationId` | `string` | get; set | Gets or sets the ancestor automation id used as a near-path score. |
+| `AutomationId` | `string?` | get; set | Gets or sets the automation id criterion. |
+| `ControlType` | `string?` | get; set | Gets or sets the control type criterion. |
+| `Id` | `string?` | get; set | Gets or sets an optional caller-assigned identifier echoed in [`ScreenshotElementBounds.Id`](#screenshotelementbounds). |
+| `Name` | `string?` | get; set | Gets or sets the name criterion. |
+| `NearAutomationId` | `string?` | get; set | Gets or sets the ancestor automation id used as a near-path score. |
 | `Nth` | `int?` | get; set | Gets or sets the zero-based index among best-score ties. |
 
 #### Methods
 
-| Method | Signature | Description |
-| --- | --- | --- |
-| `ToQuery` | `SelectorQuery ToQuery()` | Copies the public selector fields into a `SelectorQuery`. Returns: The selector query. |
+##### `ToQuery`
+
+Copies the public selector fields into a [`SelectorQuery`](#selectorquery).
+
+```csharp
+public SelectorQuery ToQuery()
+```
+
+**Returns**
+
+[`SelectorQuery`](#selectorquery) — The selector query.
+
+---
 
 ### `ScrollIntoViewParams`
 
-`sealed class Graft.Protocol.Messages.ScrollIntoViewParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `scrollIntoView`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `ScrollIntoViewParams()` |  |
+```csharp
+public sealed class ScrollIntoViewParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -1302,197 +1995,197 @@ Params for `scrollIntoView`.
 | --- | --- | --- | --- |
 | `Index` | `int?` | get; init | Gets the optional list item index. |
 
+---
+
 ### `SelectManyParams`
 
-`sealed class Graft.Protocol.Messages.SelectManyParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `selectMany`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SelectManyParams()` |  |
+```csharp
+public sealed class SelectManyParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Indexes` | `IReadOnlyList<int>` | get; init | Gets the item indexes. An empty list clears the selection. |
+| `Indexes` | `IReadOnlyList<int>?` | get; init | Gets the item indexes. An empty list clears the selection. |
+
+---
 
 ### `SelectParams`
 
-`sealed class Graft.Protocol.Messages.SelectParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
-Params for `select`. Exactly one of `SelectParams.Index` or `SelectParams.Key` is set.
+Params for `select`. Exactly one of [`SelectParams.Index`](#selectparams) or [`SelectParams.Key`](#selectparams) is set.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SelectParams()` |  |
+```csharp
+public sealed class SelectParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `Index` | `int?` | get; init | Gets the item index when selecting by position. |
-| `Key` | `string` | get; init | Gets the item key when selecting by display name. |
+| `Key` | `string?` | get; init | Gets the item key when selecting by display name. |
+
+---
 
 ### `SelectRowParams`
 
-`sealed class Graft.Protocol.Messages.SelectRowParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `selectRow`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SelectRowParams()` |  |
+```csharp
+public sealed class SelectRowParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `ColumnKey` | `string` | get; init | Gets the column Header key. |
-| `Match` | `string` | get; init | Gets the optional match mode (`DataGridRowMatchModes.Exact` default, or `DataGridRowMatchModes.Contains`). |
-| `Value` | `string` | get; init | Gets the cell display text to match. |
+| `ColumnKey` | `string?` | get; init | Gets the column Header key. |
+| `Match` | `string?` | get; init | Gets the optional match mode ([`DataGridRowMatchModes.Exact`](#datagridrowmatchmodes) default, or [`DataGridRowMatchModes.Contains`](#datagridrowmatchmodes)). |
+| `Value` | `string?` | get; init | Gets the cell display text to match. |
+
+---
 
 ### `SendKeysParams`
 
-`sealed class Graft.Protocol.Messages.SendKeysParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `sendKeys`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SendKeysParams()` |  |
+```csharp
+public sealed class SendKeysParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Text` | `string` | get; init | Gets the literal text. JSON null is an empty string. Omitted means the field is missing. |
+| `Text` | `string?` | get; init | Gets the literal text. JSON null is an empty string. Omitted means the field is missing. |
+
+---
 
 ### `SetFixedTimeParams`
 
-`sealed class Graft.Protocol.Messages.SetFixedTimeParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `setFixedTime`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SetFixedTimeParams()` |  |
+```csharp
+public sealed class SetFixedTimeParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `UtcTime` | `string` | get; init | Gets the ISO-8601 UTC timestamp to pin the clock to. |
+| `UtcTime` | `string?` | get; init | Gets the ISO-8601 UTC timestamp to pin the clock to. |
+
+---
 
 ### `SetValueParams`
 
-`sealed class Graft.Protocol.Messages.SetValueParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `setValue`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SetValueParams()` |  |
+```csharp
+public sealed class SetValueParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Value` | `string` | get; init | Gets the replacement text. JSON null is an empty string. Omitted means the field is missing. |
+| `Value` | `string?` | get; init | Gets the replacement text. JSON null is an empty string. Omitted means the field is missing. |
+
+---
 
 ### `SetWindowStateParams`
 
-`sealed class Graft.Protocol.Messages.SetWindowStateParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `setWindowState`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SetWindowStateParams()` |  |
+```csharp
+public sealed class SetWindowStateParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `State` | `string` | get; init | Gets the target window state (`"normal"`, `"minimized"`, or `"maximized"`). |
+| `State` | `string?` | get; init | Gets the target window state (`"normal"`, `"minimized"`, or `"maximized"`). |
 | `WindowId` | `int?` | get; init | Gets the optional session-local window id. Defaults to the current target window when omitted. |
+
+---
 
 ### `TreeNode`
 
-`sealed class Graft.Protocol.Messages.TreeNode`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Normalized visual-tree node returned by `getTree`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TreeNode()` |  |
+```csharp
+public sealed class TreeNode
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id when set; otherwise an empty string. |
-| `Bounds` | `ElementBounds` | get; init | Gets bounds in window-client logical DIP. |
+| `AutomationId` | `string` | required; get; init | Gets the automation id when set; otherwise an empty string. |
+| `Bounds` | [`ElementBounds`](#elementbounds) | required; get; init | Gets bounds in window-client logical DIP. |
 | `Checked` | `bool?` | get; init | Gets checked state for checkable elements; `null` when not applicable (or indeterminate for tri-state CheckBox). |
-| `Children` | `IReadOnlyList<TreeNode>` | get; init | Gets child nodes in visual-tree order. |
-| `ControlType` | `string` | get; init | Gets the control type label (e.g. `Button`, `Window`). |
+| `Children` | [`IReadOnlyList<TreeNode>`](#treenode) | required; get; init | Gets child nodes in visual-tree order. |
+| `ControlType` | `string` | required; get; init | Gets the control type label (e.g. `Button`, `Window`). |
 | `Enabled` | `bool` | get; init | Gets a value indicating whether the element is enabled. |
 | `Expanded` | `bool?` | get; init | Gets expand/collapse state for expandable elements; `null` when not applicable. |
 | `Focused` | `bool` | get; init | Gets a value indicating whether the element is focused. |
-| `Name` | `string` | get; init | Gets the display name (Automation Name, content, or type fallback). |
+| `Name` | `string` | required; get; init | Gets the display name (Automation Name, content, or type fallback). |
 | `RuntimeId` | `int` | get; init | Gets the session-local runtime handle (not a stable test selector). |
 | `Selected` | `bool?` | get; init | Gets selection state for selection-capable items; `null` when not applicable. |
-| `ToolTip` | `string` | get; init | Gets the open ToolTip display text when the host's ToolTip is showing; `null` when closed or not applicable. |
-| `Value` | `string` | get; init | Gets a string value for value-capable controls (e.g. Slider / ProgressBar); `null` when not applicable. |
+| `ToolTip` | `string?` | get; init | Gets the open ToolTip display text when the host's ToolTip is showing; `null` when closed or not applicable. |
+| `Value` | `string?` | get; init | Gets a string value for value-capable controls (e.g. Slider / ProgressBar); `null` when not applicable. |
 | `Visible` | `bool` | get; init | Gets a value indicating whether the element is visible. |
+
+---
 
 ### `TypeHumanParams`
 
-`sealed class Graft.Protocol.Messages.TypeHumanParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `typeHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `TypeHumanParams()` |  |
+```csharp
+public sealed class TypeHumanParams : ElementTargetParams
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `DelayMs` | `int?` | get; init | Gets the delay between Unicode scalars, in milliseconds. |
-| `Text` | `string` | get; init | Gets the literal text. JSON null is an empty string. Omitted means the field is missing. |
+| `Text` | `string?` | get; init | Gets the literal text. JSON null is an empty string. Omitted means the field is missing. |
+
+---
 
 ### `WaitForStableParams`
 
-`sealed class Graft.Protocol.Messages.WaitForStableParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `waitForStable`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `WaitForStableParams()` |  |
+```csharp
+public sealed class WaitForStableParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -1505,17 +2198,17 @@ Params for `waitForStable`.
 | `TimeoutMs` | `int?` | get; set | Gets or sets the maximum wait budget in milliseconds (default 5000; must be positive). |
 | `Tolerance` | `double?` | get; set | Gets or sets the maximum allowed bounds delta in DIPs for two samples to count as stationary (default 0.01). |
 
+---
+
 ### `WheelHumanParams`
 
-`sealed class Graft.Protocol.Messages.WheelHumanParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `wheelHuman`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `WheelHumanParams()` |  |
+```csharp
+public sealed class WheelHumanParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -1526,17 +2219,17 @@ Params for `wheelHuman`.
 | `MoveDurationMs` | `int?` | get; set | Gets or sets the optional duration in milliseconds to move to the target element before scrolling. |
 | `Steps` | `int?` | get; set | Gets or sets the number of wheel steps (must be positive). |
 
+---
+
 ### `WheelParams`
 
-`sealed class Graft.Protocol.Messages.WheelParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll` · **Inherits:** [`ElementTargetParams`](#elementtargetparams)
 
 Params for `wheel`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `WheelParams()` |  |
+```csharp
+public sealed class WheelParams : ElementTargetParams
+```
 
 #### Properties
 
@@ -1544,17 +2237,17 @@ Params for `wheel`.
 | --- | --- | --- | --- |
 | `Delta` | `int?` | get; init | Gets the wheel delta. |
 
+---
+
 ### `WindowIdParams`
 
-`sealed class Graft.Protocol.Messages.WindowIdParams`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Params for `switchWindow` and `activateWindow`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `WindowIdParams()` |  |
+```csharp
+public sealed class WindowIdParams
+```
 
 #### Properties
 
@@ -1562,50 +2255,70 @@ Params for `switchWindow` and `activateWindow`.
 | --- | --- | --- | --- |
 | `WindowId` | `int?` | get; init | Gets the session-local window id (required for `switchWindow`; optional for `activateWindow`, defaulting to the current target window). |
 
+---
+
 ### `WindowInfo`
 
-`sealed class Graft.Protocol.Messages.WindowInfo`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Session-local window descriptor returned by `listWindows`.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `WindowInfo()` |  |
+```csharp
+public sealed class WindowInfo
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the automation id when set; otherwise an empty string. |
+| `AutomationId` | `string` | required; get; init | Gets the automation id when set; otherwise an empty string. |
 | `IsActive` | `bool` | get; init | Gets a value indicating whether the window is the active window. |
 | `IsModal` | `bool` | get; init | Gets a value indicating whether the window is shown as a modal dialog. |
-| `Title` | `string` | get; init | Gets the window title. |
+| `Title` | `string` | required; get; init | Gets the window title. |
 | `WindowId` | `int` | get; init | Gets the session-local window id (not stable across process restarts). |
+
+---
 
 ### `WindowStates`
 
-`static class Graft.Protocol.Messages.WindowStates`
+**Namespace:** `Graft.Protocol.Messages` · **Assembly:** `Graft.Protocol.dll`
 
 Wire state values accepted by `setWindowState`.
+
+```csharp
+public static class WindowStates
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `Maximized` | `const string` | `maximized` | Maximized window state. |
-| `Minimized` | `const string` | `minimized` | Minimized window state. |
-| `Normal` | `const string` | `normal` | Restored (normal) window state. |
+| `Maximized` | `const` `string` | `maximized` | Maximized window state. |
+| `Minimized` | `const` `string` | `minimized` | Minimized window state. |
+| `Normal` | `const` `string` | `normal` | Restored (normal) window state. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `All` | `IReadOnlyList<string>` | get | Gets the canonical allowed window state names. |
+| `All` | `IReadOnlyList<string>` | static; get | Gets the canonical allowed window state names. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `IsValid`
+
+Determines whether `state` is a recognized window state (ordinal, lowercase).
+
+```csharp
+public static bool IsValid(string? state)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `IsValid` | `static bool IsValid(string state)` | Determines whether `state` is a recognized window state (ordinal, lowercase). Returns: `true` when `state` is one of `WindowStates.All`; otherwise `false`. |
+| `state` | `string?` | Candidate state string. |
+
+**Returns**
+
+`bool` — `true` when `state` is one of [`WindowStates.All`](#windowstates); otherwise `false`.

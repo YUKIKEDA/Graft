@@ -8,133 +8,1593 @@ This page is generated from the compiled assemblies and XML documentation of `Gr
 
 | Namespace | Package | Types |
 | --- | --- | --- |
-| `Graft.Docs` | `Graft.Docs` | 30 |
-| `Graft.Docs.Skia` | `Graft.Docs.Skia` | 1 |
+| [`Graft.Docs`](#graftdocs) | `Graft.Docs` | 30 |
+| [`Graft.Docs.Skia`](#graftdocsskia) | `Graft.Docs.Skia` | 1 |
 
 ## `Graft.Docs`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`AnnotatedScreenshot`](#annotatedscreenshot) | `sealed class` | A captured screenshot paired with resolved target bounds, theme tokens, and annotation specifications. |
+| [`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) | `sealed class` | Fluent builder for attaching vector highlights, callouts, numbered steps, arrows, and redactions to a [`Screenshot`](core-api.md#screenshot). |
+| [`AnnotationLayoutException`](#annotationlayoutexception) | `sealed class` | Exception thrown by [`CalloutLayoutEngine`](#calloutlayoutengine) under [`AnnotationLayoutMode.Strict`](#annotationlayoutmode) when a callout or badge cannot be placed inside canvas bounds without overlapping obstacles. |
+| [`AnnotationLayoutMode`](#annotationlayoutmode) | `enum` | Controls how [`CalloutLayoutEngine`](#calloutlayoutengine) behaves when an annotation cannot be placed without overlapping obstacles or clipping outside the canvas. |
+| [`AnnotationLayoutPlan`](#annotationlayoutplan) | `sealed class` | Immutable layout plan produced by [`CalloutLayoutEngine.ComputeLayout`](#calloutlayoutengine) containing resolved placements for every badge and callout in an [`AnnotatedScreenshot`](#annotatedscreenshot). |
+| [`AnnotationPadding`](#annotationpadding) | `readonly record struct` | Four-side non-negative internal padding in pixels for callout boxes and pill badges. |
+| [`AnnotationSpec`](#annotationspec) | `sealed class` | Immutable specification for a single annotation layered on top of a screenshot. |
+| [`AnnotationStyle`](#annotationstyle) | `sealed record` | Nullable per-annotation visual style overrides layered on top of [`AnnotationTheme`](#annotationtheme). |
+| [`AnnotationTarget`](#annotationtarget) | `readonly struct` | Discriminated target specification for [`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder): a single target id, a multi-target union, or an explicit pixel-space rectangle. |
+| [`AnnotationTheme`](#annotationtheme) | `sealed class` | Customizable visual tokens used by SVG and baked PNG annotation renderers. |
+| [`CalloutLayoutEngine`](#calloutlayoutengine) | `static class` | Deterministic layout engine that places badges and callout bubbles without overlapping obstacles or clipping outside the image. |
+| [`CalloutPlacement`](#calloutplacement) | `enum` | Preferred placement of a callout bubble relative to its target bounding box. |
+| [`CalloutStyle`](#calloutstyle) | `enum` | Visual shape variant rendered for a `callout` annotation. |
+| [`CaptureTarget`](#capturetarget) | `readonly struct` | Discriminated target specification for [`SessionScreenshotAnnotator`](#sessionscreenshotannotator): a single element selector, a multi-element selector union, or an explicit pixel-space rectangle. |
+| [`DocsScenarioAnnotationWriter`](#docsscenarioannotationwriter) | `sealed class` | Pure-managed `IScenarioAnnotationWriter` that writes SVG overlays, versioned (`v: 1`) sidecar JSON, and optional baked PNGs when an [`IAnnotationRenderer`](#iannotationrenderer) is supplied. |
+| [`HighlightBorderPlacement`](#highlightborderplacement) | `enum` | Placement of a highlight stroke relative to its target bounding box. |
+| [`HighlightOptions`](#highlightoptions) | `sealed record` | Per-annotation highlight configuration options. |
+| [`IAnnotationRenderer`](#iannotationrenderer) | `interface` | Rasterizes an [`AnnotatedScreenshot`](#annotatedscreenshot) into a self-contained baked PNG image. |
+| [`PixelRect`](#pixelrect) | `readonly record struct` | Axis-aligned rectangle in output PNG pixel coordinates. |
+| [`RedactionMode`](#redactionmode) | `enum` | Redaction rendering mode for sensitive regions. |
+| [`ResolvedBadgeLayout`](#resolvedbadgelayout) | `readonly record struct` | Computed placement geometry for a circle or horizontal pill badge. |
+| [`ResolvedCalloutLayout`](#resolvedcalloutlayout) | `readonly record struct` | Computed placement geometry for a callout bubble and its leader anchor point. |
+| [`ScreenshotAnnotationExtensions`](#screenshotannotationextensions) | `static class` | Fluent extension methods attaching `Graft.Docs` annotations to [`Screenshot`](core-api.md#screenshot) and [`GraftSession`](core-api.md#graftsession). |
+| [`SessionScreenshotAnnotator`](#sessionscreenshotannotator) | `sealed class` | Fluent configurator used with [`ScreenshotAnnotationExtensions.CaptureAnnotatedScreenshotAsync`](#screenshotannotationextensions). |
+| [`SidecarAnnotation`](#sidecarannotation) | `sealed class` | Serialized annotation entry inside [`SidecarDocument.Annotations`](#sidecardocument). |
+| [`SidecarBounds`](#sidecarbounds) | `sealed class` | Element bounding box entry inside [`SidecarDocument.Bounds`](#sidecardocument). |
+| [`SidecarDocument`](#sidecardocument) | `sealed class` | Versioned (`v: 1`) sidecar JSON document emitted next to documentation screenshots. |
+| [`SidecarImage`](#sidecarimage) | `sealed class` | Image metadata section of [`SidecarDocument`](#sidecardocument). |
+| [`SidecarJson`](#sidecarjson) | `static class` | Serialization helpers for [`SidecarDocument`](#sidecardocument) (`.graft.json`). |
+| [`SvgVersion`](#svgversion) | `enum` | Target SVG specification version emitted by [`AnnotatedScreenshot.ToSvg`](#annotatedscreenshot). |
+
+---
+
 ### `AnnotatedScreenshot`
 
-`sealed class Graft.Docs.AnnotatedScreenshot`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 A captured screenshot paired with resolved target bounds, theme tokens, and annotation specifications.
 
+```csharp
+public sealed class AnnotatedScreenshot
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `AnnotatedScreenshot(Screenshot screenshot, IReadOnlyList<SidecarBounds> bounds, IReadOnlyList<AnnotationSpec> annotations, AnnotationTheme theme = default, string imagePath = default, string background = default, ScreenshotRect? crop = default, CanvasPadding? canvasPadding = default, string canvasBackground = default)` | Initializes a new instance of the `AnnotatedScreenshot` class. |
-| `AnnotatedScreenshot(Screenshot screenshot, IReadOnlyList<SidecarBounds> bounds, IReadOnlyList<AnnotationSpec> annotations, AnnotationTheme theme, string imagePath, string background, AnnotationLayoutMode layoutMode, IReadOnlyList<PixelRect> avoidObstacles = default, ScreenshotRect? crop = default, CanvasPadding? canvasPadding = default, string canvasBackground = default)` | Initializes a new instance of the `AnnotatedScreenshot` class with layout mode, explicit avoid obstacles, and optional crop or canvas padding. |
+##### `AnnotatedScreenshot` (`Screenshot`, `IReadOnlyList<SidecarBounds>`, `IReadOnlyList<AnnotationSpec>`, `AnnotationTheme`, `string`, `string`, `ScreenshotRect?`, `CanvasPadding?`, `string`)
+
+Initializes a new instance of the [`AnnotatedScreenshot`](#annotatedscreenshot) class.
+
+```csharp
+public AnnotatedScreenshot(
+    Screenshot screenshot,
+    IReadOnlyList<SidecarBounds> bounds,
+    IReadOnlyList<AnnotationSpec> annotations,
+    AnnotationTheme? theme = null,
+    string? imagePath = null,
+    string? background = null,
+    ScreenshotRect? crop = null,
+    CanvasPadding? canvasPadding = null,
+    string? canvasBackground = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenshot` | [`Screenshot`](core-api.md#screenshot) | Captured screenshot and metadata. |
+| `bounds` | [`IReadOnlyList<SidecarBounds>`](#sidecarbounds) | Resolved target bounding boxes referenced by annotations. |
+| `annotations` | [`IReadOnlyList<AnnotationSpec>`](#annotationspec) | Ordered annotation specifications. |
+| `theme` | [`AnnotationTheme?`](#annotationtheme) | Optional theme tokens. |
+| `imagePath` | `string?` | Relative or display image path used in linked SVG and sidecar JSON. |
+| `background` | `string?` | Optional background mode used during capture. |
+| `crop` | [`ScreenshotRect?`](core-api.md#screenshotrect) | Optional resolved pixel-space crop rectangle applied to the captured screenshot. |
+| `canvasPadding` | [`CanvasPadding?`](core-api.md#canvaspadding) | Optional outer canvas padding applied around the screenshot. |
+| `canvasBackground` | `string?` | Optional CSS background color used for outer canvas padding. |
+
+##### `AnnotatedScreenshot` (`Screenshot`, `IReadOnlyList<SidecarBounds>`, `IReadOnlyList<AnnotationSpec>`, `AnnotationTheme`, `string`, `string`, `AnnotationLayoutMode`, `IReadOnlyList<PixelRect>`, `ScreenshotRect?`, `CanvasPadding?`, `string`)
+
+Initializes a new instance of the [`AnnotatedScreenshot`](#annotatedscreenshot) class with layout mode, explicit avoid obstacles, and optional crop or canvas padding.
+
+```csharp
+public AnnotatedScreenshot(
+    Screenshot screenshot,
+    IReadOnlyList<SidecarBounds> bounds,
+    IReadOnlyList<AnnotationSpec> annotations,
+    AnnotationTheme? theme,
+    string? imagePath,
+    string? background,
+    AnnotationLayoutMode layoutMode,
+    IReadOnlyList<PixelRect>? avoidObstacles = null,
+    ScreenshotRect? crop = null,
+    CanvasPadding? canvasPadding = null,
+    string? canvasBackground = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenshot` | [`Screenshot`](core-api.md#screenshot) | Captured screenshot and metadata. |
+| `bounds` | [`IReadOnlyList<SidecarBounds>`](#sidecarbounds) | Resolved target bounding boxes referenced by annotations. |
+| `annotations` | [`IReadOnlyList<AnnotationSpec>`](#annotationspec) | Ordered annotation specifications. |
+| `theme` | [`AnnotationTheme?`](#annotationtheme) | Optional theme tokens. |
+| `imagePath` | `string?` | Relative or display image path used in linked SVG and sidecar JSON. |
+| `background` | `string?` | Optional background mode used during capture. |
+| `layoutMode` | [`AnnotationLayoutMode`](#annotationlayoutmode) | Strict fail-fast or best-effort fallback layout mode. |
+| `avoidObstacles` | [`IReadOnlyList<PixelRect>?`](#pixelrect) | Optional additional pixel-space obstacle rectangles to avoid during auto-layout. |
+| `crop` | [`ScreenshotRect?`](core-api.md#screenshotrect) | Optional resolved pixel-space crop rectangle applied to the captured screenshot. |
+| `canvasPadding` | [`CanvasPadding?`](core-api.md#canvaspadding) | Optional outer canvas padding applied around the screenshot. |
+| `canvasBackground` | `string?` | Optional CSS background color used for outer canvas padding. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Annotations` | `IReadOnlyList<AnnotationSpec>` | get | Gets the ordered annotation specifications. |
-| `AvoidObstacles` | `IReadOnlyList<PixelRect>` | get | Gets explicit pixel-space obstacle rectangles avoided during auto-layout in addition to auto-captured leaf UI obstacles. |
-| `Background` | `string` | get | Gets the optional background mode reported for capture. |
-| `Bounds` | `IReadOnlyList<SidecarBounds>` | get | Gets the resolved element bounds referenced by annotations. |
-| `CanvasBackground` | `string` | get | Gets the CSS background color used for outer canvas padding when `AnnotatedScreenshot.CanvasPadding` is non-zero; otherwise `null`. |
-| `CanvasPadding` | `CanvasPadding?` | get | Gets the non-zero outer canvas padding applied around the screenshot, or `null` when unpadded. |
-| `Crop` | `ScreenshotRect?` | get | Gets the resolved pixel-space crop rectangle applied to the captured screenshot, or `null` when uncropped. |
+| `Annotations` | [`IReadOnlyList<AnnotationSpec>`](#annotationspec) | get | Gets the ordered annotation specifications. |
+| `AvoidObstacles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | get | Gets explicit pixel-space obstacle rectangles avoided during auto-layout in addition to auto-captured leaf UI obstacles. |
+| `Background` | `string?` | get | Gets the optional background mode reported for capture. |
+| `Bounds` | [`IReadOnlyList<SidecarBounds>`](#sidecarbounds) | get | Gets the resolved element bounds referenced by annotations. |
+| `CanvasBackground` | `string?` | get | Gets the CSS background color used for outer canvas padding when [`AnnotatedScreenshot.CanvasPadding`](#annotatedscreenshot) is non-zero; otherwise `null`. |
+| `CanvasPadding` | [`CanvasPadding?`](core-api.md#canvaspadding) | get | Gets the non-zero outer canvas padding applied around the screenshot, or `null` when unpadded. |
+| `Crop` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get | Gets the resolved pixel-space crop rectangle applied to the captured screenshot, or `null` when uncropped. |
 | `ImagePath` | `string` | get | Gets the relative or display PNG path written to linked SVGs and sidecar JSON. |
-| `LayoutMode` | `AnnotationLayoutMode` | get | Gets the annotation auto-layout mode (`AnnotationLayoutMode.Strict` by default). |
-| `Screenshot` | `Screenshot` | get | Gets the underlying captured screenshot. |
-| `Theme` | `AnnotationTheme` | get | Gets the visual theme tokens. |
+| `LayoutMode` | [`AnnotationLayoutMode`](#annotationlayoutmode) | get | Gets the annotation auto-layout mode ([`AnnotationLayoutMode.Strict`](#annotationlayoutmode) by default). |
+| `Screenshot` | [`Screenshot`](core-api.md#screenshot) | get | Gets the underlying captured screenshot. |
+| `Theme` | [`AnnotationTheme`](#annotationtheme) | get | Gets the visual theme tokens. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `GetBounds`
+
+Looks up the resolved bounding box for `targetId`.
+
+```csharp
+public SidecarBounds GetBounds(string targetId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `GetBounds` | `SidecarBounds GetBounds(string targetId)` | Looks up the resolved bounding box for `targetId`. Returns: The resolved bounding box. |
-| `RenderBakedPng` | `byte[] RenderBakedPng(IAnnotationRenderer renderer)` | Renders a self-contained baked PNG using `renderer`. Returns: Baked PNG bytes. |
-| `ResolveArrowBounds` | `ValueTuple<PixelRect, PixelRect> ResolveArrowBounds(AnnotationSpec annotation)` | Resolves both source and destination pixel-space rectangles for an `arrow``annotation`. Returns: Tuple containing the resolved source and destination rectangles. |
-| `ResolveArrowFromBounds` | `PixelRect ResolveArrowFromBounds(AnnotationSpec annotation)` | Resolves the pixel-space source rectangle for an `arrow``annotation`. Returns: Resolved pixel-space source bounding rectangle. |
-| `ResolveArrowToBounds` | `PixelRect ResolveArrowToBounds(AnnotationSpec annotation)` | Resolves the pixel-space destination rectangle for an `arrow``annotation`. Returns: Resolved pixel-space destination bounding rectangle. |
-| `ResolveBounds` | `PixelRect ResolveBounds(AnnotationSpec annotation)` | Resolves the pixel-space target rectangle for a non-arrow `annotation`, supporting single-element `AnnotationSpec.TargetId`, multi-element union `AnnotationSpec.TargetIds`, and explicit pixel rectangle `AnnotationSpec.Rect`. Returns: Resolved pixel-space bounding rectangle. |
-| `SaveBakedPngAsync` | `Task SaveBakedPngAsync(IAnnotationRenderer renderer, string path, string sidecarPath = default, CancellationToken cancellationToken = default)` | Renders and saves a self-contained baked PNG using `renderer`, plus an optional sidecar JSON file. Returns: A task that completes when all requested files are written. |
-| `SaveSidecarAsync` | `Task SaveSidecarAsync(string sidecarPath, string imagePath = default, CancellationToken cancellationToken = default)` | Writes the sidecar JSON document to `sidecarPath`. Returns: A task that completes when the file is written. |
-| `SaveSvgAsync` | `Task SaveSvgAsync(string svgPath, bool embedPng = false, string sidecarPath = default, SvgVersion version = SvgVersion.Svg11, CancellationToken cancellationToken = default)` | Writes the SVG overlay to `svgPath` and optionally writes the sidecar JSON. Returns: A task that completes when all requested files are written. |
-| `ToSidecar` | `SidecarDocument ToSidecar(string imagePath = default)` | Builds the versioned (`v: 1`) `SidecarDocument` describing this annotated screenshot. Returns: Sidecar document model. |
-| `ToSidecarJson` | `string ToSidecarJson(string imagePath = default)` | Serializes `AnnotatedScreenshot.ToSidecar` to formatted JSON. Returns: Sidecar JSON string. |
-| `ToSvg` | `string ToSvg(bool embedPng = false, SvgVersion version = SvgVersion.Svg11)` | Generates a standalone SVG 1.1 or 2.0 overlay referencing or embedding the PNG image. Returns: SVG XML document string. |
+| `targetId` | `string` | Target identifier. |
+
+**Returns**
+
+[`SidecarBounds`](#sidecarbounds) — The resolved bounding box.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `KeyNotFoundException` | Target id was not present in [`AnnotatedScreenshot.Bounds`](#annotatedscreenshot). |
+
+##### `RenderBakedPng`
+
+Renders a self-contained baked PNG using `renderer`.
+
+```csharp
+public byte[] RenderBakedPng(IAnnotationRenderer renderer)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `renderer` | [`IAnnotationRenderer`](#iannotationrenderer) | Baked PNG renderer implementation (for example from `Graft.Docs.Skia`). |
+
+**Returns**
+
+`byte[]` — Baked PNG bytes.
+
+##### `ResolveArrowBounds`
+
+Resolves both source and destination pixel-space rectangles for an `arrow``annotation`.
+
+```csharp
+public ValueTuple<PixelRect, PixelRect> ResolveArrowBounds(AnnotationSpec annotation)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `annotation` | [`AnnotationSpec`](#annotationspec) | Arrow annotation specification. |
+
+**Returns**
+
+[`ValueTuple<PixelRect, PixelRect>`](#pixelrect) — Tuple containing the resolved source and destination rectangles.
+
+##### `ResolveArrowFromBounds`
+
+Resolves the pixel-space source rectangle for an `arrow``annotation`.
+
+```csharp
+public PixelRect ResolveArrowFromBounds(AnnotationSpec annotation)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `annotation` | [`AnnotationSpec`](#annotationspec) | Arrow annotation specification. |
+
+**Returns**
+
+[`PixelRect`](#pixelrect) — Resolved pixel-space source bounding rectangle.
+
+##### `ResolveArrowToBounds`
+
+Resolves the pixel-space destination rectangle for an `arrow``annotation`.
+
+```csharp
+public PixelRect ResolveArrowToBounds(AnnotationSpec annotation)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `annotation` | [`AnnotationSpec`](#annotationspec) | Arrow annotation specification. |
+
+**Returns**
+
+[`PixelRect`](#pixelrect) — Resolved pixel-space destination bounding rectangle.
+
+##### `ResolveBounds`
+
+Resolves the pixel-space target rectangle for a non-arrow `annotation`, supporting single-element [`AnnotationSpec.TargetId`](#annotationspec), multi-element union [`AnnotationSpec.TargetIds`](#annotationspec), and explicit pixel rectangle [`AnnotationSpec.Rect`](#annotationspec).
+
+```csharp
+public PixelRect ResolveBounds(AnnotationSpec annotation)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `annotation` | [`AnnotationSpec`](#annotationspec) | Non-arrow annotation specification. |
+
+**Returns**
+
+[`PixelRect`](#pixelrect) — Resolved pixel-space bounding rectangle.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `annotation` is `null`. |
+| `ArgumentException` | `annotation` is an arrow or does not specify exactly one target form. |
+| `KeyNotFoundException` | A referenced target id was not present in [`AnnotatedScreenshot.Bounds`](#annotatedscreenshot). |
+| `ArgumentOutOfRangeException` | An explicit pixel rectangle is invalid or exceeds captured image bounds. |
+
+##### `SaveBakedPngAsync`
+
+Renders and saves a self-contained baked PNG using `renderer`, plus an optional sidecar JSON file.
+
+```csharp
+public Task SaveBakedPngAsync(
+    IAnnotationRenderer renderer,
+    string path,
+    string? sidecarPath = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `renderer` | [`IAnnotationRenderer`](#iannotationrenderer) | Baked PNG renderer implementation. |
+| `path` | `string` | Destination PNG path. |
+| `sidecarPath` | `string?` | Optional sidecar JSON path. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when all requested files are written.
+
+##### `SaveSidecarAsync`
+
+Writes the sidecar JSON document to `sidecarPath`.
+
+```csharp
+public Task SaveSidecarAsync(
+    string sidecarPath,
+    string? imagePath = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `sidecarPath` | `string` | Destination sidecar JSON path. |
+| `imagePath` | `string?` | Optional override for [`SidecarImage.Path`](#sidecarimage). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the file is written.
+
+##### `SaveSvgAsync`
+
+Writes the SVG overlay to `svgPath` and optionally writes the sidecar JSON.
+
+```csharp
+public Task SaveSvgAsync(
+    string svgPath,
+    bool embedPng = false,
+    string? sidecarPath = null,
+    SvgVersion version = SvgVersion.Svg11,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `svgPath` | `string` | Destination SVG file path. |
+| `embedPng` | `bool` | `true` to embed the PNG inside the SVG. |
+| `sidecarPath` | `string?` | Optional sidecar `.graft.json` output path. |
+| `version` | [`SvgVersion`](#svgversion) | Target SVG specification version. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when all requested files are written.
+
+##### `ToSidecar`
+
+Builds the versioned (`v: 1`) [`SidecarDocument`](#sidecardocument) describing this annotated screenshot.
+
+```csharp
+public SidecarDocument ToSidecar(string? imagePath = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `imagePath` | `string?` | Optional override for [`SidecarImage.Path`](#sidecarimage). |
+
+**Returns**
+
+[`SidecarDocument`](#sidecardocument) — Sidecar document model.
+
+##### `ToSidecarJson`
+
+Serializes [`AnnotatedScreenshot.ToSidecar`](#annotatedscreenshot) to formatted JSON.
+
+```csharp
+public string ToSidecarJson(string? imagePath = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `imagePath` | `string?` | Optional override for [`SidecarImage.Path`](#sidecarimage). |
+
+**Returns**
+
+`string` — Sidecar JSON string.
+
+##### `ToSvg`
+
+Generates a standalone SVG 1.1 or 2.0 overlay referencing or embedding the PNG image.
+
+```csharp
+public string ToSvg(bool embedPng = false, SvgVersion version = SvgVersion.Svg11)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `embedPng` | `bool` | `true` to embed base64 PNG bytes inside the SVG; `false` to link [`AnnotatedScreenshot.ImagePath`](#annotatedscreenshot). |
+| `version` | [`SvgVersion`](#svgversion) | Target SVG specification version. |
+
+**Returns**
+
+`string` — SVG XML document string.
+
+---
 
 ### `AnnotatedScreenshotBuilder`
 
-`sealed class Graft.Docs.AnnotatedScreenshotBuilder`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Fluent builder for attaching vector highlights, callouts, numbered steps, arrows, and redactions to a `Screenshot`.
+Fluent builder for attaching vector highlights, callouts, numbered steps, arrows, and redactions to a [`Screenshot`](core-api.md#screenshot).
+
+```csharp
+public sealed class AnnotatedScreenshotBuilder
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `AnnotatedScreenshotBuilder(Screenshot screenshot, AnnotationTheme theme = default, string imagePath = default, string background = default)` | Initializes a new instance of the `AnnotatedScreenshotBuilder` class. |
+##### `AnnotatedScreenshotBuilder`
+
+Initializes a new instance of the [`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) class.
+
+```csharp
+public AnnotatedScreenshotBuilder(
+    Screenshot screenshot,
+    AnnotationTheme? theme = null,
+    string? imagePath = null,
+    string? background = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenshot` | [`Screenshot`](core-api.md#screenshot) | Captured screenshot carrying optional atomic bounds. |
+| `theme` | [`AnnotationTheme?`](#annotationtheme) | Optional initial theme tokens. |
+| `imagePath` | `string?` | Optional relative or display PNG path. |
+| `background` | `string?` | Optional background mode used during capture. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Arrow` (`AnnotationTarget`, `AnnotationTarget`, `string`)
+
+Adds an arrow connecting `from` to `to`, where each side may independently be a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Arrow(
+    AnnotationTarget from,
+    AnnotationTarget to,
+    string? label = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Arrow` | `AnnotatedScreenshotBuilder Arrow(AnnotationTarget from, AnnotationTarget to, string label = default)` | Adds an arrow connecting `from` to `to`, where each side may independently be a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Arrow` | `AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string label = default)` | Adds an arrow connecting `fromTargetOrAutomationId` to `toTargetOrAutomationId`. Returns: This builder instance. |
-| `Arrow` | `AnnotatedScreenshotBuilder Arrow(AnnotationTarget from, AnnotationTarget to, string label, AnnotationStyle style)` | Adds a styled arrow connecting `from` to `to`, where each side may independently be a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Arrow` | `AnnotatedScreenshotBuilder Arrow(string fromTargetOrAutomationId, string toTargetOrAutomationId, string label, AnnotationStyle style)` | Adds a styled arrow connecting `fromTargetOrAutomationId` to `toTargetOrAutomationId`. Returns: This builder instance. |
-| `Avoid` | `AnnotatedScreenshotBuilder Avoid(ScreenshotRect rect)` | Registers an explicit pixel-space rectangle as an obstacle avoided by auto-placed badges and callouts. Returns: This builder instance. |
-| `Avoid` | `AnnotatedScreenshotBuilder Avoid(string targetOrAutomationId)` | Registers an existing bound target as an explicit obstacle avoided by auto-placed badges and callouts. Returns: This builder instance. |
-| `Badge` | `AnnotatedScreenshotBuilder Badge(AnnotationTarget target, string label, AnnotationStyle style = default)` | Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Badge` | `AnnotatedScreenshotBuilder Badge(string targetOrAutomationId, string label, AnnotationStyle style = default)` | Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to `targetOrAutomationId`. Returns: This builder instance. |
-| `Build` | `AnnotatedScreenshot Build()` | Builds the immutable `AnnotatedScreenshot` instance, applying any configured crop and outer canvas padding. Returns: Annotated screenshot document. |
-| `Callout` | `AnnotatedScreenshotBuilder Callout(AnnotationTarget target, string text, CalloutPlacement placement = CalloutPlacement.Auto)` | Adds a callout label bubble pointing at a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Callout` | `AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutPlacement placement = CalloutPlacement.Auto)` | Adds a callout label bubble pointing at `targetOrAutomationId`. Returns: This builder instance. |
-| `Callout` | `AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutStyle calloutStyle, AnnotationStyle style = default)` | Adds a callout label bubble with a specific `calloutStyle` and optional `style`. Returns: This builder instance. |
-| `Callout` | `AnnotatedScreenshotBuilder Callout(AnnotationTarget target, string text, CalloutPlacement placement, CalloutStyle? calloutStyle, AnnotationStyle style = default)` | Adds a callout label bubble pointing at a single target, multi-target union, or explicit pixel rectangle with custom shape and style overrides. Returns: This builder instance. |
-| `Callout` | `AnnotatedScreenshotBuilder Callout(string targetOrAutomationId, string text, CalloutPlacement placement, CalloutStyle? calloutStyle, AnnotationStyle style = default)` | Adds a callout label bubble pointing at `targetOrAutomationId` with custom shape and style overrides. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(AnnotationTarget target, HighlightOptions options)` | Adds a highlight rectangle around a single target, multi-target union, or explicit pixel rectangle with custom highlight options. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(AnnotationTarget target, bool spotlight = false)` | Adds a highlight rectangle around a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, AnnotationStyle style)` | Adds a styled highlight rectangle around the target identified by `targetOrAutomationId`. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, HighlightOptions options)` | Adds a highlight rectangle around the target identified by `targetOrAutomationId` with custom highlight options. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight = false)` | Adds a highlight rectangle around the target identified by `targetOrAutomationId`. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(AnnotationTarget target, HighlightOptions options, AnnotationStyle style)` | Adds a styled highlight rectangle around a single target, multi-target union, or explicit pixel rectangle with custom highlight options. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(ScreenshotElementBounds bounds, string id = default, bool spotlight = false)` | Adds a highlight rectangle for an explicit pixel-space `bounds` entry. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, HighlightOptions options, AnnotationStyle style)` | Adds a styled highlight rectangle around the target identified by `targetOrAutomationId` with custom highlight options. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(string targetOrAutomationId, bool spotlight, AnnotationStyle style)` | Adds a styled highlight rectangle around the target identified by `targetOrAutomationId`. Returns: This builder instance. |
-| `Highlight` | `AnnotatedScreenshotBuilder Highlight(ScreenshotElementBounds bounds, string id, bool spotlight, AnnotationStyle style)` | Adds a styled highlight rectangle for an explicit pixel-space `bounds` entry. Returns: This builder instance. |
-| `NumberedStep` | `AnnotatedScreenshotBuilder NumberedStep(AnnotationTarget target, int step)` | Adds a numbered step badge anchored to a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `NumberedStep` | `AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step)` | Adds a numbered step badge anchored to `targetOrAutomationId`. Returns: This builder instance. |
-| `NumberedStep` | `AnnotatedScreenshotBuilder NumberedStep(AnnotationTarget target, int step, AnnotationStyle style)` | Adds a styled numbered step badge anchored to a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `NumberedStep` | `AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step, AnnotationStyle style)` | Adds a styled numbered step badge anchored to `targetOrAutomationId`. Returns: This builder instance. |
-| `Redact` | `AnnotatedScreenshotBuilder Redact(AnnotationTarget target, RedactionMode mode = RedactionMode.Solid)` | Adds a redaction box covering a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Redact` | `AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode = RedactionMode.Solid)` | Adds a redaction box covering `targetOrAutomationId`. Returns: This builder instance. |
-| `Redact` | `AnnotatedScreenshotBuilder Redact(AnnotationTarget target, RedactionMode mode, AnnotationStyle style)` | Adds a styled redaction box covering a single target, multi-target union, or explicit pixel rectangle. Returns: This builder instance. |
-| `Redact` | `AnnotatedScreenshotBuilder Redact(string targetOrAutomationId, RedactionMode mode, AnnotationStyle style)` | Adds a styled redaction box covering `targetOrAutomationId`. Returns: This builder instance. |
-| `SaveBakedPngAsync` | `Task SaveBakedPngAsync(IAnnotationRenderer renderer, string path, string sidecarPath = default, CancellationToken cancellationToken = default)` | Builds and saves a baked PNG using `renderer`, plus an optional sidecar JSON file. Returns: A task that completes when all files are written. |
-| `SaveSidecarAsync` | `Task SaveSidecarAsync(string sidecarPath, string imagePath = default, CancellationToken cancellationToken = default)` | Builds and writes the sidecar JSON file. Returns: A task that completes when the file is written. |
-| `SaveSvgAsync` | `Task SaveSvgAsync(string svgPath, bool embedPng = false, string sidecarPath = default, SvgVersion version = SvgVersion.Svg11, CancellationToken cancellationToken = default)` | Builds and writes the SVG overlay plus an optional sidecar JSON file. Returns: A task that completes when all files are written. |
-| `ToSidecar` | `SidecarDocument ToSidecar(string imagePath = default)` | Builds the annotated screenshot and returns its `v: 1` sidecar model. Returns: Sidecar document model. |
-| `ToSidecarJson` | `string ToSidecarJson(string imagePath = default)` | Builds the annotated screenshot and serializes its `v: 1` sidecar JSON. Returns: Sidecar JSON string. |
-| `ToSvg` | `string ToSvg(bool embedPng = false, SvgVersion version = SvgVersion.Svg11)` | Builds the annotated screenshot and renders a standalone SVG overlay. Returns: SVG XML document string. |
-| `WithBackground` | `AnnotatedScreenshotBuilder WithBackground(string background)` | Records the capture background mode in sidecar metadata. Returns: This builder instance. |
-| `WithCanvasPadding` | `AnnotatedScreenshotBuilder WithCanvasPadding(CanvasPadding padding, string canvasBackground = default)` | Configures outer canvas padding added around the screenshot after cropping. Returns: This builder instance. |
-| `WithCanvasPadding` | `AnnotatedScreenshotBuilder WithCanvasPadding(int padding, string canvasBackground = default)` | Configures uniform outer canvas padding added on all four sides after cropping. Returns: This builder instance. |
-| `WithCrop` | `AnnotatedScreenshotBuilder WithCrop(ScreenshotRect rect)` | Configures an explicit pixel-space crop rectangle applied before outer canvas padding and annotation rendering. Returns: This builder instance. |
-| `WithCrop` | `AnnotatedScreenshotBuilder WithCrop(int x, int y, int width, int height)` | Configures an explicit pixel-space crop rectangle applied before outer canvas padding and annotation rendering. Returns: This builder instance. |
-| `WithCropTargets` | `AnnotatedScreenshotBuilder WithCropTargets(IReadOnlyList<string> targetOrAutomationIds, int paddingPx = 0)` | Configures cropping to the union bounding box of one or more captured targets, optionally expanded by `paddingPx`. Returns: This builder instance. |
-| `WithCropToAnnotations` | `AnnotatedScreenshotBuilder WithCropToAnnotations(int paddingPx = 0)` | Configures automatic cropping to the minimal bounding box enclosing all annotations, optionally expanded by `paddingPx`. Returns: This builder instance. |
-| `WithImagePath` | `AnnotatedScreenshotBuilder WithImagePath(string imagePath)` | Sets the relative or display PNG path referenced by linked SVGs and sidecar JSON. Returns: This builder instance. |
-| `WithLayoutMode` | `AnnotatedScreenshotBuilder WithLayoutMode(AnnotationLayoutMode layoutMode)` | Sets the auto-layout mode (`AnnotationLayoutMode.Strict` by default, or `AnnotationLayoutMode.BestEffort`). Returns: This builder instance. |
-| `WithTheme` | `AnnotatedScreenshotBuilder WithTheme(AnnotationTheme theme)` | Sets the visual theme tokens used by renderers and sidecar JSON. Returns: This builder instance. |
+| `from` | [`AnnotationTarget`](#annotationtarget) | Discriminated source annotation target. |
+| `to` | [`AnnotationTarget`](#annotationtarget) | Discriminated destination annotation target. |
+| `label` | `string?` | Optional arrow label. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Arrow` (`string`, `string`, `string`)
+
+Adds an arrow connecting `fromTargetOrAutomationId` to `toTargetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Arrow(
+    string fromTargetOrAutomationId,
+    string toTargetOrAutomationId,
+    string? label = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromTargetOrAutomationId` | `string` | Source target id or automation id. |
+| `toTargetOrAutomationId` | `string` | Destination target id or automation id. |
+| `label` | `string?` | Optional arrow label. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Arrow` (`AnnotationTarget`, `AnnotationTarget`, `string`, `AnnotationStyle`)
+
+Adds a styled arrow connecting `from` to `to`, where each side may independently be a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Arrow(
+    AnnotationTarget from,
+    AnnotationTarget to,
+    string? label,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`AnnotationTarget`](#annotationtarget) | Discriminated source annotation target. |
+| `to` | [`AnnotationTarget`](#annotationtarget) | Discriminated destination annotation target. |
+| `label` | `string?` | Optional arrow label. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Arrow` (`string`, `string`, `string`, `AnnotationStyle`)
+
+Adds a styled arrow connecting `fromTargetOrAutomationId` to `toTargetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Arrow(
+    string fromTargetOrAutomationId,
+    string toTargetOrAutomationId,
+    string? label,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromTargetOrAutomationId` | `string` | Source target id or automation id. |
+| `toTargetOrAutomationId` | `string` | Destination target id or automation id. |
+| `label` | `string?` | Optional arrow label. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Avoid` (`ScreenshotRect`)
+
+Registers an explicit pixel-space rectangle as an obstacle avoided by auto-placed badges and callouts.
+
+```csharp
+public AnnotatedScreenshotBuilder Avoid(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](core-api.md#screenshotrect) | Pixel-space rectangle with non-negative origin and positive dimensions. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `rect` has negative origin or non-positive dimensions. |
+
+##### `Avoid` (`string`)
+
+Registers an existing bound target as an explicit obstacle avoided by auto-placed badges and callouts.
+
+```csharp
+public AnnotatedScreenshotBuilder Avoid(string targetOrAutomationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Caller target id or element automation id present in screenshot bounds. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Badge` (`AnnotationTarget`, `string`, `AnnotationStyle`)
+
+Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Badge(
+    AnnotationTarget target,
+    string label,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `label` | `string` | Non-empty badge label without XML control characters. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Badge` (`string`, `string`, `AnnotationStyle`)
+
+Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Badge(
+    string targetOrAutomationId,
+    string label,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `label` | `string` | Non-empty badge label without XML control characters. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Build`
+
+Builds the immutable [`AnnotatedScreenshot`](#annotatedscreenshot) instance, applying any configured crop and outer canvas padding.
+
+```csharp
+public AnnotatedScreenshot Build()
+```
+
+**Returns**
+
+[`AnnotatedScreenshot`](#annotatedscreenshot) — Annotated screenshot document.
+
+##### `Callout` (`AnnotationTarget`, `string`, `CalloutPlacement`)
+
+Adds a callout label bubble pointing at a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Callout(
+    AnnotationTarget target,
+    string text,
+    CalloutPlacement placement = CalloutPlacement.Auto
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Callout` (`string`, `string`, `CalloutPlacement`)
+
+Adds a callout label bubble pointing at `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Callout(
+    string targetOrAutomationId,
+    string text,
+    CalloutPlacement placement = CalloutPlacement.Auto
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Callout` (`string`, `string`, `CalloutStyle`, `AnnotationStyle`)
+
+Adds a callout label bubble with a specific `calloutStyle` and optional `style`.
+
+```csharp
+public AnnotatedScreenshotBuilder Callout(
+    string targetOrAutomationId,
+    string text,
+    CalloutStyle calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `text` | `string` | Callout label text. |
+| `calloutStyle` | [`CalloutStyle`](#calloutstyle) | Callout shape variant ([`CalloutStyle.Leader`](#calloutstyle), [`CalloutStyle.Speech`](#calloutstyle), [`CalloutStyle.Tag`](#calloutstyle), or [`CalloutStyle.Plain`](#calloutstyle)). |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Callout` (`AnnotationTarget`, `string`, `CalloutPlacement`, `CalloutStyle?`, `AnnotationStyle`)
+
+Adds a callout label bubble pointing at a single target, multi-target union, or explicit pixel rectangle with custom shape and style overrides.
+
+```csharp
+public AnnotatedScreenshotBuilder Callout(
+    AnnotationTarget target,
+    string text,
+    CalloutPlacement placement,
+    CalloutStyle? calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+| `calloutStyle` | [`CalloutStyle?`](#calloutstyle) | Optional callout shape variant overriding [`AnnotationTheme.CalloutStyle`](#annotationtheme). |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Callout` (`string`, `string`, `CalloutPlacement`, `CalloutStyle?`, `AnnotationStyle`)
+
+Adds a callout label bubble pointing at `targetOrAutomationId` with custom shape and style overrides.
+
+```csharp
+public AnnotatedScreenshotBuilder Callout(
+    string targetOrAutomationId,
+    string text,
+    CalloutPlacement placement,
+    CalloutStyle? calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+| `calloutStyle` | [`CalloutStyle?`](#calloutstyle) | Optional callout shape variant overriding [`AnnotationTheme.CalloutStyle`](#annotationtheme). |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`AnnotationTarget`, `HighlightOptions`)
+
+Adds a highlight rectangle around a single target, multi-target union, or explicit pixel rectangle with custom highlight options.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    AnnotationTarget target,
+    HighlightOptions options
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`AnnotationTarget`, `bool`)
+
+Adds a highlight rectangle around a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    AnnotationTarget target,
+    bool spotlight = false
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`string`, `AnnotationStyle`)
+
+Adds a styled highlight rectangle around the target identified by `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    string targetOrAutomationId,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Caller target id or element automation id present in screenshot bounds. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`string`, `HighlightOptions`)
+
+Adds a highlight rectangle around the target identified by `targetOrAutomationId` with custom highlight options.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    string targetOrAutomationId,
+    HighlightOptions options
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Caller target id or element automation id present in screenshot bounds. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`string`, `bool`)
+
+Adds a highlight rectangle around the target identified by `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    string targetOrAutomationId,
+    bool spotlight = false
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Caller target id or element automation id present in screenshot bounds. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`AnnotationTarget`, `HighlightOptions`, `AnnotationStyle`)
+
+Adds a styled highlight rectangle around a single target, multi-target union, or explicit pixel rectangle with custom highlight options.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    AnnotationTarget target,
+    HighlightOptions options,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`ScreenshotElementBounds`, `string`, `bool`)
+
+Adds a highlight rectangle for an explicit pixel-space `bounds` entry.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    ScreenshotElementBounds bounds,
+    string? id = null,
+    bool spotlight = false
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `bounds` | [`ScreenshotElementBounds`](protocol-and-error-codes.md#screenshotelementbounds) | Pixel-space bounding box. |
+| `id` | `string?` | Optional explicit target identifier. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`string`, `HighlightOptions`, `AnnotationStyle`)
+
+Adds a styled highlight rectangle around the target identified by `targetOrAutomationId` with custom highlight options.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    string targetOrAutomationId,
+    HighlightOptions options,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Caller target id or element automation id present in screenshot bounds. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`string`, `bool`, `AnnotationStyle`)
+
+Adds a styled highlight rectangle around the target identified by `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    string targetOrAutomationId,
+    bool spotlight,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Caller target id or element automation id present in screenshot bounds. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Highlight` (`ScreenshotElementBounds`, `string`, `bool`, `AnnotationStyle`)
+
+Adds a styled highlight rectangle for an explicit pixel-space `bounds` entry.
+
+```csharp
+public AnnotatedScreenshotBuilder Highlight(
+    ScreenshotElementBounds bounds,
+    string? id,
+    bool spotlight,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `bounds` | [`ScreenshotElementBounds`](protocol-and-error-codes.md#screenshotelementbounds) | Pixel-space bounding box. |
+| `id` | `string?` | Optional explicit target identifier. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `NumberedStep` (`AnnotationTarget`, `int`)
+
+Adds a numbered step badge anchored to a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder NumberedStep(AnnotationTarget target, int step)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `step` | `int` | Positive step number. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `NumberedStep` (`string`, `int`)
+
+Adds a numbered step badge anchored to `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder NumberedStep(string targetOrAutomationId, int step)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `step` | `int` | Positive step number. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `NumberedStep` (`AnnotationTarget`, `int`, `AnnotationStyle`)
+
+Adds a styled numbered step badge anchored to a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder NumberedStep(
+    AnnotationTarget target,
+    int step,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `step` | `int` | Positive step number. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `NumberedStep` (`string`, `int`, `AnnotationStyle`)
+
+Adds a styled numbered step badge anchored to `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder NumberedStep(
+    string targetOrAutomationId,
+    int step,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `step` | `int` | Positive step number. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Redact` (`AnnotationTarget`, `RedactionMode`)
+
+Adds a redaction box covering a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Redact(
+    AnnotationTarget target,
+    RedactionMode mode = RedactionMode.Solid
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode ([`RedactionMode.Solid`](#redactionmode), [`RedactionMode.Blur`](#redactionmode), or [`RedactionMode.Pixelate`](#redactionmode)). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Redact` (`string`, `RedactionMode`)
+
+Adds a redaction box covering `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Redact(
+    string targetOrAutomationId,
+    RedactionMode mode = RedactionMode.Solid
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode ([`RedactionMode.Solid`](#redactionmode), [`RedactionMode.Blur`](#redactionmode), or [`RedactionMode.Pixelate`](#redactionmode)). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Redact` (`AnnotationTarget`, `RedactionMode`, `AnnotationStyle`)
+
+Adds a styled redaction box covering a single target, multi-target union, or explicit pixel rectangle.
+
+```csharp
+public AnnotatedScreenshotBuilder Redact(
+    AnnotationTarget target,
+    RedactionMode mode,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`AnnotationTarget`](#annotationtarget) | Discriminated annotation target. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode ([`RedactionMode.Solid`](#redactionmode), [`RedactionMode.Blur`](#redactionmode), or [`RedactionMode.Pixelate`](#redactionmode)). |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `Redact` (`string`, `RedactionMode`, `AnnotationStyle`)
+
+Adds a styled redaction box covering `targetOrAutomationId`.
+
+```csharp
+public AnnotatedScreenshotBuilder Redact(
+    string targetOrAutomationId,
+    RedactionMode mode,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationId` | `string` | Target id or element automation id. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode ([`RedactionMode.Solid`](#redactionmode), [`RedactionMode.Blur`](#redactionmode), or [`RedactionMode.Pixelate`](#redactionmode)). |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `SaveBakedPngAsync`
+
+Builds and saves a baked PNG using `renderer`, plus an optional sidecar JSON file.
+
+```csharp
+public Task SaveBakedPngAsync(
+    IAnnotationRenderer renderer,
+    string path,
+    string? sidecarPath = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `renderer` | [`IAnnotationRenderer`](#iannotationrenderer) | Baked PNG renderer implementation. |
+| `path` | `string` | Destination PNG path. |
+| `sidecarPath` | `string?` | Optional sidecar JSON path. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when all files are written.
+
+##### `SaveSidecarAsync`
+
+Builds and writes the sidecar JSON file.
+
+```csharp
+public Task SaveSidecarAsync(
+    string sidecarPath,
+    string? imagePath = null,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `sidecarPath` | `string` | Destination sidecar JSON path. |
+| `imagePath` | `string?` | Optional override for [`SidecarImage.Path`](#sidecarimage). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the file is written.
+
+##### `SaveSvgAsync`
+
+Builds and writes the SVG overlay plus an optional sidecar JSON file.
+
+```csharp
+public Task SaveSvgAsync(
+    string svgPath,
+    bool embedPng = false,
+    string? sidecarPath = null,
+    SvgVersion version = SvgVersion.Svg11,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `svgPath` | `string` | Destination SVG path. |
+| `embedPng` | `bool` | `true` to embed PNG bytes inside the SVG. |
+| `sidecarPath` | `string?` | Optional sidecar JSON path. |
+| `version` | [`SvgVersion`](#svgversion) | Target SVG specification version. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when all files are written.
+
+##### `ToSidecar`
+
+Builds the annotated screenshot and returns its `v: 1` sidecar model.
+
+```csharp
+public SidecarDocument ToSidecar(string? imagePath = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `imagePath` | `string?` | Optional override for [`SidecarImage.Path`](#sidecarimage). |
+
+**Returns**
+
+[`SidecarDocument`](#sidecardocument) — Sidecar document model.
+
+##### `ToSidecarJson`
+
+Builds the annotated screenshot and serializes its `v: 1` sidecar JSON.
+
+```csharp
+public string ToSidecarJson(string? imagePath = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `imagePath` | `string?` | Optional override for [`SidecarImage.Path`](#sidecarimage). |
+
+**Returns**
+
+`string` — Sidecar JSON string.
+
+##### `ToSvg`
+
+Builds the annotated screenshot and renders a standalone SVG overlay.
+
+```csharp
+public string ToSvg(bool embedPng = false, SvgVersion version = SvgVersion.Svg11)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `embedPng` | `bool` | `true` to embed PNG bytes inside the SVG. |
+| `version` | [`SvgVersion`](#svgversion) | Target SVG specification version. |
+
+**Returns**
+
+`string` — SVG XML document string.
+
+##### `WithBackground`
+
+Records the capture background mode in sidecar metadata.
+
+```csharp
+public AnnotatedScreenshotBuilder WithBackground(string? background)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `background` | `string?` | Background mode (`transparent`, `theme`, or `white`). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `WithCanvasPadding` (`CanvasPadding`, `string`)
+
+Configures outer canvas padding added around the screenshot after cropping.
+
+```csharp
+public AnnotatedScreenshotBuilder WithCanvasPadding(
+    CanvasPadding padding,
+    string? canvasBackground = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `padding` | [`CanvasPadding`](core-api.md#canvaspadding) | Non-negative per-side padding in pixels. |
+| `canvasBackground` | `string?` | Optional CSS background color (defaults to `"transparent"`). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | `canvasBackground` is not a valid CSS color. |
+
+##### `WithCanvasPadding` (`int`, `string`)
+
+Configures uniform outer canvas padding added on all four sides after cropping.
+
+```csharp
+public AnnotatedScreenshotBuilder WithCanvasPadding(
+    int padding,
+    string? canvasBackground = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `padding` | `int` | Non-negative uniform padding in pixels. |
+| `canvasBackground` | `string?` | Optional CSS background color (defaults to `"transparent"`). |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `padding` is negative. |
+| `ArgumentException` | `canvasBackground` is not a valid CSS color. |
+
+##### `WithCrop` (`ScreenshotRect`)
+
+Configures an explicit pixel-space crop rectangle applied before outer canvas padding and annotation rendering.
+
+```csharp
+public AnnotatedScreenshotBuilder WithCrop(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](core-api.md#screenshotrect) | Crop rectangle within the captured screenshot's pixel bounds. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `rect` has non-positive size or extends outside captured bounds. |
+
+##### `WithCrop` (`int`, `int`, `int`, `int`)
+
+Configures an explicit pixel-space crop rectangle applied before outer canvas padding and annotation rendering.
+
+```csharp
+public AnnotatedScreenshotBuilder WithCrop(int x, int y, int width, int height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `x` | `int` | Zero-based left coordinate in captured PNG pixels. |
+| `y` | `int` | Zero-based top coordinate in captured PNG pixels. |
+| `width` | `int` | Crop width in PNG pixels. |
+| `height` | `int` | Crop height in PNG pixels. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | The rectangle has non-positive size or extends outside captured bounds. |
+
+##### `WithCropTargets`
+
+Configures cropping to the union bounding box of one or more captured targets, optionally expanded by `paddingPx`.
+
+```csharp
+public AnnotatedScreenshotBuilder WithCropTargets(
+    IReadOnlyList<string> targetOrAutomationIds,
+    int paddingPx = 0
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationIds` | `IReadOnlyList<string>` | Non-empty list of target ids or automation ids present in screenshot bounds. |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the union before clamping to captured bounds. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `targetOrAutomationIds` is `null`. |
+| `ArgumentException` | `targetOrAutomationIds` is empty. |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+| `InvalidOperationException` | Any target is missing from captured screenshot bounds. |
+
+##### `WithCropToAnnotations`
+
+Configures automatic cropping to the minimal bounding box enclosing all annotations, optionally expanded by `paddingPx`.
+
+```csharp
+public AnnotatedScreenshotBuilder WithCropToAnnotations(int paddingPx = 0)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the annotation bounding box before clamping to captured bounds. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+##### `WithImagePath`
+
+Sets the relative or display PNG path referenced by linked SVGs and sidecar JSON.
+
+```csharp
+public AnnotatedScreenshotBuilder WithImagePath(string imagePath)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `imagePath` | `string` | PNG path. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+##### `WithLayoutMode`
+
+Sets the auto-layout mode ([`AnnotationLayoutMode.Strict`](#annotationlayoutmode) by default, or [`AnnotationLayoutMode.BestEffort`](#annotationlayoutmode)).
+
+```csharp
+public AnnotatedScreenshotBuilder WithLayoutMode(AnnotationLayoutMode layoutMode)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `layoutMode` | [`AnnotationLayoutMode`](#annotationlayoutmode) | Desired annotation auto-layout mode. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `layoutMode` is not a defined [`AnnotationLayoutMode`](#annotationlayoutmode) value. |
+
+##### `WithTheme`
+
+Sets the visual theme tokens used by renderers and sidecar JSON.
+
+```csharp
+public AnnotatedScreenshotBuilder WithTheme(AnnotationTheme theme)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `theme` | [`AnnotationTheme`](#annotationtheme) | Theme tokens. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — This builder instance.
+
+---
 
 ### `AnnotationLayoutException`
 
-`sealed class Graft.Docs.AnnotationLayoutException`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll` · **Inherits:** `InvalidOperationException`
 
-Exception thrown by `CalloutLayoutEngine` under `AnnotationLayoutMode.Strict` when a callout or badge cannot be placed inside canvas bounds without overlapping obstacles.
+Exception thrown by [`CalloutLayoutEngine`](#calloutlayoutengine) under [`AnnotationLayoutMode.Strict`](#annotationlayoutmode) when a callout or badge cannot be placed inside canvas bounds without overlapping obstacles.
+
+```csharp
+public sealed class AnnotationLayoutException : InvalidOperationException
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `AnnotationLayoutException(int annotationIndex, string annotationType, string targetId, string label, PixelRect canvasBounds, IReadOnlyList<PixelRect> blockingObstacles)` | Initializes a new instance of the `AnnotationLayoutException` class. |
+##### `AnnotationLayoutException`
+
+Initializes a new instance of the [`AnnotationLayoutException`](#annotationlayoutexception) class.
+
+```csharp
+public AnnotationLayoutException(
+    int annotationIndex,
+    string annotationType,
+    string? targetId,
+    string? label,
+    PixelRect canvasBounds,
+    IReadOnlyList<PixelRect> blockingObstacles
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `annotationIndex` | `int` | Zero-based index of the failing annotation in [`AnnotatedScreenshot.Annotations`](#annotatedscreenshot). |
+| `annotationType` | `string` | Annotation type (`callout` or `badge`). |
+| `targetId` | `string?` | Resolved target identifier for the failing annotation, when available. |
+| `label` | `string?` | Annotation label or badge text, when available. |
+| `canvasBounds` | [`PixelRect`](#pixelrect) | Canvas bounds in output PNG pixels. |
+| `blockingObstacles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | Concise list of obstacles intersecting evaluated candidate placements. |
 
 #### Properties
 
@@ -142,48 +1602,85 @@ Exception thrown by `CalloutLayoutEngine` under `AnnotationLayoutMode.Strict` wh
 | --- | --- | --- | --- |
 | `AnnotationIndex` | `int` | get | Gets the zero-based index of the failing annotation. |
 | `AnnotationType` | `string` | get | Gets the failing annotation type (`callout` or `badge`). |
-| `BlockingObstacles` | `IReadOnlyList<PixelRect>` | get | Gets the concise list of blocking obstacle rectangles that collided with candidate placements. |
-| `CanvasBounds` | `PixelRect` | get | Gets the canvas bounding rectangle in output PNG pixels. |
-| `Label` | `string` | get | Gets the text label of the failing annotation, when available. |
-| `TargetId` | `string` | get | Gets the target identifier of the failing annotation, when available. |
+| `BlockingObstacles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | get | Gets the concise list of blocking obstacle rectangles that collided with candidate placements. |
+| `CanvasBounds` | [`PixelRect`](#pixelrect) | get | Gets the canvas bounding rectangle in output PNG pixels. |
+| `Label` | `string?` | get | Gets the text label of the failing annotation, when available. |
+| `TargetId` | `string?` | get | Gets the target identifier of the failing annotation, when available. |
+
+---
 
 ### `AnnotationLayoutMode`
 
-`enum Graft.Docs.AnnotationLayoutMode`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Controls how `CalloutLayoutEngine` behaves when an annotation cannot be placed without overlapping obstacles or clipping outside the canvas.
+Controls how [`CalloutLayoutEngine`](#calloutlayoutengine) behaves when an annotation cannot be placed without overlapping obstacles or clipping outside the canvas.
+
+```csharp
+public enum AnnotationLayoutMode
+```
 
 #### Members
 
 | Member | Value | Description |
 | --- | --- | --- |
-| `Strict` | `0` | Throws `AnnotationLayoutException` when any callout or badge has no collision-free placement inside canvas bounds (default). |
+| `Strict` | `0` | Throws [`AnnotationLayoutException`](#annotationlayoutexception) when any callout or badge has no collision-free placement inside canvas bounds (default). |
 | `BestEffort` | `1` | Selects the minimum-penalty clamped placement without throwing when no collision-free placement exists. |
+
+---
 
 ### `AnnotationLayoutPlan`
 
-`sealed class Graft.Docs.AnnotationLayoutPlan`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Immutable layout plan produced by `CalloutLayoutEngine.ComputeLayout` containing resolved placements for every badge and callout in an `AnnotatedScreenshot`.
+Immutable layout plan produced by [`CalloutLayoutEngine.ComputeLayout`](#calloutlayoutengine) containing resolved placements for every badge and callout in an [`AnnotatedScreenshot`](#annotatedscreenshot).
+
+```csharp
+public sealed class AnnotationLayoutPlan
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Badges` | `IReadOnlyDictionary<int, ResolvedBadgeLayout>` | get | Gets resolved badge placements keyed by annotation index in `AnnotatedScreenshot.Annotations`. |
-| `Callouts` | `IReadOnlyDictionary<int, ResolvedCalloutLayout>` | get | Gets resolved callout placements keyed by annotation index in `AnnotatedScreenshot.Annotations`. |
+| `Badges` | [`IReadOnlyDictionary<int, ResolvedBadgeLayout>`](#resolvedbadgelayout) | get | Gets resolved badge placements keyed by annotation index in [`AnnotatedScreenshot.Annotations`](#annotatedscreenshot). |
+| `Callouts` | [`IReadOnlyDictionary<int, ResolvedCalloutLayout>`](#resolvedcalloutlayout) | get | Gets resolved callout placements keyed by annotation index in [`AnnotatedScreenshot.Annotations`](#annotatedscreenshot). |
+
+---
 
 ### `AnnotationPadding`
 
-`struct Graft.Docs.AnnotationPadding`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Four-side non-negative internal padding in pixels for callout boxes and pill badges.
 
+```csharp
+public readonly record struct AnnotationPadding
+```
+
 #### Constructors
 
-| Signature | Description |
+##### `AnnotationPadding`
+
+Initializes a new instance of the [`AnnotationPadding`](#annotationpadding) struct.
+
+```csharp
+public AnnotationPadding(double top, double right, double bottom, double left)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `top` | `double` | Top padding in pixels (finite and non-negative). |
+| `right` | `double` | Right padding in pixels (finite and non-negative). |
+| `bottom` | `double` | Bottom padding in pixels (finite and non-negative). |
+| `left` | `double` | Left padding in pixels (finite and non-negative). |
+
+**Exceptions**
+
+| Exception | Condition |
 | --- | --- |
-| `AnnotationPadding(double top, double right, double bottom, double left)` | Initializes a new instance of the `AnnotationPadding` struct. |
+| `ArgumentOutOfRangeException` | Any side is negative or non-finite. |
 
 #### Properties
 
@@ -196,116 +1693,228 @@ Four-side non-negative internal padding in pixels for callout boxes and pill bad
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Deconstruct`
+
+Deconstructs this padding into its four side values.
+
+```csharp
+public void Deconstruct(
+    out double top,
+    out double right,
+    out double bottom,
+    out double left
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Deconstruct` | `void Deconstruct(out double top, out double right, out double bottom, out double left)` | Deconstructs this padding into its four side values. |
-| `Uniform` | `static AnnotationPadding Uniform(double all)` | Creates a uniform `AnnotationPadding` applied equally to all four sides. Returns: A uniform `AnnotationPadding`. |
+| `top` | `double` | Top padding in pixels. |
+| `right` | `double` | Right padding in pixels. |
+| `bottom` | `double` | Bottom padding in pixels. |
+| `left` | `double` | Left padding in pixels. |
+
+##### `Uniform`
+
+Creates a uniform [`AnnotationPadding`](#annotationpadding) applied equally to all four sides.
+
+```csharp
+public static AnnotationPadding Uniform(double all)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `all` | `double` | Padding in pixels for every side (finite and non-negative). |
+
+**Returns**
+
+[`AnnotationPadding`](#annotationpadding) — A uniform [`AnnotationPadding`](#annotationpadding).
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `all` is negative or non-finite. |
+
+---
 
 ### `AnnotationSpec`
 
-`sealed class Graft.Docs.AnnotationSpec`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Immutable specification for a single annotation layered on top of a screenshot.
+
+```csharp
+public sealed class AnnotationSpec
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `ArrowType` | `const string` | `arrow` | Type constant for an arrow connecting two targets. |
-| `BadgeType` | `const string` | `badge` | Type constant for a numbered step badge. |
-| `CalloutType` | `const string` | `callout` | Type constant for a callout text bubble. |
-| `HighlightType` | `const string` | `highlight` | Type constant for a highlight rectangle. |
-| `RedactType` | `const string` | `redact` | Type constant for a redacted sensitive region. |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `AnnotationSpec()` |  |
+| `ArrowType` | `const` `string` | `arrow` | Type constant for an arrow connecting two targets. |
+| `BadgeType` | `const` `string` | `badge` | Type constant for a numbered step badge. |
+| `CalloutType` | `const` `string` | `callout` | Type constant for a callout text bubble. |
+| `HighlightType` | `const` `string` | `highlight` | Type constant for a highlight rectangle. |
+| `RedactType` | `const` `string` | `redact` | Type constant for a redacted sensitive region. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `BorderOffsetPx` | `double?` | get; init | Gets the optional finite non-negative border offset in pixels for `highlight`. |
-| `BorderPlacement` | `HighlightBorderPlacement?` | get; init | Gets the optional border placement override for `highlight`. |
-| `CalloutStyle` | `CalloutStyle?` | get; init | Gets the optional shape variant for `callout`. |
-| `FromRect` | `ScreenshotRect?` | get; init | Gets the explicit pixel-space source rectangle for `arrow`. |
-| `FromTargetId` | `string` | get; init | Gets the source target id for `arrow`. |
-| `FromTargetIds` | `IReadOnlyList<string>` | get; init | Gets the multi-target union source ids for `arrow`. |
-| `Label` | `string` | get; init | Gets the optional text label for `callout`, `badge` (mutually exclusive with `AnnotationSpec.Step`), or `arrow`. |
-| `Mode` | `RedactionMode?` | get; init | Gets the redaction mode for `redact`. |
-| `Placement` | `CalloutPlacement?` | get; init | Gets the placement preference for `callout`. |
-| `Rect` | `ScreenshotRect?` | get; init | Gets the explicit pixel-space target rectangle for `highlight`, `callout`, `badge`, and `redact`. |
+| `BorderPlacement` | [`HighlightBorderPlacement?`](#highlightborderplacement) | get; init | Gets the optional border placement override for `highlight`. |
+| `CalloutStyle` | [`CalloutStyle?`](#calloutstyle) | get; init | Gets the optional shape variant for `callout`. |
+| `FromRect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the explicit pixel-space source rectangle for `arrow`. |
+| `FromTargetId` | `string?` | get; init | Gets the source target id for `arrow`. |
+| `FromTargetIds` | `IReadOnlyList<string>?` | get; init | Gets the multi-target union source ids for `arrow`. |
+| `Label` | `string?` | get; init | Gets the optional text label for `callout`, `badge` (mutually exclusive with [`AnnotationSpec.Step`](#annotationspec)), or `arrow`. |
+| `Mode` | [`RedactionMode?`](#redactionmode) | get; init | Gets the redaction mode for `redact`. |
+| `Placement` | [`CalloutPlacement?`](#calloutplacement) | get; init | Gets the placement preference for `callout`. |
+| `Rect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the explicit pixel-space target rectangle for `highlight`, `callout`, `badge`, and `redact`. |
 | `Spotlight` | `bool` | get; init | Gets a value indicating whether `highlight` dims the surrounding image. |
-| `Step` | `int?` | get; init | Gets the positive step numeral for `badge` (mutually exclusive with `AnnotationSpec.Label`). |
-| `Style` | `AnnotationStyle` | get; init | Gets optional per-annotation visual style overrides layered on top of `AnnotationTheme`. |
-| `TargetId` | `string` | get; init | Gets the primary target id for `highlight`, `callout`, `badge`, and `redact`. |
-| `TargetIds` | `IReadOnlyList<string>` | get; init | Gets the multi-target union ids for `highlight`, `callout`, `badge`, and `redact`. |
-| `ToRect` | `ScreenshotRect?` | get; init | Gets the explicit pixel-space destination rectangle for `arrow`. |
-| `ToTargetId` | `string` | get; init | Gets the destination target id for `arrow`. |
-| `ToTargetIds` | `IReadOnlyList<string>` | get; init | Gets the multi-target union destination ids for `arrow`. |
-| `Type` | `string` | get; init | Gets the annotation type (`highlight`, `callout`, `badge`, `arrow`, or `redact`). |
+| `Step` | `int?` | get; init | Gets the positive step numeral for `badge` (mutually exclusive with [`AnnotationSpec.Label`](#annotationspec)). |
+| `Style` | [`AnnotationStyle?`](#annotationstyle) | get; init | Gets optional per-annotation visual style overrides layered on top of [`AnnotationTheme`](#annotationtheme). |
+| `TargetId` | `string?` | get; init | Gets the primary target id for `highlight`, `callout`, `badge`, and `redact`. |
+| `TargetIds` | `IReadOnlyList<string>?` | get; init | Gets the multi-target union ids for `highlight`, `callout`, `badge`, and `redact`. |
+| `ToRect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the explicit pixel-space destination rectangle for `arrow`. |
+| `ToTargetId` | `string?` | get; init | Gets the destination target id for `arrow`. |
+| `ToTargetIds` | `IReadOnlyList<string>?` | get; init | Gets the multi-target union destination ids for `arrow`. |
+| `Type` | `string` | required; get; init | Gets the annotation type (`highlight`, `callout`, `badge`, `arrow`, or `redact`). |
+
+---
 
 ### `AnnotationStyle`
 
-`sealed class Graft.Docs.AnnotationStyle`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Nullable per-annotation visual style overrides layered on top of `AnnotationTheme`.
+Nullable per-annotation visual style overrides layered on top of [`AnnotationTheme`](#annotationtheme).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `AnnotationStyle()` |  |
+```csharp
+public sealed record AnnotationStyle
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `BorderColor` | `string` | get; init | Gets the optional border, callout leader, arrow, or badge ring CSS color override. |
+| `BorderColor` | `string?` | get; init | Gets the optional border, callout leader, arrow, or badge ring CSS color override. |
 | `CornerRadius` | `double?` | get; init | Gets the optional non-negative corner radius override in pixels for highlights and callouts. |
-| `FillColor` | `string` | get; init | Gets the optional interior fill CSS color override (including translucent `rgba()`, `#RRGGBBAA`, `transparent`, or `none`). |
+| `FillColor` | `string?` | get; init | Gets the optional interior fill CSS color override (including translucent `rgba()`, `#RRGGBBAA`, `transparent`, or `none`). |
 | `FontSize` | `double?` | get; init | Gets the optional positive font size override in pixels. |
-| `FontWeight` | `string` | get; init | Gets the optional font weight override (`normal`, `bold`, or integer `100`–`900`). |
-| `Padding` | `AnnotationPadding?` | get; init | Gets the optional internal padding override for callout boxes and badge pills. |
+| `FontWeight` | `string?` | get; init | Gets the optional font weight override (`normal`, `bold`, or integer `100`–`900`). |
+| `Padding` | [`AnnotationPadding?`](#annotationpadding) | get; init | Gets the optional internal padding override for callout boxes and badge pills. |
 | `StrokeWidth` | `double?` | get; init | Gets the optional positive stroke width override in pixels. |
-| `TextColor` | `string` | get; init | Gets the optional text foreground CSS color override for callout, badge, and arrow labels. |
+| `TextColor` | `string?` | get; init | Gets the optional text foreground CSS color override for callout, badge, and arrow labels. |
+
+---
 
 ### `AnnotationTarget`
 
-`struct Graft.Docs.AnnotationTarget`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Discriminated target specification for `AnnotatedScreenshotBuilder`: a single target id, a multi-target union, or an explicit pixel-space rectangle.
+Discriminated target specification for [`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder): a single target id, a multi-target union, or an explicit pixel-space rectangle.
+
+```csharp
+public readonly struct AnnotationTarget
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Rect` | `ScreenshotRect?` | get | Gets the explicit pixel-space rectangle when created via `AnnotationTarget.FromRect`. |
-| `TargetId` | `string` | get | Gets the single target id or automation id when created via `AnnotationTarget.FromId`. |
-| `TargetIds` | `IReadOnlyList<string>` | get | Gets the ordered target ids or automation ids when created via `AnnotationTarget.Union`. |
+| `Rect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get | Gets the explicit pixel-space rectangle when created via [`AnnotationTarget.FromRect`](#annotationtarget). |
+| `TargetId` | `string?` | get | Gets the single target id or automation id when created via [`AnnotationTarget.FromId`](#annotationtarget). |
+| `TargetIds` | `IReadOnlyList<string>?` | get | Gets the ordered target ids or automation ids when created via [`AnnotationTarget.Union`](#annotationtarget). |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `FromId`
+
+Creates a target referencing a single target id or automation id.
+
+```csharp
+public static AnnotationTarget FromId(string targetOrAutomationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `FromId` | `static AnnotationTarget FromId(string targetOrAutomationId)` | Creates a target referencing a single target id or automation id. Returns: An `AnnotationTarget` targeting a single element. |
-| `FromRect` | `static AnnotationTarget FromRect(ScreenshotRect rect)` | Creates a target referencing an explicit pixel-space rectangle in captured PNG coordinates. Returns: An `AnnotationTarget` targeting an explicit pixel rectangle. |
-| `Union` | `static AnnotationTarget Union(IReadOnlyList<string> targetOrAutomationIds)` | Creates a target representing the minimal union bounding box enclosing all specified target ids. Returns: An `AnnotationTarget` targeting the union of all specified elements. |
-| `Union` | `static AnnotationTarget Union(params string[] targetOrAutomationIds)` | Creates a target representing the minimal union bounding box enclosing all specified target ids. Returns: An `AnnotationTarget` targeting the union of all specified elements. |
+| `targetOrAutomationId` | `string` | Target id or element automation id present in screenshot bounds. |
+
+**Returns**
+
+[`AnnotationTarget`](#annotationtarget) — An [`AnnotationTarget`](#annotationtarget) targeting a single element.
+
+##### `FromRect`
+
+Creates a target referencing an explicit pixel-space rectangle in captured PNG coordinates.
+
+```csharp
+public static AnnotationTarget FromRect(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](core-api.md#screenshotrect) | Pixel-space rectangle (`X >= 0`, `Y >= 0`, `Width > 0`, `Height > 0`). |
+
+**Returns**
+
+[`AnnotationTarget`](#annotationtarget) — An [`AnnotationTarget`](#annotationtarget) targeting an explicit pixel rectangle.
+
+##### `Union` (`IReadOnlyList<string>`)
+
+Creates a target representing the minimal union bounding box enclosing all specified target ids.
+
+```csharp
+public static AnnotationTarget Union(IReadOnlyList<string> targetOrAutomationIds)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationIds` | `IReadOnlyList<string>` | Non-empty list of target ids or element automation ids. |
+
+**Returns**
+
+[`AnnotationTarget`](#annotationtarget) — An [`AnnotationTarget`](#annotationtarget) targeting the union of all specified elements.
+
+##### `Union` (`string[]`)
+
+Creates a target representing the minimal union bounding box enclosing all specified target ids.
+
+```csharp
+public static AnnotationTarget Union(params string[] targetOrAutomationIds)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targetOrAutomationIds` | `string[]` | Non-empty array of target ids or element automation ids. |
+
+**Returns**
+
+[`AnnotationTarget`](#annotationtarget) — An [`AnnotationTarget`](#annotationtarget) targeting the union of all specified elements.
+
+---
 
 ### `AnnotationTheme`
 
-`sealed class Graft.Docs.AnnotationTheme`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Customizable visual tokens used by SVG and baked PNG annotation renderers.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `AnnotationTheme()` |  |
+```csharp
+public sealed class AnnotationTheme
+```
 
 #### Properties
 
@@ -313,50 +1922,175 @@ Customizable visual tokens used by SVG and baked PNG annotation renderers.
 | --- | --- | --- | --- |
 | `AccentColor` | `string` | get; init | Gets the accent color (CSS hex or color string) used for highlights, badges, and arrows. |
 | `ArrowFontSize` | `double?` | get; init | Gets the optional default arrow label font size in pixels (defaults to `13.0` when `null`). |
-| `ArrowFontWeight` | `string` | get; init | Gets the optional default arrow label font weight (`normal`, `bold`, or integer `100`–`900`; defaults to `normal`). |
-| `BadgeBorderColor` | `string` | get; init | Gets the optional default badge ring border color (falls back to `AnnotationTheme.BadgeTextColor` when `null`). |
-| `BadgeFillColor` | `string` | get; init | Gets the optional default badge background fill color (falls back to `AnnotationTheme.AccentColor` when `null`). |
+| `ArrowFontWeight` | `string?` | get; init | Gets the optional default arrow label font weight (`normal`, `bold`, or integer `100`–`900`; defaults to `normal`). |
+| `BadgeBorderColor` | `string?` | get; init | Gets the optional default badge ring border color (falls back to [`AnnotationTheme.BadgeTextColor`](#annotationtheme) when `null`). |
+| `BadgeFillColor` | `string?` | get; init | Gets the optional default badge background fill color (falls back to [`AnnotationTheme.AccentColor`](#annotationtheme) when `null`). |
 | `BadgeFontSize` | `double?` | get; init | Gets the optional default badge label font size in pixels (defaults to `Math.Max(11.0, BadgeRadius * 1.05)` when `null`). |
-| `BadgeFontWeight` | `string` | get; init | Gets the optional default badge label font weight (`normal`, `bold`, or integer `100`–`900`; defaults to `bold`). |
+| `BadgeFontWeight` | `string?` | get; init | Gets the optional default badge label font weight (`normal`, `bold`, or integer `100`–`900`; defaults to `bold`). |
 | `BadgeRadius` | `double` | get; init | Gets the circle radius in pixels for numbered step badges. |
-| `BadgeTextColor` | `string` | get; init | Gets the badge numeral foreground color. |
-| `CalloutBackgroundColor` | `string` | get; init | Gets the callout bubble background fill color. |
-| `CalloutBorderColor` | `string` | get; init | Gets the optional default callout border and leader color (falls back to `AnnotationTheme.AccentColor` when `null`). |
+| `BadgeTextColor` | `string?` | get; init | Gets the badge numeral foreground color. |
+| `CalloutBackgroundColor` | `string?` | get; init | Gets the callout bubble background fill color. |
+| `CalloutBorderColor` | `string?` | get; init | Gets the optional default callout border and leader color (falls back to [`AnnotationTheme.AccentColor`](#annotationtheme) when `null`). |
 | `CalloutFontSize` | `double?` | get; init | Gets the optional default callout label font size in pixels (defaults to `14.0` when `null`). |
-| `CalloutFontWeight` | `string` | get; init | Gets the optional default callout label font weight (`normal`, `bold`, or integer `100`–`900`; defaults to `normal`). |
-| `CalloutPadding` | `AnnotationPadding?` | get; init | Gets the optional default internal padding for callout boxes (defaults to `(8, 10, 8, 10)`, or `(4, 8, 4, 8)` for `CalloutStyle.Tag`). |
-| `CalloutStyle` | `CalloutStyle?` | get; init | Gets the optional default callout shape variant (defaults to `CalloutStyle.Leader` when `null`). |
-| `CalloutTextColor` | `string` | get; init | Gets the callout bubble text color. |
+| `CalloutFontWeight` | `string?` | get; init | Gets the optional default callout label font weight (`normal`, `bold`, or integer `100`–`900`; defaults to `normal`). |
+| `CalloutPadding` | [`AnnotationPadding?`](#annotationpadding) | get; init | Gets the optional default internal padding for callout boxes (defaults to `(8, 10, 8, 10)`, or `(4, 8, 4, 8)` for [`CalloutStyle.Tag`](#calloutstyle)). |
+| `CalloutStyle` | [`CalloutStyle?`](#calloutstyle) | get; init | Gets the optional default callout shape variant (defaults to [`CalloutStyle.Leader`](#calloutstyle) when `null`). |
+| `CalloutTextColor` | `string?` | get; init | Gets the callout bubble text color. |
 | `CornerRadius` | `double?` | get; init | Gets the corner radius in pixels for rounded highlight rectangles and callout bubbles. |
-| `Default` | `AnnotationTheme` | get | Gets the default Graft documentation theme. |
+| `Default` | [`AnnotationTheme`](#annotationtheme) | static; get | Gets the default Graft documentation theme. |
 | `FontFamily` | `string` | get; init | Gets the font family used for callout labels and badge numerals. |
 | `HighlightBorderOffsetPx` | `double?` | get; init | Gets the default highlight border offset in pixels (`null` resolves to `0.0`). |
-| `HighlightBorderPlacement` | `HighlightBorderPlacement?` | get; init | Gets the default highlight border placement (`null` resolves to `HighlightBorderPlacement.Center`). |
-| `HighlightFillColor` | `string` | get; init | Gets the optional default highlight interior fill color (defaults to no fill when `null`). |
-| `RedactColor` | `string` | get; init | Gets the solid redaction fill color. |
-| `SpotlightColor` | `string` | get; init | Gets the overlay dim color used when spotlight mode is enabled. |
+| `HighlightBorderPlacement` | [`HighlightBorderPlacement?`](#highlightborderplacement) | get; init | Gets the default highlight border placement (`null` resolves to [`HighlightBorderPlacement.Center`](#highlightborderplacement)). |
+| `HighlightFillColor` | `string?` | get; init | Gets the optional default highlight interior fill color (defaults to no fill when `null`). |
+| `RedactColor` | `string?` | get; init | Gets the solid redaction fill color. |
+| `SpotlightColor` | `string?` | get; init | Gets the overlay dim color used when spotlight mode is enabled. |
 | `StrokeWidth` | `double` | get; init | Gets the stroke width in pixels for highlights and arrows. |
+
+---
 
 ### `CalloutLayoutEngine`
 
-`static class Graft.Docs.CalloutLayoutEngine`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Deterministic layout engine that places badges and callout bubbles without overlapping obstacles or clipping outside the image.
 
+```csharp
+public static class CalloutLayoutEngine
+```
+
 #### Methods
 
-| Method | Signature | Description |
+##### `ComputeLayout`
+
+Computes deterministic placements for all badges and callouts in `document`.
+
+```csharp
+public static AnnotationLayoutPlan ComputeLayout(AnnotatedScreenshot document)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `ComputeLayout` | `static AnnotationLayoutPlan ComputeLayout(AnnotatedScreenshot document)` | Computes deterministic placements for all badges and callouts in `document`. Returns: An immutable `AnnotationLayoutPlan` shared across SVG and baked PNG renderers. |
-| `EstimateBubbleSize` | `static ValueTuple<double, double> EstimateBubbleSize(string label, double fontSize = 14)` | Estimates the callout bubble dimensions for `label` without native text measurement. Returns: Estimated width and height in pixels. |
-| `PlaceCallout` | `static ResolvedCalloutLayout PlaceCallout(PixelRect target, string label, CalloutPlacement preferredPlacement, int imageWidth, int imageHeight, IReadOnlyList<PixelRect> obstacles, IReadOnlyList<PixelRect> existingBubbles)` | Resolves a callout bubble position around `target` within `imageWidth` by `imageHeight` using backward-compatible best-effort clamping semantics. Returns: Resolved bubble rectangle, leader anchor, and chosen side. |
-| `PlaceCallout` | `static ResolvedCalloutLayout PlaceCallout(PixelRect target, string label, CalloutPlacement preferredPlacement, int imageWidth, int imageHeight, IReadOnlyList<PixelRect> obstacles, IReadOnlyList<PixelRect> existingBubbles, AnnotationLayoutMode layoutMode)` | Resolves a callout bubble position around `target` using the unified multi-candidate layout engine under the specified `layoutMode`. Returns: Resolved bubble rectangle, leader anchor, and chosen side. |
+| `document` | [`AnnotatedScreenshot`](#annotatedscreenshot) | Annotated screenshot document specifying bounds, obstacles, theme, annotations, and layout mode. |
+
+**Returns**
+
+[`AnnotationLayoutPlan`](#annotationlayoutplan) — An immutable [`AnnotationLayoutPlan`](#annotationlayoutplan) shared across SVG and baked PNG renderers.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `document` is `null`. |
+| `ArgumentOutOfRangeException` | Canvas dimensions or [`AnnotatedScreenshot.LayoutMode`](#annotatedscreenshot) are invalid. |
+| [`AnnotationLayoutException`](#annotationlayoutexception) | Thrown under [`AnnotationLayoutMode.Strict`](#annotationlayoutmode) when any badge or callout has no collision-free slot inside the canvas. |
+
+##### `EstimateBubbleSize`
+
+Estimates the callout bubble dimensions for `label` without native text measurement.
+
+```csharp
+public static ValueTuple<double, double> EstimateBubbleSize(
+    string label,
+    double fontSize = 14
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `label` | `string` | Callout text. |
+| `fontSize` | `double` | Approximate font size in pixels. |
+
+**Returns**
+
+`ValueTuple<double, double>` — Estimated width and height in pixels.
+
+##### `PlaceCallout` (`PixelRect`, `string`, `CalloutPlacement`, `int`, `int`, `IReadOnlyList<PixelRect>`, `IReadOnlyList<PixelRect>`)
+
+Resolves a callout bubble position around `target` within `imageWidth` by `imageHeight` using backward-compatible best-effort clamping semantics.
+
+```csharp
+public static ResolvedCalloutLayout PlaceCallout(
+    PixelRect target,
+    string label,
+    CalloutPlacement preferredPlacement,
+    int imageWidth,
+    int imageHeight,
+    IReadOnlyList<PixelRect> obstacles,
+    IReadOnlyList<PixelRect> existingBubbles
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`PixelRect`](#pixelrect) | Target element bounding box. |
+| `label` | `string` | Callout label text. |
+| `preferredPlacement` | [`CalloutPlacement`](#calloutplacement) | Requested side or [`CalloutPlacement.Auto`](#calloutplacement). |
+| `imageWidth` | `int` | Image width in pixels. |
+| `imageHeight` | `int` | Image height in pixels. |
+| `obstacles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | Element rectangles to avoid overlapping. |
+| `existingBubbles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | Already-placed callout bubbles to avoid overlapping. |
+
+**Returns**
+
+[`ResolvedCalloutLayout`](#resolvedcalloutlayout) — Resolved bubble rectangle, leader anchor, and chosen side.
+
+##### `PlaceCallout` (`PixelRect`, `string`, `CalloutPlacement`, `int`, `int`, `IReadOnlyList<PixelRect>`, `IReadOnlyList<PixelRect>`, `AnnotationLayoutMode`)
+
+Resolves a callout bubble position around `target` using the unified multi-candidate layout engine under the specified `layoutMode`.
+
+```csharp
+public static ResolvedCalloutLayout PlaceCallout(
+    PixelRect target,
+    string label,
+    CalloutPlacement preferredPlacement,
+    int imageWidth,
+    int imageHeight,
+    IReadOnlyList<PixelRect> obstacles,
+    IReadOnlyList<PixelRect> existingBubbles,
+    AnnotationLayoutMode layoutMode
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`PixelRect`](#pixelrect) | Target element bounding box. |
+| `label` | `string` | Callout label text. |
+| `preferredPlacement` | [`CalloutPlacement`](#calloutplacement) | Requested side or [`CalloutPlacement.Auto`](#calloutplacement). |
+| `imageWidth` | `int` | Image width in pixels. |
+| `imageHeight` | `int` | Image height in pixels. |
+| `obstacles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | Element rectangles to avoid overlapping. |
+| `existingBubbles` | [`IReadOnlyList<PixelRect>`](#pixelrect) | Already-placed callout bubbles to avoid overlapping. |
+| `layoutMode` | [`AnnotationLayoutMode`](#annotationlayoutmode) | Strict fail-fast or best-effort fallback mode. |
+
+**Returns**
+
+[`ResolvedCalloutLayout`](#resolvedcalloutlayout) — Resolved bubble rectangle, leader anchor, and chosen side.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| [`AnnotationLayoutException`](#annotationlayoutexception) | Thrown when `layoutMode` is [`AnnotationLayoutMode.Strict`](#annotationlayoutmode) and no collision-free slot exists. |
+
+---
 
 ### `CalloutPlacement`
 
-`enum Graft.Docs.CalloutPlacement`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Preferred placement of a callout bubble relative to its target bounding box.
+
+```csharp
+public enum CalloutPlacement
+```
 
 #### Members
 
@@ -368,11 +2102,17 @@ Preferred placement of a callout bubble relative to its target bounding box.
 | `Left` | `3` | Places the callout to the left of the target rectangle. |
 | `Right` | `4` | Places the callout to the right of the target rectangle. |
 
+---
+
 ### `CalloutStyle`
 
-`enum Graft.Docs.CalloutStyle`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Visual shape variant rendered for a `callout` annotation.
+
+```csharp
+public enum CalloutStyle
+```
 
 #### Members
 
@@ -383,54 +2123,219 @@ Visual shape variant rendered for a `callout` annotation.
 | `Tag` | `2` | Compact label box with a short directional pointer triangle attached directly to the target-facing edge as one closed path. |
 | `Plain` | `3` | Styled rounded rectangle box with no leader line and no directional tail. |
 
+---
+
 ### `CaptureTarget`
 
-`struct Graft.Docs.CaptureTarget`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Discriminated target specification for `SessionScreenshotAnnotator`: a single element selector, a multi-element selector union, or an explicit pixel-space rectangle.
+Discriminated target specification for [`SessionScreenshotAnnotator`](#sessionscreenshotannotator): a single element selector, a multi-element selector union, or an explicit pixel-space rectangle.
+
+```csharp
+public readonly struct CaptureTarget
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Rect` | `ScreenshotRect?` | get | Gets the explicit pixel-space rectangle when created via `CaptureTarget.FromRect`. |
-| `Selector` | `Selector` | get | Gets the single wire-compatible selector when created via `CaptureTarget.FromAutomationId` or `CaptureTarget.FromSelector`. |
-| `Selectors` | `IReadOnlyList<Selector>` | get | Gets the ordered wire-compatible selectors when created via `CaptureTarget.Union` or `CaptureTarget.Union`. |
+| `Rect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get | Gets the explicit pixel-space rectangle when created via [`CaptureTarget.FromRect`](#capturetarget). |
+| `Selector` | [`Selector?`](core-api.md#selector) | get | Gets the single wire-compatible selector when created via [`CaptureTarget.FromAutomationId`](#capturetarget) or [`CaptureTarget.FromSelector`](#capturetarget). |
+| `Selectors` | [`IReadOnlyList<Selector>?`](core-api.md#selector) | get | Gets the ordered wire-compatible selectors when created via [`CaptureTarget.Union`](#capturetarget) or [`CaptureTarget.Union`](#capturetarget). |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `FromAutomationId`
+
+Creates a capture target matching a single element by automation id.
+
+```csharp
+public static CaptureTarget FromAutomationId(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `FromAutomationId` | `static CaptureTarget FromAutomationId(string automationId)` | Creates a capture target matching a single element by automation id. Returns: A `CaptureTarget` targeting a single element. |
-| `FromRect` | `static CaptureTarget FromRect(ScreenshotRect rect)` | Creates a capture target referencing an explicit pixel-space rectangle in captured PNG coordinates. Returns: A `CaptureTarget` targeting an explicit pixel rectangle. |
-| `FromSelector` | `static CaptureTarget FromSelector(Selector selector)` | Creates a capture target matching a single element by a wire-compatible `selector`. Returns: A `CaptureTarget` targeting a single element. |
-| `Union` | `static CaptureTarget Union(IReadOnlyList<Selector> selectors)` | Creates a capture target representing the minimal union bounding box enclosing all specified wire-compatible selectors. Returns: A `CaptureTarget` targeting the union of all specified elements. |
-| `Union` | `static CaptureTarget Union(params string[] automationIds)` | Creates a capture target representing the minimal union bounding box enclosing all elements matching `automationIds`. Returns: A `CaptureTarget` targeting the union of all specified elements. |
+| `automationId` | `string` | Element automation id. |
+
+**Returns**
+
+[`CaptureTarget`](#capturetarget) — A [`CaptureTarget`](#capturetarget) targeting a single element.
+
+##### `FromRect`
+
+Creates a capture target referencing an explicit pixel-space rectangle in captured PNG coordinates.
+
+```csharp
+public static CaptureTarget FromRect(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](core-api.md#screenshotrect) | Pixel-space rectangle (`X >= 0`, `Y >= 0`, `Width > 0`, `Height > 0`). |
+
+**Returns**
+
+[`CaptureTarget`](#capturetarget) — A [`CaptureTarget`](#capturetarget) targeting an explicit pixel rectangle.
+
+##### `FromSelector`
+
+Creates a capture target matching a single element by a wire-compatible `selector`.
+
+```csharp
+public static CaptureTarget FromSelector(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+
+**Returns**
+
+[`CaptureTarget`](#capturetarget) — A [`CaptureTarget`](#capturetarget) targeting a single element.
+
+##### `Union` (`IReadOnlyList<Selector>`)
+
+Creates a capture target representing the minimal union bounding box enclosing all specified wire-compatible selectors.
+
+```csharp
+public static CaptureTarget Union(IReadOnlyList<Selector> selectors)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selectors` | [`IReadOnlyList<Selector>`](core-api.md#selector) | Non-empty list of wire-compatible element selectors. |
+
+**Returns**
+
+[`CaptureTarget`](#capturetarget) — A [`CaptureTarget`](#capturetarget) targeting the union of all specified elements.
+
+##### `Union` (`string[]`)
+
+Creates a capture target representing the minimal union bounding box enclosing all elements matching `automationIds`.
+
+```csharp
+public static CaptureTarget Union(params string[] automationIds)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationIds` | `string[]` | Non-empty array of element automation ids. |
+
+**Returns**
+
+[`CaptureTarget`](#capturetarget) — A [`CaptureTarget`](#capturetarget) targeting the union of all specified elements.
+
+---
 
 ### `DocsScenarioAnnotationWriter`
 
-`sealed class Graft.Docs.DocsScenarioAnnotationWriter`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll` · **Implements:** `IScenarioAnnotationWriter`
 
-Pure-managed `IScenarioAnnotationWriter` that writes SVG overlays, versioned (`v: 1`) sidecar JSON, and optional baked PNGs when an `IAnnotationRenderer` is supplied.
+Pure-managed `IScenarioAnnotationWriter` that writes SVG overlays, versioned (`v: 1`) sidecar JSON, and optional baked PNGs when an [`IAnnotationRenderer`](#iannotationrenderer) is supplied.
+
+```csharp
+public sealed class DocsScenarioAnnotationWriter : IScenarioAnnotationWriter
+```
 
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `DocsScenarioAnnotationWriter(IAnnotationRenderer annotationRenderer = default)` | Initializes a new instance of the `DocsScenarioAnnotationWriter` class. |
+##### `DocsScenarioAnnotationWriter`
+
+Initializes a new instance of the [`DocsScenarioAnnotationWriter`](#docsscenarioannotationwriter) class.
+
+```csharp
+public DocsScenarioAnnotationWriter(IAnnotationRenderer? annotationRenderer = null)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `annotationRenderer` | [`IAnnotationRenderer?`](#iannotationrenderer) | Optional renderer used when `format` is `bakedPng`. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `WriteAsync` (`Screenshot`, `ScreenshotOperation`, `string`, `string`, `IReadOnlyDictionary<int, ValueTuple<string, string, string>>`, `CancellationToken`)
+
+Writes the requested annotated output and optional sidecar JSON file.
+
+```csharp
+public Task WriteAsync(
+    Screenshot screenshot,
+    ScreenshotOperation operation,
+    string outputPath,
+    string? sidecarPath,
+    IReadOnlyDictionary<int, ValueTuple<string?, string?, string?>> targetIds,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `WriteAsync` | `Task WriteAsync(Screenshot screenshot, ScreenshotOperation operation, string outputPath, string sidecarPath, IReadOnlyDictionary<int, ValueTuple<string, string, string>> targetIds, CancellationToken cancellationToken = default)` |  |
-| `WriteAsync` | `Task WriteAsync(Screenshot screenshot, ScreenshotOperation operation, string outputPath, string sidecarPath, ScenarioScreenshotTargetMap targetMap, CancellationToken cancellationToken = default)` |  |
+| `screenshot` | [`Screenshot`](core-api.md#screenshot) | Captured screenshot containing atomic pixel-space bounds. |
+| `operation` | `ScreenshotOperation` | Scenario screenshot operation metadata. |
+| `outputPath` | `string` | Resolved destination image/SVG path. |
+| `sidecarPath` | `string?` | Optional resolved sidecar JSON path. |
+| `targetIds` | `IReadOnlyDictionary<int, ValueTuple<string?, string?, string?>>` | Mapping from annotation index to capture target id(s). |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when all outputs are written.
+
+##### `WriteAsync` (`Screenshot`, `ScreenshotOperation`, `string`, `string`, `ScenarioScreenshotTargetMap`, `CancellationToken`)
+
+Writes the requested annotated or transformed output and optional sidecar JSON file using structured target mappings supporting single-element, multi-element union, explicit pixel-rectangle annotations, and element-union crop targets.
+
+```csharp
+public Task WriteAsync(
+    Screenshot screenshot,
+    ScreenshotOperation operation,
+    string outputPath,
+    string? sidecarPath,
+    ScenarioScreenshotTargetMap targetMap,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `screenshot` | [`Screenshot`](core-api.md#screenshot) | Captured screenshot containing atomic pixel-space bounds. |
+| `operation` | `ScreenshotOperation` | Scenario screenshot operation metadata. |
+| `outputPath` | `string` | Resolved destination image/SVG path. |
+| `sidecarPath` | `string?` | Optional resolved sidecar JSON path. |
+| `targetMap` | `ScenarioScreenshotTargetMap` | Structured mapping of annotation targets and element-union crop targets. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when all outputs are written.
+
+---
 
 ### `HighlightBorderPlacement`
 
-`enum Graft.Docs.HighlightBorderPlacement`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Placement of a highlight stroke relative to its target bounding box.
+
+```csharp
+public enum HighlightBorderPlacement
+```
 
 #### Members
 
@@ -440,49 +2345,110 @@ Placement of a highlight stroke relative to its target bounding box.
 | `Inside` | `1` | Draws the highlight stroke strictly inside the target rectangle so no pixels spill outside. |
 | `Outside` | `2` | Draws the highlight stroke strictly outside the target rectangle so target pixels remain uncovered. |
 
+---
+
 ### `HighlightOptions`
 
-`sealed class Graft.Docs.HighlightOptions`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Per-annotation highlight configuration options.
 
+```csharp
+public sealed record HighlightOptions
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `HighlightOptions(bool Spotlight = false, HighlightBorderPlacement? BorderPlacement = default, double? BorderOffsetPx = default)` | Per-annotation highlight configuration options. |
+##### `HighlightOptions`
+
+Per-annotation highlight configuration options.
+
+```csharp
+public HighlightOptions(
+    bool Spotlight = false,
+    HighlightBorderPlacement? BorderPlacement = null,
+    double? BorderOffsetPx = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Spotlight` | `bool` | `true` to dim the surrounding image outside the highlight target. |
+| `BorderPlacement` | [`HighlightBorderPlacement?`](#highlightborderplacement) | Optional per-annotation border placement override. |
+| `BorderOffsetPx` | `double?` | Optional per-annotation finite non-negative border offset in pixels. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `BorderOffsetPx` | `double?` | get; init | Optional per-annotation finite non-negative border offset in pixels. |
-| `BorderPlacement` | `HighlightBorderPlacement?` | get; init | Optional per-annotation border placement override. |
+| `BorderPlacement` | [`HighlightBorderPlacement?`](#highlightborderplacement) | get; init | Optional per-annotation border placement override. |
 | `Spotlight` | `bool` | get; init | `true` to dim the surrounding image outside the highlight target. |
+
+---
 
 ### `IAnnotationRenderer`
 
-`interface Graft.Docs.IAnnotationRenderer`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Rasterizes an `AnnotatedScreenshot` into a self-contained baked PNG image.
+Rasterizes an [`AnnotatedScreenshot`](#annotatedscreenshot) into a self-contained baked PNG image.
+
+```csharp
+public interface IAnnotationRenderer
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `RenderPng`
+
+Renders all annotations and pixel-level redactions from `document` into PNG bytes.
+
+```csharp
+byte[] RenderPng(AnnotatedScreenshot document)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `RenderPng` | `byte[] RenderPng(AnnotatedScreenshot document)` | Renders all annotations and pixel-level redactions from `document` into PNG bytes. Returns: Encoded PNG bytes. |
+| `document` | [`AnnotatedScreenshot`](#annotatedscreenshot) | Annotated screenshot document to rasterize. |
+
+**Returns**
+
+`byte[]` — Encoded PNG bytes.
+
+---
 
 ### `PixelRect`
 
-`struct Graft.Docs.PixelRect`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Axis-aligned rectangle in output PNG pixel coordinates.
 
+```csharp
+public readonly record struct PixelRect
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `PixelRect(double X, double Y, double Width, double Height)` | Axis-aligned rectangle in output PNG pixel coordinates. |
+##### `PixelRect`
+
+Axis-aligned rectangle in output PNG pixel coordinates.
+
+```csharp
+public PixelRect(double X, double Y, double Width, double Height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `X` | `double` | Left edge in pixels. |
+| `Y` | `double` | Top edge in pixels. |
+| `Width` | `double` | Width in pixels. |
+| `Height` | `double` | Height in pixels. |
 
 #### Properties
 
@@ -499,15 +2465,39 @@ Axis-aligned rectangle in output PNG pixel coordinates.
 
 #### Methods
 
-| Method | Signature | Description |
+##### `OverlapArea`
+
+Computes the overlapping area between this rectangle and `other`.
+
+```csharp
+public double OverlapArea(PixelRect other)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `OverlapArea` | `double OverlapArea(PixelRect other)` | Computes the overlapping area between this rectangle and `other`. Returns: Intersection area in square pixels (0 when disjoint). |
+| `other` | [`PixelRect`](#pixelrect) | Other rectangle. |
+
+**Returns**
+
+`double` — Intersection area in square pixels (0 when disjoint).
+
+---
 
 ### `RedactionMode`
 
-`enum Graft.Docs.RedactionMode`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Redaction rendering mode for sensitive regions.
+
+```csharp
+public enum RedactionMode
+```
+
+**Remarks**
+
+SVG overlays can only mask regions visually. Use `Graft.Docs.Skia` baked PNG output whenever underlying pixels must be permanently overwritten.
 
 #### Members
 
@@ -517,40 +2507,88 @@ Redaction rendering mode for sensitive regions.
 | `Blur` | `1` | Applies a heavy Gaussian blur to the underlying pixels (baked PNG renderers). |
 | `Pixelate` | `2` | Replaces the underlying region with coarse mosaic blocks (baked PNG renderers). |
 
+---
+
 ### `ResolvedBadgeLayout`
 
-`struct Graft.Docs.ResolvedBadgeLayout`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Computed placement geometry for a circle or horizontal pill badge.
 
+```csharp
+public readonly record struct ResolvedBadgeLayout
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ResolvedBadgeLayout(PixelRect Bounds, double CenterX, double CenterY, double Radius)` | Computed placement geometry for a circle or horizontal pill badge. |
+##### `ResolvedBadgeLayout`
+
+Computed placement geometry for a circle or horizontal pill badge.
+
+```csharp
+public ResolvedBadgeLayout(
+    PixelRect Bounds,
+    double CenterX,
+    double CenterY,
+    double Radius
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Bounds` | [`PixelRect`](#pixelrect) | Badge bounding box in image pixels. |
+| `CenterX` | `double` | Badge center X coordinate in image pixels. |
+| `CenterY` | `double` | Badge center Y coordinate in image pixels. |
+| `Radius` | `double` | Badge circle radius or pill corner radius in image pixels. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Bounds` | `PixelRect` | get; init | Badge bounding box in image pixels. |
+| `Bounds` | [`PixelRect`](#pixelrect) | get; init | Badge bounding box in image pixels. |
 | `CenterX` | `double` | get; init | Badge center X coordinate in image pixels. |
 | `CenterY` | `double` | get; init | Badge center Y coordinate in image pixels. |
 | `IsPill` | `bool` | get; init | Gets a value indicating whether the badge expands into a horizontal rounded pill rather than a circle. |
 | `Radius` | `double` | get; init | Badge circle radius or pill corner radius in image pixels. |
 | `TextCenterX` | `double` | get; init | Gets the horizontal text anchor X coordinate inside the badge (accounts for asymmetric horizontal padding). |
 
+---
+
 ### `ResolvedCalloutLayout`
 
-`struct Graft.Docs.ResolvedCalloutLayout`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Computed placement geometry for a callout bubble and its leader anchor point.
 
+```csharp
+public readonly record struct ResolvedCalloutLayout
+```
+
 #### Constructors
 
-| Signature | Description |
-| --- | --- |
-| `ResolvedCalloutLayout(PixelRect Bubble, double AnchorX, double AnchorY, CalloutPlacement Side)` | Computed placement geometry for a callout bubble and its leader anchor point. |
+##### `ResolvedCalloutLayout`
+
+Computed placement geometry for a callout bubble and its leader anchor point.
+
+```csharp
+public ResolvedCalloutLayout(
+    PixelRect Bubble,
+    double AnchorX,
+    double AnchorY,
+    CalloutPlacement Side
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `Bubble` | [`PixelRect`](#pixelrect) | Bubble rectangle in image pixels. |
+| `AnchorX` | `double` | Leader line anchor X on the target rectangle. |
+| `AnchorY` | `double` | Leader line anchor Y on the target rectangle. |
+| `Side` | [`CalloutPlacement`](#calloutplacement) | Chosen side ([`CalloutPlacement.Top`](#calloutplacement), [`CalloutPlacement.Bottom`](#calloutplacement), [`CalloutPlacement.Left`](#calloutplacement), or [`CalloutPlacement.Right`](#calloutplacement)). |
 
 #### Properties
 
@@ -558,235 +2596,1593 @@ Computed placement geometry for a callout bubble and its leader anchor point.
 | --- | --- | --- | --- |
 | `AnchorX` | `double` | get; init | Leader line anchor X on the target rectangle. |
 | `AnchorY` | `double` | get; init | Leader line anchor Y on the target rectangle. |
-| `Bubble` | `PixelRect` | get; init | Bubble rectangle in image pixels. |
-| `Side` | `CalloutPlacement` | get; init | Chosen side (`CalloutPlacement.Top`, `CalloutPlacement.Bottom`, `CalloutPlacement.Left`, or `CalloutPlacement.Right`). |
+| `Bubble` | [`PixelRect`](#pixelrect) | get; init | Bubble rectangle in image pixels. |
+| `Side` | [`CalloutPlacement`](#calloutplacement) | get; init | Chosen side ([`CalloutPlacement.Top`](#calloutplacement), [`CalloutPlacement.Bottom`](#calloutplacement), [`CalloutPlacement.Left`](#calloutplacement), or [`CalloutPlacement.Right`](#calloutplacement)). |
+
+---
 
 ### `ScreenshotAnnotationExtensions`
 
-`static class Graft.Docs.ScreenshotAnnotationExtensions`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Fluent extension methods attaching `Graft.Docs` annotations to `Screenshot` and `GraftSession`.
+Fluent extension methods attaching `Graft.Docs` annotations to [`Screenshot`](core-api.md#screenshot) and [`GraftSession`](core-api.md#graftsession).
+
+```csharp
+public static class ScreenshotAnnotationExtensions
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Annotate`
+
+Starts a fluent annotation builder over a captured `screenshot`.
+
+```csharp
+public static AnnotatedScreenshotBuilder Annotate(
+    Screenshot screenshot,
+    AnnotationTheme? theme = null,
+    string? imagePath = null,
+    string? background = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Annotate` | `static AnnotatedScreenshotBuilder Annotate(Screenshot screenshot, AnnotationTheme theme = default, string imagePath = default, string background = default)` | Starts a fluent annotation builder over a captured `screenshot`. Returns: A new `AnnotatedScreenshotBuilder`. |
-| `CaptureAnnotatedScreenshotAsync` | `static Task<AnnotatedScreenshot> CaptureAnnotatedScreenshotAsync(GraftSession session, Action<SessionScreenshotAnnotator> configure, CancellationToken cancellationToken = default)` | Captures a window screenshot with all configured target selectors measured atomically in the same UI dispatcher frame, then returns the resulting `AnnotatedScreenshot`. Returns: Ready-to-render annotated screenshot. |
+| `screenshot` | [`Screenshot`](core-api.md#screenshot) | Captured screenshot with atomic element bounds. |
+| `theme` | [`AnnotationTheme?`](#annotationtheme) | Optional theme tokens. |
+| `imagePath` | `string?` | Optional relative or display PNG path. |
+| `background` | `string?` | Optional background mode used during capture. |
+
+**Returns**
+
+[`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder) — A new [`AnnotatedScreenshotBuilder`](#annotatedscreenshotbuilder).
+
+##### `CaptureAnnotatedScreenshotAsync`
+
+Captures a window screenshot with all configured target selectors measured atomically in the same UI dispatcher frame, then returns the resulting [`AnnotatedScreenshot`](#annotatedscreenshot).
+
+```csharp
+public static Task<AnnotatedScreenshot> CaptureAnnotatedScreenshotAsync(
+    GraftSession session,
+    Action<SessionScreenshotAnnotator> configure,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `session` | [`GraftSession`](core-api.md#graftsession) | Active Graft session. |
+| `configure` | [`Action<SessionScreenshotAnnotator>`](#sessionscreenshotannotator) | Callback defining targets, annotations, theme, and capture options. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<AnnotatedScreenshot>`](#annotatedscreenshot) — Ready-to-render annotated screenshot.
+
+---
 
 ### `SessionScreenshotAnnotator`
 
-`sealed class Graft.Docs.SessionScreenshotAnnotator`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Fluent configurator used with `ScreenshotAnnotationExtensions.CaptureAnnotatedScreenshotAsync`.
+Fluent configurator used with [`ScreenshotAnnotationExtensions.CaptureAnnotatedScreenshotAsync`](#screenshotannotationextensions).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SessionScreenshotAnnotator()` |  |
+```csharp
+public sealed class SessionScreenshotAnnotator
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Arrow` (`CaptureTarget`, `CaptureTarget`, `string`)
+
+Adds an arrow connecting `from` to `to`, where each side may independently be a single element, multi-element union, or explicit pixel rectangle.
+
+```csharp
+public SessionScreenshotAnnotator Arrow(
+    CaptureTarget from,
+    CaptureTarget to,
+    string? label = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Arrow` | `SessionScreenshotAnnotator Arrow(CaptureTarget from, CaptureTarget to, string label = default)` | Adds an arrow connecting `from` to `to`, where each side may independently be a single element, multi-element union, or explicit pixel rectangle. Returns: This configurator instance. |
-| `Arrow` | `SessionScreenshotAnnotator Arrow(Selector from, Selector to, string label = default)` | Adds an arrow connecting `from` to `to`. Returns: This configurator instance. |
-| `Arrow` | `SessionScreenshotAnnotator Arrow(string fromAutomationId, string toAutomationId, string label = default)` | Adds an arrow connecting `fromAutomationId` to `toAutomationId`. Returns: This configurator instance. |
-| `Arrow` | `SessionScreenshotAnnotator Arrow(Selector from, Selector to, string label, AnnotationStyle style)` | Adds a styled arrow connecting `from` to `to`. Returns: This configurator instance. |
-| `Arrow` | `SessionScreenshotAnnotator Arrow(string fromAutomationId, string toAutomationId, string label, AnnotationStyle style)` | Adds a styled arrow connecting `fromAutomationId` to `toAutomationId`. Returns: This configurator instance. |
-| `Avoid` | `SessionScreenshotAnnotator Avoid(ScreenshotRect rect)` | Registers an explicit pixel-space rectangle as an obstacle avoided during annotation auto-layout. Returns: This configurator instance. |
-| `Avoid` | `SessionScreenshotAnnotator Avoid(Selector selector)` | Registers an element matched by `selector` as an explicit obstacle avoided during annotation auto-layout. Returns: This configurator instance. |
-| `Avoid` | `SessionScreenshotAnnotator Avoid(string automationId)` | Registers an element matched by `automationId` as an explicit obstacle avoided during annotation auto-layout. Returns: This configurator instance. |
-| `Badge` | `SessionScreenshotAnnotator Badge(CaptureTarget target, string label, AnnotationStyle style = default)` | Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to a single element, multi-element union, or explicit pixel rectangle. Returns: This configurator instance. |
-| `Badge` | `SessionScreenshotAnnotator Badge(Selector selector, string label, AnnotationStyle style = default)` | Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to `selector`. Returns: This configurator instance. |
-| `Badge` | `SessionScreenshotAnnotator Badge(string automationId, string label, AnnotationStyle style = default)` | Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to `automationId`. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(CaptureTarget target, string text, CalloutPlacement placement = CalloutPlacement.Auto)` | Adds a callout label pointing to a single element, multi-element union, or explicit pixel rectangle. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(Selector selector, string text, CalloutPlacement placement = CalloutPlacement.Auto)` | Adds a callout label pointing to `selector`. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(string automationId, string text, CalloutPlacement placement = CalloutPlacement.Auto)` | Adds a callout label pointing to `automationId`. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(Selector selector, string text, CalloutStyle calloutStyle, AnnotationStyle style = default)` | Adds a callout label pointing to `selector` with a specific `calloutStyle` and optional `style`. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(string automationId, string text, CalloutStyle calloutStyle, AnnotationStyle style = default)` | Adds a callout label pointing to `automationId` with a specific `calloutStyle` and optional `style`. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(Selector selector, string text, CalloutPlacement placement, CalloutStyle? calloutStyle, AnnotationStyle style = default)` | Adds a callout label pointing to `selector` with custom shape and style overrides. Returns: This configurator instance. |
-| `Callout` | `SessionScreenshotAnnotator Callout(string automationId, string text, CalloutPlacement placement, CalloutStyle? calloutStyle, AnnotationStyle style = default)` | Adds a callout label pointing to `automationId` with custom shape and style overrides. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(CaptureTarget target, HighlightOptions options)` | Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(CaptureTarget target, bool spotlight = false)` | Highlights a single element, multi-element union, or explicit pixel rectangle. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(Selector selector, AnnotationStyle style)` | Highlights the element matching `selector` with style overrides. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options)` | Highlights the element matching `selector` with custom highlight options. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight = false)` | Highlights the element matching `selector`. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(string automationId, AnnotationStyle style)` | Highlights the element matching `automationId` with style overrides. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(string automationId, HighlightOptions options)` | Highlights the element matching `automationId` with custom highlight options. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(string automationId, bool spotlight = false)` | Highlights the element matching `automationId`. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(CaptureTarget target, HighlightOptions options, AnnotationStyle style)` | Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options and style overrides. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options, AnnotationStyle style)` | Highlights the element matching `selector` with custom highlight options and style overrides. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight, AnnotationStyle style)` | Highlights the element matching `selector` with spotlight and style overrides. Returns: This configurator instance. |
-| `Highlight` | `SessionScreenshotAnnotator Highlight(string automationId, bool spotlight, AnnotationStyle style)` | Highlights the element matching `automationId` with spotlight and style overrides. Returns: This configurator instance. |
-| `NumberedStep` | `SessionScreenshotAnnotator NumberedStep(CaptureTarget target, int step)` | Adds a numbered step badge anchored to a single element, multi-element union, or explicit pixel rectangle. Returns: This configurator instance. |
-| `NumberedStep` | `SessionScreenshotAnnotator NumberedStep(Selector selector, int step)` | Adds a numbered step badge anchored to `selector`. Returns: This configurator instance. |
-| `NumberedStep` | `SessionScreenshotAnnotator NumberedStep(string automationId, int step)` | Adds a numbered step badge anchored to `automationId`. Returns: This configurator instance. |
-| `NumberedStep` | `SessionScreenshotAnnotator NumberedStep(Selector selector, int step, AnnotationStyle style)` | Adds a styled numbered step badge anchored to `selector`. Returns: This configurator instance. |
-| `NumberedStep` | `SessionScreenshotAnnotator NumberedStep(string automationId, int step, AnnotationStyle style)` | Adds a styled numbered step badge anchored to `automationId`. Returns: This configurator instance. |
-| `Redact` | `SessionScreenshotAnnotator Redact(CaptureTarget target, RedactionMode mode = RedactionMode.Solid)` | Redacts a single element, multi-element union, or explicit pixel rectangle. Returns: This configurator instance. |
-| `Redact` | `SessionScreenshotAnnotator Redact(Selector selector, RedactionMode mode = RedactionMode.Solid)` | Redacts the region matching `selector`. Returns: This configurator instance. |
-| `Redact` | `SessionScreenshotAnnotator Redact(string automationId, RedactionMode mode = RedactionMode.Solid)` | Redacts the region matching `automationId`. Returns: This configurator instance. |
-| `Redact` | `SessionScreenshotAnnotator Redact(Selector selector, RedactionMode mode, AnnotationStyle style)` | Redacts the region matching `selector` with style overrides. Returns: This configurator instance. |
-| `Redact` | `SessionScreenshotAnnotator Redact(string automationId, RedactionMode mode, AnnotationStyle style)` | Redacts the region matching `automationId` with style overrides. Returns: This configurator instance. |
-| `WithAutoObstacles` | `SessionScreenshotAnnotator WithAutoObstacles(bool enabled = true)` | Overrides whether same-frame leaf UI obstacles are captured automatically (defaults to `true` when callouts or badges are present). Returns: This configurator instance. |
-| `WithBackground` | `SessionScreenshotAnnotator WithBackground(string background)` | Sets the capture background mode (`transparent`, `theme`, or `white`). Returns: This configurator instance. |
-| `WithCanvasPadding` | `SessionScreenshotAnnotator WithCanvasPadding(CanvasPadding padding, string canvasBackground = default)` | Configures outer canvas padding added around the screenshot after cropping. Returns: This configurator instance. |
-| `WithCanvasPadding` | `SessionScreenshotAnnotator WithCanvasPadding(int padding, string canvasBackground = default)` | Configures uniform outer canvas padding added on all four sides after cropping. Returns: This configurator instance. |
-| `WithCrop` | `SessionScreenshotAnnotator WithCrop(ScreenshotCropSpec crop)` | Configures post-capture cropping using a `ScreenshotCropSpec`. Returns: This configurator instance. |
-| `WithCrop` | `SessionScreenshotAnnotator WithCrop(ScreenshotRect rect)` | Configures an explicit pixel-space crop rectangle applied after capture. Returns: This configurator instance. |
-| `WithCrop` | `SessionScreenshotAnnotator WithCrop(int x, int y, int width, int height)` | Configures an explicit pixel-space crop rectangle applied after capture. Returns: This configurator instance. |
-| `WithCropTargets` | `SessionScreenshotAnnotator WithCropTargets(IReadOnlyList<Selector> targets, int paddingPx = 0)` | Configures cropping to the union bounding box of one or more wire-compatible selectors measured in the same UI dispatcher frame. Returns: This configurator instance. |
-| `WithCropTargets` | `SessionScreenshotAnnotator WithCropTargets(IReadOnlyList<string> automationIds, int paddingPx = 0)` | Configures cropping to the union bounding box of one or more automation ids measured in the same UI dispatcher frame. Returns: This configurator instance. |
-| `WithCropToAnnotations` | `SessionScreenshotAnnotator WithCropToAnnotations(int paddingPx = 0)` | Configures automatic cropping to the minimal bounding box enclosing all annotations. Returns: This configurator instance. |
-| `WithDpi` | `SessionScreenshotAnnotator WithDpi(double? dpi)` | Sets the fixed capture DPI override (`24.0`–`960.0`), or `null` to preserve monitor DPI. Returns: This configurator instance. |
-| `WithImagePath` | `SessionScreenshotAnnotator WithImagePath(string imagePath)` | Sets the relative or display PNG path written to linked SVGs and sidecar JSON. Returns: This configurator instance. |
-| `WithLayoutMode` | `SessionScreenshotAnnotator WithLayoutMode(AnnotationLayoutMode layoutMode)` | Sets the annotation auto-layout mode (`AnnotationLayoutMode.Strict` by default, or `AnnotationLayoutMode.BestEffort`). Returns: This configurator instance. |
-| `WithPaddingPx` | `SessionScreenshotAnnotator WithPaddingPx(int? paddingPx)` | Sets optional non-negative pixel padding around an element clip. Returns: This configurator instance. |
-| `WithTheme` | `SessionScreenshotAnnotator WithTheme(AnnotationTheme theme)` | Sets the visual theme tokens. Returns: This configurator instance. |
+| `from` | [`CaptureTarget`](#capturetarget) | Discriminated source capture target. |
+| `to` | [`CaptureTarget`](#capturetarget) | Discriminated destination capture target. |
+| `label` | `string?` | Optional arrow label. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Arrow` (`Selector`, `Selector`, `string`)
+
+Adds an arrow connecting `from` to `to`.
+
+```csharp
+public SessionScreenshotAnnotator Arrow(
+    Selector from,
+    Selector to,
+    string? label = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`Selector`](core-api.md#selector) | Wire-compatible source element selector. |
+| `to` | [`Selector`](core-api.md#selector) | Wire-compatible destination element selector. |
+| `label` | `string?` | Optional arrow label. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Arrow` (`string`, `string`, `string`)
+
+Adds an arrow connecting `fromAutomationId` to `toAutomationId`.
+
+```csharp
+public SessionScreenshotAnnotator Arrow(
+    string fromAutomationId,
+    string toAutomationId,
+    string? label = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromAutomationId` | `string` | Source element automation id. |
+| `toAutomationId` | `string` | Destination element automation id. |
+| `label` | `string?` | Optional arrow label. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Arrow` (`Selector`, `Selector`, `string`, `AnnotationStyle`)
+
+Adds a styled arrow connecting `from` to `to`.
+
+```csharp
+public SessionScreenshotAnnotator Arrow(
+    Selector from,
+    Selector to,
+    string? label,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `from` | [`Selector`](core-api.md#selector) | Wire-compatible source element selector. |
+| `to` | [`Selector`](core-api.md#selector) | Wire-compatible destination element selector. |
+| `label` | `string?` | Optional arrow label. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Arrow` (`string`, `string`, `string`, `AnnotationStyle`)
+
+Adds a styled arrow connecting `fromAutomationId` to `toAutomationId`.
+
+```csharp
+public SessionScreenshotAnnotator Arrow(
+    string fromAutomationId,
+    string toAutomationId,
+    string? label,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `fromAutomationId` | `string` | Source element automation id. |
+| `toAutomationId` | `string` | Destination element automation id. |
+| `label` | `string?` | Optional arrow label. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Avoid` (`ScreenshotRect`)
+
+Registers an explicit pixel-space rectangle as an obstacle avoided during annotation auto-layout.
+
+```csharp
+public SessionScreenshotAnnotator Avoid(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](core-api.md#screenshotrect) | Pixel-space rectangle with non-negative origin and positive dimensions. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `rect` has negative origin or non-positive dimensions. |
+
+##### `Avoid` (`Selector`)
+
+Registers an element matched by `selector` as an explicit obstacle avoided during annotation auto-layout.
+
+```csharp
+public SessionScreenshotAnnotator Avoid(Selector selector)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Avoid` (`string`)
+
+Registers an element matched by `automationId` as an explicit obstacle avoided during annotation auto-layout.
+
+```csharp
+public SessionScreenshotAnnotator Avoid(string automationId)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Badge` (`CaptureTarget`, `string`, `AnnotationStyle`)
+
+Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to a single element, multi-element union, or explicit pixel rectangle.
+
+```csharp
+public SessionScreenshotAnnotator Badge(
+    CaptureTarget target,
+    string label,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `label` | `string` | Non-empty badge label without XML control characters. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Badge` (`Selector`, `string`, `AnnotationStyle`)
+
+Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to `selector`.
+
+```csharp
+public SessionScreenshotAnnotator Badge(
+    Selector selector,
+    string label,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `label` | `string` | Non-empty badge label without XML control characters. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Badge` (`string`, `string`, `AnnotationStyle`)
+
+Adds a string-labeled badge (such as `"7-1"` or `"1-a"`) anchored to `automationId`.
+
+```csharp
+public SessionScreenshotAnnotator Badge(
+    string automationId,
+    string label,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `label` | `string` | Non-empty badge label without XML control characters. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`CaptureTarget`, `string`, `CalloutPlacement`)
+
+Adds a callout label pointing to a single element, multi-element union, or explicit pixel rectangle.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    CaptureTarget target,
+    string text,
+    CalloutPlacement placement = CalloutPlacement.Auto
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`Selector`, `string`, `CalloutPlacement`)
+
+Adds a callout label pointing to `selector`.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    Selector selector,
+    string text,
+    CalloutPlacement placement = CalloutPlacement.Auto
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`string`, `string`, `CalloutPlacement`)
+
+Adds a callout label pointing to `automationId`.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    string automationId,
+    string text,
+    CalloutPlacement placement = CalloutPlacement.Auto
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`Selector`, `string`, `CalloutStyle`, `AnnotationStyle`)
+
+Adds a callout label pointing to `selector` with a specific `calloutStyle` and optional `style`.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    Selector selector,
+    string text,
+    CalloutStyle calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `text` | `string` | Callout label text. |
+| `calloutStyle` | [`CalloutStyle`](#calloutstyle) | Callout shape variant. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`string`, `string`, `CalloutStyle`, `AnnotationStyle`)
+
+Adds a callout label pointing to `automationId` with a specific `calloutStyle` and optional `style`.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    string automationId,
+    string text,
+    CalloutStyle calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `text` | `string` | Callout label text. |
+| `calloutStyle` | [`CalloutStyle`](#calloutstyle) | Callout shape variant. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`Selector`, `string`, `CalloutPlacement`, `CalloutStyle?`, `AnnotationStyle`)
+
+Adds a callout label pointing to `selector` with custom shape and style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    Selector selector,
+    string text,
+    CalloutPlacement placement,
+    CalloutStyle? calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+| `calloutStyle` | [`CalloutStyle?`](#calloutstyle) | Optional callout shape variant. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Callout` (`string`, `string`, `CalloutPlacement`, `CalloutStyle?`, `AnnotationStyle`)
+
+Adds a callout label pointing to `automationId` with custom shape and style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Callout(
+    string automationId,
+    string text,
+    CalloutPlacement placement,
+    CalloutStyle? calloutStyle,
+    AnnotationStyle? style = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `text` | `string` | Callout label text. |
+| `placement` | [`CalloutPlacement`](#calloutplacement) | Preferred placement or [`CalloutPlacement.Auto`](#calloutplacement). |
+| `calloutStyle` | [`CalloutStyle?`](#calloutstyle) | Optional callout shape variant. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`CaptureTarget`, `HighlightOptions`)
+
+Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    CaptureTarget target,
+    HighlightOptions options
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`CaptureTarget`, `bool`)
+
+Highlights a single element, multi-element union, or explicit pixel rectangle.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    CaptureTarget target,
+    bool spotlight = false
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`string`, `HighlightOptions`)
+
+Highlights the element matching `automationId` with custom highlight options.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    string automationId,
+    HighlightOptions options
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`Selector`, `AnnotationStyle`)
+
+Highlights the element matching `selector` with style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(Selector selector, AnnotationStyle? style)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`Selector`, `HighlightOptions`)
+
+Highlights the element matching `selector` with custom highlight options.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(Selector selector, HighlightOptions options)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`Selector`, `bool`)
+
+Highlights the element matching `selector`.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(Selector selector, bool spotlight = false)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`string`, `AnnotationStyle`)
+
+Highlights the element matching `automationId` with style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(string automationId, AnnotationStyle? style)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`string`, `bool`)
+
+Highlights the element matching `automationId`.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(string automationId, bool spotlight = false)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`CaptureTarget`, `HighlightOptions`, `AnnotationStyle`)
+
+Highlights a single element, multi-element union, or explicit pixel rectangle with custom highlight options and style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    CaptureTarget target,
+    HighlightOptions options,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`Selector`, `HighlightOptions`, `AnnotationStyle`)
+
+Highlights the element matching `selector` with custom highlight options and style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    Selector selector,
+    HighlightOptions options,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `options` | [`HighlightOptions`](#highlightoptions) | Highlight options including spotlight and border placement/offset overrides. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`Selector`, `bool`, `AnnotationStyle`)
+
+Highlights the element matching `selector` with spotlight and style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    Selector selector,
+    bool spotlight,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Highlight` (`string`, `bool`, `AnnotationStyle`)
+
+Highlights the element matching `automationId` with spotlight and style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Highlight(
+    string automationId,
+    bool spotlight,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `spotlight` | `bool` | `true` to dim the rest of the image outside the highlight. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `NumberedStep` (`CaptureTarget`, `int`)
+
+Adds a numbered step badge anchored to a single element, multi-element union, or explicit pixel rectangle.
+
+```csharp
+public SessionScreenshotAnnotator NumberedStep(CaptureTarget target, int step)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `step` | `int` | Positive step number. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `NumberedStep` (`Selector`, `int`)
+
+Adds a numbered step badge anchored to `selector`.
+
+```csharp
+public SessionScreenshotAnnotator NumberedStep(Selector selector, int step)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `step` | `int` | Positive step number. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `NumberedStep` (`string`, `int`)
+
+Adds a numbered step badge anchored to `automationId`.
+
+```csharp
+public SessionScreenshotAnnotator NumberedStep(string automationId, int step)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `step` | `int` | Positive step number. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `NumberedStep` (`Selector`, `int`, `AnnotationStyle`)
+
+Adds a styled numbered step badge anchored to `selector`.
+
+```csharp
+public SessionScreenshotAnnotator NumberedStep(
+    Selector selector,
+    int step,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `step` | `int` | Positive step number. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `NumberedStep` (`string`, `int`, `AnnotationStyle`)
+
+Adds a styled numbered step badge anchored to `automationId`.
+
+```csharp
+public SessionScreenshotAnnotator NumberedStep(
+    string automationId,
+    int step,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `step` | `int` | Positive step number. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Redact` (`CaptureTarget`, `RedactionMode`)
+
+Redacts a single element, multi-element union, or explicit pixel rectangle.
+
+```csharp
+public SessionScreenshotAnnotator Redact(
+    CaptureTarget target,
+    RedactionMode mode = RedactionMode.Solid
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `target` | [`CaptureTarget`](#capturetarget) | Discriminated capture target. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Redact` (`Selector`, `RedactionMode`)
+
+Redacts the region matching `selector`.
+
+```csharp
+public SessionScreenshotAnnotator Redact(
+    Selector selector,
+    RedactionMode mode = RedactionMode.Solid
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Redact` (`string`, `RedactionMode`)
+
+Redacts the region matching `automationId`.
+
+```csharp
+public SessionScreenshotAnnotator Redact(
+    string automationId,
+    RedactionMode mode = RedactionMode.Solid
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Redact` (`Selector`, `RedactionMode`, `AnnotationStyle`)
+
+Redacts the region matching `selector` with style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Redact(
+    Selector selector,
+    RedactionMode mode,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `selector` | [`Selector`](core-api.md#selector) | Wire-compatible element selector. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `Redact` (`string`, `RedactionMode`, `AnnotationStyle`)
+
+Redacts the region matching `automationId` with style overrides.
+
+```csharp
+public SessionScreenshotAnnotator Redact(
+    string automationId,
+    RedactionMode mode,
+    AnnotationStyle? style
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationId` | `string` | Element automation id. |
+| `mode` | [`RedactionMode`](#redactionmode) | Redaction mode. |
+| `style` | [`AnnotationStyle?`](#annotationstyle) | Optional per-annotation visual style overrides. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `WithAutoObstacles`
+
+Overrides whether same-frame leaf UI obstacles are captured automatically (defaults to `true` when callouts or badges are present).
+
+```csharp
+public SessionScreenshotAnnotator WithAutoObstacles(bool enabled = true)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `enabled` | `bool` | `true` to request leaf UI obstacles; `false` to disable automatic obstacle capture. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `WithBackground`
+
+Sets the capture background mode (`transparent`, `theme`, or `white`).
+
+```csharp
+public SessionScreenshotAnnotator WithBackground(string? background)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `background` | `string?` | Background mode. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `WithCanvasPadding` (`CanvasPadding`, `string`)
+
+Configures outer canvas padding added around the screenshot after cropping.
+
+```csharp
+public SessionScreenshotAnnotator WithCanvasPadding(
+    CanvasPadding padding,
+    string? canvasBackground = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `padding` | [`CanvasPadding`](core-api.md#canvaspadding) | Non-negative per-side padding in pixels. |
+| `canvasBackground` | `string?` | Optional CSS background color (defaults to `"transparent"`). |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentException` | `canvasBackground` is not a valid CSS color. |
+
+##### `WithCanvasPadding` (`int`, `string`)
+
+Configures uniform outer canvas padding added on all four sides after cropping.
+
+```csharp
+public SessionScreenshotAnnotator WithCanvasPadding(
+    int padding,
+    string? canvasBackground = null
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `padding` | `int` | Non-negative uniform padding in pixels. |
+| `canvasBackground` | `string?` | Optional CSS background color (defaults to `"transparent"`). |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `padding` is negative. |
+| `ArgumentException` | `canvasBackground` is not a valid CSS color. |
+
+##### `WithCrop` (`ScreenshotCropSpec`)
+
+Configures post-capture cropping using a [`ScreenshotCropSpec`](core-api.md#screenshotcropspec).
+
+```csharp
+public SessionScreenshotAnnotator WithCrop(ScreenshotCropSpec crop)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `crop` | [`ScreenshotCropSpec`](core-api.md#screenshotcropspec) | Crop specification (explicit pixel rect, element union, or annotation auto-crop). |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `crop` is `null`. |
+
+##### `WithCrop` (`ScreenshotRect`)
+
+Configures an explicit pixel-space crop rectangle applied after capture.
+
+```csharp
+public SessionScreenshotAnnotator WithCrop(ScreenshotRect rect)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `rect` | [`ScreenshotRect`](core-api.md#screenshotrect) | Crop rectangle in captured PNG pixel coordinates. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `rect` has negative origin or non-positive size. |
+
+##### `WithCrop` (`int`, `int`, `int`, `int`)
+
+Configures an explicit pixel-space crop rectangle applied after capture.
+
+```csharp
+public SessionScreenshotAnnotator WithCrop(int x, int y, int width, int height)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `x` | `int` | Zero-based left coordinate in captured PNG pixels. |
+| `y` | `int` | Zero-based top coordinate in captured PNG pixels. |
+| `width` | `int` | Crop width in PNG pixels. |
+| `height` | `int` | Crop height in PNG pixels. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | Origin is negative or size is non-positive. |
+
+##### `WithCropTargets` (`IReadOnlyList<Selector>`, `int`)
+
+Configures cropping to the union bounding box of one or more wire-compatible selectors measured in the same UI dispatcher frame.
+
+```csharp
+public SessionScreenshotAnnotator WithCropTargets(
+    IReadOnlyList<Selector> targets,
+    int paddingPx = 0
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `targets` | [`IReadOnlyList<Selector>`](core-api.md#selector) | Non-empty list of wire-compatible element selectors. |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the union before clamping to captured bounds. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `targets` is `null`. |
+| `ArgumentException` | `targets` is empty or contains an invalid or filtered selector. |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+##### `WithCropTargets` (`IReadOnlyList<string>`, `int`)
+
+Configures cropping to the union bounding box of one or more automation ids measured in the same UI dispatcher frame.
+
+```csharp
+public SessionScreenshotAnnotator WithCropTargets(
+    IReadOnlyList<string> automationIds,
+    int paddingPx = 0
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `automationIds` | `IReadOnlyList<string>` | Non-empty list of element automation ids. |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the union before clamping to captured bounds. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentNullException` | `automationIds` is `null`. |
+| `ArgumentException` | `automationIds` is empty or contains a null or whitespace entry. |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+##### `WithCropToAnnotations`
+
+Configures automatic cropping to the minimal bounding box enclosing all annotations.
+
+```csharp
+public SessionScreenshotAnnotator WithCropToAnnotations(int paddingPx = 0)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paddingPx` | `int` | Optional non-negative pixel padding expanded around the annotation bounding box before clamping to captured bounds. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+##### `WithDpi`
+
+Sets the fixed capture DPI override (`24.0`–`960.0`), or `null` to preserve monitor DPI.
+
+```csharp
+public SessionScreenshotAnnotator WithDpi(double? dpi)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `dpi` | `double?` | Fixed capture DPI override, or `null` to use the monitor DPI. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `dpi` is non-finite or outside [[`ScreenshotDpi.MinDpi`](protocol-and-error-codes.md#screenshotdpi), [`ScreenshotDpi.MaxDpi`](protocol-and-error-codes.md#screenshotdpi)]. |
+
+##### `WithImagePath`
+
+Sets the relative or display PNG path written to linked SVGs and sidecar JSON.
+
+```csharp
+public SessionScreenshotAnnotator WithImagePath(string imagePath)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `imagePath` | `string` | PNG path. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+##### `WithLayoutMode`
+
+Sets the annotation auto-layout mode ([`AnnotationLayoutMode.Strict`](#annotationlayoutmode) by default, or [`AnnotationLayoutMode.BestEffort`](#annotationlayoutmode)).
+
+```csharp
+public SessionScreenshotAnnotator WithLayoutMode(AnnotationLayoutMode layoutMode)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `layoutMode` | [`AnnotationLayoutMode`](#annotationlayoutmode) | Desired annotation auto-layout mode. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `layoutMode` is not a defined [`AnnotationLayoutMode`](#annotationlayoutmode) value. |
+
+##### `WithPaddingPx`
+
+Sets optional non-negative pixel padding around an element clip.
+
+```csharp
+public SessionScreenshotAnnotator WithPaddingPx(int? paddingPx)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `paddingPx` | `int?` | Padding in pixels, or `null` for default behavior. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `ArgumentOutOfRangeException` | `paddingPx` is negative. |
+
+##### `WithTheme`
+
+Sets the visual theme tokens.
+
+```csharp
+public SessionScreenshotAnnotator WithTheme(AnnotationTheme theme)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `theme` | [`AnnotationTheme`](#annotationtheme) | Theme tokens. |
+
+**Returns**
+
+[`SessionScreenshotAnnotator`](#sessionscreenshotannotator) — This configurator instance.
+
+---
 
 ### `SidecarAnnotation`
 
-`sealed class Graft.Docs.SidecarAnnotation`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Serialized annotation entry inside `SidecarDocument.Annotations`.
+Serialized annotation entry inside [`SidecarDocument.Annotations`](#sidecardocument).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SidecarAnnotation()` |  |
+```csharp
+public sealed class SidecarAnnotation
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
 | `BorderOffsetPx` | `double?` | get; init | Gets the finite non-negative border offset in pixels for `highlight`. |
-| `BorderPlacement` | `string` | get; init | Gets the border placement string for `highlight` (`center`, `inside`, or `outside`). |
-| `CalloutStyle` | `string` | get; init | Gets the optional callout shape style string (`leader`, `speech`, `tag`, or `plain`). |
-| `FromRect` | `ScreenshotRect?` | get; init | Gets the explicit pixel-space source rectangle for `arrow`. |
-| `FromTargetId` | `string` | get; init | Gets the source target id for `arrow`. |
-| `FromTargetIds` | `IReadOnlyList<string>` | get; init | Gets the multi-target union source ids for `arrow`. |
-| `Label` | `string` | get; init | Gets the optional text label for `callout`, `badge` (mutually exclusive with `SidecarAnnotation.Step`), or `arrow`. |
-| `Mode` | `string` | get; init | Gets the redaction mode (`Solid`, `Blur`, or `Pixelate`). |
-| `Placement` | `string` | get; init | Gets the placement string for `callout` (`auto`, `top`, `bottom`, `left`, or `right`). |
-| `Rect` | `ScreenshotRect?` | get; init | Gets the explicit pixel-space target rectangle when applicable. |
+| `BorderPlacement` | `string?` | get; init | Gets the border placement string for `highlight` (`center`, `inside`, or `outside`). |
+| `CalloutStyle` | `string?` | get; init | Gets the optional callout shape style string (`leader`, `speech`, `tag`, or `plain`). |
+| `FromRect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the explicit pixel-space source rectangle for `arrow`. |
+| `FromTargetId` | `string?` | get; init | Gets the source target id for `arrow`. |
+| `FromTargetIds` | `IReadOnlyList<string>?` | get; init | Gets the multi-target union source ids for `arrow`. |
+| `Label` | `string?` | get; init | Gets the optional text label for `callout`, `badge` (mutually exclusive with [`SidecarAnnotation.Step`](#sidecarannotation)), or `arrow`. |
+| `Mode` | `string?` | get; init | Gets the redaction mode (`Solid`, `Blur`, or `Pixelate`). |
+| `Placement` | `string?` | get; init | Gets the placement string for `callout` (`auto`, `top`, `bottom`, `left`, or `right`). |
+| `Rect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the explicit pixel-space target rectangle when applicable. |
 | `Spotlight` | `bool?` | get; init | Gets whether spotlight dimming is enabled for `highlight`. |
-| `Step` | `int?` | get; init | Gets the positive step numeral for `badge` (mutually exclusive with `SidecarAnnotation.Label`). |
-| `Style` | `AnnotationStyle` | get; init | Gets optional per-annotation visual style overrides. |
-| `TargetId` | `string` | get; init | Gets the primary target id when applicable. |
-| `TargetIds` | `IReadOnlyList<string>` | get; init | Gets the multi-target union ids when applicable. |
-| `ToRect` | `ScreenshotRect?` | get; init | Gets the explicit pixel-space destination rectangle for `arrow`. |
-| `ToTargetId` | `string` | get; init | Gets the destination target id for `arrow`. |
-| `ToTargetIds` | `IReadOnlyList<string>` | get; init | Gets the multi-target union destination ids for `arrow`. |
-| `Type` | `string` | get; init | Gets the annotation type (`highlight`, `callout`, `badge`, `arrow`, or `redact`). |
+| `Step` | `int?` | get; init | Gets the positive step numeral for `badge` (mutually exclusive with [`SidecarAnnotation.Label`](#sidecarannotation)). |
+| `Style` | [`AnnotationStyle?`](#annotationstyle) | get; init | Gets optional per-annotation visual style overrides. |
+| `TargetId` | `string?` | get; init | Gets the primary target id when applicable. |
+| `TargetIds` | `IReadOnlyList<string>?` | get; init | Gets the multi-target union ids when applicable. |
+| `ToRect` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the explicit pixel-space destination rectangle for `arrow`. |
+| `ToTargetId` | `string?` | get; init | Gets the destination target id for `arrow`. |
+| `ToTargetIds` | `IReadOnlyList<string>?` | get; init | Gets the multi-target union destination ids for `arrow`. |
+| `Type` | `string` | required; get; init | Gets the annotation type (`highlight`, `callout`, `badge`, `arrow`, or `redact`). |
+
+---
 
 ### `SidecarBounds`
 
-`sealed class Graft.Docs.SidecarBounds`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Element bounding box entry inside `SidecarDocument.Bounds`.
+Element bounding box entry inside [`SidecarDocument.Bounds`](#sidecardocument).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SidecarBounds()` |  |
+```csharp
+public sealed class SidecarBounds
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `AutomationId` | `string` | get; init | Gets the element automation id when available. |
+| `AutomationId` | `string?` | get; init | Gets the element automation id when available. |
 | `Height` | `int` | get; init | Gets the height in output PNG pixels. |
-| `Id` | `string` | get; init | Gets the stable target identifier referenced by annotations. |
+| `Id` | `string` | required; get; init | Gets the stable target identifier referenced by annotations. |
 | `Width` | `int` | get; init | Gets the width in output PNG pixels. |
 | `X` | `int` | get; init | Gets the left edge in output PNG pixels. |
 | `Y` | `int` | get; init | Gets the top edge in output PNG pixels. |
 
+---
+
 ### `SidecarDocument`
 
-`sealed class Graft.Docs.SidecarDocument`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
 Versioned (`v: 1`) sidecar JSON document emitted next to documentation screenshots.
+
+```csharp
+public sealed class SidecarDocument
+```
 
 #### Fields and constants
 
 | Name | Type | Value | Description |
 | --- | --- | --- | --- |
-| `CurrentVersion` | `const int` | `1` | Current sidecar schema version. |
-
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SidecarDocument()` |  |
+| `CurrentVersion` | `const` `int` | `1` | Current sidecar schema version. |
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Annotations` | `IReadOnlyList<SidecarAnnotation>` | get; init | Gets the ordered annotation specifications. |
-| `Bounds` | `IReadOnlyList<SidecarBounds>` | get; init | Gets the resolved element bounds in output PNG pixel coordinates. |
-| `Image` | `SidecarImage` | get; init | Gets the image dimensions, DPI, and background metadata. |
-| `LayoutMode` | `string` | get; init | Gets the optional annotation auto-layout mode (`strict` or `bestEffort`) when non-default. |
-| `Theme` | `AnnotationTheme` | get; init | Gets the annotation theme tokens. |
-| `V` | `int` | get; init | Gets the schema version integer (always `SidecarDocument.CurrentVersion`). |
+| `Annotations` | [`IReadOnlyList<SidecarAnnotation>`](#sidecarannotation) | get; init | Gets the ordered annotation specifications. |
+| `Bounds` | [`IReadOnlyList<SidecarBounds>`](#sidecarbounds) | get; init | Gets the resolved element bounds in output PNG pixel coordinates. |
+| `Image` | [`SidecarImage`](#sidecarimage) | required; get; init | Gets the image dimensions, DPI, and background metadata. |
+| `LayoutMode` | `string?` | get; init | Gets the optional annotation auto-layout mode (`strict` or `bestEffort`) when non-default. |
+| `Theme` | [`AnnotationTheme`](#annotationtheme) | get; init | Gets the annotation theme tokens. |
+| `V` | `int` | get; init | Gets the schema version integer (always [`SidecarDocument.CurrentVersion`](#sidecardocument)). |
+
+---
 
 ### `SidecarImage`
 
-`sealed class Graft.Docs.SidecarImage`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Image metadata section of `SidecarDocument`.
+Image metadata section of [`SidecarDocument`](#sidecardocument).
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SidecarImage()` |  |
+```csharp
+public sealed class SidecarImage
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Background` | `string` | get; init | Gets the background mode used during capture, when specified. |
-| `CanvasBackground` | `string` | get; init | Gets the CSS background color used for outer canvas padding, emitted only when `SidecarImage.CanvasPadding` is non-zero. |
-| `CanvasPadding` | `CanvasPadding?` | get; init | Gets the outer canvas padding added around the screenshot, when non-zero. |
-| `Crop` | `ScreenshotRect?` | get; init | Gets the resolved pixel-space crop rectangle applied to the captured screenshot, when cropped. |
+| `Background` | `string?` | get; init | Gets the background mode used during capture, when specified. |
+| `CanvasBackground` | `string?` | get; init | Gets the CSS background color used for outer canvas padding, emitted only when [`SidecarImage.CanvasPadding`](#sidecarimage) is non-zero. |
+| `CanvasPadding` | [`CanvasPadding?`](core-api.md#canvaspadding) | get; init | Gets the outer canvas padding added around the screenshot, when non-zero. |
+| `Crop` | [`ScreenshotRect?`](core-api.md#screenshotrect) | get; init | Gets the resolved pixel-space crop rectangle applied to the captured screenshot, when cropped. |
 | `DpiX` | `double?` | get; init | Gets the horizontal DPI of the captured visual, when known. |
 | `DpiY` | `double?` | get; init | Gets the vertical DPI of the captured visual, when known. |
 | `Format` | `string` | get; init | Gets the image format (for example `png`). |
-| `Path` | `string` | get; init | Gets the relative or display image path. |
+| `Path` | `string` | required; get; init | Gets the relative or display image path. |
 | `PixelHeight` | `int` | get; init | Gets the exact integer pixel height of the image. |
 | `PixelWidth` | `int` | get; init | Gets the exact integer pixel width of the image. |
 
+---
+
 ### `SidecarJson`
 
-`static class Graft.Docs.SidecarJson`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Serialization helpers for `SidecarDocument` (`.graft.json`).
+Serialization helpers for [`SidecarDocument`](#sidecardocument) (`.graft.json`).
+
+```csharp
+public static class SidecarJson
+```
 
 #### Properties
 
 | Property | Type | Access | Description |
 | --- | --- | --- | --- |
-| `Options` | `JsonSerializerOptions` | get | Gets the shared read-only `JsonSerializerOptions` used for sidecar JSON. |
+| `Options` | `JsonSerializerOptions` | static; get | Gets the shared read-only `JsonSerializerOptions` used for sidecar JSON. |
 
 #### Methods
 
-| Method | Signature | Description |
+##### `Deserialize`
+
+Deserializes and validates a [`SidecarDocument`](#sidecardocument) from JSON.
+
+```csharp
+public static SidecarDocument Deserialize(string json)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `Deserialize` | `static SidecarDocument Deserialize(string json)` | Deserializes and validates a `SidecarDocument` from JSON. Returns: Parsed sidecar document. |
-| `ReadAsync` | `static Task<SidecarDocument> ReadAsync(string path, CancellationToken cancellationToken = default)` | Reads and validates a `SidecarDocument` from `path`. Returns: Parsed sidecar document. |
-| `Serialize` | `static string Serialize(SidecarDocument document)` | Serializes `document` to formatted UTF-8 JSON. Returns: JSON string. |
-| `WriteAsync` | `static Task WriteAsync(string path, SidecarDocument document, CancellationToken cancellationToken = default)` | Writes `document` to `path` (creating parent directories as needed). Returns: A task that completes when the file is written. |
+| `json` | `string` | Raw sidecar JSON text. |
+
+**Returns**
+
+[`SidecarDocument`](#sidecardocument) — Parsed sidecar document.
+
+**Exceptions**
+
+| Exception | Condition |
+| --- | --- |
+| `InvalidDataException` | JSON is malformed, uses an unsupported schema version, or is missing required fields. |
+
+##### `ReadAsync`
+
+Reads and validates a [`SidecarDocument`](#sidecardocument) from `path`.
+
+```csharp
+public static Task<SidecarDocument> ReadAsync(
+    string path,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | Source sidecar JSON path. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+[`Task<SidecarDocument>`](#sidecardocument) — Parsed sidecar document.
+
+##### `Serialize`
+
+Serializes `document` to formatted UTF-8 JSON.
+
+```csharp
+public static string Serialize(SidecarDocument document)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `document` | [`SidecarDocument`](#sidecardocument) | Sidecar document to serialize. |
+
+**Returns**
+
+`string` — JSON string.
+
+##### `WriteAsync`
+
+Writes `document` to `path` (creating parent directories as needed).
+
+```csharp
+public static Task WriteAsync(
+    string path,
+    SidecarDocument document,
+    CancellationToken cancellationToken = default
+)
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `path` | `string` | Destination file path. |
+| `document` | [`SidecarDocument`](#sidecardocument) | Sidecar document. |
+| `cancellationToken` | `CancellationToken` | Cancellation token. |
+
+**Returns**
+
+`Task` — A task that completes when the file is written.
+
+---
 
 ### `SvgVersion`
 
-`enum Graft.Docs.SvgVersion`
+**Namespace:** `Graft.Docs` · **Assembly:** `Graft.Docs.dll`
 
-Target SVG specification version emitted by `AnnotatedScreenshot.ToSvg`.
+Target SVG specification version emitted by [`AnnotatedScreenshot.ToSvg`](#annotatedscreenshot).
+
+```csharp
+public enum SvgVersion
+```
 
 #### Members
 
@@ -797,24 +4193,44 @@ Target SVG specification version emitted by `AnnotatedScreenshot.ToSvg`.
 
 ## `Graft.Docs.Skia`
 
+| Type | Kind | Summary |
+| --- | --- | --- |
+| [`SkiaAnnotationRenderer`](#skiaannotationrenderer) | `sealed class` | Renders [`AnnotatedScreenshot`](#annotatedscreenshot) documents into self-contained baked PNG images using SkiaSharp, including destructive pixel-level redaction ([`RedactionMode.Solid`](#redactionmode), [`RedactionMode.Blur`](#redactionmode), and [`RedactionMode.Pixelate`](#redactionmode)), badge pills, callout style variants, rich styling, and CJK/Unicode font fallback. |
+
+---
+
 ### `SkiaAnnotationRenderer`
 
-`sealed class Graft.Docs.Skia.SkiaAnnotationRenderer`
+**Namespace:** `Graft.Docs.Skia` · **Assembly:** `Graft.Docs.Skia.dll` · **Implements:** [`IAnnotationRenderer`](#iannotationrenderer)
 
-Renders `AnnotatedScreenshot` documents into self-contained baked PNG images using SkiaSharp, including destructive pixel-level redaction (`RedactionMode.Solid`, `RedactionMode.Blur`, and `RedactionMode.Pixelate`), badge pills, callout style variants, rich styling, and CJK/Unicode font fallback.
+Renders [`AnnotatedScreenshot`](#annotatedscreenshot) documents into self-contained baked PNG images using SkiaSharp, including destructive pixel-level redaction ([`RedactionMode.Solid`](#redactionmode), [`RedactionMode.Blur`](#redactionmode), and [`RedactionMode.Pixelate`](#redactionmode)), badge pills, callout style variants, rich styling, and CJK/Unicode font fallback.
 
-#### Constructors
-
-| Signature | Description |
-| --- | --- |
-| `SkiaAnnotationRenderer()` |  |
+```csharp
+public sealed class SkiaAnnotationRenderer : IAnnotationRenderer
+```
 
 #### Methods
 
-| Method | Signature | Description |
+##### `RenderPng`
+
+Renders all annotations and pixel-level redactions from `document` into PNG bytes.
+
+```csharp
+public byte[] RenderPng(AnnotatedScreenshot document)
+```
+
+**Parameters**
+
+| Name | Type | Description |
 | --- | --- | --- |
-| `RenderPng` | `byte[] RenderPng(AnnotatedScreenshot document)` |  |
+| `document` | [`AnnotatedScreenshot`](#annotatedscreenshot) | Annotated screenshot document to rasterize. |
+
+**Returns**
+
+`byte[]` — Encoded PNG bytes.
+
+---
 
 ## Redaction security boundary
 
-SVG output from `ToSvg` and `SaveSvgAsync` provides visual masking only because the underlying PNG pixels remain intact inside the linked image or embedded data URI. Use `SkiaAnnotationRenderer` (`Graft.Docs.Skia`) via `RenderBakedPng` or `SaveBakedPngAsync` whenever sensitive pixels must be permanently removed before distribution. See [Determinism, diagnostics, and visual annotations](../explanation/determinism-diagnostics-and-visual-annotations.md) for the architectural overview.
+SVG output from `ToSvg` and `SaveSvgAsync` provides visual masking only because the underlying PNG pixels remain intact inside the linked image or embedded data URI. Use [`SkiaAnnotationRenderer`](#skiaannotationrenderer) (`Graft.Docs.Skia`) via `RenderBakedPng` or `SaveBakedPngAsync` whenever sensitive pixels must be permanently removed before distribution. See [Determinism, diagnostics, and visual annotations](../explanation/determinism-diagnostics-and-visual-annotations.md) for the architectural overview.
