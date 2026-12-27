@@ -1,13 +1,14 @@
 // Verify that every Mermaid diagram in the built site renders an <svg> in both light and dark color schemes
 // across all configured locales (en and ja).
 // Usage: node check-mermaid.mjs [--build <folder>] [--browser <executable>] [--jobs <n>]
+//        node check-mermaid.mjs --offline <folder> [--browser <executable>]
 // Only Node.js built-ins are used.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const site = dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,7 @@ const jaSourceRoot = join(site, 'i18n', 'ja', 'docusaurus-plugin-content-docs', 
 const { values: options } = parseArgs({
   options: {
     build: { type: 'string', default: join(site, 'build') },
+    offline: { type: 'string' },
     browser: { type: 'string', default: process.env.MERMAID_CHECK_BROWSER ?? defaultBrowser() },
     jobs: { type: 'string', default: '4' },
   },
@@ -375,7 +377,117 @@ function collectLocalePages(locale, sitemapFile, expectedBaseUrl, expectedCounts
   return pages;
 }
 
+async function checkOfflineBundle(offlineDir) {
+  const root = resolve(offlineDir);
+  const targets = [
+    { locale: 'en', file: join(root, 'index.html'), heading: 'Graft documentation', switcherHref: 'ja/index.html' },
+    { locale: 'ja', file: join(root, 'ja', 'index.html'), heading: 'Graft ドキュメント', switcherHref: '../index.html' },
+  ];
+  const failures = [];
+  const profile = mkdtempSync(join(tmpdir(), 'graft-offline-check-'));
+  const browser = launch(options.browser, profile);
+  try {
+    await browser.send('Browser.getVersion').then((version) => console.log(`${version.product}, offline file:// check`));
+    for (const target of targets) {
+      if (!existsSync(target.file)) {
+        failures.push(`[${target.locale}] missing ${target.file}`);
+        continue;
+      }
+      const { browserContextId } = await browser.send('Target.createBrowserContext');
+      const errors = [];
+      let listener = null;
+      try {
+        const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
+        const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
+        listener = (message) => {
+          const error = message.sessionId === sessionId ? pageError(message) : null;
+          if (error !== null) {
+            errors.push(error.replace(/\s+/g, ' ').slice(0, 300));
+          }
+        };
+        browser.listeners.add(listener);
+        const send = (method, params) => browser.send(method, params, sessionId);
+        await send('Page.enable');
+        await send('Runtime.enable');
+        await send('Log.enable');
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: observer });
+        const url = pathToFileURL(target.file).href;
+        const started = performance.now();
+        await send('Page.navigate', { url });
+        const offlineProbe = `(() => ({
+          hydrated: document.documentElement.dataset.hasHydrated === 'true',
+          h1: document.querySelector('h1')?.textContent?.trim() ?? null,
+          drawn: [...document.querySelectorAll('.docusaurus-mermaid-container')].map((c) => c.querySelector('svg') !== null),
+          switcherHref: [...document.querySelectorAll('nav a')].map((a) => a.getAttribute('href')),
+          sinceChange: performance.now() - (window.__mermaidChangedAt ?? 0),
+        }))()`;
+        let state = null;
+        let matchedAt = null;
+        while (performance.now() - started < pageLimitMs) {
+          await sleep(100);
+          const { result } = await send('Runtime.evaluate', { expression: offlineProbe, returnByValue: true }).catch(() => ({}));
+          state = result?.value ?? null;
+          if (state === null || !state.hydrated || state.h1 !== target.heading || state.drawn.length !== 1) {
+            matchedAt = null;
+            continue;
+          }
+          matchedAt ??= performance.now();
+          if (performance.now() - matchedAt >= settleMs && state.sinceChange >= settleMs) {
+            break;
+          }
+        }
+        const problems = [];
+        if (state === null || !state.hydrated) {
+          problems.push('the page did not hydrate');
+        } else {
+          if (state.h1 !== target.heading) {
+            problems.push(`h1 is '${state.h1}', expected '${target.heading}'`);
+          }
+          if (state.drawn.length !== 1 || !state.drawn[0]) {
+            problems.push(`mermaid svg missing (${JSON.stringify(state.drawn)})`);
+          }
+          if (!state.switcherHref.includes(target.switcherHref)) {
+            problems.push(`locale switcher href '${target.switcherHref}' missing from ${JSON.stringify(state.switcherHref)}`);
+          }
+        }
+        if (errors.length > 0) {
+          problems.push(`page errors: ${errors.slice(0, 5).join(' | ')}`);
+        }
+        const status = problems.length === 0 ? 'ok  ' : 'FAIL';
+        console.log(`${status} offline [${target.locale}] ${target.file}${problems.length === 0 ? '' : `: ${problems.join('; ')}`}`);
+        if (problems.length > 0) {
+          failures.push(`[${target.locale}] ${problems.join('; ')}`);
+        }
+      } finally {
+        if (listener !== null) {
+          browser.listeners.delete(listener);
+        }
+        await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+      }
+    }
+  } finally {
+    try {
+      await browser.close();
+    } catch (error) {
+      console.error(`check-mermaid: warning: browser close failed: ${error.message}`);
+    }
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+      console.error(`check-mermaid: warning: profile cleanup failed: ${error.message}`);
+    }
+  }
+  if (failures.length > 0) {
+    console.error(failures.map((failure) => `- ${failure}`).join('\n'));
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
+  if (options.offline !== undefined) {
+    await checkOfflineBundle(options.offline);
+    return;
+  }
   const failures = [];
   const enCounts = readSources(enSourceRoot);
   const jaOwnCounts = readSources(jaSourceRoot);
@@ -386,11 +498,8 @@ async function main() {
 
   const locales = [
     { name: 'en', sitemap: join(build, 'sitemap.xml'), baseUrl: rootBaseUrl, counts: enCounts },
+    { name: 'ja', sitemap: join(build, 'ja', 'sitemap.xml'), baseUrl: `${rootBaseUrl}ja/`, counts: jaCounts },
   ];
-  const jaSitemap = join(build, 'ja', 'sitemap.xml');
-  if (existsSync(jaSitemap)) {
-    locales.push({ name: 'ja', sitemap: jaSitemap, baseUrl: `${rootBaseUrl}ja/`, counts: jaCounts });
-  }
 
   const pages = locales.flatMap((loc) => collectLocalePages(loc.name, loc.sitemap, loc.baseUrl, loc.counts, failures));
   const sourceTotal = locales.reduce((sum, loc) => sum + [...loc.counts.values()].reduce((a, b) => a + b, 0), 0);

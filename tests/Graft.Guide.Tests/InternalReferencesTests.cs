@@ -270,6 +270,39 @@ public sealed partial class InternalReferencesTests
         Assert.False(File.Exists(ReferencePages.RepositoryFile("docs/graft-msbuild.md")));
     }
 
+    /// <summary>
+    /// Verifies that Japanese translations match the English user guide page set 1-to-1.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - English pages exist under <c>docs/guide/</c> and Japanese pages exist under <c>website/i18n/ja/docusaurus-plugin-content-docs/current/</c>.
+    ///
+    /// Steps:
+    /// - Strip each folder prefix from the enumerated Markdown paths and compare the two sets.
+    ///
+    /// Expected:
+    /// - Exactly 26 pages exist in both locales with zero missing and zero extra files.
+    /// </remarks>
+    [Fact]
+    public void JapaneseLocale_PageSet_MatchesEnglishGuide()
+    {
+        const string enPrefix = "docs/guide/";
+        const string jaPrefix = "website/i18n/ja/docusaurus-plugin-content-docs/current/";
+
+        var enRelative = ReferencePages.PagesUnder("docs/guide").Select(path => path[enPrefix.Length..]).ToHashSet(StringComparer.Ordinal);
+        var jaRelative = ReferencePages
+            .PagesUnder("website/i18n/ja/docusaurus-plugin-content-docs/current")
+            .Select(path => path[jaPrefix.Length..])
+            .ToHashSet(StringComparer.Ordinal);
+
+        string[] missingInJa = [.. enRelative.Except(jaRelative, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        string[] extraInJa = [.. jaRelative.Except(enRelative, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
+        Assert.Equal(26, enRelative.Count);
+        Assert.True(missingInJa.Length == 0, "Missing Japanese translations: " + string.Join(", ", missingInJa));
+        Assert.True(extraInJa.Length == 0, "Extra Japanese pages with no English counterpart: " + string.Join(", ", extraInJa));
+    }
+
     private static IEnumerable<(string Relative, string FullPath)> SourceFiles(string folder)
     {
         string root = ReferencePages.RepositoryFile(folder);
