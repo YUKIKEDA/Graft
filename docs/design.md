@@ -270,7 +270,7 @@ Graft/
 - Selector self-heal is **on the Core side**. Instrumentation returns the current tree and hints
 - `Graft.TestUtilities` is for xUnit. `GraftAppFixture` launches and disposes per collection. The serializing `[CollectionDefinition(DisableParallelization = true)]` lives in the test assembly (the attribute is not inherited). SendInput across assemblies still uses `dotnet test -m:1`
 - NuGet publishes every `Graft.*` package (9 packages total in `.github/workflows/pack.yml`) at the same version (first is 0.1.0. Before 1.0 the public API may break). The wire-compatibility source of truth is `ProtocolVersion.Current` (exact integer match). Library packages multi-target `net8.0;net10.0` (`net8.0-windows;net10.0-windows` for `Graft.Instrumentation.Wpf`), `Graft.Instrumentation.Analyzer` stays on `netstandard2.0`, `Graft.McpServer` stays on `net8.0` with `RollForward=Major`, and `Directory.Build.props` sets `TreatWarningsAsErrors=true`. Published Instrumentation / WPF pack the stripped `Release` assemblies under `lib/<tfm>/` (with `Lib.Harmony` kept private) and place the `GraftTest` assemblies plus matching `0Harmony.dll` under `grafttest/<tfm>/`, swapped in by `buildTransitive` targets only when `GraftTest=true` (`net10.0` / `net10.0-windows` when `TargetFrameworkVersion` >= 10.0, otherwise `net8.0` / `net8.0-windows`). GRAFT001 goes in `analyzers/dotnet/cs` of the same nupkg (a ProjectReference dependency would drop analyzers from the nuspec). `Graft.McpServer` packs as the `graft-mcp` .NET tool (`PackAsTool=true`, `IncludeSymbols=false`, so no `.snupkg` is emitted). Publish is a `v*` tag and NuGet.org
-- Planned documentation packages `Graft.Docs` (zero native dependencies) and `Graft.Docs.Skia` (optional SkiaSharp renderer) stay separate from `Graft.Core` and the instrumentation packages. See section 11
+- Documentation packages `Graft.Docs` (zero native dependencies) and `Graft.Docs.Skia` (optional SkiaSharp renderer) stay separate from `Graft.Core` and the instrumentation packages. See section 11
 
 ## 6. Product name
 
@@ -587,6 +587,14 @@ Items agreed while grilling the design. If this section and the body disagree, t
 | Q174 | Add pure-managed screenshot cropping and outer canvas padding in deterministic order (`Capture -> Crop -> Outer canvas padding -> Layout and render`) reusing `Graft.Core.Imaging.PngCodec` (`MaxDimension = 16_384`, `MaxTotalPixels = 67_108_864` / 256 MiB RGBA buffer) so `Graft.Core` and `Graft.Docs` stay strictly free of `SkiaSharp`. Add `CanvasPadding` (uniform or four-side non-negative integers), `canvasBackground` (CSS color, default `"transparent"`, Porter-Duff `source-over` compositing with no-op fast path when uncropped and unpadded), and `ScreenshotCropSpec` (explicit pixel rect `{ x, y, width, height }`, element union `{ targets, paddingPx? }`, or `{ mode: "annotations", paddingPx? }`). Shift `Bounds`, explicit annotation `Rect`s, and obstacles by `(-cropX + padLeft, -cropY + padTop)` so `png`, `svg`, `bakedPng`, sidecar `.graft.json` (`v: 1` additive `image.crop` / `image.canvasPadding` / `image.canvasBackground`), and MCP `graft_screenshot` results share one coordinate space. Issue #407. See section 16. |
 | Q175 | Add sub-numbered string badge labels (`step` XOR `label`, rendering 1-2 character glyphs as circles when they fit and 3+ character or wide CJK strings as rounded horizontal pills), four `CalloutStyle` variants (`Leader` default, `Speech` single continuous bubble-plus-tail path, `Tag` compact box with short directional pointer, `Plain` border box with no leader or tail), and theme plus per-annotation `AnnotationStyle` overrides (`BorderColor`, `StrokeWidth`, `FillColor`, `TextColor`, `FontSize`, `FontWeight`, `Padding`, `CornerRadius`) with unified CSS color and font-weight handling (including CJK fallback weight) across `SvgRenderer` and `SkiaAnnotationRenderer`. Expose `theme`, `calloutStyle`, badge `label`, and per-annotation `style` in `Graft.Docs`, Scenario JSON (`v: 1`), sidecar `.graft.json` (`v: 1`), and MCP `graft_screenshot`. Issue #408. See section 16. |
 | Q176 | Add strict collision-free auto-layout for callouts and badges backed by automatic same-frame leaf UI obstacle capture: add optional `includeObstacles` (`bool?`, default `false`) on `ScreenshotParams` / `ScreenshotOptions` and optional `obstacles` (`IReadOnlyList<ScreenshotElementBounds>?`) on `ScreenshotResult` (`ProtocolVersion.Current` stays `1`), collecting visible leaf interactive and display WPF elements in `WpfScreenshotProvider` (excluding layout containers and `>= 50%` backdrop shapes, deduplicated, capped at `512`, aligned with `dpi` and `Composite`). Add `AnnotationLayoutMode` (`Strict` default, `BestEffort`), `AnnotationLayoutException` (mapped to `GraftErrorCodes.ActionFailed` in `DocsScenarioAnnotationWriter`), explicit `Avoid` obstacles, and shared `CalloutLayoutEngine.ComputeLayout(AnnotatedScreenshot)` avoiding leaf obstacles, targets, highlight outer footprints, redacts, arrow shaft corridors (inflated segment-vs-rect intersection), and placed badges and callouts while preserving the 7-argument `PlaceCallout` overload. Issue #409. See section 16. |
+| Q177 | User documentation and root `README.md` are English-only, matching `docs/language.md` and the removal of Japanese translation files in #436. No Japanese mirror tree is maintained. See section 17. |
+| Q178 | User documentation lives under `docs/guide/` in Diataxis 4-quadrant layout (`README.md`, `tutorials/`, `how-to/`, `reference/`, `explanation/`, and `assets/`). Internal records (`docs/design.md`, `docs/roadmap.md`, `docs/conventions.md`, `docs/competitive-gap.md`, `docs/language.md`) stay under `docs/` and are never linked from `docs/guide/` or root `README.md` (`CONTRIBUTING.md` links to them). External user-facing repository files (`SECURITY.md`, `LICENSE`, `docs/scenario.schema.json`) are linked via full GitHub `main` URLs from `docs/guide/`. `docs/graft-core.md` and `docs/graft-msbuild.md` are retired in the final slice, and root `README.md` is slimmed into a concise entry page. See section 17. |
+| Q179 | Build the static documentation site with Docusaurus 3 under `website/` using `pnpm` (`Node.js >= 22`). Author pages in plain CommonMark `.md` under `../docs/guide` (no MDX, JSX, or Docusaurus-only `:::` admonitions) so pages render cleanly on GitHub. Enable `@docusaurus/theme-mermaid`, `@easyops-cn/docusaurus-search-local`, dark and light color modes, Prism highlighting (`csharp`, `xml`, `json`, `powershell`, `bash`), and `'throw'` on broken links, anchors, Markdown links, and Markdown images. See section 17. |
+| Q180 | Cover all 9 shipped NuGet packages (`Graft.Core`, `Graft.Instrumentation.Wpf`, `Graft.Instrumentation`, `Graft.Instrumentation.Analyzer`, `Graft.Protocol`, `Graft.TestUtilities`, `Graft.Docs`, `Graft.Docs.Skia`, and `Graft.McpServer` / `graft-mcp`), MSBuild `GraftTest` / `GRAFT001`, and Scenario JSON (`docs/scenario.schema.json`). Update sections 5 and 11 so `Graft.Docs`, `Graft.Docs.Skia`, and slices #211 through #213 are no longer marked planned or unshipped. See section 17. |
+| Q181 | Write Tutorials and How-to guides from the published NuGet package and `.NET` tool consumer perspective (`dotnet add package`, `dotnet tool install -g Graft.McpServer`). Confine pre-tag and pre-1.0 distribution status notes to one `Status` block on root `README.md` and `docs/guide/README.md`. See section 17. |
+| Q182 | Enforce four automated verification gates: (1) `ReferencePagesTests` checking 100% public surface coverage (including `Configuration=GraftTest` builds of `Graft.Instrumentation` and `Graft.Instrumentation.Wpf`, `GraftErrorCodes`, `ProtocolMethods`, `GraftEnvironmentNames`, all 9 package IDs, Scenario JSON actions, `[McpServerTool]` tools, MSBuild `GraftTest` / `GRAFT_TEST`, and `GRAFT001`), (2) `GuideSamplesTests` verifying `<!-- sample: <path>#<region> -->` character-for-character parity with compiled C# sources and validating Scenario JSON blocks via `ScenarioJson.Parse`, (3) `InternalReferencesTests` scanning `docs/guide/**/*.md`, `README.md`, shipped `src/` XML documentation files, and `src/**/*.cs` string literals parsed both with and without `GRAFT_TEST`, plus banning ASCII box-drawing diagrams in user docs and checking static image assets, and (4) `tools/build-docs.ps1` with `website/check-mermaid.mjs` verifying site builds and headless-browser Mermaid `<svg>` rendering. See section 17. |
+| Q183 | Draw conceptual, architecture, and sequence diagrams in Mermaid only (no ASCII box-drawing diagrams). Embed reproducible static PNG/SVG visual assets under `docs/guide/assets/` for visual features (Action Timeline, failure report diff, and `Graft.Docs` / `Graft.Docs.Skia` annotations), generated interactively from `SampleWpfApp` via `tools/generate-doc-assets.ps1`. Hosted non-interactive CI checks file existence, PNG/SVG headers, and links without launching WPF. See section 17. |
+| Q184 | Deploy the documentation site to GitHub Pages on pushes to `main` (and `workflow_dispatch`) via `.github/workflows/docs.yml` after PR build and Mermaid verification. Build and upload an offline `file://` hash-routed bundle (`GRAFT_SITE_FOR_FILES=1`, `baseUrl: '/'`) as `graft-docs-<version>.zip` (with `index.html` at root) from `.github/workflows/pack.yml` on `v[0-9]+.[0-9]+.[0-9]+` tags. Deliver implementation under tracking issue #438 and sub-issues #439 through #442 after this design PR merges. See section 17. |
 
 ## 11. Documentation screenshot and annotation architecture
 
@@ -644,8 +652,8 @@ The atomic contract adds optional fields:
 | ------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `Graft.Instrumentation.Wpf` | WPF only (Windows) | Captures PNG bytes, preserves DPI, applies `paddingPx` and `background`, and measures `bounds` in one UI dispatcher frame.              |
 | `Graft.Core`              | None                | Sends screenshot options and carries metadata (`PixelWidth`, `PixelHeight`, `DpiX`, `DpiY`, `Bounds`) on `Graft.Core.Screenshot`.       |
-| `Graft.Docs` (planned)    | None (cross-platform) | Fluent annotation builder, auto-placement heuristic, `AnnotationTheme`, standalone SVG overlay generator, and sidecar `.graft.json`. |
-| `Graft.Docs.Skia` (planned) | `SkiaSharp` (optional) | Implements `IAnnotationRenderer` to bake annotations, CJK/Unicode text, and pixel-level redaction into self-contained PNG files. |
+| `Graft.Docs`              | None (cross-platform) | Fluent annotation builder, auto-placement heuristic, `AnnotationTheme`, standalone SVG overlay generator, and sidecar `.graft.json`. |
+| `Graft.Docs.Skia`         | `SkiaSharp` (optional) | Implements `IAnnotationRenderer` to bake annotations, CJK/Unicode text, and pixel-level redaction into self-contained PNG files. |
 
 **`Graft.Docs` (zero native dependencies)**
 
@@ -745,7 +753,7 @@ When no renderer is registered, the step returns an explicit error instead of si
 
 ### Follow-up implementation slices
 
-Slices #192 and #210 ship on `main`. Slices #211 through #213 remain unshipped design documentation.
+All five implementation slices (#192, #210, #211, #212, and #213) ship on `main`.
 
 1. [#192](https://github.com/YUKIKEDA/Graft/issues/192) (PR [#282](https://github.com/YUKIKEDA/Graft/pull/282), shipped): fixed `Composite` origin, DPI, white background fill, and `PopupRoot` host detection.
 2. [#210](https://github.com/YUKIKEDA/Graft/issues/210) (PR [#313](https://github.com/YUKIKEDA/Graft/pull/313), shipped): added atomic pixel-space `bounds`, `dpiX`/`dpiY`, `pixelWidth`/`pixelHeight`, `paddingPx`, and `background` to the `screenshot` protocol and `WpfScreenshotProvider`.
@@ -1737,3 +1745,97 @@ Add `public sealed record ScreenshotCropSpec` in `Graft.Core` supporting three m
 2. [#407](https://github.com/YUKIKEDA/Graft/issues/407): add pure-managed screenshot cropping (`ScreenshotCropSpec`: pixel rect, target union, annotation auto-crop) and outer canvas padding (`CanvasPadding` + `canvasBackground`) on top of `Graft.Core.Imaging.PngCodec` (zero `SkiaSharp` in `Graft.Core` and `Graft.Docs`), coordinate shifting, sidecar metadata, Scenario JSON, and post-transform MCP `graft_screenshot` results.
 3. [#408](https://github.com/YUKIKEDA/Graft/issues/408): add sub-numbered string badge labels (`step` XOR `label`, circle and auto-pill geometry), `CalloutStyle` variants (`Leader`, `Speech`, `Tag`, `Plain`), `AnnotationPadding`, `AnnotationStyle`, `AnnotationTheme` extensions, unified CSS color and font-weight handling (with Skia CJK fallback weight), Scenario JSON, sidecar JSON, and MCP exposure.
 4. [#409](https://github.com/YUKIKEDA/Graft/issues/409): add additive wire `includeObstacles`/`obstacles` with same-frame WPF leaf UI obstacle collection in `WpfScreenshotProvider`, explicit `Avoid` obstacles, unified `CalloutLayoutEngine.ComputeLayout` for badges and callouts, `AnnotationLayoutMode.Strict` default with `AnnotationLayoutException` (`GraftErrorCodes.ActionFailed` in Scenario/MCP), and `BestEffort` opt-out.
+
+## 17. User documentation site, automated verification gates, and publishing architecture
+
+This section specifies the layout, static site toolchain, automated CI verification gates, reproducible visual asset pipeline, and publishing workflows for Graft's user documentation (`Q177` through `Q184`). It keeps documentation accurate against shipped APIs, Scenario JSON schemas, MCP tools, MSBuild targets, and XML docs without requiring launched-app UI tests on hosted CI.
+
+### Goals, language, and boundary with internal docs
+
+- **Language:** User documentation under `docs/guide/` and root `README.md` are English-only, matching `docs/language.md` and #436. No Japanese mirror tree is maintained.
+- **Directory boundary:**
+  - User-facing pages live under `docs/guide/` and are built into the static site under `website/`.
+  - Internal records (`docs/design.md`, `docs/roadmap.md`, `docs/conventions.md`, `docs/competitive-gap.md`, and `docs/language.md`) stay under `docs/`. User-facing pages and root `README.md` never link to internal records; `CONTRIBUTING.md` links to them for contributors.
+  - External user-facing repository files (`SECURITY.md`, `LICENSE`, and `docs/scenario.schema.json`) are linked from `docs/guide/` via full GitHub `main` branch URLs so links work both on GitHub and in the built site.
+- **Legacy caller notes and root `README.md`:**
+  - Migrate all content from `docs/graft-core.md` and `docs/graft-msbuild.md` into `docs/guide/`, then delete both legacy files in the final slice and update references in `AGENTS.md`, `CONTRIBUTING.md`, and `.agents/rules/design-docs.md`.
+  - Slim root `README.md` into a concise entry page covering what Graft does, a minimal install and usage example, one `Status` block, and links to `docs/guide/README.md`.
+
+### Diataxis organization and page inventory
+
+Each page serves exactly one Diataxis mode and owns each fact in one home; other pages link to it instead of duplicating details. Tutorials and How-to guides are written for consumers installing published NuGet packages (`dotnet add package`) and the `.NET` tool (`dotnet tool install -g Graft.McpServer`). Pre-tag and pre-1.0 status notes appear only in a single `Status` block on root `README.md` and `docs/guide/README.md`.
+
+Coverage spans all 9 shipped packages (`Graft.Core`, `Graft.Instrumentation.Wpf`, `Graft.Instrumentation`, `Graft.Instrumentation.Analyzer`, `Graft.Protocol`, `Graft.TestUtilities`, `Graft.Docs`, `Graft.Docs.Skia`, and `Graft.McpServer` / `graft-mcp`), MSBuild `GraftTest` / `GRAFT001`, and Scenario JSON (`docs/scenario.schema.json`).
+
+| Folder | Count | Pages |
+| --- | --- | --- |
+| `docs/guide/` | 1 | `README.md` (entry page, single `Status` block, role-based and goal-based reading paths, full page index) |
+| `docs/guide/tutorials/` | 4 | `test-your-first-wpf-app.md`, `test-dialogs-windows-and-grids.md`, `run-declarative-scenarios-and-mcp.md`, `capture-annotated-documentation-screenshots.md` |
+| `docs/guide/how-to/` | 10 | `configure-msbuild-and-keep-production-clean.md`, `select-and-filter-elements.md`, `interact-with-controls-and-input.md`, `work-with-datagrid-and-virtualized-lists.md`, `handle-windows-popups-and-os-dialogs.md`, `control-time-waits-and-transients.md`, `diagnose-failures-and-record-timelines.md`, `reuse-sessions-and-serialize-ui-tests.md`, `extend-custom-controls-and-connect-to-running-apps.md`, `set-up-ci-for-wpf-ui-tests.md` |
+| `docs/guide/reference/` | 7 | `packages-and-msbuild.md`, `core-api.md`, `instrumentation-api.md`, `docs-annotation-api.md`, `scenario-json.md`, `mcp-server.md`, `protocol-and-error-codes.md` |
+| `docs/guide/explanation/` | 4 | `overview-and-in-process-architecture.md`, `production-safety-and-three-gate-model.md`, `visual-tree-selectors-and-action-dispatch.md`, `determinism-diagnostics-and-visual-annotations.md` |
+
+### Static site toolchain and offline release bundle
+
+- **Location and runtime:** `website/` contains a Docusaurus 3 project managed with `pnpm` (`package.json` sets `engines.node >= 22`, committed `pnpm-lock.yaml`). `tools/build-docs.ps1` resolves `pnpm` on `PATH` and falls back to `corepack pnpm`; `build.ps1` accepts an optional `-SkipDocs` switch hook where wired.
+- **GitHub-compatible Markdown:** Pages under `../docs/guide` use plain CommonMark with GitHub tables and fenced code blocks. MDX, JSX, and Docusaurus-only `:::` admonitions are disallowed so every file renders cleanly when browsed directly on GitHub.
+- **Plugins, themes, and strict link checking:**
+  - `@docusaurus/theme-mermaid` for Mermaid diagram rendering.
+  - `@easyops-cn/docusaurus-search-local` for offline-capable site search on the hosted GitHub Pages build.
+  - Dark and light color modes respecting user preference.
+  - Prism `additionalLanguages`: `csharp`, `xml`, `json`, `powershell`, and `bash`.
+  - Strict validation: `onBrokenLinks: 'throw'`, `onBrokenAnchors: 'throw'`, `markdown.hooks.onBrokenMarkdownLinks: 'throw'`, and `markdown.hooks.onBrokenMarkdownImages: 'throw'`.
+- **Two build targets:**
+  - **GitHub Pages build (default):** `baseUrl: '/Graft/'`, trailing slashes enabled, local search enabled.
+  - **Offline file build (`GRAFT_SITE_FOR_FILES=1`):** `baseUrl: '/'` with Docusaurus hash routing (`experimental_router: 'hash'`) and local search disabled so the extracted archive opens directly via `file://`. Packaged as `graft-docs-<version>.zip` with `index.html` at the archive root.
+
+### Automated verification gates
+
+Add a non-UI xUnit test project `tests/Graft.Guide.Tests` wired into `Graft.slnx`, `build.ps1`, and `.github/workflows/ci.yml`. Together with `tools/build-docs.ps1` and `website/check-mermaid.mjs`, four automated gates verify every change:
+
+1. **Reference coverage (`ReferencePagesTests`):** Uses reflection, JSON schema parsing, and assembly metadata to verify 100% coverage in `docs/guide/reference/`:
+   - All 9 shipped package IDs.
+   - All exported public top-level types, public methods, and public properties of the 8 library assemblies, compiling `Graft.Instrumentation` and `Graft.Instrumentation.Wpf` with `Configuration=GraftTest` so agent-only APIs are inspected too.
+   - All constants in `GraftErrorCodes`, `ProtocolMethods`, and `GraftEnvironmentNames`.
+   - All scenario actions in `docs/scenario.schema.json` and `ScenarioActions`.
+   - All `[McpServerTool]` tools exposed by `Graft.McpServer`.
+   - MSBuild properties and symbols (`GraftTest`, `GRAFT_TEST`) and analyzer rule `GRAFT001`.
+2. **Compiled sample parity (`GuideSamplesTests`):**
+   - Every `csharp`, `cs`, or `c#` fenced code block in `docs/guide/tutorials/`, `docs/guide/how-to/`, and `docs/guide/reference/` must carry an `<!-- sample: <repo-relative-path>#<region> -->` (or whole-file `<!-- sample: <repo-relative-path> -->`) HTML comment immediately above its opening fence.
+   - Strips snippet markers (`// <snippet:name>` and `// </snippet:name>`) and shared leading indentation, then asserts character-for-character equality with the compiled C# source file under `tests/Graft.Guide.Tests/Snippets/` or sample projects.
+   - Validates Scenario JSON sample blocks by passing them through `ScenarioJson.Parse`.
+3. **Internal identifier, diagram, and asset hygiene (`InternalReferencesTests`):**
+   - Scans `docs/guide/**/*.md`, root `README.md`, shipped `src/` XML documentation files (`*.xml`), and `src/**/*.cs` string literals parsed with Roslyn under both `CSharpParseOptions.Default` and `CSharpParseOptions.Default.WithPreprocessorSymbols("GRAFT_TEST")`.
+   - Fails on internal-only identifiers: design section markers (`§`, `design <N>`, `project.md`), Grill decision IDs (`Q<N>`), development phase labels (`Phase <N>`), competitive-gap matrix IDs (`docs/competitive-gap.md` codes), Issue/PR numbers (`#<N>`), and xUnit test names (`Part1_Part2_Part3`).
+   - Slice 1 removes the 6 existing internal-ID XML doc mentions across `src/Graft.Core/Screenshot.cs`, `src/Graft.Instrumentation.Analyzer/AgentStartRequiresGraftTestAnalyzer.cs`, `src/Graft.Instrumentation.Wpf/WpfDataGridOperator.cs`, `src/Graft.Protocol/ProtocolVersion.cs`, and `src/Graft.Protocol/SelectorWeights.cs`.
+   - Bans ASCII box-drawing diagrams in `docs/guide/**/*.md` and root `README.md` (diagrams use Mermaid).
+   - Verifies that every static image linked from `docs/guide/**/*.md` exists under `docs/guide/assets/` and carries a valid PNG signature or SVG root element, without launching WPF on hosted CI.
+4. **Site build and Mermaid rendering (`tools/build-docs.ps1` + `website/check-mermaid.mjs`):**
+   - Builds both the GitHub Pages output and the `GRAFT_SITE_FOR_FILES=1` offline output.
+   - Opens every generated page in headless Chromium, Edge, or Chrome and confirms that every Mermaid code block renders an `<svg>` element without error.
+
+### Visual assets and `SampleWpfApp` dogfooding
+
+- Conceptual, architecture, lifecycle, and protocol diagrams use Mermaid exclusively.
+- Visual output pages (Action Timeline HTML viewer, failure report diff output, and `Graft.Docs` / `Graft.Docs.Skia` annotated captures) embed static PNG or SVG images stored under `docs/guide/assets/`.
+- `tools/generate-doc-assets.ps1` runs on an interactive Windows desktop session and drives `SampleWpfApp` with fixed DPI using `Graft.Core`, `Graft.Docs`, `Graft.Docs.Skia`, and `TimelineOptions` to regenerate those assets deterministically.
+- Non-interactive hosted CI never launches `SampleWpfApp`; it verifies asset presence, file headers, and Markdown image links via `Graft.Guide.Tests` and Docusaurus's `onBrokenMarkdownImages: 'throw'`.
+
+### CI, GitHub Pages deployment, and tagged release artifacts
+
+- **`.github/workflows/docs.yml`:**
+  - Runs on pull requests touching documentation/site/public-API paths, pushes to `main`, and `workflow_dispatch`.
+  - Uses commit-pinned actions.
+  - Builds `website/` for GitHub Pages and runs `website/check-mermaid.mjs`.
+  - Deploys to GitHub Pages only on pushes to `main` (and `workflow_dispatch`), in a separate deploy job with least-privilege `pages: write` and `id-token: write` permissions.
+- **`.github/workflows/pack.yml`:**
+  - Adds a `docs` job triggered on `v[0-9]+.[0-9]+.[0-9]+` tags (and `workflow_dispatch`).
+  - Builds the site with `GRAFT_SITE_FOR_FILES=1`, validates `index.html` exists at the archive root, and uploads `graft-docs-<version>.zip` as a workflow artifact alongside the NuGet packages.
+
+### Follow-up implementation issues
+
+- Tracking issue: [#438](https://github.com/YUKIKEDA/Graft/issues/438) (`docs(guide): build Diataxis user documentation site with automated verification gates`)
+  1. [#439](https://github.com/YUKIKEDA/Graft/issues/439): scaffold Docusaurus site under `website/`, add `tools/build-docs.ps1` and `tests/Graft.Guide.Tests`, clean up the 6 internal-ID XML doc mentions in `src/`, and add `.github/workflows/docs.yml` and the `pack.yml` `docs` job.
+  2. [#440](https://github.com/YUKIKEDA/Graft/issues/440): add all 7 Reference pages, compiled/parsed reference snippets, and strict 100% coverage enforcement in `ReferencePagesTests`.
+  3. [#441](https://github.com/YUKIKEDA/Graft/issues/441): add compilable guide samples, `tools/generate-doc-assets.ps1`, all 4 Tutorials, all 10 How-to guides, and visual assets under `docs/guide/assets/`.
+  4. [#442](https://github.com/YUKIKEDA/Graft/issues/442): add all 4 Explanation pages with Mermaid diagrams, finish `docs/guide/README.md`, slim root `README.md`, delete `docs/graft-core.md` and `docs/graft-msbuild.md`, and enforce `InternalReferencesTests` across all user-facing docs.
