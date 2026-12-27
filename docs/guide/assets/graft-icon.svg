@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Graft logo">
+  <defs>
+    <linearGradient id="graft-base" x1="14" y1="42" x2="86" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="graft-leaf" x1="62" y1="66" x2="114" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#2DD4BF"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Host block with concentric cutout (gap = 10, leaf bottom-left r = 8 -> cutout r = 18) -->
+  <path d="M32 42 L52 42 L52 58 A18 18 0 0 0 70 76 L86 76 L86 96 C86 105.94 77.94 114 68 114 L32 114 C22.06 114 14 105.94 14 96 L14 60 C14 50.06 22.06 42 32 42 Z" fill="url(#graft-base)"/>
+
+  <!-- Grafted leaf plane slotting into the host notch with uniform 10px seam -->
+  <path d="M62 40 C62 25.64 73.64 14 88 14 L106 14 C110.42 14 114 17.58 114 22 L114 40 C114 54.36 102.36 66 88 66 L70 66 C65.58 66 62 62.42 62 58 Z" fill="url(#graft-leaf)"/>
+</svg>
